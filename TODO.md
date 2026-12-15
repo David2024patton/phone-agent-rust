@@ -4,8 +4,8 @@
 - [x] Cargo workspace with all 17 core modules and 2 shared modules
 - [x] Hardware and model fit reference under docs/
 - [x] Device rules as data in core/02-model-store/devices.toml
-- [ ] Workspace compiles clean (cargo check, clippy, fmt)
-- [ ] Repo published and verified on GitHub
+- [x] Workspace compiles clean (cargo check, clippy, fmt)
+- [x] Repo published and verified on GitHub
 
 ## Phase 1 (first shippable milestone, from PLAN.md)
 - [ ] 01-config: named settings with defaults for the TCL
