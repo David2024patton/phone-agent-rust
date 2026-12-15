@@ -37,6 +37,9 @@ public class MainActivity extends Activity {
     private Updater updater;
     private Button installUpdateBtn;
     private File pendingUpdateApk;
+    private ModelCatalog.Entry selected;
+    private LinearLayout chooser;
+    private Button chooseBtn;
 
     private void runUpdateCheck() {
         updater = new Updater(this, new Updater.Callback() {
@@ -108,6 +111,16 @@ public class MainActivity extends Activity {
         dlBtn.setText("Download model (2.7 GB)");
         root.addView(dlBtn);
 
+        chooseBtn = new Button(this);
+        chooseBtn.setText("Choose a model");
+        chooseBtn.setVisibility(View.GONE);
+        chooseBtn.setOnClickListener(v -> showChooser());
+        root.addView(chooseBtn);
+
+        chooser = buildChooser();
+        chooser.setVisibility(View.GONE);
+        root.addView(chooser);
+
         Button shareBtn = new Button(this);
         shareBtn.setText("Share debug log");
         shareBtn.setOnClickListener(v -> {
@@ -165,23 +178,28 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
+        resolveSelection();
         File model = modelFile();
-        File part = new File(getFilesDir(), ModelRef.FILE_NAME + ".part");
+        File part = selected != null
+            ? new File(getFilesDir(), selected.fileName + ".part") : null;
         if (lastStep.startsWith("CRASH")) {
             setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log button sends me the details.");
         }
-        if (model.exists() && model.length() > 1_000_000_000L) {
+        if (selected != null && model.exists() && model.length() == selected.bytes) {
             dlBtn.setVisibility(View.GONE);
-            setStatus("Model on phone. Loading it...");
+            setStatus("Model on phone (" + selected.title + "). Loading it...");
             loadStarted = true;
             loadModel();
-        } else if (part.exists() && part.length() > 0) {
+        } else if (part != null && part.exists() && part.length() > 0) {
             dlBtn.setText("Resume download");
-            setStatus("Part of the model is already here (" + (part.length() / 1_000_000)
+            setStatus("Part of the " + selected.title + " model is already here (" + (part.length() / 1_000_000)
                 + " MB). Resuming where it left off.");
             startDownload();
         } else {
-            setStatus("No model yet. Download it once, then everything runs on this phone.");
+            dlBtn.setVisibility(View.GONE);
+            selected = null;
+            setStatus("Welcome. What model would you like to use? You can change this later.");
+            showChooser();
         }
 
         if (android.os.Build.VERSION.SDK_INT >= 33
@@ -198,7 +216,84 @@ public class MainActivity extends Activity {
     }
 
     private File modelFile() {
-        return new File(getFilesDir(), ModelRef.FILE_NAME);
+        return new File(getFilesDir(),
+            selected != null ? selected.fileName : ModelRef.FILE_NAME);
+    }
+
+    // Pick the model to use from what is already on the phone: the
+    // saved choice first, then any complete download (biggest
+    // first), then any partial download to resume.
+    private void resolveSelection() {
+        String saved = getPreferences(MODE_PRIVATE).getString("model_file", null);
+        if (saved != null) {
+            ModelCatalog.Entry e = ModelCatalog.byFileName(saved);
+            if (e != null) {
+                File f = new File(getFilesDir(), e.fileName);
+                File p = new File(getFilesDir(), e.fileName + ".part");
+                if ((f.exists() && f.length() == e.bytes) || (p.exists() && p.length() > 0)) {
+                    selected = e;
+                    return;
+                }
+            }
+        }
+        for (int i = ModelCatalog.ALL.length - 1; i >= 0; i--) {
+            ModelCatalog.Entry e = ModelCatalog.ALL[i];
+            File f = new File(getFilesDir(), e.fileName);
+            if (f.exists() && f.length() == e.bytes) { selected = e; return; }
+        }
+        for (ModelCatalog.Entry e : ModelCatalog.ALL) {
+            File p = new File(getFilesDir(), e.fileName + ".part");
+            if (p.exists() && p.length() > 0) { selected = e; return; }
+        }
+        selected = null;
+    }
+
+    // First-run chooser, the AnythingLLM shape David liked: plain
+    // tier cards, the size stated before anything downloads, and a
+    // skip door at the bottom.
+    private LinearLayout buildChooser() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        for (ModelCatalog.Entry e : ModelCatalog.ALL) {
+            Button card = new Button(this);
+            card.setText(e.title + "\n" + e.blurb + "\n" + e.sizeText());
+            card.setOnClickListener(v -> confirmPick(e));
+            box.addView(card);
+        }
+        TextView skip = new TextView(this);
+        skip.setText("Don't want to download a model? Use the app without one for now.");
+        skip.setPaintFlags(skip.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        skip.setPadding(0, 24, 0, 8);
+        skip.setOnClickListener(v -> {
+            chooser.setVisibility(View.GONE);
+            chooseBtn.setVisibility(View.VISIBLE);
+            setStatus("No model loaded. Everything else still works. Tap Choose a model whenever you are ready.");
+            diag("first run: skipped model download");
+        });
+        box.addView(skip);
+        return box;
+    }
+
+    private void showChooser() {
+        chooser.setVisibility(View.VISIBLE);
+        chooseBtn.setVisibility(View.GONE);
+    }
+
+    private void confirmPick(ModelCatalog.Entry e) {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Download model?")
+            .setMessage("This will download the model to your device. It is " + e.sizeText() + " in size.")
+            .setPositiveButton("Continue with download", (d, w) -> {
+                selected = e;
+                getPreferences(MODE_PRIVATE).edit().putString("model_file", e.fileName).apply();
+                chooser.setVisibility(View.GONE);
+                dlBtn.setVisibility(View.VISIBLE);
+                dlBtn.setText("Download " + e.title + " (" + e.sizeText() + ")");
+                diag("first run: picked " + e.id);
+                startDownload();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     private void setStatus(String s) {
@@ -216,12 +311,18 @@ public class MainActivity extends Activity {
     private boolean loadStarted = false;
 
     private void startDownload() {
-        diag("download requested, part bytes="
-            + (new File(getFilesDir(), ModelRef.FILE_NAME + ".part").exists()
-                ? new File(getFilesDir(), ModelRef.FILE_NAME + ".part").length() : 0));
+        String fn = selected != null ? selected.fileName : ModelRef.FILE_NAME;
+        diag("download requested, model=" + fn + ", part bytes="
+            + (new File(getFilesDir(), fn + ".part").exists()
+                ? new File(getFilesDir(), fn + ".part").length() : 0));
         dlBtn.setEnabled(false);
         progress.setVisibility(View.VISIBLE);
         android.content.Intent svc = new android.content.Intent(this, DownloadService.class);
+        if (selected != null) {
+            svc.putExtra("url", selected.url);
+            svc.putExtra("fileName", selected.fileName);
+            svc.putExtra("bytes", selected.bytes);
+        }
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
         else startService(svc);
         pollDownload();

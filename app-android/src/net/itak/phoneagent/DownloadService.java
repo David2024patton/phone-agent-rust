@@ -29,6 +29,12 @@ public class DownloadService extends Service {
     public static volatile long totalBytes = ModelRef.EXPECTED_BYTES;
     private static volatile boolean running = false;
 
+    // What to download. Defaults are the Powerful model; the chooser
+    // overrides them through intent extras.
+    private static String dlUrl = ModelRef.URL;
+    private static String dlFileName = ModelRef.FILE_NAME;
+    private static long dlExpected = ModelRef.EXPECTED_BYTES;
+
     private PowerManager.WakeLock wakeLock;
     private Thread worker;
 
@@ -37,6 +43,14 @@ public class DownloadService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null) {
+            String u = intent.getStringExtra("url");
+            String f = intent.getStringExtra("fileName");
+            long b = intent.getLongExtra("bytes", 0);
+            if (u != null && f != null && b > 0) {
+                dlUrl = u; dlFileName = f; dlExpected = b; totalBytes = b;
+            }
+        }
         if (running) return START_STICKY;
         running = true;
         startForeground(1, buildNotification("Starting download"));
@@ -72,15 +86,15 @@ public class DownloadService extends Service {
         nm.notify(1, buildNotification("Downloading model: " + mb + " of " + totalMb + " MB"));
     }
 
-    private File partFile() { return new File(getFilesDir(), ModelRef.FILE_NAME + ".part"); }
-    private File modelFile() { return new File(getFilesDir(), ModelRef.FILE_NAME); }
+    private File partFile() { return new File(getFilesDir(), dlFileName + ".part"); }
+    private File modelFile() { return new File(getFilesDir(), dlFileName); }
 
     private void downloadLoop() {
         File part = partFile();
         try {
             for (int attempt = 1; attempt <= 30; attempt++) {
                 long have = part.exists() ? part.length() : 0;
-                if (have >= ModelRef.EXPECTED_BYTES) break;
+                if (have >= dlExpected) break;
                 state = "downloading";
                 detail = attempt == 1 ? "" : "retry " + attempt;
                 try {
@@ -90,7 +104,7 @@ public class DownloadService extends Service {
                     Thread.sleep(5000);
                 }
             }
-            if (part.exists() && part.length() == ModelRef.EXPECTED_BYTES) {
+            if (part.exists() && part.length() == dlExpected) {
                 if (!part.renameTo(modelFile())) throw new Exception("rename failed");
                 state = "done";
                 detail = "";
@@ -111,7 +125,7 @@ public class DownloadService extends Service {
 
     /** One connection. Returns true when the file is complete. */
     private boolean downloadOnce(File part, long have) throws Exception {
-        String url = ModelRef.URL;
+        String url = dlUrl;
         HttpURLConnection conn = null;
         for (int hop = 0; hop < 6; hop++) {
             conn = (HttpURLConnection) new URL(url).openConnection();
@@ -157,6 +171,6 @@ public class DownloadService extends Service {
                 }
             }
         }
-        return doneBytes >= ModelRef.EXPECTED_BYTES;
+        return doneBytes >= dlExpected;
     }
 }

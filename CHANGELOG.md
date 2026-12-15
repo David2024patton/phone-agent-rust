@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0.4.0 (build 7) - 2026-12-15
+- First-run flow in the AnythingLLM shape David sent over:
+  three plain tier cards (Lightweight 0.8B 0.53 GB, Balanced
+  2B 1.28 GB, Powerful 4B SOMPOA 2.71 GB, marked Recommended),
+  a confirm box that states the size before anything downloads,
+  and a skip door at the bottom ("use the app without one").
+- Model catalog (ModelCatalog) with per-model download targets;
+  the downloader now takes the chosen model as intent extras.
+  A model already on the phone is found and loaded directly,
+  so existing installs never see the chooser.
+
 ## 0.3.2 (build 6) - 2026-12-15
 - Fix: model load moved one step further on the phone and died
   on libc++_shared.so, needed by the JNI bridge (not the engine
