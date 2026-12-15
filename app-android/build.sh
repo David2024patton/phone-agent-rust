@@ -24,7 +24,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/lib/arm64-v8a"
 
 echo "== JNI bridge"
-"$CXX" -O2 -fPIC -shared \
+"$CXX" -O2 -fPIC -shared -static-libstdc++ \
     -I"$LLAMA_SRC/include" -I"$LLAMA_SRC/ggml/include" \
     "$APP/jni/bridge.cpp" \
     -L"$LLAMA_BIN" -lllama -lggml -lggml-cpu -lggml-base -ldl -lm \

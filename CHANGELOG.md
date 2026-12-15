@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 0.3.2 (build 6) - 2026-12-15
+- Fix: model load moved one step further on the phone and died
+  on libc++_shared.so, needed by the JNI bridge (not the engine
+  this time). The bridge now links the C++ runtime statically
+  (-static-libstdc++ in build.sh).
+- Verification lesson applied: readelf sweep of EVERY library
+  inside the published APK. All NEEDED entries are now sibling
+  libraries or Android system libraries (libc, libm, libdl).
+
 ## 0.3.1 (build 5) - 2026-12-15
 - Fix: model load died on David's phone with "libomp.so not
   found". ggml was built with OpenMP and Android carries no
