@@ -12,9 +12,6 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.text.SimpleDateFormat;
@@ -27,10 +24,6 @@ import java.util.Locale;
  * device after the one download.
  */
 public class MainActivity extends Activity {
-    private static final String MODEL_URL =
-        "https://huggingface.co/tpnlabs/Qwen3.5-4B-SOMPOA-heresy-v2-TPN-GGUF/resolve/main/Qwen3.5-4B-SOMPOA-heresy-v2-Q4_K_M.gguf";
-    private static final String MODEL_NAME = "model-q4_k_m.gguf";
-
     private TextView status;
     private TextView transcript;
     private ScrollView scroller;
@@ -134,23 +127,36 @@ public class MainActivity extends Activity {
         setContentView(root);
 
         File model = modelFile();
+        File part = new File(getFilesDir(), ModelRef.FILE_NAME + ".part");
         if (lastStep.startsWith("CRASH")) {
             setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log button sends me the details.");
         }
         if (model.exists() && model.length() > 1_000_000_000L) {
             dlBtn.setVisibility(View.GONE);
             setStatus("Model on phone. Loading it...");
+            loadStarted = true;
             loadModel();
+        } else if (part.exists() && part.length() > 0) {
+            dlBtn.setText("Resume download");
+            setStatus("Part of the model is already here (" + (part.length() / 1_000_000)
+                + " MB). Resuming where it left off.");
+            startDownload();
         } else {
             setStatus("No model yet. Download it once, then everything runs on this phone.");
         }
 
-        dlBtn.setOnClickListener(v -> downloadModel());
+        if (android.os.Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+
+        dlBtn.setOnClickListener(v -> startDownload());
         sendBtn.setOnClickListener(v -> sendMessage());
     }
 
     private File modelFile() {
-        return new File(getFilesDir(), MODEL_NAME);
+        return new File(getFilesDir(), ModelRef.FILE_NAME);
     }
 
     private void setStatus(String s) {
@@ -164,65 +170,52 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void downloadModel() {
-        diag("download start");
+    private final android.os.Handler poller = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean loadStarted = false;
+
+    private void startDownload() {
+        diag("download requested, part bytes="
+            + (new File(getFilesDir(), ModelRef.FILE_NAME + ".part").exists()
+                ? new File(getFilesDir(), ModelRef.FILE_NAME + ".part").length() : 0));
         dlBtn.setEnabled(false);
         progress.setVisibility(View.VISIBLE);
-        new Thread(() -> {
-            File out = modelFile();
-            File tmp = new File(getFilesDir(), MODEL_NAME + ".part");
-            try {
-                String url = MODEL_URL;
-                HttpURLConnection conn = null;
-                for (int hop = 0; hop < 6; hop++) {
-                    conn = (HttpURLConnection) new URL(url).openConnection();
-                    conn.setInstanceFollowRedirects(false);
-                    conn.setConnectTimeout(30000);
-                    conn.setReadTimeout(60000);
-                    int code = conn.getResponseCode();
-                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-                        url = conn.getHeaderField("Location");
-                        conn.disconnect();
-                        continue;
-                    }
+        android.content.Intent svc = new android.content.Intent(this, DownloadService.class);
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+        else startService(svc);
+        pollDownload();
+    }
+
+    private void pollDownload() {
+        poller.postDelayed(() -> {
+            long done = DownloadService.doneBytes;
+            long total = DownloadService.totalBytes;
+            if (total > 0) progress.setProgress((int) (done * 1000 / total));
+            switch (DownloadService.state) {
+                case "downloading":
+                    setStatus("Downloading: " + (done / 1_000_000) + " of "
+                        + (total / 1_000_000) + " MB"
+                        + (DownloadService.detail.isEmpty() ? "" : " (" + DownloadService.detail + ")")
+                        + ". You can turn the screen off, it keeps going.");
+                    pollDownload();
                     break;
-                }
-                long total = conn.getContentLengthLong();
-                try (InputStream in = conn.getInputStream();
-                     FileOutputStream fos = new FileOutputStream(tmp)) {
-                    byte[] buf = new byte[1 << 16];
-                    long done = 0;
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        fos.write(buf, 0, n);
-                        done += n;
-                        if (total > 0) {
-                            final int p = (int) (done * 1000 / total);
-                            final long mb = done / 1_000_000;
-                            runOnUiThread(() -> {
-                                progress.setProgress(p);
-                                status.setText("Downloading: " + mb + " MB");
-                            });
-                        }
-                    }
-                }
-                if (!tmp.renameTo(out)) throw new Exception("rename failed");
-                diag("download done, bytes=" + out.length());
-                runOnUiThread(() -> {
+                case "done":
+                    diag("service reports download done");
                     progress.setVisibility(View.GONE);
                     dlBtn.setVisibility(View.GONE);
                     setStatus("Download done. Loading the model...");
-                });
-                loadModel();
-            } catch (Exception e) {
-                diag("download FAILED: " + e);
-                setStatus("Download failed: " + e.getMessage());
-                runOnUiThread(() -> {
-                    dlBtn.setEnabled(true);
+                    if (!loadStarted) { loadStarted = true; loadModel(); }
+                    break;
+                case "failed":
+                    diag("service reports FAILED: " + DownloadService.detail);
+                    setStatus("Download stopped: " + DownloadService.detail);
                     progress.setVisibility(View.GONE);
-                });
+                    dlBtn.setEnabled(true);
+                    dlBtn.setText("Resume download");
+                    break;
+                default:
+                    pollDownload();
             }
-        }).start();
+        }, 600);
     }
 
     private void loadModel() {
