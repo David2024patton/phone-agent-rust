@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0.6.0 (build 9) - 2026-12-15
+- The model menu reads the phone first (David's ask): the
+  chooser names the device and its memory, marks the biggest
+  model that fits well as Recommended for THIS phone, labels
+  tight fits as "may run slow", and disables models the phone
+  cannot run. Fit rules are named settings in AppConfig
+  (FIT_COMFORT 0.55, FIT_TIGHT 0.75 of total memory).
+
 ## 0.5.0 (build 8) - 2026-12-15
 - Thinking is an animation now, not text: while the model is in
   its think block the status line cycles "Thinking." dots, the

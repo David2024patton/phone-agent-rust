@@ -16,5 +16,12 @@ public final class AppConfig {
     public static final int DIAG_TAIL_CHARS = 1500;
     public static final int QUEUE_CAP = 100;
 
+    /** Device fit rules for the model chooser. A model whose file
+     *  is at most FIT_COMFORT of the phone's total memory runs
+     *  well; up to FIT_TIGHT it runs but crowds the phone; past
+     *  that it does not get offered. */
+    public static final double FIT_COMFORT = 0.55;
+    public static final double FIT_TIGHT = 0.75;
+
     private AppConfig() {}
 }

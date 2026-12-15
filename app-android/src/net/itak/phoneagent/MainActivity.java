@@ -281,16 +281,56 @@ public class MainActivity extends Activity {
         selected = null;
     }
 
-    // First-run chooser, the AnythingLLM shape David liked: plain
-    // tier cards, the size stated before anything downloads, and a
-    // skip door at the bottom.
+    // First-run chooser: plain tier cards, the size stated before
+    // anything downloads, and a skip door at the bottom. The menu
+    // reads the phone first: it names the device and its memory,
+    // marks the biggest model that fits well as Recommended, and
+    // disables models this phone cannot run.
+    private long totalRamBytes() {
+        android.app.ActivityManager am =
+            (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        return mi.totalMem;
+    }
+
     private LinearLayout buildChooser() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+
+        long ram = totalRamBytes();
+        double ramGb = ram / 1_000_000_000.0;
+        TextView header = new TextView(this);
+        header.setTextSize(15);
+        header.setText("This phone: " + android.os.Build.MODEL + ", "
+            + String.format(java.util.Locale.US, "%.0f", ramGb) + " GB memory."
+            + " The picks below are sized for it.");
+        header.setPadding(0, 8, 0, 12);
+        box.addView(header);
+        diag("chooser: device " + android.os.Build.MODEL + ", ram bytes=" + ram);
+
+        // The recommended pick is the biggest model that fits well.
+        ModelCatalog.Entry recommended = null;
+        for (ModelCatalog.Entry e : ModelCatalog.ALL) {
+            if (e.bytes <= ram * AppConfig.FIT_COMFORT) recommended = e;
+        }
+
         for (ModelCatalog.Entry e : ModelCatalog.ALL) {
             Button card = new Button(this);
-            card.setText(e.title + "\n" + e.blurb + "\n" + e.sizeText());
-            card.setOnClickListener(v -> confirmPick(e));
+            String fit;
+            boolean enabled = true;
+            if (e.bytes <= ram * AppConfig.FIT_COMFORT) {
+                fit = "Fits this phone well";
+            } else if (e.bytes <= ram * AppConfig.FIT_TIGHT) {
+                fit = "Tight on this phone, may run slow";
+            } else {
+                fit = "Too big for this phone";
+                enabled = false;
+            }
+            String title = e.title + (e == recommended ? "  (Recommended)" : "");
+            card.setText(title + "\n" + e.blurb + "\n" + e.sizeText() + "  -  " + fit);
+            card.setEnabled(enabled);
+            if (enabled) card.setOnClickListener(v -> confirmPick(e));
             box.addView(card);
         }
         TextView skip = new TextView(this);

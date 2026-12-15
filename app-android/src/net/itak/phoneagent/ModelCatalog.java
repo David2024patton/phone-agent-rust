@@ -29,7 +29,7 @@ public final class ModelCatalog {
 
     public static final Entry POWERFUL = new Entry(
         "powerful", "Powerful",
-        "Heavier model for the best accuracy. Recommended.",
+        "Heavier model for the best accuracy.",
         ModelRef.URL, ModelRef.FILE_NAME, ModelRef.EXPECTED_BYTES);
 
     public static final Entry[] ALL = {LIGHT, BALANCED, POWERFUL};
