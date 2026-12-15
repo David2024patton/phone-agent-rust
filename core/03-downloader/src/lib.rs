@@ -48,11 +48,27 @@
 //! through the caller's log callback, one plain line per event, and
 //! reports progress as `(done, total)` byte counts through the
 //! caller's progress callback as bytes land on disk.
+//!
+//! File map, one job per file:
+//!
+//! - `engine` holds the two attempt-loop entry points, [`download`]
+//!   and [`download_update`], plus the `.part` length check they
+//!   share.
+//! - `transfer` holds [`download_once`], the single-connection
+//!   transfer, and the redirect following it relies on.
+//! - `fetch` holds [`fetch_text`], the version feed fetch.
+//! - `transport` holds the [`Transport`] contract, the [`Response`]
+//!   type, and the production [`UreqTransport`].
+//! - `error` holds [`DlError`], the one error type.
 
 mod engine;
 mod error;
+mod fetch;
+mod transfer;
 mod transport;
 
-pub use engine::{download, download_once, download_update, fetch_text, Outcome};
+pub use engine::{download, download_update, Outcome};
 pub use error::DlError;
+pub use fetch::fetch_text;
+pub use transfer::download_once;
 pub use transport::{Response, Transport, UreqTransport};

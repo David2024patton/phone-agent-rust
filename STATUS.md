@@ -1,5 +1,13 @@
 # STATUS
 
+2026-12-15 (build law): David restated hard modularity for this
+build (every feature its own module, tiny single-purpose files,
+defined interfaces only; violations are defects fixed before the
+milestone closes, now a gate in docs/RULES.md) and noted a harness
+planning guide is being drafted in parallel. When the guide lands
+in this repo it governs the harness build-out order. The parity
+rebuild continues on the current plan meanwhile.
+
 2026-12-15 (scope update): David confirmed the end goal is the
 full phone harness (ENDGOAL.md, PLAN.md section 10): multi-provider
 by design (local GGUF, Anthropic, OpenAI-style, free shelf), his
