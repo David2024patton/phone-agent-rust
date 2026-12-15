@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0.3.1 (build 5) - 2026-12-15
+- Fix: model load died on David's phone with "libomp.so not
+  found". ggml was built with OpenMP and Android carries no
+  libomp. Rebuilt llama.cpp with GGML_OPENMP=OFF and verified
+  with readelf: every shipped library now needs only sibling
+  libraries and Android system libraries.
+- Published through the new feed (release.sh), first live use of
+  self-update. David's log also proved the background resumable
+  download: the full 2.7 GB model completed across standby and
+  three app restarts.
+
 ## 0.3.0 (build 4) - 2026-12-15
 - Self-update: the app checks the public feed in
   David2024patton/phone-agent-releases (version.json), downloads
