@@ -1,0 +1,6 @@
+[package]
+name = "pa-tools-chat"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

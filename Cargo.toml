@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+  "core/01-config",
+  "core/02-model-store",
+  "core/03-downloader",
+  "core/04-inference",
+  "core/05-voice-in",
+  "core/06-voice-out",
+  "core/07-agent-loop",
+  "core/08-tools-chat",
+  "core/09-perception",
+  "core/10-actions",
+  "core/11-virtual-display",
+  "core/12-approvals",
+  "core/13-skills",
+  "core/14-memory",
+  "core/15-pals",
+  "core/16-cloud-brain",
+  "core/17-local-api",
+  "shared/telemetry",
+  "shared/diagnostics",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.lints.clippy]
+all = "warn"

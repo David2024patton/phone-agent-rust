@@ -1,0 +1,6 @@
+/target
+*.gguf
+*.onnx
+models/
+app-android/.gradle/
+app-android/build/

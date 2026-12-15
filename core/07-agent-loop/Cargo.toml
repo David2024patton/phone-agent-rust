@@ -1,0 +1,6 @@
+[package]
+name = "pa-agent-loop"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

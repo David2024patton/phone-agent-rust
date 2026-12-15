@@ -1,0 +1,6 @@
+[package]
+name = "pa-telemetry"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

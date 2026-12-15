@@ -1,0 +1,6 @@
+[package]
+name = "pa-actions"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

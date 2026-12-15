@@ -1,0 +1,6 @@
+[package]
+name = "pa-virtual-display"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

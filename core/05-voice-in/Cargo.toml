@@ -1,0 +1,6 @@
+[package]
+name = "pa-voice-in"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

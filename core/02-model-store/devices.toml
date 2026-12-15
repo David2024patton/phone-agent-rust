@@ -1,0 +1,46 @@
+# Device rules as data for the fit estimator (02-model-store).
+# Source of truth for the numbers: docs/hardware/. When a device page
+# changes, this file changes in the same commit.
+# ram_free_for_app_mb is an estimate of what Android or the OS leaves
+# an app after the system takes its share; the estimator also adds
+# the model's context cache and a safety margin before allowing a load.
+
+[[device]]
+id = "tcl-nxtpaper-70-pro"
+name = "TCL NXTPAPER 70 Pro"
+chip = "MediaTek Dimensity 7300"
+ram_mb = 8192
+ram_free_for_app_mb = 4600
+bandwidth_gb_s = 34
+inference_path = "cpu"
+threads_default = 4
+
+[[device]]
+id = "redmagic-12-pro-16"
+name = "REDMAGIC 12 Pro (16 GB)"
+chip = "Snapdragon 8 Elite Gen 5"
+ram_mb = 16384
+ram_free_for_app_mb = 11200
+bandwidth_gb_s = 85
+inference_path = "gpu-opencl-vulkan"
+threads_default = 4
+
+[[device]]
+id = "rog-ally-x"
+name = "ROG Ally X"
+chip = "AMD Ryzen Z1 Extreme (Radeon 780M)"
+ram_mb = 24576
+ram_free_for_app_mb = 17400
+bandwidth_gb_s = 120
+inference_path = "gpu-vulkan"
+threads_default = 8
+
+[[device]]
+id = "rog-xbox-ally-x"
+name = "ROG Xbox Ally X"
+chip = "AMD Ryzen AI Z2 Extreme (RDNA 3.5)"
+ram_mb = 24576
+ram_free_for_app_mb = 17400
+bandwidth_gb_s = 128
+inference_path = "gpu-vulkan"
+threads_default = 8
