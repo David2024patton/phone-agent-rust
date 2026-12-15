@@ -1,5 +1,12 @@
 # STATUS
 
+2026-12-15 (scope update): David confirmed the end goal is the
+full phone harness (ENDGOAL.md, PLAN.md section 10): multi-provider
+by design (local GGUF, Anthropic, OpenAI-style, free shelf), his
+router as module 18-provider-router, GitHub the first connector
+after the parity rebuild. The Rust parity rebuild still lands
+first.
+
 2026-12-15: Phase 0 scaffold. The Craft Anything deep study of
 ClosePaw and PocketPal is done, the rebuild plan is written
 (PLAN.md), and the hardware and model fit reference is checked and

@@ -19,7 +19,9 @@ modules live once in shared/.
 
 Support modules: 01-config (all settings), 02-model-store (models
 and fit), 03-downloader (model files in), 13-skills (playbooks),
-15-pals (presets), 16-cloud-brain (optional), 17-local-api
+15-pals (presets), 16-cloud-brain (the provider system: local,
+Anthropic, OpenAI-style, free shelf), 18-provider-router (hands a
+conversation to the next model on limit or failure), 17-local-api
 (optional). Shared: telemetry, diagnostics, lint-gates.
 
 The relational map lives in docs/relational-map/.

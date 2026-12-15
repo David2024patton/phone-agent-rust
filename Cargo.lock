@@ -328,6 +328,9 @@ dependencies = [
 [[package]]
 name = "pa-inference"
 version = "0.1.0"
+dependencies = [
+ "pa-config",
+]
 
 [[package]]
 name = "pa-local-api"
@@ -350,6 +353,10 @@ version = "0.1.0"
 
 [[package]]
 name = "pa-perception"
+version = "0.1.0"
+
+[[package]]
+name = "pa-provider-router"
 version = "0.1.0"
 
 [[package]]

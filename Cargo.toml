@@ -18,6 +18,7 @@ members = [
   "core/15-pals",
   "core/16-cloud-brain",
   "core/17-local-api",
+  "core/18-provider-router",
   "shared/telemetry",
   "shared/diagnostics",
 ]

@@ -223,8 +223,13 @@ One Android app, working name irrelevant. Two halves, one loop:
 
 - **Brain (PocketPal side):** GGUF models searched, downloaded and run
   entirely on the phone. The agent thinks with a local model by default.
-  A cloud API key is an optional alternate brain, behind the same
-  OpenAI-style surface, chosen per Pal or per task.
+  The provider system is multi-provider by design (settled
+  2026-12-15, see section 10): local GGUF, the Anthropic API,
+  OpenAI-style APIs, and the free shelf (the Kilo free catalog and
+  Pollinations), with models.dev as the catalog source where a live
+  catalog is needed. A router module in the provider layer moves a
+  conversation to the next model when a free model hits its limit
+  or fails, seamlessly, under the guardrails in section 10.
 - **Hands (ClosePaw side):** the agent perceives the screen through the
   accessibility tree, acts through per-gesture executors, works on a
   Shizuku virtual display when available, and is fenced by the tier and
@@ -352,10 +357,18 @@ phone-agent-rust/
                           todo and scratchpad state
     15-pals/              Pal presets: brain choice, prompt, tools,
                           strictness; built-in Pals as data
-    16-cloud-brain/       optional OpenAI-compatible client, key in
-                          Android Keystore via shim, retry policy
+    16-cloud-brain/       the provider system: Anthropic API,
+                          OpenAI-compatible endpoints, and the free
+                          shelf (Kilo free catalog, Pollinations);
+                          models.dev as the live catalog source;
+                          keys in Android Keystore via shim
     17-local-api/         optional OpenAI-style server on localhost,
                           off by default, switch in config
+    18-provider-router/   David's router: hands a conversation to
+                          the next model on limit or failure,
+                          seamlessly, under the section 10
+                          guardrails; every switch logged with its
+                          reason
   shared/
     telemetry/            OpenTelemetry spans and structured logs
     diagnostics/          per-module debug channel, refusal reasons
@@ -497,8 +510,9 @@ Open questions for David (five, no more):
 1. Sideload only, or should the build stay Play-Store-clean just
    in case? (It changes how freely the accessibility features can
    be shaped.)
-2. Which cloud brain gets the optional key slot first: OpenAI,
-   OpenRouter, or your own server's OpenAI-style endpoint?
+2. SETTLED 2026-12-15: no single first cloud brain. The provider
+   system is full multi-provider from the start (local GGUF,
+   Anthropic, OpenAI-style, free shelf). See section 10.
 3. Is the localhost local-API server (module 17) wanted at all, or
    is that PocketPal surface area we skip?
 4. BLOCKED list: ClosePaw's floor covers banking, authenticator
@@ -577,3 +591,63 @@ build.
   committing a night to a 10,000 to 30,000 example run. The other
   option offered was holding off and shipping the stock
   Qwen3.5-4B. Neither has been chosen yet.
+
+---
+
+## 10. Scope update (2026-12-15): the end goal is the full phone harness
+
+David confirmed the end goal after the plan was written: take
+everything learned from the studied apps and build a proper phone
+harness. Local models, the Anthropic API, OpenAI-style APIs, and
+free models; it taps into his GitHub and connects to everything
+through connectors like the studied apps. ENDGOAL.md carries the
+same statement in his terms. This changes the end goal, not the
+current milestone: the Rust parity rebuild (everything 0.6.0 does)
+still lands first, and the harness phases in afterward through the
+existing crates (07 agent loop, 08 chat tools, 10 actions, 12
+approvals, 13 skills, 14 memory, 16 provider system, 17 local
+API, 18 router). The bigger goal does not stall the parity
+milestones.
+
+**The provider system (module 16) is full multi-provider.** The
+old open question about which cloud brain gets the key slot first
+is settled: there is no single first. Providers: local GGUF,
+Anthropic, OpenAI-compatible endpoints, and the free shelf (the
+Kilo free catalog plus Pollinations). Where a live catalog is
+needed, models.dev is the catalog source. Providers and models are
+named settings, never hard coded.
+
+**The router (module 18, David's design)** lives in the provider
+layer, between the agent loop and the providers. When the harness
+runs on free models and one hits its limit or fails, the router
+feeds the conversation to the next model and continues where it
+left off. The user does not notice the switch in the chat.
+Guardrails, taken from AndroidHarness's verified fallback-chain
+design plus physics:
+
+- Quota or limit exhaustion switches immediately. Ordinary rate
+  limits and temporary failures retry first, with bounded retries.
+- A partial reply is never retried or resent: switching happens
+  at turn boundaries, or on failures before the first reply token.
+- Context windows are respected when picking the next model: never
+  hand a conversation to a model whose window cannot hold it. The
+  free shelf ranges from 100K to 1M; kilo-auto/free is 256K. If no
+  free model fits, fall back in this order: another provider's
+  free model, then the local model, and only then surface
+  anything to the user.
+- The switch is silent in the chat but always written to the
+  diagnostics log with the reason (limit, failure, window fit).
+  The debugging law outranks invisibility in the log layer.
+
+Free shelf facts (live dig, 2026-12-15): the Kilo free tier is a
+shared pool, roughly 200 requests per hour per IP, refusal code
+PROMOTION_MODEL_LIMIT_REACHED. Kilo's catalog holds 13
+tool-capable free models; Pollinations adds openai-fast at roughly
+4 requests per minute per IP. Kilo's own kilo-auto/free router
+currently rotates Muse Ember 1.1, Nemotron 3 Ultra, and Nemotron
+3.5 Super VL. Our router's advantage is spanning providers, not
+just one gateway's pool.
+
+**Connector order:** GitHub first when the connector phase
+starts. The rest of the connector shelf phases in after. No
+connectors are built during the parity rebuild.

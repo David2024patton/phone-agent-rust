@@ -1,0 +1,6 @@
+[package]
+name = "pa-provider-router"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
