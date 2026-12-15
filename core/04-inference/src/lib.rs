@@ -10,6 +10,7 @@
 //! sequence, same sampler chain, same step markers, and text as
 //! raw UTF-8 bytes across the seam so emoji survive.
 
+mod prompt;
 pub mod session;
 pub mod sys;
 pub mod think_filter;

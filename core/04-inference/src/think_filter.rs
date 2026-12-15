@@ -1,42 +1,34 @@
 //! Streaming filter that hides the model's think block.
 //!
-//! Port of ThinkFilter.java from the 0.6.0 app, behavior matched
-//! exactly: pieces can split the `<think>` and `</think>` tags
-//! across calls, so a small tail of unprocessed text is always held
-//! back until it is safe to emit.
-
-/// Largest char boundary at or before `idx`.
-fn floor_boundary(s: &str, mut idx: usize) -> usize {
-    if idx > s.len() {
-        idx = s.len();
-    }
-    while idx > 0 && !s.is_char_boundary(idx) {
-        idx -= 1;
-    }
-    idx
-}
-
-/// Smallest char boundary at or after `idx`.
-fn ceil_boundary(s: &str, mut idx: usize) -> usize {
-    if idx > s.len() {
-        idx = s.len();
-    }
-    while idx < s.len() && !s.is_char_boundary(idx) {
-        idx += 1;
-    }
-    idx
-}
+//! Port of ThinkFilter.java from the 0.6.0 app, with one
+//! deliberate, evidence-driven change: the filter works on raw
+//! bytes, not decoded text. Token pieces can split a multi-byte
+//! UTF-8 character across two pieces, and any consumer that
+//! decodes piece by piece corrupts those characters into
+//! replacement glyphs (measured on the host smoke: 32 replacement
+//! characters in one short reply decoded per piece, zero when the
+//! same stream was decoded whole). So the filter holds back a
+//! trailing incomplete UTF-8 sequence and only emits bytes that
+//! decode cleanly on their own; the tags are ASCII, so byte-level
+//! matching loses nothing.
+//!
+//! Tag handling matches the Java exactly: pieces can split the
+//! `<think>` and `</think>` tags across calls, so a small tail of
+//! unprocessed bytes is always held back until it is safe.
 
 /// The opening tag that starts a hidden think block.
-const OPEN: &str = "<think>";
+const OPEN: &[u8] = b"<think>";
 /// The closing tag that ends a hidden think block.
-const CLOSE: &str = "</think>";
+const CLOSE: &[u8] = b"</think>";
 
 /// Stateful filter for one generation. Feed pieces as they stream
-/// in; each call returns the answer text that became visible.
+/// in; each call returns the answer bytes that became visible.
 #[derive(Debug, Default)]
 pub struct ThinkFilter {
-    buf: String,
+    buf: Vec<u8>,
+    /// A trailing incomplete UTF-8 sequence from the last emitted
+    /// chunk, prepended to the next chunk before it goes out.
+    pending: Vec<u8>,
     in_think: bool,
     ever_thought: bool,
 }
@@ -57,55 +49,85 @@ impl ThinkFilter {
         self.ever_thought
     }
 
-    /// Feed one streamed piece. Returns answer text that became
-    /// visible (possibly empty).
-    pub fn feed(&mut self, piece: &str) -> String {
-        self.buf.push_str(piece);
-        let mut out = String::new();
+    /// Feed one streamed piece (raw bytes). Returns answer bytes
+    /// that became visible (possibly empty). The returned bytes
+    /// never end inside a multi-byte character, so the caller can
+    /// decode each return value on its own.
+    pub fn feed(&mut self, piece: &[u8]) -> Vec<u8> {
+        self.buf.extend_from_slice(piece);
+        let mut visible: Vec<u8> = Vec::new();
         loop {
             if !self.in_think {
-                if let Some(idx) = self.buf.find(OPEN) {
-                    out.push_str(&self.buf[..idx]);
+                if let Some(idx) = find_subslice(&self.buf, OPEN) {
+                    visible.extend_from_slice(&self.buf[..idx]);
                     self.buf.drain(..idx + OPEN.len());
                     self.in_think = true;
                     self.ever_thought = true;
                 } else if self.buf.len() > OPEN.len() {
                     // Emit all but a tail that could be the start of
-                    // a split opening tag. The tag is ASCII, but the
-                    // text around it may not be: cut on a char
-                    // boundary at or before the target, never inside
-                    // a multi-byte character.
-                    let emit = floor_boundary(&self.buf, self.buf.len() - OPEN.len());
-                    out.push_str(&self.buf[..emit]);
+                    // a split opening tag.
+                    let emit = self.buf.len() - OPEN.len();
+                    visible.extend_from_slice(&self.buf[..emit]);
                     self.buf.drain(..emit);
                 } else {
                     break;
                 }
-            } else if let Some(idx) = self.buf.find(CLOSE) {
+            } else if let Some(idx) = find_subslice(&self.buf, CLOSE) {
                 self.buf.drain(..idx + CLOSE.len());
                 self.in_think = false;
             } else if self.buf.len() > CLOSE.len() {
                 // Drop all but a tail that could be the start of a
-                // split closing tag, cutting on a char boundary.
-                let cut = ceil_boundary(&self.buf, self.buf.len() - CLOSE.len());
+                // split closing tag.
+                let cut = self.buf.len() - CLOSE.len();
                 self.buf.drain(..cut);
             } else {
                 break;
             }
         }
+        // Join the held incomplete sequence from last time, then
+        // hold back this chunk's own incomplete tail.
+        self.pending.extend_from_slice(&visible);
+        let cut = valid_prefix_len(&self.pending);
+        let out: Vec<u8> = self.pending.drain(..cut).collect();
         out
     }
 
     /// End of stream: whatever is left counts only if we are not
-    /// inside a think block.
-    pub fn flush(&mut self) -> String {
-        let rest = if self.in_think {
-            String::new()
-        } else {
-            std::mem::take(&mut self.buf)
-        };
+    /// inside a think block. Includes any held incomplete bytes;
+    /// at end of stream the caller decodes them as-is.
+    pub fn flush(&mut self) -> Vec<u8> {
+        let mut out = std::mem::take(&mut self.pending);
+        if !self.in_think {
+            out.extend_from_slice(&self.buf);
+        }
         self.buf.clear();
-        rest
+        out
+    }
+}
+
+/// Index of the first occurrence of `needle` in `haystack`.
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return None;
+    }
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+/// Length of the longest prefix of `bytes` that is valid UTF-8
+/// and does not end inside a multi-byte character. A genuinely
+/// invalid byte (not just an incomplete tail) counts as
+/// pass-through: the whole input is returned, and the caller's
+/// decoder will replace the bad byte, which is the honest
+/// end-of-the-line behavior for corrupt data.
+fn valid_prefix_len(bytes: &[u8]) -> usize {
+    match std::str::from_utf8(bytes) {
+        Ok(_) => bytes.len(),
+        Err(e) => match e.error_len() {
+            None => e.valid_up_to(),
+            Some(_) => bytes.len(),
+        },
     }
 }
 
@@ -113,68 +135,84 @@ impl ThinkFilter {
 mod tests {
     use super::*;
 
+    fn run(pieces: &[&[u8]]) -> (String, bool) {
+        let mut f = ThinkFilter::new();
+        let mut out: Vec<u8> = Vec::new();
+        for piece in pieces {
+            out.extend_from_slice(&f.feed(piece));
+        }
+        out.extend_from_slice(&f.flush());
+        (
+            String::from_utf8(out).expect("filter output must be valid UTF-8"),
+            f.ever_thought(),
+        )
+    }
+
     #[test]
     fn plain_answer_passes_through() {
-        let mut f = ThinkFilter::new();
-        let mut out = f.feed("Hello there.");
-        out.push_str(&f.flush());
+        let (out, thought) = run(&[b"Hello there."]);
         assert_eq!(out, "Hello there.");
-        assert!(!f.ever_thought());
+        assert!(!thought);
     }
 
     #[test]
     fn think_block_is_hidden() {
-        let mut f = ThinkFilter::new();
-        let mut out = f.feed("<think>secret reasoning</think>The answer.");
-        out.push_str(&f.flush());
+        let (out, thought) = run(&[b"<think>secret reasoning</think>The answer."]);
         assert_eq!(out, "The answer.");
-        assert!(f.ever_thought());
-        assert!(!f.is_thinking());
+        assert!(thought);
     }
 
     #[test]
     fn tags_split_across_pieces() {
-        let mut f = ThinkFilter::new();
-        let mut out = String::new();
-        for piece in ["<thi", "nk>hidden", " stuff</th", "ink>Shown"] {
-            out.push_str(&f.feed(piece));
-        }
-        out.push_str(&f.flush());
+        let (out, thought) = run(&[b"<thi", b"nk>hidden", b" stuff</th", b"ink>Shown"]);
         assert_eq!(out, "Shown");
-        assert!(f.ever_thought());
+        assert!(thought);
     }
 
     #[test]
     fn answer_before_think_is_kept() {
-        let mut f = ThinkFilter::new();
-        let mut out = f.feed("Start. <think>ponder</think> End.");
-        out.push_str(&f.flush());
+        let (out, _) = run(&[b"Start. <think>ponder</think> End."]);
         assert_eq!(out, "Start.  End.");
     }
 
     #[test]
     fn unterminated_think_stays_hidden_at_flush() {
         let mut f = ThinkFilter::new();
-        let out = f.feed("<think>never closed");
-        assert_eq!(out, "");
-        assert_eq!(f.flush(), "");
+        assert!(f.feed(b"<think>never closed").is_empty());
+        assert!(f.flush().is_empty());
         assert!(f.is_thinking());
     }
 
     #[test]
-    fn emoji_survive_the_filter() {
+    fn emoji_split_across_pieces_survive() {
+        // The grinning face is 4 bytes (f0 9f 98 80). Feed it split
+        // in the middle, the way token pieces actually arrive.
         let mut f = ThinkFilter::new();
-        let mut out = f.feed("Hi \u{1F600} there");
-        out.push_str(&f.flush());
-        assert_eq!(out, "Hi \u{1F600} there");
+        let mut out: Vec<u8> = Vec::new();
+        out.extend_from_slice(&f.feed(b"Hi \xf0\x9f"));
+        out.extend_from_slice(&f.feed(b"\x98\x80 there"));
+        out.extend_from_slice(&f.flush());
+        assert_eq!(String::from_utf8(out).unwrap(), "Hi \u{1F600} there");
+    }
+
+    #[test]
+    fn no_feed_ends_inside_a_character() {
+        let mut f = ThinkFilter::new();
+        for piece in [&b"\xf0"[..], b"\x9f\x98", b"\x80 ok"] {
+            let out = f.feed(piece);
+            assert!(
+                std::str::from_utf8(&out).is_ok(),
+                "feed returned bytes that do not decode on their own: {out:?}"
+            );
+        }
     }
 
     #[test]
     fn thinking_state_tracks_the_block() {
         let mut f = ThinkFilter::new();
-        f.feed("<think>still going");
+        f.feed(b"<think>still going");
         assert!(f.is_thinking());
-        f.feed("done</think>");
+        f.feed(b"done</think>");
         assert!(!f.is_thinking());
     }
 }

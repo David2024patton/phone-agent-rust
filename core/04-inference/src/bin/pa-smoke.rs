@@ -34,25 +34,25 @@ fn main() {
     };
     let mut filter = ThinkFilter::new();
     let mut stdout = std::io::stdout().lock();
-    let mut visible = String::new();
+    let mut visible: Vec<u8> = Vec::new();
     let ok = session.generate(
         prompt.as_bytes(),
         128,
         &settings,
         &step,
         &mut |piece: &[u8]| {
-            let text = String::from_utf8_lossy(piece).into_owned();
-            let add = filter.feed(&text);
-            visible.push_str(&add);
-            let _ = write!(stdout, "{add}");
+            let add = filter.feed(piece);
+            visible.extend_from_slice(&add);
+            let _ = stdout.write_all(&add);
             let _ = stdout.flush();
         },
     );
     let tail = filter.flush();
-    visible.push_str(&tail);
-    let _ = write!(stdout, "{tail}");
+    visible.extend_from_slice(&tail);
+    let _ = stdout.write_all(&tail);
     let _ = stdout.flush();
     println!();
+    let visible = String::from_utf8_lossy(&visible).into_owned();
     if ok && !visible.trim().is_empty() {
         println!("reply: {}", visible.trim());
         println!("SMOKE OK");

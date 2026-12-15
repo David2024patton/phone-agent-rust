@@ -98,7 +98,7 @@ impl Session {
         step: &dyn Fn(&str),
         on_piece: &mut dyn FnMut(&[u8]),
     ) -> bool {
-        let formatted = self.format_prompt(user_text, settings);
+        let formatted = crate::prompt::format_prompt(self.model, user_text, settings);
         let prompt: &[u8] = if formatted.is_empty() {
             user_text
         } else {
@@ -166,7 +166,10 @@ impl Session {
         // settings standing in for its literals.
         let smpl = unsafe {
             let s = sys::llama_sampler_chain_init(sys::llama_sampler_chain_default_params());
-            sys::llama_sampler_chain_add(s, sys::llama_sampler_init_top_k(settings.sampler_top_k as i32));
+            sys::llama_sampler_chain_add(
+                s,
+                sys::llama_sampler_init_top_k(settings.sampler_top_k as i32),
+            );
             sys::llama_sampler_chain_add(
                 s,
                 sys::llama_sampler_init_top_p(settings.sampler_top_p as f32, 1),
@@ -187,7 +190,7 @@ impl Session {
             if unsafe { sys::llama_vocab_is_eog(self.vocab, t) } {
                 break;
             }
-            if let Some(piece) = self.token_piece(t) {
+            if let Some(piece) = crate::prompt::token_piece(self.vocab, t) {
                 on_piece(&piece);
             }
             batch.n_tokens = 0;
@@ -203,91 +206,6 @@ impl Session {
         }
         step("idle, last generate finished");
         true
-    }
-
-    /// Apply the model's own chat template (system + user,
-    /// generation prompt on). Returns an empty vector when the
-    /// model has no template or the text cannot be a C string, so
-    /// the caller falls back to the raw user text, as the bridge
-    /// did.
-    fn format_prompt(&self, user_text: &[u8], settings: &Settings) -> Vec<u8> {
-        let tmpl = unsafe { sys::llama_model_chat_template(self.model, std::ptr::null()) };
-        if tmpl.is_null() {
-            return Vec::new();
-        }
-        let (Ok(system), Ok(user)) = (
-            CString::new(settings.system_prompt.as_str()),
-            CString::new(user_text),
-        ) else {
-            return Vec::new();
-        };
-        let msgs = [
-            sys::LlamaChatMessage {
-                role: c"system".as_ptr(),
-                content: system.as_ptr(),
-            },
-            sys::LlamaChatMessage {
-                role: c"user".as_ptr(),
-                content: user.as_ptr(),
-            },
-        ];
-        let need = unsafe {
-            sys::llama_chat_apply_template(tmpl, msgs.as_ptr(), 2, true, std::ptr::null_mut(), 0)
-        };
-        if need <= 0 {
-            return Vec::new();
-        }
-        let mut buf = vec![0u8; need as usize];
-        let written = unsafe {
-            sys::llama_chat_apply_template(
-                tmpl,
-                msgs.as_ptr(),
-                2,
-                true,
-                buf.as_mut_ptr() as *mut std::ffi::c_char,
-                need,
-            )
-        };
-        if written <= 0 {
-            return Vec::new();
-        }
-        // The bridge read the buffer back as a C string.
-        let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-        buf.truncate(end);
-        buf
-    }
-
-    /// Render one token to its piece bytes.
-    fn token_piece(&self, token: sys::LlamaToken) -> Option<Vec<u8>> {
-        let mut buf = vec![0u8; 256];
-        let mut n = unsafe {
-            sys::llama_token_to_piece(
-                self.vocab,
-                token,
-                buf.as_mut_ptr() as *mut std::ffi::c_char,
-                buf.len() as i32,
-                0,
-                true,
-            )
-        };
-        if n < 0 {
-            buf.resize((-n) as usize, 0);
-            n = unsafe {
-                sys::llama_token_to_piece(
-                    self.vocab,
-                    token,
-                    buf.as_mut_ptr() as *mut std::ffi::c_char,
-                    buf.len() as i32,
-                    0,
-                    true,
-                )
-            };
-            if n < 0 {
-                return None;
-            }
-        }
-        buf.truncate(n as usize);
-        Some(buf)
     }
 }
 
@@ -306,7 +224,12 @@ impl Drop for Session {
 
 /// Append one token to the batch, mirroring the bridge's push
 /// lambda: one sequence, id 0, with the given logits flag.
-fn batch_push(batch: &mut sys::LlamaBatch, token: sys::LlamaToken, pos: sys::LlamaPos, logits: bool) {
+fn batch_push(
+    batch: &mut sys::LlamaBatch,
+    token: sys::LlamaToken,
+    pos: sys::LlamaPos,
+    logits: bool,
+) {
     let i = batch.n_tokens as usize;
     unsafe {
         *batch.token.add(i) = token;
