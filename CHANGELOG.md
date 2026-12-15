@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.3.0 (build 4) - 2026-12-15
+- Self-update: the app checks the public feed in
+  David2024patton/phone-agent-releases (version.json), downloads
+  newer builds in the background with resume, and offers a one-tap
+  install (Android still asks the user to confirm). No credential
+  inside the app; the source repo stays private.
+- Real version numbers now: versionCode 4, versionName 0.3.0,
+  stamped by build.sh from app-android/VERSION.
+- app-android/release.sh publishes a build to the feed in one run.
+
 ## 0.2.1 (build 3) - 2026-12-15
 - Download moved to a foreground service with a wake lock: it
   keeps downloading with the screen off (David's first run died on

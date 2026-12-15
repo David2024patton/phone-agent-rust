@@ -34,9 +34,11 @@ cp "$LLAMA_BIN"/libllama.so "$LLAMA_BIN"/libggml.so \
    "$OUT/lib/arm64-v8a/"
 
 echo "== aapt2 link"
+. "$APP/VERSION"
 "$BT/aapt2" link -o "$OUT/app-unaligned.apk" \
     -I "$PLATFORM" \
     --manifest "$APP/AndroidManifest.xml" \
+    --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
     --min-sdk-version 29 --target-sdk-version 34
 
 echo "== javac"

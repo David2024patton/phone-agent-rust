@@ -34,6 +34,26 @@ public class MainActivity extends Activity {
     private LlamaBridge bridge;
     private boolean modelReady = false;
     private boolean busy = false;
+    private Updater updater;
+    private Button installUpdateBtn;
+    private File pendingUpdateApk;
+
+    private void runUpdateCheck() {
+        updater = new Updater(this, new Updater.Callback() {
+            @Override public void onStatus(String msg) { setStatus(msg); }
+            @Override public void onUpToDate() {
+                diag("update check: up to date");
+            }
+            @Override public void onUpdateReady(File apk, String versionName) {
+                diag("update ready: " + versionName + " at " + apk.getAbsolutePath());
+                pendingUpdateApk = apk;
+                installUpdateBtn.setText("Install update " + versionName);
+                installUpdateBtn.setVisibility(View.VISIBLE);
+                setStatus("Update " + versionName + " downloaded. Tap Install update.");
+            }
+        });
+        updater.check();
+    }
 
     // Diagnostics: every step and failure lands in diag.log on the
     // phone. The Share button sends it wherever David picks. The
@@ -100,6 +120,25 @@ public class MainActivity extends Activity {
         });
         root.addView(shareBtn);
 
+        Button checkUpdateBtn = new Button(this);
+        checkUpdateBtn.setText("Check for updates");
+        checkUpdateBtn.setOnClickListener(v -> {
+            setStatus("Checking for updates...");
+            runUpdateCheck();
+        });
+        root.addView(checkUpdateBtn);
+
+        installUpdateBtn = new Button(this);
+        installUpdateBtn.setText("Install update");
+        installUpdateBtn.setVisibility(View.GONE);
+        installUpdateBtn.setOnClickListener(v -> {
+            if (pendingUpdateApk != null && updater != null) {
+                diag("installing update from " + pendingUpdateApk.getAbsolutePath());
+                updater.install(pendingUpdateApk);
+            }
+        });
+        root.addView(installUpdateBtn);
+
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
         progress.setVisibility(View.GONE);
@@ -153,6 +192,9 @@ public class MainActivity extends Activity {
 
         dlBtn.setOnClickListener(v -> startDownload());
         sendBtn.setOnClickListener(v -> sendMessage());
+
+        diag("auto update check on start");
+        runUpdateCheck();
     }
 
     private File modelFile() {
