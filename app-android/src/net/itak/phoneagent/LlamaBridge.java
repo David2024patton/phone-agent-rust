@@ -26,6 +26,7 @@ public class LlamaBridge {
         if (listener != null) listener.onPiece(piece);
     }
 
+    public native void nativeSetDiagPath(String path);
     public native boolean nativeLoad(String modelPath, int nCtx, int nThreads);
     public native boolean nativeGenerate(String prompt, int maxTokens);
     public native void nativeFree();

@@ -15,6 +15,11 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * Phase 1 quick build: download the model inside the app, load it,
@@ -37,9 +42,45 @@ public class MainActivity extends Activity {
     private boolean modelReady = false;
     private boolean busy = false;
 
+    // Diagnostics: every step and failure lands in diag.log on the
+    // phone. The Share button sends it wherever David picks. The
+    // native bridge keeps last-step.txt current, including a CRASH
+    // note if the engine itself dies.
+    private File diagFile() { return new File(getFilesDir(), "diag.log"); }
+    private File stepFile() { return new File(getFilesDir(), "last-step.txt"); }
+
+    private void diag(String msg) {
+        try {
+            String ts = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+            String line = ts + " " + msg + "\n";
+            try (FileOutputStream fos = new FileOutputStream(diagFile(), true)) {
+                fos.write(line.getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private String readFile(File f) {
+        try {
+            return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            diag("JAVA CRASH: " + e);
+            android.os.Process.killProcess(android.os.Process.myPid());
+        });
+        diag("app start, android " + android.os.Build.VERSION.RELEASE
+            + ", device " + android.os.Build.MODEL);
+        String lastStep = readFile(stepFile());
+        if (lastStep.startsWith("CRASH")) {
+            diag("previous run: " + lastStep);
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -53,6 +94,18 @@ public class MainActivity extends Activity {
         dlBtn = new Button(this);
         dlBtn.setText("Download model (2.7 GB)");
         root.addView(dlBtn);
+
+        Button shareBtn = new Button(this);
+        shareBtn.setText("Share debug log");
+        shareBtn.setOnClickListener(v -> {
+            String body = "Last step: " + readFile(stepFile()) + "\n\n" + readFile(diagFile());
+            android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Phone Agent debug log");
+            send.putExtra(android.content.Intent.EXTRA_TEXT, body);
+            startActivity(android.content.Intent.createChooser(send, "Send debug log"));
+        });
+        root.addView(shareBtn);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
@@ -81,6 +134,9 @@ public class MainActivity extends Activity {
         setContentView(root);
 
         File model = modelFile();
+        if (lastStep.startsWith("CRASH")) {
+            setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log button sends me the details.");
+        }
         if (model.exists() && model.length() > 1_000_000_000L) {
             dlBtn.setVisibility(View.GONE);
             setStatus("Model on phone. Loading it...");
@@ -109,6 +165,7 @@ public class MainActivity extends Activity {
     }
 
     private void downloadModel() {
+        diag("download start");
         dlBtn.setEnabled(false);
         progress.setVisibility(View.VISIBLE);
         new Thread(() -> {
@@ -150,6 +207,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (!tmp.renameTo(out)) throw new Exception("rename failed");
+                diag("download done, bytes=" + out.length());
                 runOnUiThread(() -> {
                     progress.setVisibility(View.GONE);
                     dlBtn.setVisibility(View.GONE);
@@ -157,6 +215,7 @@ public class MainActivity extends Activity {
                 });
                 loadModel();
             } catch (Exception e) {
+                diag("download FAILED: " + e);
                 setStatus("Download failed: " + e.getMessage());
                 runOnUiThread(() -> {
                     dlBtn.setEnabled(true);
@@ -167,15 +226,19 @@ public class MainActivity extends Activity {
     }
 
     private void loadModel() {
+        diag("load start");
         new Thread(() -> {
             try {
                 bridge = new LlamaBridge();
+                bridge.nativeSetDiagPath(stepFile().getAbsolutePath());
                 boolean ok = bridge.nativeLoad(modelFile().getAbsolutePath(), 4096, 4);
+                diag("load result ok=" + ok);
                 modelReady = ok;
                 setStatus(ok ? "Ready. The brain is on this phone now. Say hello."
                              : "Model failed to load.");
                 runOnUiThread(() -> sendBtn.setEnabled(ok));
             } catch (Throwable t) {
+                diag("load ERROR: " + t);
                 setStatus("Load error: " + t.getMessage());
             }
         }).start();
@@ -191,7 +254,9 @@ public class MainActivity extends Activity {
         append("\n\nYou: " + text + "\nPhone: ");
         bridge.setTokenListener(piece -> append(piece));
         new Thread(() -> {
+            diag("generate start, chars=" + text.length());
             boolean ok = bridge.nativeGenerate(text, 512);
+            diag("generate result ok=" + ok);
             if (!ok) append("\n[generation failed]");
             busy = false;
             runOnUiThread(() -> sendBtn.setEnabled(true));

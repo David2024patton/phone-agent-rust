@@ -5,7 +5,55 @@
 #include <string>
 #include <vector>
 #include <cstring>
+#include <cstdio>
+#include <csignal>
+#include <fcntl.h>
+#include <unistd.h>
 #include "llama.h"
+
+// Diagnostics: the bridge keeps a step marker file current (loading,
+// decoding, generating token N). A signal handler leaves a last-words
+// note if the native side dies, so the next launch can say where it
+// stopped. The Java shell owns the log file and the share button.
+static char g_step[160] = "bridge not started";
+static char g_step_path[512] = "";
+
+static void write_step_file(const char * text) {
+    if (!g_step_path[0]) return;
+    FILE * f = fopen(g_step_path, "w");
+    if (!f) return;
+    fputs(text, f);
+    fclose(f);
+}
+
+static void set_step(const char * s) {
+    snprintf(g_step, sizeof(g_step), "%s", s);
+    write_step_file(g_step);
+}
+
+static void crash_handler(int sig) {
+    char buf[256];
+    int n = snprintf(buf, sizeof(buf), "CRASH signal %d during: %s", sig, g_step);
+    if (g_step_path[0]) {
+        int fd = open(g_step_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd >= 0) { (void) !write(fd, buf, n); close(fd); }
+    }
+    _exit(128 + sig);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_net_itak_phoneagent_LlamaBridge_nativeSetDiagPath(JNIEnv * env, jobject, jstring jpath) {
+    const char * path = env->GetStringUTFChars(jpath, nullptr);
+    snprintf(g_step_path, sizeof(g_step_path), "%s", path);
+    env->ReleaseStringUTFChars(jpath, path);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = crash_handler;
+    sigaction(SIGSEGV, &sa, nullptr);
+    sigaction(SIGABRT, &sa, nullptr);
+    sigaction(SIGBUS, &sa, nullptr);
+    set_step("bridge ready");
+}
 
 static llama_model * g_model = nullptr;
 static llama_context * g_ctx = nullptr;
@@ -26,11 +74,12 @@ static std::string token_piece(llama_token t) {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_net_itak_phoneagent_LlamaBridge_nativeLoad(JNIEnv * env, jobject, jstring jpath, jint n_ctx, jint n_threads) {
     if (!g_backend_ready) { llama_backend_init(); g_backend_ready = true; }
+    set_step("loading model");
     const char * path = env->GetStringUTFChars(jpath, nullptr);
     llama_model_params mp = llama_model_default_params();
     g_model = llama_model_load_from_file(path, mp);
     env->ReleaseStringUTFChars(jpath, path);
-    if (!g_model) return JNI_FALSE;
+    if (!g_model) { set_step("model load FAILED"); return JNI_FALSE; }
     g_vocab = llama_model_get_vocab(g_model);
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = (uint32_t) n_ctx;
@@ -38,7 +87,8 @@ Java_net_itak_phoneagent_LlamaBridge_nativeLoad(JNIEnv * env, jobject, jstring j
     cp.n_threads = n_threads;
     cp.n_threads_batch = n_threads;
     g_ctx = llama_init_from_model(g_model, cp);
-    if (!g_ctx) return JNI_FALSE;
+    if (!g_ctx) { set_step("context create FAILED"); return JNI_FALSE; }
+    set_step("model loaded, idle");
     return JNI_TRUE;
 }
 
@@ -76,6 +126,7 @@ Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(JNIEnv * env, jobject self, 
     tokens.resize(n_tok);
 
     llama_memory_clear(llama_get_memory(g_ctx), true);
+    set_step("decoding prompt");
     llama_batch batch = llama_batch_init(512, 0, 1);
     auto push = [&](llama_token t, llama_pos pos, bool logits) {
         int i = batch.n_tokens;
@@ -102,6 +153,11 @@ Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(JNIEnv * env, jobject self, 
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(1234));
 
     for (int k = 0; k < max_tokens; k++) {
+        if (k % 32 == 0) {
+            char s[160];
+            snprintf(s, sizeof(s), "generating, token %d", k);
+            set_step(s);
+        }
         llama_token t = llama_sampler_sample(smpl, g_ctx, -1);
         if (llama_vocab_is_eog(g_vocab, t)) break;
         std::string piece = token_piece(t);
@@ -114,6 +170,7 @@ Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(JNIEnv * env, jobject self, 
     }
     llama_sampler_free(smpl);
     llama_batch_free(batch);
+    set_step("idle, last generate finished");
     return JNI_TRUE;
 }
 
