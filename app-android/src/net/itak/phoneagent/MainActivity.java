@@ -40,6 +40,11 @@ public class MainActivity extends Activity {
     private ModelCatalog.Entry selected;
     private LinearLayout chooser;
     private Button chooseBtn;
+    private Button pulseBtn;
+    private volatile boolean animating = false;
+    private boolean animRunning = false;
+    private int animDots = 0;
+    private String replyBase = "";
 
     private void runUpdateCheck() {
         updater = new Updater(this, new Updater.Callback() {
@@ -141,6 +146,17 @@ public class MainActivity extends Activity {
         });
         root.addView(checkUpdateBtn);
 
+        pulseBtn = new Button(this);
+        pulseBtn.setOnClickListener(v -> {
+            boolean on = !Telemetry.isOn(this);
+            Telemetry.setOn(this, on);
+            pulseBtn.setText("Auto pulse: " + (on ? "ON" : "OFF"));
+            diag("pulse switch set to " + on);
+            if (on) Telemetry.send(this, "pulse_on");
+        });
+        pulseBtn.setText("Auto pulse: " + (Telemetry.isOn(this) ? "ON" : "OFF"));
+        root.addView(pulseBtn);
+
         installUpdateBtn = new Button(this);
         installUpdateBtn.setText("Install update");
         installUpdateBtn.setVisibility(View.GONE);
@@ -213,6 +229,23 @@ public class MainActivity extends Activity {
 
         diag("auto update check on start");
         runUpdateCheck();
+
+        Telemetry.send(this, "app_start");
+        startHeartbeat();
+    }
+
+    // A thin alive-pulse on a named interval while the app is open.
+    // Telemetry.send is a no-op while the switch is off.
+    private boolean heartbeatStarted = false;
+    private void startHeartbeat() {
+        if (heartbeatStarted) return;
+        heartbeatStarted = true;
+        status.postDelayed(new Runnable() {
+            @Override public void run() {
+                Telemetry.send(MainActivity.this, "pulse");
+                status.postDelayed(this, AppConfig.HEARTBEAT_MS);
+            }
+        }, AppConfig.HEARTBEAT_MS);
     }
 
     private File modelFile() {
@@ -370,14 +403,44 @@ public class MainActivity extends Activity {
                 boolean ok = bridge.nativeLoad(modelFile().getAbsolutePath(), 4096, 4);
                 diag("load result ok=" + ok);
                 modelReady = ok;
+                Telemetry.send(this, ok ? "load_ok" : "load_error");
                 setStatus(ok ? "Ready. The brain is on this phone now. Say hello."
                              : "Model failed to load.");
                 runOnUiThread(() -> sendBtn.setEnabled(ok));
             } catch (Throwable t) {
                 diag("load ERROR: " + t);
+                Telemetry.send(this, "load_error");
                 setStatus("Load error: " + t.getMessage());
             }
         }).start();
+    }
+
+    // The thinking animation: animated dots in the status line
+    // while the model is inside its think block (or has not
+    // produced any visible answer yet). The think text itself
+    // never reaches the transcript.
+    private void startThinkAnim() {
+        if (animRunning) return;
+        animRunning = true;
+        animating = true;
+        animDots = 0;
+        status.post(new Runnable() {
+            @Override public void run() {
+                if (!animating) { animRunning = false; return; }
+                StringBuilder sb = new StringBuilder("Thinking");
+                for (int i = 0; i < animDots % 4; i++) sb.append('.');
+                animDots++;
+                status.setText(sb.toString());
+                status.postDelayed(this, 400);
+            }
+        });
+    }
+
+    private void stopThinkAnim() { animating = false; }
+
+    private void renderReply(StringBuilder visible) {
+        transcript.setText(replyBase + visible.toString());
+        scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
     }
 
     private void sendMessage() {
@@ -387,15 +450,42 @@ public class MainActivity extends Activity {
         input.setText("");
         busy = true;
         sendBtn.setEnabled(false);
-        append("\n\nYou: " + text + "\nPhone: ");
-        bridge.setTokenListener(piece -> append(piece));
+        replyBase = transcript.getText().toString()
+            + "\n\nYou: " + text + "\nPhone: ";
+        transcript.setText(replyBase);
+        scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
+
+        ThinkFilter filter = new ThinkFilter();
+        StringBuilder visible = new StringBuilder();
+        java.util.concurrent.atomic.AtomicBoolean firstVisible = new java.util.concurrent.atomic.AtomicBoolean(false);
+        bridge.setTokenListener(piece -> {
+            String add = filter.feed(piece);
+            if (!add.isEmpty()) {
+                visible.append(add);
+                if (firstVisible.compareAndSet(false, true)) {
+                    stopThinkAnim();
+                    runOnUiThread(() -> setStatus("Answering..."));
+                }
+                runOnUiThread(() -> renderReply(visible));
+            }
+        });
+        startThinkAnim();
         new Thread(() -> {
             diag("generate start, chars=" + text.length());
-            boolean ok = bridge.nativeGenerate(text, 512);
-            diag("generate result ok=" + ok);
-            if (!ok) append("\n[generation failed]");
+            boolean ok = bridge.nativeGenerate(
+                text.getBytes(StandardCharsets.UTF_8), AppConfig.MAX_TOKENS);
+            String tail = filter.flush();
+            if (!tail.isEmpty()) visible.append(tail);
+            diag("generate result ok=" + ok + ", thought=" + filter.everThought());
+            Telemetry.send(this, ok ? "generate_ok" : "generate_error");
+            runOnUiThread(() -> {
+                stopThinkAnim();
+                renderReply(visible);
+                if (!ok) transcript.append("\n[generation failed]");
+                setStatus("Ready. The brain is on this phone now. Say hello.");
+                sendBtn.setEnabled(true);
+            });
             busy = false;
-            runOnUiThread(() -> sendBtn.setEnabled(true));
         }).start();
     }
 

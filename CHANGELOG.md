@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 0.5.0 (build 8) - 2026-12-15
+- Thinking is an animation now, not text: while the model is in
+  its think block the status line cycles "Thinking." dots, the
+  think content never reaches the transcript, and the answer
+  streams in live when it starts. (ThinkFilter)
+- Emoji-safe text path: model pieces and user text cross the JNI
+  bridge as raw UTF-8 bytes. NewStringUTF speaks modified UTF-8
+  and mangles emoji; the Qwen chat template was never the issue.
+  System prompt now invites expressive replies.
+- Automatic debug pulses (Telemetry): app start, load, generate,
+  and a 60 second heartbeat send a thin JSON pulse (event, app
+  version, device, step marker, diag tail; never chat content)
+  to our own collector, https://pulse.itak.live/pulse, a small Go
+  service in a container on ubuntu-server. Store-and-forward
+  queue on the phone when the collector is unreachable. In-app
+  "Auto pulse" switch, default on. Settings live in AppConfig.
+- Answer budget 512 -> 1024 tokens (the 512 cap cut a reply off
+  mid-think on the first live test).
+
 ## 0.4.0 (build 7) - 2026-12-15
 - First-run flow in the AnythingLLM shape David sent over:
   three plain tier cards (Lightweight 0.8B 0.53 GB, Balanced

@@ -20,14 +20,18 @@ public class LlamaBridge {
         listener = l;
     }
 
-    // Called from native code for every generated piece.
+    // Called from native code for every generated piece. Pieces
+    // travel as raw UTF-8 bytes: JNI NewStringUTF speaks modified
+    // UTF-8 and mangles emoji, so bytes are the only safe road.
     @SuppressWarnings("unused")
-    private void onToken(String piece) {
-        if (listener != null) listener.onPiece(piece);
+    private void onTokenBytes(byte[] bytes) {
+        if (listener != null) {
+            listener.onPiece(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        }
     }
 
     public native void nativeSetDiagPath(String path);
     public native boolean nativeLoad(String modelPath, int nCtx, int nThreads);
-    public native boolean nativeGenerate(String prompt, int maxTokens);
+    public native boolean nativeGenerate(byte[] userTextUtf8, int maxTokens);
     public native void nativeFree();
 }

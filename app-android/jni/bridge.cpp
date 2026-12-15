@@ -93,21 +93,26 @@ Java_net_itak_phoneagent_LlamaBridge_nativeLoad(JNIEnv * env, jobject, jstring j
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(JNIEnv * env, jobject self, jstring jprompt, jint max_tokens) {
+Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(JNIEnv * env, jobject self, jbyteArray juser, jint max_tokens) {
     if (!g_model || !g_ctx) return JNI_FALSE;
     jclass cls = env->GetObjectClass(self);
-    jmethodID on_token = env->GetMethodID(cls, "onToken", "(Ljava/lang/String;)V");
+    jmethodID on_token = env->GetMethodID(cls, "onTokenBytes", "([B)V");
     if (!on_token) return JNI_FALSE;
 
-    const char * prompt_raw = env->GetStringUTFChars(jprompt, nullptr);
-    std::string user_text(prompt_raw);
-    env->ReleaseStringUTFChars(jprompt, prompt_raw);
+    // User text arrives as raw UTF-8 bytes (the emoji-safe road).
+    jsize ulen = env->GetArrayLength(juser);
+    std::string user_text;
+    if (ulen > 0) {
+        std::vector<jbyte> ubuf(ulen);
+        env->GetByteArrayRegion(juser, 0, ulen, ubuf.data());
+        user_text.assign((const char *) ubuf.data(), (size_t) ulen);
+    }
 
     // Apply the model's own chat template (system + user, generation prompt on).
     std::string formatted;
     const char * tmpl = llama_model_chat_template(g_model, nullptr);
     if (tmpl) {
-        llama_chat_message msgs[2] = {{"system", "You are a helpful assistant."}, {"user", user_text.c_str()}};
+        llama_chat_message msgs[2] = {{"system", "You are a helpful assistant. Be expressive and natural; emojis are welcome when they fit the moment."}, {"user", user_text.c_str()}};
         int need = llama_chat_apply_template(tmpl, msgs, 2, true, nullptr, 0);
         if (need > 0) {
             std::vector<char> buf(need);
@@ -161,9 +166,14 @@ Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(JNIEnv * env, jobject self, 
         llama_token t = llama_sampler_sample(smpl, g_ctx, -1);
         if (llama_vocab_is_eog(g_vocab, t)) break;
         std::string piece = token_piece(t);
-        jstring js = env->NewStringUTF(piece.c_str());
-        env->CallVoidMethod(self, on_token, js);
-        env->DeleteLocalRef(js);
+        // Ship the piece as raw bytes. NewStringUTF would mangle
+        // any emoji or other non-BMP character in it.
+        jbyteArray jb = env->NewByteArray((jsize) piece.size());
+        if (jb) {
+            env->SetByteArrayRegion(jb, 0, (jsize) piece.size(), (const jbyte *) piece.data());
+            env->CallVoidMethod(self, on_token, jb);
+            env->DeleteLocalRef(jb);
+        }
         batch.n_tokens = 0;
         push(t, pos++, true);
         if (llama_decode(g_ctx, batch) != 0) break;
