@@ -1,0 +1,124 @@
+// JNI bridge between the Java shell and llama.cpp.
+// Phase 1 quick build: this C++ seam is where the Rust core
+// (04-inference) plugs in later behind the same three calls.
+#include <jni.h>
+#include <string>
+#include <vector>
+#include <cstring>
+#include "llama.h"
+
+static llama_model * g_model = nullptr;
+static llama_context * g_ctx = nullptr;
+static const llama_vocab * g_vocab = nullptr;
+static bool g_backend_ready = false;
+
+static std::string token_piece(llama_token t) {
+    char buf[256];
+    int n = llama_token_to_piece(g_vocab, t, buf, sizeof(buf), 0, true);
+    if (n < 0) {
+        std::vector<char> big(-n);
+        n = llama_token_to_piece(g_vocab, t, big.data(), (int) big.size(), 0, true);
+        return std::string(big.data(), n);
+    }
+    return std::string(buf, n);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_net_itak_phoneagent_LlamaBridge_nativeLoad(JNIEnv * env, jobject, jstring jpath, jint n_ctx, jint n_threads) {
+    if (!g_backend_ready) { llama_backend_init(); g_backend_ready = true; }
+    const char * path = env->GetStringUTFChars(jpath, nullptr);
+    llama_model_params mp = llama_model_default_params();
+    g_model = llama_model_load_from_file(path, mp);
+    env->ReleaseStringUTFChars(jpath, path);
+    if (!g_model) return JNI_FALSE;
+    g_vocab = llama_model_get_vocab(g_model);
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx = (uint32_t) n_ctx;
+    cp.n_batch = 512;
+    cp.n_threads = n_threads;
+    cp.n_threads_batch = n_threads;
+    g_ctx = llama_init_from_model(g_model, cp);
+    if (!g_ctx) return JNI_FALSE;
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(JNIEnv * env, jobject self, jstring jprompt, jint max_tokens) {
+    if (!g_model || !g_ctx) return JNI_FALSE;
+    jclass cls = env->GetObjectClass(self);
+    jmethodID on_token = env->GetMethodID(cls, "onToken", "(Ljava/lang/String;)V");
+    if (!on_token) return JNI_FALSE;
+
+    const char * prompt_raw = env->GetStringUTFChars(jprompt, nullptr);
+    std::string user_text(prompt_raw);
+    env->ReleaseStringUTFChars(jprompt, prompt_raw);
+
+    // Apply the model's own chat template (system + user, generation prompt on).
+    std::string formatted;
+    const char * tmpl = llama_model_chat_template(g_model, nullptr);
+    if (tmpl) {
+        llama_chat_message msgs[2] = {{"system", "You are a helpful assistant."}, {"user", user_text.c_str()}};
+        int need = llama_chat_apply_template(tmpl, msgs, 2, true, nullptr, 0);
+        if (need > 0) {
+            std::vector<char> buf(need);
+            llama_chat_apply_template(tmpl, msgs, 2, true, buf.data(), need);
+            formatted.assign(buf.data());
+        }
+    }
+    if (formatted.empty()) formatted = user_text;
+
+    // Tokenize.
+    int n_guess = (int) formatted.size() + 16;
+    std::vector<llama_token> tokens(n_guess);
+    int n_tok = llama_tokenize(g_vocab, formatted.c_str(), (int) formatted.size(), tokens.data(), n_guess, true, true);
+    if (n_tok < 0) { tokens.resize(-n_tok); n_tok = llama_tokenize(g_vocab, formatted.c_str(), (int) formatted.size(), tokens.data(), (int) tokens.size(), true, true); }
+    if (n_tok <= 0) return JNI_FALSE;
+    tokens.resize(n_tok);
+
+    llama_memory_clear(llama_get_memory(g_ctx), true);
+    llama_batch batch = llama_batch_init(512, 0, 1);
+    auto push = [&](llama_token t, llama_pos pos, bool logits) {
+        int i = batch.n_tokens;
+        batch.token[i] = t;
+        batch.pos[i] = pos;
+        batch.n_seq_id[i] = 1;
+        batch.seq_id[i][0] = 0;
+        batch.logits[i] = logits;
+        batch.n_tokens++;
+    };
+    int pos = 0;
+    for (size_t i = 0; i < tokens.size();) {
+        batch.n_tokens = 0;
+        size_t chunk = std::min<size_t>(512, tokens.size() - i);
+        for (size_t j = 0; j < chunk; j++) push(tokens[i + j], pos++, (i + j) == tokens.size() - 1);
+        if (llama_decode(g_ctx, batch) != 0) { llama_batch_free(batch); return JNI_FALSE; }
+        i += chunk;
+    }
+
+    llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.9f, 1));
+    llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.7f));
+    llama_sampler_chain_add(smpl, llama_sampler_init_dist(1234));
+
+    for (int k = 0; k < max_tokens; k++) {
+        llama_token t = llama_sampler_sample(smpl, g_ctx, -1);
+        if (llama_vocab_is_eog(g_vocab, t)) break;
+        std::string piece = token_piece(t);
+        jstring js = env->NewStringUTF(piece.c_str());
+        env->CallVoidMethod(self, on_token, js);
+        env->DeleteLocalRef(js);
+        batch.n_tokens = 0;
+        push(t, pos++, true);
+        if (llama_decode(g_ctx, batch) != 0) break;
+    }
+    llama_sampler_free(smpl);
+    llama_batch_free(batch);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_net_itak_phoneagent_LlamaBridge_nativeFree(JNIEnv *, jobject) {
+    if (g_ctx) { llama_free(g_ctx); g_ctx = nullptr; }
+    if (g_model) { llama_model_free(g_model); g_model = nullptr; }
+}

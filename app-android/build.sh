@@ -1,0 +1,69 @@
+#!/bin/bash
+# Phone Agent manual APK build. No Gradle.
+# Needs: llama.cpp already cross-compiled into ../../build/llama-android
+# (see docs/RUNBOOK.md in this repo). Run: bash build.sh
+set -e
+
+APP="$HOME/workspace/phone-agent-rust/repo/app-android"
+TOOLING="$HOME/workspace/tooling"
+SDK="$TOOLING/android-sdk"
+NDK="$TOOLING/android-ndk-r27c"
+LLAMA_SRC="$HOME/workspace/phone-agent-rust/build/llama.cpp"
+LLAMA_BIN="$HOME/workspace/phone-agent-rust/build/llama-android/bin"
+
+JDK="$(ls -d "$TOOLING"/jdk-17* 2>/dev/null | head -1)"
+export JAVA_HOME="$JDK"
+export PATH="$JDK/bin:$PATH"
+
+BT="$SDK/build-tools/34.0.0"
+PLATFORM="$SDK/platforms/android-34/android.jar"
+CXX="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++"
+
+OUT="$APP/build"
+rm -rf "$OUT"
+mkdir -p "$OUT/classes" "$OUT/lib/arm64-v8a"
+
+echo "== JNI bridge"
+"$CXX" -O2 -fPIC -shared \
+    -I"$LLAMA_SRC/include" -I"$LLAMA_SRC/ggml/include" \
+    "$APP/jni/bridge.cpp" \
+    -L"$LLAMA_BIN" -lllama -lggml -lggml-cpu -lggml-base -ldl -lm \
+    -o "$OUT/lib/arm64-v8a/libphoneagent.so"
+cp "$LLAMA_BIN"/libllama.so "$LLAMA_BIN"/libggml.so \
+   "$LLAMA_BIN"/libggml-cpu.so "$LLAMA_BIN"/libggml-base.so \
+   "$OUT/lib/arm64-v8a/"
+
+echo "== aapt2 link"
+"$BT/aapt2" link -o "$OUT/app-unaligned.apk" \
+    -I "$PLATFORM" \
+    --manifest "$APP/AndroidManifest.xml" \
+    --min-sdk-version 29 --target-sdk-version 34
+
+echo "== javac"
+javac -source 8 -target 8 -cp "$PLATFORM" -d "$OUT/classes" \
+    "$APP"/src/net/itak/phoneagent/*.java
+
+echo "== d8"
+"$BT/d8" --lib "$PLATFORM" --output "$OUT" "$OUT"/classes/net/itak/phoneagent/*.class
+
+echo "== package libs and dex"
+cd "$OUT"
+zip -q app-unaligned.apk classes.dex
+zip -q -0 app-unaligned.apk lib/arm64-v8a/*.so
+cd - > /dev/null
+
+echo "== zipalign and sign"
+"$BT/zipalign" -f 4 "$OUT/app-unaligned.apk" "$OUT/app-aligned.apk"
+if [ ! -f "$APP/phoneagent.keystore" ]; then
+    keytool -genkeypair -keystore "$APP/phoneagent.keystore" \
+        -alias phoneagent -keyalg RSA -keysize 2048 -validity 10000 \
+        -storepass android -keypass android -dname "CN=Phone Agent"
+fi
+"$BT/apksigner" sign --ks "$APP/phoneagent.keystore" \
+    --ks-pass pass:android --key-pass pass:android \
+    --out "$APP/phone-agent.apk" "$OUT/app-aligned.apk"
+
+echo "== verify"
+"$BT/apksigner" verify --print-certs "$APP/phone-agent.apk" | head -3
+"$BT/aapt2" dump badging "$APP/phone-agent.apk" | head -3
+ls -la "$APP/phone-agent.apk"
