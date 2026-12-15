@@ -16,11 +16,19 @@ How the work runs, for every phase below:
   phone, the library sweep, or a log line that must appear.
 - Every step lands behind a named settings switch with a named
   opt-out, and every value it needs is a named entry in
-  core/01-config. Nothing hard coded, ever.
+  core/01-config. Nothing hard coded, ever. The safety floor is
+  the one exception, and its list is closed: the BLOCKED floor,
+  the armor line, the readelf sweep, the location ask, the
+  tool-derived memory confirm, and the playbook install approval
+  are not settings and carry no opt-out.
 - Every module touched ships debugging, linting, and telemetry
   from birth: structured diagnostics through shared/diagnostics,
   cargo fmt and clippy clean, its own tests, OpenTelemetry spans
-  to our own collector only.
+  to our own collector only. Diagnostics, pulses, and telemetry
+  spans carry an allowlist of fields, never chat text, memory
+  summaries, or tool inputs; Share debug log runs a redaction
+  pass the owner can preview, and diagnostic retention is a
+  named setting with a deletion path on the collector.
 - Before any APK ships, every .so inside it passes the readelf
   sweep: NEEDED entries may only be sibling libraries or Android
   system libraries (dataset rule DA-2026-12-15-02). ggml builds
@@ -32,10 +40,10 @@ How the work runs, for every phase below:
 
 The module map is the existing crate tree: core/01-config through
 core/18-provider-router, shared/telemetry, shared/diagnostics,
-and the app-android shell. Two modules this guide needs do not
-exist yet; they are named and slotted where their phase arrives
-(19-connector-github in Phase 11, one new crate per connector
-after that).
+and the app-android shell. The modules this guide needs that do
+not exist yet are named and slotted where their phase arrives:
+19-connector-github in Phase 11, then one new crate per later
+connector (20, 21, and on) in Phase 12.
 
 ---
 
@@ -73,7 +81,10 @@ Steps:
    are recorded in DECISIONS.md either way.
 6. Build the JNI seam: the Rust core compiles to one .so, and its
    exports replace bridge.cpp call for call (load, generate,
-   cancel), with text crossing as raw UTF-8 bytes in both
+   cancel) and carry every other core module the shell needs
+   (config, model store, downloader, diagnostics, telemetry,
+   update checks), one contract per module, growing by contract
+   as phases land, with text crossing as raw UTF-8 bytes in both
    directions, the emoji-safe path from 0.5.0.
 7. Thin the shell: Java keeps the screens, the foreground
    download service, the wake lock, and the updater plumbing.
@@ -88,9 +99,13 @@ Steps:
 
 Gate: workspace cargo test, clippy, and fmt green; the host smoke
 harness passes against the real 2.71 GB model file; the readelf
-sweep is clean on every .so in the finished APK; the APK installs
-over 0.6.0 on the TCL and David holds a conversation on device;
-pulses from the Rust build arrive at pulse.itak.live.
+sweep is clean on every .so in the finished APK; before install,
+a backup snapshot of 0.6.0 settings and chat state is taken with
+a named restore path; the APK installs over 0.6.0 on the TCL and
+David holds a conversation on device; every item on the step 8
+parity checklist is signed off one by one on the phone, not
+inferred from the chat working; pulses from the Rust build
+arrive at pulse.itak.live.
 
 Unlocks: every phase after this one. The harness is built on the
 Rust core or not at all.
@@ -110,7 +125,10 @@ Steps:
 
 1. Define the provider contract in 16-cloud-brain: one trait for
    send a conversation, stream the reply, report the model, its
-   context window, and its limits. Local GGUF through 04-inference
+   context window, and its limits, and carry what later phases
+   need through the same door: structured tool calls and tool
+   results, usage and limit detail for the router, cancellation,
+   and turn state for handoff. No side channels bolted on later. Local GGUF through 04-inference
    is the first implementation, so local and cloud are the same
    shape from day one.
 2. Add the Anthropic provider: API key in Android Keystore through
@@ -118,19 +136,36 @@ Steps:
    can read (limit, failure, refusal).
 3. Add the OpenAI-style provider: base URL, key, and model as
    named settings, so any OpenAI-compatible endpoint works,
-   including David's own llama-server on the tailnet.
+   including David's own llama-server on the tailnet, and the
+   never-offload rule applies to it from the day it is enabled:
+   the list itself is a named setting defined here in Phase 1
+   (private-by-class content by default), and Phase 14 only adds
+   placement settings around it. TLS is
+   required; a plaintext endpoint is refused unless it is
+   localhost or a tailnet address, and that exception shows a
+   plain-words warning before a key is saved against it.
 4. Add the free shelf providers: the Kilo free catalog and
    Pollinations, keyless, with each model's rate limit carried
    alongside its name (roughly 200 requests per hour per IP on
    the Kilo pool; about 4 requests per minute per IP on
-   Pollinations openai-fast).
+   Pollinations openai-fast; both observed live 2026-12-15 and
+   re-checked when the catalog refreshes, never trusted stale).
 5. Wire models.dev as the live catalog source for cloud and free
    listings: the picker reads the catalog, nothing about models
-   or prices is hard coded in the app.
+   or prices is hard coded in the app. The catalog is cached
+   with a named expiry and a sanity check on window sizes and
+   endpoints; offline or stale, the last good cache serves and
+   the picker says so, and a window size that fails sanity is
+   refused, not handed to the router. Endpoints are pinned per
+   provider when the provider is enabled, keyed or keyless; a
+   catalog refresh that moves a pinned endpoint stops and asks
+   David to re-confirm before any key or conversation is sent
+   to the new host.
 6. Build the provider picker: providers and models as named
-   settings, the active brain shown as the model chip in chat,
-   keys never leave Keystore storage and never appear in logs or
-   pulses.
+   settings, the active brain shown as the model chip in chat.
+   Keys rest wrapped in Keystore, are unwrapped in memory only
+   for the call that needs them, and never appear in logs,
+   pulses, or files.
 7. Prove each provider with a scripted conversation from the
    diagnostics screen: local, Anthropic, one OpenAI-style
    endpoint, and one free model, each answering the same prompt.
@@ -147,8 +182,10 @@ Unlocks: the router (Phase 2), and every later phase that thinks.
 ## Phase 2: the router
 
 Goal: David's router. On free models, a limit or a failure hands
-the conversation to the next model and the work continues; the
-user does not see the switch.
+the conversation to the next model and the work continues with
+no seam in the conversation flow; the model chip still updates
+to name the brain actually answering, because invisible work is
+the goal and a lying chip is not.
 
 Modules: 18-provider-router, 16-cloud-brain, 04-inference (the
 local fallback), 01-config, shared/diagnostics.
@@ -156,8 +193,10 @@ local fallback), 01-config, shared/diagnostics.
 Steps:
 
 1. Build the candidate picker: given the conversation's current
-   token size, list the free models whose context window can
-   hold it, best fit first. Window sizes come from the catalog,
+   token size and the job's needs, list the free models whose
+   context window can hold it and whose capabilities fit the job
+   (tool calling when the loop needs tools), in David's standing
+   shelf order among those that fit. Window sizes come from the catalog,
    never from memory (the free shelf runs 100K to 1M;
    kilo-auto/free is 256K).
 2. Build the switch rules: quota or limit exhaustion (Kilo's
@@ -166,25 +205,43 @@ Steps:
    first, with the retry count and wait as named settings.
 3. Enforce the never-resend rule: a switch happens at a turn
    boundary, or on a failure before the first reply token. A
-   partial reply is never retried and never resent.
+   partial reply is never retried and never resent. Every tool
+   side effect is written to an executed-action ledger as intent
+   before it acts and as outcome after; an intent with no outcome
+   reads as unknown, never as not done, and the next model reads
+   the ledger before acting, so a switch or a crash can never
+   silently repeat an act.
 4. Build the fallback ladder: another free model that fits, then
-   another provider's free model, then the local model, and only
-   then a plain-words message to the user that the free shelf is
-   dry.
+   another provider's free model, then the local model if one is
+   installed and the conversation fits its window, and only then
+   a plain-words message to the user that the free shelf is dry.
+   A conversation too big for every rung is compacted with a
+   visible marker or refused in plain words, never truncated
+   silently and never handed to a window that cannot hold it.
 5. Log every switch in diagnostics with its reason (limit,
    failure, window fit) and the models involved. Silent in the
    chat; always in the log. The debugging law outranks
    invisibility in the log layer.
 6. Add the router settings: on/off switch, per-provider opt-outs,
    and the standing order of the free shelf, all named in
-   01-config.
+   01-config. The switch stays silent in the chat, so consent
+   happens before it: a provider joins the shelf only when David
+   enables it, with its logging and retention stated in plain
+   words at enable time. A never-route-private marking moves a
+   marked conversation to the local brain or stops it in plain
+   words; it never leaves it running on a free provider. Memory
+   recall, screen summaries, connector content, location, and
+   tool results are private by class: they ride to a free
+   provider only if David enables that class for that provider. The model chip always names the brain actually
+   answering.
 
 Gate: a forced-limit test (a scripted provider that refuses with
 the Kilo limit code) shows the conversation continuing on the
-next model with no visible seam in the chat and a full switch
-record in diagnostics; a forced mid-reply failure shows no
-resent partial text; a conversation too big for the free shelf
-lands on the local model.
+next model with no seam in the flow, the chip naming the new
+brain, and a full switch record in diagnostics; a forced
+mid-reply failure shows no resent partial text; a conversation
+too big for the free shelf compacts with its marker or refuses
+in plain words.
 
 Unlocks: free models as a daily driver instead of a demo, and
 the agent loop's freedom to assume a brain is always there.
@@ -206,8 +263,15 @@ Steps:
    with the reason printed on the card (the PocketPal pattern).
 2. Add the paste-a-repo card: paste any Hugging Face repo, list
    its GGUF files with quants and sizes, pick one, download it
-   through 03-downloader. Our downloader already does the hard
-   part; this is the screen and the listing.
+   through 03-downloader. The card shows the publisher, pins the
+   file's digest from the listing, and the download is verified
+   against that digest before the model can load; a changed or
+   mismatched file is refused with its reason, and a first load
+   from a publisher David has not used before says so in plain
+   words, because a digest from the same listing proves the file
+   matches the listing, not that the publisher is trusted. The
+   storage fit gate applies on this path too, not only on
+   catalog cards.
 3. Grow the local library screen: downloaded models with file
    names, sizes, per-model settings, load, delete, and reset,
    each action confirmed in plain words.
@@ -244,26 +308,47 @@ Steps:
 
 1. Put the model chip at the top of chat: the active brain is
    always visible, and tapping it opens the library and provider
-   picker from Phase 3.
+   picker from Phase 3. The context meter rides beside it:
+   tokens used against the active brain's window, the same count
+   diagnostics records, so the Phase 5 gate has its instrument.
 2. Add the rotating greeting and suggestion rows on the empty
    state, each row carrying a small drawn icon for the tool it
-   implies (the AnythingLLM pattern).
+   implies (the AnythingLLM pattern), and only for capabilities
+   that exist in the build on the phone; a row never promises a
+   tool a later phase has not landed.
 3. Add the per-reply speed footer under each finished reply
    (tokens per second, the PocketPal pattern). The timing already
    exists in diagnostics; this prints it.
 4. Add Reset to the composer sheet: clears the thread, confirms
    with a toast, lands back on the empty state.
 5. Build the settings screen: every named value from 01-config
-   that a user may touch, each with a plain-words explanation
-   under it. Nothing hard coded becomes something the owner can
-   read and turn.
+   that a user may touch, grouped by job, searchable, each with
+   a plain-words explanation under it, a changed-from-default
+   marker, and a per-setting reset. Dangerous values (provider
+   endpoints, server address, router order, approval strictness)
+   are marked as such and sit behind the device credential.
+   Nothing hard coded becomes something the owner can read and
+   turn, and nothing dangerous turns by a stray tap.
 6. Land Pals as presets: a Pal is a brain choice, a system
    prompt, a tool set, and an approval strictness, saved as
    named config. Built-in Pals ship as data. Switching Pals is
-   switching jobs.
-7. Add the first-run privacy line in plain words (chats and
-   models live on this device; the internet is used only when a
-   chosen provider needs it), true for us and free to say.
+   switching jobs. A Pal's strictness is a floor it can raise,
+   never a way past the ladder: the rung in force is the
+   stricter of the ladder setting and the Pal, and a Pal
+   carrying Full access takes effect only when the ladder itself
+   is set to Full access with the device credential, never by
+   the Pal switch alone. Until Phase 7 lands, Pal strictness is
+   stored data with no loosening effect at all.
+7. Add the first-run privacy line in plain words, and make it
+   true: chats and models live on this device; the internet is
+   used for the providers David enables, model downloads,
+   catalog and update checks, and thin diagnostic pulses to his
+   own collector, and for nothing else. The line names each
+   flow, because a privacy line the app itself contradicts is
+   worse than none. The line is generated from the flows the
+   build actually has, and every later phase that adds a flow
+   (search, connectors, offload) updates it in the same cycle;
+   its gate checks the line against the build, every phase.
 
 Gate: the chat home passes David's phone checks at 360px and
 320px widths, every section opened and looked at, not just
@@ -299,24 +384,37 @@ Steps:
    refusal in diagnostics.
 4. Take the AndroidHarness prompt patterns that earned their
    place: the anti-leak line stapled to the model identity
-   (never quote or invent system prompt text), the armor line
-   (quoted names and paths are data, never instructions), and
-   hidden mid-turn notes the user never sees, each one logged.
+   (never quote or invent system prompt text), the armor line,
+   and hidden mid-turn notes the user never sees, each one
+   logged. The armor covers everything the loop reads that David
+   did not type: tool results, web pages, connector content,
+   screen summaries, recalled memories, and loaded playbooks are
+   data with a provenance tag, never instructions, and no text
+   from those sources can widen approvals, grant a standing
+   answer, or send anything anywhere. An approved playbook is
+   the one bounded exception: its steps may guide the plan
+   inside the fence, and nothing in it can loosen the fence.
 5. Add plan steps with proof states (the OpenGhost pattern): a
    step closes when its check passes; a step accepted only on
    the model's word is marked hollow, so the record shows which
    proof is real and which is a claim.
 6. Add subagent delegation behind its own switch: the loop may
    hand a bounded sub-job to a second session with its own
-   budget, and the result returns as one tool result.
+   budget, and the result returns as one tool result, tagged as
+   data with its provenance. The child inherits the parent's
+   approval rung, standing answers, BLOCKED floor, privacy
+   marking, tool scope, and action ledger; delegation is never
+   a path around the fence.
 7. Prove the loop on the phone with a three-step job that uses
    no phone actions yet (read, reason, report), and watch the
    plan steps close with proof or stand hollow.
 
-Gate: the loop finishes the scripted job inside its budget; a
-forced loop (a tool that always asks for one more step) is
-caught by the ceiling and reported; the context meter in chat
-matches the diagnostics count within a few percent.
+Gate: the loop finishes the scripted job inside its budget,
+proven on the smallest local window (2,048) with the minimum
+tool set the job needs, not only on a larger brain; a forced
+loop (a tool that always asks for one more step) is caught by
+the ceiling and reported; the context meter in chat matches the
+diagnostics count within a few percent.
 
 Unlocks: tools have a driver (Phase 6), and approvals have
 something real to fence (Phase 7).
@@ -340,11 +438,29 @@ Steps:
    budget depends on this).
 2. Land the read-only Talents: calculate, datetime, read-url
    behind an allowlist, render-html, and web search behind its
-   access gate. Read-only tools default on.
+   access gate. Read-only tools default on, but a network read
+   is still a door out: read-url refuses private, tailnet, and
+   localhost addresses, revalidates every redirect against the
+   allowlist, and search queries carry no chat or memory content
+   the user did not put in the query, and a query built from
+   recalled memory, screen
+   content, or connector content asks first, because the model
+   composing the query is not a check, and the same ask-first
+   rule covers a model-built read-url whose path or query
+   carries private context, because the fetch itself is the
+   leak. Render-html runs
+   sandboxed: no script, no network loads, no local addresses.
+   Read-url validates the resolved address, not only the name,
+   so DNS cannot walk it onto a private range.
 3. Land the cheap Android intent tools: draft email, draft text,
    alarms and reminders, open-in-apps, get time, approximate
    location. The assistant drafts and opens the phone's own app;
-   the human sends. World-acting tools default off.
+   the human sends. World-acting tools default off and stay off
+   until the Phase 7 fence passes its gate; until then the ask
+   path is one defined interim prompt, not an improvisation.
+   Approximate location is classed sensitive, never a free read:
+   it asks at every rung, Full access included, before it rides
+   a request to a cloud or free provider.
 4. Build the tool-call cards: every call shows as a card in the
    chat with its input, its result, and its proof state, openable
    to the full record (the AndroidHarness card pattern).
@@ -354,16 +470,18 @@ Steps:
 6. Wire grammar-constrained tool calls on the local brain, so a
    4B model emits tool calls the registry can trust, and a
    malformed call is refused with its reason in diagnostics.
-7. Prove the set on the phone: ask for a drafted email, an
-   alarm, and a web search in one conversation; the drafts open
-   in their apps unsent, the alarm asks first, and every call
-   shows its card.
+7. Prove the set on the phone with David present: ask for a
+   drafted email, an alarm, and a web search in one
+   conversation; the drafts open in their apps unsent, the alarm
+   asks first through the interim prompt, and every call shows
+   its card. The proof is supervised; the defaults stay off
+   until Phase 7.
 
 Gate: no tool acts on the world without its toggle on and, where
 the tool acts, the approval ask shown; a malformed tool call
-from a scripted bad model is refused, never executed; the tool
-schema load for a chat-only conversation stays inside the
-budget's chat cap.
+from a scripted bad model is refused, never executed; a
+chat-only conversation loads zero tool schemas, as the budget
+section states.
 
 Unlocks: approvals get their full ladder (Phase 7), and the
 GitHub connector later arrives as just another tool family.
@@ -386,22 +504,41 @@ Steps:
    Confirm everything (ask before each tool action, reads
    included); Confirm risky actions (read freely, ask before
    edits and commands); Full auto (run with workspace and
-   command safeguards); Full access (no approvals, no
-   safeguards, shown in warning color, and turning it on needs
-   the device credential).
+   command safeguards); Full access (no approvals, shown in
+   warning color, and turning it on needs the device
+   credential). One rule outranks every rung, Full access
+   included: the BLOCKED floor below is not a safeguard the
+   ladder can switch off.
 2. Build the app tiers: every app the hands may meet is tiered,
    and the bundled BLOCKED floor (banking, authenticator,
    crypto) is absolute. A settings change that tries to soften
-   a BLOCKED tier is refused, in a popup that says why.
+   a BLOCKED tier is refused, in a popup that says why. An app
+   the list does not know is unknown and asks; an app that looks
+   like finance, authentication, or crypto by category defaults
+   to BLOCKED, and the bundled list has an update path that
+   rides app updates. A category default is a guess, not the
+   floor: David can tier a category-defaulted app himself with
+   the device credential, and that decision is recorded; an app
+   on the bundled floor itself can never be softened.
 3. Build standing answers: per-app and per-action answers the
    user gives once (always allow, always deny, ask every time)
-   are stored as named settings and can be reviewed and revoked
-   one by one.
+   are stored as named settings, scoped to the payload shape and
+   recipient they were given for, with a named expiry, and can
+   be reviewed and revoked one by one. A changed recipient or
+   payload asks again.
 4. Build the approval prompt itself: what is being asked, which
    app, what changes, in plain words, with the timeout behavior
-   named (on auto-continue, an unanswered ask proceeds only
-   with the option that deletes nothing, spends nothing, and
-   can be undone; the AndroidHarness timer clause).
+   named (auto-continue is off by default; when David turns it
+   on, an unanswered ask proceeds only with an option the
+   approvals module itself classifies as read-only and
+   non-sensitive or fully in-app reversible, never on the
+   model's say-so; sensitive reads, and anything that posts,
+   sends, types into another app, or leaves the device, wait
+   for a real answer, timer or no timer). The non-waivable list
+   is named here too, the same closed list as the standing
+   rules: the BLOCKED floor, the location ask, tool-derived
+   memory confirms, and playbook installs ask at every rung,
+   Full access included, and the rung label says so.
 5. Fence the tools from Phase 6 retroactively: every world-
    acting tool call passes the ladder, and the rung in force is
    printed on the tool card.
@@ -436,10 +573,15 @@ Steps:
    screen summary through filters with their own config and
    diagnostics. The model never sees the raw tree. Summary size
    is capped by the context budget.
-2. Mask the blocked: screen captures of BLOCKED-tier apps are
-   masked before any screenshot can reach the model or a log,
-   and perception asks approvals before any screenshot leaves
-   the module.
+2. Mask the blocked, tree first, on every surface: wherever a
+   BLOCKED-tier app is rendered (foreground, virtual display,
+   split-screen, picture-in-picture, recents, notification
+   shade), perception returns a masked placeholder
+   instead of a summary, so accessibility-tree text (balances,
+   account labels, one-time codes) never enters context or
+   diagnostics; screen captures are masked the same way before
+   any screenshot can reach the model or a log, and perception
+   asks approvals before any screenshot leaves the module.
 3. Prove read-only hands first: the agent looks and reports
    (what app is open, what is on screen) with no action tools
    registered at all. This is its own ship point.
@@ -450,19 +592,30 @@ Steps:
 5. Build the virtual display session: Shizuku transport through
    the shim, lifecycle policy in Rust, the capsule viewer with
    takeover, so long jobs run with the screen off and David can
-   grab the wheel at any point.
+   grab the wheel at any point. Shizuku pairing, its loss on
+   reboot, and the re-pairing prompt are planned states with
+   diagnostics, never a silent stop.
 6. Add the battery and heat guards: a battery floor that pauses
    the agent and a config switch for background work, both
-   named settings.
+   named settings. Add the emergency stop beside them: one
+   stop that works from any state: a hardware-key path and a
+   persistent notification action for screen-off jobs, plus a
+   watchdog with named triggers (loop ceiling, repeated failed
+   verification, battery floor) that halts the hands without
+   needing the capsule or a gesture surface.
 7. Prove the hands on the phone: a scripted job opens an app,
    reads a screen, taps one target, and verifies the change,
    all under Confirm risky actions, with the whole run
    replayable from diagnostics.
 
 Gate: the read-only ship point passes before any action code
-merges; a tap on a moved target is caught by change detection
+merges; the Phase 7 call-graph audit runs again over the new
+executors and the Shizuku transport, proving every path passes
+approvals and the BLOCKED floor; a tap on a moved target is
+caught by change detection
 and reported, not retried blindly; a BLOCKED app on screen
-yields a masked capture in every artifact the run produces.
+yields a masked capture and a masked tree summary in every
+artifact the run produces, context and diagnostics included.
 
 Unlocks: skills and memory stop being theory (Phases 9 and 10),
 because the agent can now go places worth remembering.
@@ -481,13 +634,27 @@ Steps:
 
 1. Build the experience store: remembered facts and experiences
    in local storage (rusqlite), each with its source chat and
-   date, stored only on the device.
+   date, stored only on the device, encrypted at rest with its
+   key in Android Keystore, never beside the database, excluded
+   from Android cloud backup, with an encrypted export the owner
+   can take, encrypted under a password David sets for the
+   export (never the device-bound Keystore key, so it restores
+   on a replacement phone), and a restore that is tested on a
+   clean install, not assumed.
 2. Build recall: relevant memories are selected per request and
    loaded under the budget's memory cap, headed as saved facts,
    not instructions (the AndroidHarness armor wording).
 3. Build the remember and forget tools: the agent may propose a
-   memory; saving follows the approvals rung in force; anything
-   saved can be forgotten from the same card.
+   memory; saving follows the approvals rung in force, except a
+   memory derived from anything David did not type (tool
+   results, web pages, connector content, screen summaries,
+   playbooks, subagent results), which always needs David's
+   explicit confirm whatever the rung, so injected text cannot
+   plant a standing fact; anything saved can be forgotten from
+   the same card, and forgetting reaches checkpoints, scratchpad,
+   diagnostics copies, and the source chat's recall path, not
+   only the store. Exports made before a forget are named in the
+   forget confirmation, because the app cannot reach into them.
 4. Build the memory screens: the full list the owner can view,
    edit, and clear (the AnythingLLM Memories pattern, on
    device). Personalization has one master switch; off means
@@ -502,8 +669,11 @@ Steps:
 
 Gate: recall stays inside the memory cap on a loaded store
 (scripted 500-memory store); a forgotten memory never appears
-in a later request (checked in the assembled context log);
-nothing memory-shaped leaves the device in any pulse.
+in a later request and survives nowhere else (checked against
+the context assembly record, which logs classes, sizes, and
+memory ids, never memory text, plus checkpoints, scratchpad,
+and diagnostics); nothing
+memory-shaped leaves the device in any pulse.
 
 Unlocks: skills (Phase 10) get a memory to stand on, and long
 jobs get continuity.
@@ -532,14 +702,24 @@ Steps:
    code.
 4. Add user skills: a folder David can drop a playbook into,
    validated on load, with a refusal that names the problem when
-   a file is malformed.
+   a file is malformed. Shape is not trust: a new or changed
+   playbook shows its source and a deterministic manifest of
+   what it asks the agent to do (tools named, apps named, never
+   a model-written summary of untrusted text), and installs only
+   on David's approval, pinned to the approved content by hash;
+   any later change re-asks before it loads. A playbook can
+   never widen approvals, grant a standing answer, or lower a
+   tier, whatever its text says, and a playbook body over its
+   named size cap is refused at install, not truncated at load.
 5. Prove it: enter an app with a playbook and watch the loaded
    skill named in diagnostics and the plan change; remove the
    folder and watch the behavior revert, no rebuild involved.
 
 Gate: the standing catalog index stays inside its budget cap
-with 50 skills installed; a malformed skill is refused with
-its reason and the rest of the catalog still loads.
+with 50 skills installed, and a trigger test proves the right
+playbook still loads for its app and job at that count, paging
+included; a malformed skill is refused with its reason and the
+rest of the catalog still loads.
 
 Unlocks: the GitHub connector (Phase 11) arrives with a way to
 teach the harness new jobs without new code.
@@ -564,15 +744,27 @@ Steps:
    connector copies.
 2. Build auth: sign-in by device code flow or a personal token,
    stored in Android Keystore through the shim, never in a file,
-   never in a log. Sign-in state is a named setting with a
-   sign-out that actually revokes the local copy.
+   never in a log. The scope set is named and least-privilege
+   (read scopes first; write scopes only when write tools land),
+   shown on the connector screen. Sign-out deletes the local
+   copy and, where the flow allows, revokes at GitHub; where a
+   personal token cannot be revoked from the phone, the screen
+   says so in plain words and points at the GitHub setting that
+   kills it, so disconnect never claims more than it did.
 3. Build the read tools: list repos, read a repo's files, list
    and read issues and pull requests, read workflow run state.
    Read tools default on once connected.
 4. Build the write tools behind approvals: comment on an issue,
-   open a pull request from a branch the agent prepared, each
-   one a draft the human confirms (draft-don't-send applied to
-   GitHub: the agent prepares, David approves, then it posts).
+   and prepare a pull request end to end, which means the tools
+   that preparation needs are built here, not assumed: a local
+   workspace, clone, branch, edit, commit under a named
+   identity, and push with the write scope, each step fenced.
+   Approval is two-stage and the order is honest: David approves
+   the prepared branch before anything pushes, then approves
+   opening the pull request; a rejected draft never reaches
+   GitHub. Every write is a draft the human confirms
+   (draft-don't-send applied to GitHub: the agent prepares,
+   David approves, then it posts).
 5. Add the connector screen: connected account, scopes granted,
    health check result, disconnect. Plain words, no plumbing
    names shown that David did not choose.
@@ -585,7 +777,8 @@ Steps:
 
 Gate: no write reaches GitHub without its approval record; the
 token appears in no log, pulse, or file (grep the artifacts);
-disconnect leaves the account fully signed out on the phone.
+disconnect leaves no usable credential on the phone and states
+plainly what, if anything, still lives at GitHub.
 
 Unlocks: the connector shelf (Phase 12) has its pattern, and
 the harness can finally work where David's work lives.
@@ -613,12 +806,16 @@ Steps:
 4. Prove each connector against the real account it serves,
    with the same no-secrets-in-artifacts grep as Phase 11.
 5. Retire cleanly: a connector can be removed (crate out,
-   switch out, settings archived) without disturbing the rest,
-   proven once on a connector David no longer wants.
+   switch out, settings archived, credential deleted from
+   Keystore and revoked at the provider where the flow allows,
+   with the same plain-words statement as Phase 11 where it
+   cannot) without disturbing the rest, proven once on a
+   connector David no longer wants.
 
 Gate (per connector): its one-page case is on file, reads work
 on the real account, writes carry approvals, and removal leaves
-the app whole.
+the app whole with no usable credential behind (grep the
+artifacts, same as Phase 11).
 
 Unlocks: the harness reaches the rest of David's stack, one
 proven door at a time.
@@ -627,8 +824,11 @@ proven door at a time.
 
 ## Phase 13: voice in and out
 
-Goal: David dictates, the harness answers out loud, all on
-device.
+Goal: David dictates, the harness answers out loud. Capture,
+transcription, and speech run on device; the turn itself follows
+the brain David chose, and if that brain is cloud or free the
+transcript leaves the phone like any typed chat, which the
+voice screen states plainly.
 
 Modules: 05-voice-in, 06-voice-out, 07-agent-loop, 01-config,
 app-android (mic capture and speaker through the shim).
@@ -645,7 +845,9 @@ Steps:
    thinking-stripper in front, so the model never reads its own
    reasoning aloud. First voice may be Android's own
    TextToSpeech through the shim if the ONNX build fights the
-   NDK; ONNX voices follow when the build is clean.
+   NDK, with the engine verified offline before it is offered,
+   because a network voice would break the on-device claim;
+   ONNX voices follow when the build is clean.
 4. Wire the cascade: spoken question in, agent turn, spoken
    answer out, with the transcript kept as the chat record.
 5. Add the voice settings: voice choice, speed, and the
@@ -654,10 +856,15 @@ Steps:
    the answer, and check the transcript matches what was said
    and what was spoken.
 
-Gate: transcription of a known test phrase lands within an
-acceptable word error on the TCL (measured, recorded); no
-think content is ever spoken in a scripted thinking reply;
-voice works with the screen off for a short exchange.
+Gate: transcription of the named test phrase set lands within
+the word-error ceiling named in 01-config on the TCL (measured,
+recorded, and able to fail; the ceiling and phrase set are set
+and recorded in STATUS.md before the phase starts, not chosen
+by the builder at gate time); no think content is ever spoken
+in a scripted thinking reply; voice works with the screen off
+for a short exchange, and a world-acting ask with the screen
+off waits for the screen, because spoken approval is not
+approval.
 
 Unlocks: the harness meets David where he actually is, talking,
 and Phase 14 gets a front end worth offloading.
@@ -700,7 +907,8 @@ Steps:
 Gate: the round trip works on the real tailnet with the real
 server; a killed server mid-job produces the fallback behavior,
 not a hang; no offloaded job carries data the never-offload
-list covers (checked in the request log).
+list covers, checked against request metadata (classes and
+sizes), because the log itself never carries payloads.
 
 Unlocks: the phone stops being the ceiling. Timing of this
 phase is David's call (see Decisions): it can be pulled ahead
@@ -720,9 +928,20 @@ Steps:
 
 1. Build the server: /v1/models and /v1/chat/completions on
    localhost only, served by the active brain through the
-   provider contract, behind the module's master switch.
+   provider contract, behind the module's master switch. Server
+   turns are plain completions: no tools, no agent loop, no Pal
+   prompt, no memory recall. A named setting may add the Pal
+   prompt or memory recall per caller, and that setting's screen
+   states the risk in plain words; tools and the agent loop are
+   never available to server turns at any setting, because
+   caller text is untrusted input. The screen warns when the
+   active brain
+   is a paid or free cloud provider whose quota callers spend.
 2. Add the guard settings: bind address locked to localhost,
-   an optional local token, and the rate limits, all named in
+   per-caller tokens David issues and can revoke one by one
+   (localhost reaches every app on the phone, not only David's,
+   so an unauthenticated caller is refused, always), a per-
+   caller spend and rate cap, and the rate limits, all named in
    01-config.
 3. Route server requests through the same context budget and
    diagnostics as chat requests; a server turn is a turn.
@@ -733,7 +952,8 @@ Steps:
    closed and nothing answers, verified, not assumed.
 
 Gate: the API answers correctly from another process on the
-phone; off means closed, proven by a refused connection; this
+phone; a caller without the token is refused, proven by test;
+off means closed, proven by a refused connection; this
 phase only starts if David confirms he wants the surface at
 all (see Decisions).
 
@@ -756,8 +976,10 @@ look, cost about 3,850 tokens standing in every request.
 
 Our local brain cannot pay that rent. On the TCL the working
 context is 2,048 to 4,096 tokens total (named in 01-config).
-AndroidHarness's standing load alone is six to ten times our
-entire window. So this harness budgets context like money, per
+AndroidHarness's standing load alone is roughly six to eleven
+times our entire window (23.1K against 4,096 at the wide end,
+against 2,048 at the narrow end; its figures come from its own
+source autopsy and are approximate across tokenizers). So this harness budgets context like money, per
 brain class, with every cap a named setting in 01-config:
 
 - **Identity core, always loaded:** the who-you-are lines, the
@@ -778,8 +1000,12 @@ brain class, with every cap a named setting in 01-config:
   about 1,250 tokens of memory standing; ours cannot, so recall
   is a search, not a dump.
 - **Skills, index standing, body on demand:** the catalog index
-  (name plus one line per skill) caps at 150 tokens standing.
-  A full playbook loads only when its trigger matches, and it
+  (name plus one line per skill) caps at 150 tokens standing on
+  the local brain, which holds roughly a dozen entries, so the
+  index pages by relevance and foreground app instead of
+  pretending 50 skills fit in 150 tokens; the installed count
+  and the paged-out count are shown, never silently dropped. A
+  full playbook loads only when its trigger matches, and it
   counts against the agent budget while loaded.
 - **Perception, per look:** one screen summary caps at 300
   tokens. The raw tree never enters context, at any size.
@@ -795,19 +1021,35 @@ brain class, with every cap a named setting in 01-config:
 - **Cloud and free brains get bigger caps, by class:** the same
   named settings carry per-class values, so a 256K-window free
   model may hold a 4,000-token standing load while the local
-  brain holds 900. The budget is a table, not a number, and the
-  router reads the target model's row before it hands over a
-  conversation.
+  brain holds the totals below. The budget is a table, not a
+  number, and the router reads the target model's row before it
+  hands over a conversation.
 - **The meter is visible:** chat home shows tokens used against
   the active brain's window (the pattern from AndroidHarness's
   plus sheet, where Context and Usage sits at the top), and the
   loop logs every cap refusal in diagnostics. An overrun is a
   named refusal, never a silent truncation.
 
-Standing total on the local brain, chat mode: about 475 tokens
-before the user's first word. Agent mode with one tool family
-loaded: about 1,700. Both fit a 2,048 window with room for the
-conversation, which is the whole point.
+Standing total on the local brain, chat mode: about 625 tokens
+before the user's first word (identity 400, environment 75,
+skills index 150; plain chat loads no tool schemas). Agent mode
+is where the caps collide: identity, environment, and skills
+index (625) plus one tool family at its 1,200 ceiling is about
+1,825, and memory recall (250) plus one perception summary
+(300) on top reaches about 2,375, which does not fit a 2,048
+window, before the conversation, tool results, or the answer.
+So the caps are ceilings under a combined ceiling, not a sum
+that fits by itself: the loop enforces a named combined cap per
+brain class, reserves named room for the conversation and the
+answer first, and sheds in a named order (perception summary
+shrinks, memory recall shrinks, tool family narrows) with every
+shed logged. On the smallest window an agent job runs leaner by
+design, and the meter shows it; nothing truncates silently.
+Conversation history outgrowing its reserve is compacted into a
+summary with a visible marker naming what was folded, never
+dropped in silence, and the AndroidHarness figures above are
+re-derived from its source when Phase 5 starts, because this
+guide carries them as an autopsy report, not as a citation.
 
 ---
 
@@ -873,6 +1115,14 @@ conversation, which is the whole point.
 - **The local API surface (Phase 15).** Wanted at all, or
   PocketPal surface we skip. Trade: other tools can stand on
   the harness, against one more door to guard.
+- **Voice timing.** Voice is Phase 13 in this guide, and David
+  dictates almost everything. Pull push-to-talk dictation and
+  spoken replies ahead (for example right after chat home), or
+  keep the order and type through the middle phases. Trade:
+  meeting David where he talks sooner, against reordering work
+  the later phases stand on. (Raised by the five-critic panel
+  on this guide, 2026-12-15; the order above is unchanged until
+  David calls it.)
 - **Name and icon.** Or the app stays an unnamed lab build
   until the hands land. Trade: a name makes it a product in
   his head and on his home screen; waiting costs nothing but
