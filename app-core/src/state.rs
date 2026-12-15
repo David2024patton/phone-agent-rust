@@ -1,0 +1,164 @@
+//! Global app state for the Android core.
+//!
+//! One `AppState` lives in a `OnceLock<Mutex<..>>`: the files
+//! dir, the loaded settings, the diagnostic log, the telemetry
+//! handle, the Android-side facts (app version, device, Android
+//! release), and whether the last generate produced a think
+//! block. The inference session lives in its own slot beside it.
+//!
+//! The step-text mirror at the bottom mirrors the C bridge
+//! (`app-android/jni/bridge.cpp`): plain static byte buffers for
+//! the step file path and the current step text, written with
+//! plain unsynchronized writes, so the crash handler can read
+//! them from inside a signal handler exactly like the C code
+//! read its `g_step` / `g_step_path` globals.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+
+use pa_config::Settings;
+use pa_diagnostics::DiagLog;
+use pa_inference::Session;
+use pa_telemetry::Telemetry;
+
+/// Everything the JNI exports share, built once at setup.
+pub struct AppState {
+    /// The app files dir; every other path hangs off this.
+    pub files_dir: PathBuf,
+    /// Settings loaded from `files_dir/settings.json`.
+    pub settings: Settings,
+    /// The on-device diagnostic log rooted at `files_dir`.
+    pub diag: DiagLog,
+    /// Telemetry rooted at `files_dir`, driven by `settings`.
+    pub telemetry: Telemetry,
+    /// App version name, from the Java shell at setup.
+    pub app_version: String,
+    /// Device model string, from the Java shell at setup.
+    pub device: String,
+    /// Android release string, from the Java shell at setup.
+    pub android_release: String,
+    /// Whether the most recent generate saw a think block.
+    pub last_thought: bool,
+}
+
+static STATE: OnceLock<Mutex<AppState>> = OnceLock::new();
+
+/// The one inference session slot. `Session` holds raw llama.cpp
+/// pointers, so it is not `Send` on its own; every access goes
+/// through this mutex and the session is only ever used on the
+/// calling thread while the lock is held, exactly like the C
+/// bridge's globals were only touched from JNI calls.
+pub struct SessionSlot(Mutex<Option<Session>>);
+
+// SAFETY: the mutex serializes all access, and the session is
+// never moved to or used from another thread outside the lock.
+unsafe impl Sync for SessionSlot {}
+
+/// The global session slot: `None` until a model loads.
+pub static SESSION: SessionSlot = SessionSlot(Mutex::new(None));
+
+impl SessionSlot {
+    /// Lock the slot. A poisoned lock still yields its contents;
+    /// a dead generate must not wedge every later call.
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Session>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Build a state rooted at `files_dir`, loading settings from
+/// `files_dir/settings.json` (defaults when the file is absent
+/// or unreadable, per pa-config).
+fn build_state(
+    files_dir: PathBuf,
+    utc_offset_secs: i64,
+    app_version: String,
+    device: String,
+    android_release: String,
+) -> AppState {
+    let settings = Settings::load_or_default(&files_dir.join("settings.json"));
+    AppState {
+        diag: DiagLog::new(files_dir.clone(), utc_offset_secs),
+        telemetry: Telemetry::new(files_dir.clone(), settings.clone()),
+        files_dir,
+        settings,
+        app_version,
+        device,
+        android_release,
+        last_thought: false,
+    }
+}
+
+/// Full init from `Core.nativeSetup`. Idempotent: the first call
+/// builds the state; a later call refreshes the settings, diag,
+/// telemetry, and Android facts in place (keeping
+/// `last_thought`), so both the activity and the download
+/// service can call setup on start, as the Java `Core.setup`
+/// documents.
+pub fn init_full(
+    files_dir: PathBuf,
+    utc_offset_secs: i64,
+    app_version: String,
+    device: String,
+    android_release: String,
+) {
+    let fresh = build_state(
+        files_dir,
+        utc_offset_secs,
+        app_version,
+        device,
+        android_release,
+    );
+    match STATE.get() {
+        None => {
+            let _ = STATE.set(Mutex::new(fresh));
+        }
+        Some(lock) => {
+            let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let last_thought = guard.last_thought;
+            *guard = AppState {
+                last_thought,
+                ..fresh
+            };
+        }
+    }
+}
+
+/// Init from `LlamaBridge.nativeSetDiagPath`, which may run
+/// before `nativeSetup`: settings defaults load (offset 0, empty
+/// Android facts) and a later `init_full` fills the rest in.
+/// A no-op when the state already exists.
+pub fn ensure_init(files_dir: PathBuf) {
+    if STATE.get().is_none() {
+        let state = build_state(files_dir, 0, String::new(), String::new(), String::new());
+        let _ = STATE.set(Mutex::new(state));
+    }
+}
+
+/// Run `f` against the state when it exists; returns whether it
+/// ran. JNI exports that need the state treat "not set up" as a
+/// plain no-op or a default answer, never a panic.
+pub fn with_state<R>(f: impl FnOnce(&mut AppState) -> R) -> Option<R> {
+    let lock = STATE.get()?;
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    Some(f(&mut guard))
+}
+
+/// The current settings, or plain defaults when setup has not
+/// run yet (the C bridge ran on compiled-in values the same way).
+pub fn settings_or_default() -> Settings {
+    with_state(|s| s.settings.clone()).unwrap_or_default()
+}
+
+/// Append one line to the diagnostic log when setup has run.
+pub fn diag_log(msg: &str) {
+    with_state(|s| s.diag.log(msg));
+}
+
+/// Record whether the last generate produced a think block.
+pub fn set_last_thought(thought: bool) {
+    with_state(|s| s.last_thought = thought);
+}
+
+/// The step mirror and crash handlers live in `crate::step_mirror`;
+/// they are re-exported here so call sites read as one state surface.
+pub use crate::step_mirror::{install_crash_handlers, set_step, set_step_path};

@@ -23,12 +23,20 @@ OUT="$APP/build"
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/lib/arm64-v8a"
 
-echo "== JNI bridge"
-"$CXX" -O2 -fPIC -shared -static-libstdc++ \
-    -I"$LLAMA_SRC/include" -I"$LLAMA_SRC/ggml/include" \
-    "$APP/jni/bridge.cpp" \
-    -L"$LLAMA_BIN" -lllama -lggml -lggml-cpu -lggml-base -ldl -lm \
-    -o "$OUT/lib/arm64-v8a/libphoneagent.so"
+echo "== Rust core (app-core cdylib replaces the old C++ JNI bridge)"
+export PATH="$HOME/.cargo/bin:$PATH"
+export TMPDIR="$HOME/workspace/phone-agent-rust/scratch/tmp"
+mkdir -p "$TMPDIR"
+LLVM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+CARGO_TARGET_DIR="$HOME/workspace/phone-agent-rust/scratch/target-app-core" \
+CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LLVM/aarch64-linux-android29-clang" \
+CC_aarch64_linux_android="$LLVM/aarch64-linux-android29-clang" \
+AR_aarch64_linux_android="$LLVM/llvm-ar" \
+PA_LLAMA_LIB_DIR="$LLAMA_BIN" \
+    cargo build --manifest-path "$APP/../Cargo.toml" \
+        -p pa-android-core --target aarch64-linux-android --release
+cp "$HOME/workspace/phone-agent-rust/scratch/target-app-core/aarch64-linux-android/release/libphoneagent.so" \
+   "$OUT/lib/arm64-v8a/"
 cp "$LLAMA_BIN"/libllama.so "$LLAMA_BIN"/libggml.so \
    "$LLAMA_BIN"/libggml-cpu.so "$LLAMA_BIN"/libggml-base.so \
    "$OUT/lib/arm64-v8a/"

@@ -10,18 +10,24 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
-import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
  * Phase 1 quick build: download the model inside the app, load it,
  * hold a streaming chat on the phone itself. Nothing leaves the
  * device after the one download.
+ *
+ * This activity is only UI and Android platform calls. All logic
+ * (settings, pulses, the model catalog, downloads, updates) lives
+ * in the Rust core behind Core.
  */
 public class MainActivity extends Activity {
     private TextView status;
@@ -37,7 +43,8 @@ public class MainActivity extends Activity {
     private Updater updater;
     private Button installUpdateBtn;
     private File pendingUpdateApk;
-    private ModelCatalog.Entry selected;
+    private ModelEntry selected;
+    private final List<ModelEntry> models = new ArrayList<>();
     private LinearLayout chooser;
     private Button chooseBtn;
     private Button pulseBtn;
@@ -64,20 +71,14 @@ public class MainActivity extends Activity {
     }
 
     // Diagnostics: every step and failure lands in diag.log on the
-    // phone. The Share button sends it wherever David picks. The
-    // native bridge keeps last-step.txt current, including a CRASH
-    // note if the engine itself dies.
+    // phone (written by the Rust core). The Share button sends it
+    // wherever David picks. The native bridge keeps last-step.txt
+    // current, including a CRASH note if the engine itself dies.
     private File diagFile() { return new File(getFilesDir(), "diag.log"); }
     private File stepFile() { return new File(getFilesDir(), "last-step.txt"); }
 
     private void diag(String msg) {
-        try {
-            String ts = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
-            String line = ts + " " + msg + "\n";
-            try (FileOutputStream fos = new FileOutputStream(diagFile(), true)) {
-                fos.write(line.getBytes(StandardCharsets.UTF_8));
-            }
-        } catch (Exception ignored) {}
+        Core.nativeDiag(msg);
     }
 
     private String readFile(File f) {
@@ -88,8 +89,46 @@ public class MainActivity extends Activity {
         }
     }
 
+    // The model catalog, fit verdicts, and the recommended flag all
+    // come from the Rust core as JSON. Java keeps only the parsed
+    // holders for rendering.
+    private void loadModels() {
+        models.clear();
+        try {
+            String json = Core.nativeChooserJson(totalRamBytes());
+            if (json == null || json.trim().isEmpty()) return;
+            JSONArray arr = null;
+            String trimmed = json.trim();
+            if (trimmed.startsWith("[")) {
+                arr = new JSONArray(trimmed);
+            } else {
+                JSONObject obj = new JSONObject(trimmed);
+                arr = obj.optJSONArray("models");
+                if (arr == null) arr = obj.optJSONArray("entries");
+                if (arr == null) arr = obj.optJSONArray("chooser");
+            }
+            if (arr == null) return;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                models.add(new ModelEntry(
+                    o.optString("id", ""),
+                    o.optString("title", ""),
+                    o.optString("blurb", ""),
+                    o.optString("url", ""),
+                    o.optString("fileName", ""),
+                    o.optLong("bytes", 0),
+                    o.optString("sizeText", ""),
+                    o.optString("fit", ""),
+                    o.optBoolean("recommended", false)));
+            }
+        } catch (Exception e) {
+            diag("chooser parse failed: " + e);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        Core.setup(this);
         super.onCreate(savedInstanceState);
 
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
@@ -102,6 +141,8 @@ public class MainActivity extends Activity {
         if (lastStep.startsWith("CRASH")) {
             diag("previous run: " + lastStep);
         }
+
+        loadModels();
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -148,13 +189,13 @@ public class MainActivity extends Activity {
 
         pulseBtn = new Button(this);
         pulseBtn.setOnClickListener(v -> {
-            boolean on = !Telemetry.isOn(this);
-            Telemetry.setOn(this, on);
+            boolean on = !Core.nativePulseIsOn();
+            Core.nativePulseSetOn(on);
             pulseBtn.setText("Auto pulse: " + (on ? "ON" : "OFF"));
             diag("pulse switch set to " + on);
-            if (on) Telemetry.send(this, "pulse_on");
+            if (on) Core.nativePulse("pulse_on");
         });
-        pulseBtn.setText("Auto pulse: " + (Telemetry.isOn(this) ? "ON" : "OFF"));
+        pulseBtn.setText("Auto pulse: " + (Core.nativePulseIsOn() ? "ON" : "OFF"));
         root.addView(pulseBtn);
 
         installUpdateBtn = new Button(this);
@@ -230,62 +271,54 @@ public class MainActivity extends Activity {
         diag("auto update check on start");
         runUpdateCheck();
 
-        Telemetry.send(this, "app_start");
+        Core.nativePulse("app_start");
         startHeartbeat();
     }
 
     // A thin alive-pulse on a named interval while the app is open.
-    // Telemetry.send is a no-op while the switch is off.
+    // Core.nativePulse is a no-op while the switch is off.
     private boolean heartbeatStarted = false;
     private void startHeartbeat() {
         if (heartbeatStarted) return;
         heartbeatStarted = true;
         status.postDelayed(new Runnable() {
             @Override public void run() {
-                Telemetry.send(MainActivity.this, "pulse");
-                status.postDelayed(this, AppConfig.HEARTBEAT_MS);
+                Core.nativePulse("pulse");
+                status.postDelayed(this, Core.nativeHeartbeatMs());
             }
-        }, AppConfig.HEARTBEAT_MS);
+        }, Core.nativeHeartbeatMs());
     }
 
     private File modelFile() {
         return new File(getFilesDir(),
-            selected != null ? selected.fileName : ModelRef.FILE_NAME);
+            selected != null ? selected.fileName : "unused");
     }
 
-    // Pick the model to use from what is already on the phone: the
-    // saved choice first, then any complete download (biggest
-    // first), then any partial download to resume.
+    // Pick the model to use from what is already on the phone. The
+    // Rust core resolves the saved choice against what is actually
+    // downloaded (complete files first, then a partial to resume)
+    // and hands back the winning file name, or "" for none.
     private void resolveSelection() {
         String saved = getPreferences(MODE_PRIVATE).getString("model_file", null);
-        if (saved != null) {
-            ModelCatalog.Entry e = ModelCatalog.byFileName(saved);
-            if (e != null) {
-                File f = new File(getFilesDir(), e.fileName);
-                File p = new File(getFilesDir(), e.fileName + ".part");
-                if ((f.exists() && f.length() == e.bytes) || (p.exists() && p.length() > 0)) {
+        String chosen = Core.nativeResolveSelection(saved == null ? "" : saved);
+        selected = null;
+        if (chosen != null && !chosen.isEmpty()) {
+            for (ModelEntry e : models) {
+                if (e.fileName.equals(chosen)) {
                     selected = e;
                     return;
                 }
             }
         }
-        for (int i = ModelCatalog.ALL.length - 1; i >= 0; i--) {
-            ModelCatalog.Entry e = ModelCatalog.ALL[i];
-            File f = new File(getFilesDir(), e.fileName);
-            if (f.exists() && f.length() == e.bytes) { selected = e; return; }
-        }
-        for (ModelCatalog.Entry e : ModelCatalog.ALL) {
-            File p = new File(getFilesDir(), e.fileName + ".part");
-            if (p.exists() && p.length() > 0) { selected = e; return; }
-        }
-        selected = null;
     }
 
     // First-run chooser: plain tier cards, the size stated before
     // anything downloads, and a skip door at the bottom. The menu
     // reads the phone first: it names the device and its memory,
     // marks the biggest model that fits well as Recommended, and
-    // disables models this phone cannot run.
+    // disables models this phone cannot run. The fit verdicts and
+    // the recommended flag come from the Rust core; the strings
+    // below are only the display labels for those verdicts.
     private long totalRamBytes() {
         android.app.ActivityManager am =
             (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
@@ -303,32 +336,26 @@ public class MainActivity extends Activity {
         TextView header = new TextView(this);
         header.setTextSize(15);
         header.setText("This phone: " + android.os.Build.MODEL + ", "
-            + String.format(java.util.Locale.US, "%.0f", ramGb) + " GB memory."
+            + String.format(Locale.US, "%.0f", ramGb) + " GB memory."
             + " The picks below are sized for it.");
         header.setPadding(0, 8, 0, 12);
         box.addView(header);
         diag("chooser: device " + android.os.Build.MODEL + ", ram bytes=" + ram);
 
-        // The recommended pick is the biggest model that fits well.
-        ModelCatalog.Entry recommended = null;
-        for (ModelCatalog.Entry e : ModelCatalog.ALL) {
-            if (e.bytes <= ram * AppConfig.FIT_COMFORT) recommended = e;
-        }
-
-        for (ModelCatalog.Entry e : ModelCatalog.ALL) {
+        for (ModelEntry e : models) {
             Button card = new Button(this);
             String fit;
             boolean enabled = true;
-            if (e.bytes <= ram * AppConfig.FIT_COMFORT) {
+            if ("comfort".equals(e.fit)) {
                 fit = "Fits this phone well";
-            } else if (e.bytes <= ram * AppConfig.FIT_TIGHT) {
+            } else if ("tight".equals(e.fit)) {
                 fit = "Tight on this phone, may run slow";
             } else {
                 fit = "Too big for this phone";
                 enabled = false;
             }
-            String title = e.title + (e == recommended ? "  (Recommended)" : "");
-            card.setText(title + "\n" + e.blurb + "\n" + e.sizeText() + "  -  " + fit);
+            String title = e.title + (e.recommended ? "  (Recommended)" : "");
+            card.setText(title + "\n" + e.blurb + "\n" + e.sizeText + "  -  " + fit);
             card.setEnabled(enabled);
             if (enabled) card.setOnClickListener(v -> confirmPick(e));
             box.addView(card);
@@ -352,16 +379,16 @@ public class MainActivity extends Activity {
         chooseBtn.setVisibility(View.GONE);
     }
 
-    private void confirmPick(ModelCatalog.Entry e) {
+    private void confirmPick(ModelEntry e) {
         new android.app.AlertDialog.Builder(this)
             .setTitle("Download model?")
-            .setMessage("This will download the model to your device. It is " + e.sizeText() + " in size.")
+            .setMessage("This will download the model to your device. It is " + e.sizeText + " in size.")
             .setPositiveButton("Continue with download", (d, w) -> {
                 selected = e;
                 getPreferences(MODE_PRIVATE).edit().putString("model_file", e.fileName).apply();
                 chooser.setVisibility(View.GONE);
                 dlBtn.setVisibility(View.VISIBLE);
-                dlBtn.setText("Download " + e.title + " (" + e.sizeText() + ")");
+                dlBtn.setText("Download " + e.title + " (" + e.sizeText + ")");
                 diag("first run: picked " + e.id);
                 startDownload();
             })
@@ -384,7 +411,7 @@ public class MainActivity extends Activity {
     private boolean loadStarted = false;
 
     private void startDownload() {
-        String fn = selected != null ? selected.fileName : ModelRef.FILE_NAME;
+        String fn = modelFile().getName();
         diag("download requested, model=" + fn + ", part bytes="
             + (new File(getFilesDir(), fn + ".part").exists()
                 ? new File(getFilesDir(), fn + ".part").length() : 0));
@@ -443,13 +470,13 @@ public class MainActivity extends Activity {
                 boolean ok = bridge.nativeLoad(modelFile().getAbsolutePath(), 4096, 4);
                 diag("load result ok=" + ok);
                 modelReady = ok;
-                Telemetry.send(this, ok ? "load_ok" : "load_error");
+                Core.nativePulse(ok ? "load_ok" : "load_error");
                 setStatus(ok ? "Ready. The brain is on this phone now. Say hello."
                              : "Model failed to load.");
                 runOnUiThread(() -> sendBtn.setEnabled(ok));
             } catch (Throwable t) {
                 diag("load ERROR: " + t);
-                Telemetry.send(this, "load_error");
+                Core.nativePulse("load_error");
                 setStatus("Load error: " + t.getMessage());
             }
         }).start();
@@ -458,7 +485,8 @@ public class MainActivity extends Activity {
     // The thinking animation: animated dots in the status line
     // while the model is inside its think block (or has not
     // produced any visible answer yet). The think text itself
-    // never reaches the transcript.
+    // never reaches the transcript: pieces arriving from the
+    // bridge are already think-filtered by the Rust core.
     private void startThinkAnim() {
         if (animRunning) return;
         animRunning = true;
@@ -495,13 +523,11 @@ public class MainActivity extends Activity {
         transcript.setText(replyBase);
         scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
 
-        ThinkFilter filter = new ThinkFilter();
         StringBuilder visible = new StringBuilder();
         java.util.concurrent.atomic.AtomicBoolean firstVisible = new java.util.concurrent.atomic.AtomicBoolean(false);
         bridge.setTokenListener(piece -> {
-            String add = filter.feed(piece);
-            if (!add.isEmpty()) {
-                visible.append(add);
+            if (!piece.isEmpty()) {
+                visible.append(piece);
                 if (firstVisible.compareAndSet(false, true)) {
                     stopThinkAnim();
                     runOnUiThread(() -> setStatus("Answering..."));
@@ -513,11 +539,9 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             diag("generate start, chars=" + text.length());
             boolean ok = bridge.nativeGenerate(
-                text.getBytes(StandardCharsets.UTF_8), AppConfig.MAX_TOKENS);
-            String tail = filter.flush();
-            if (!tail.isEmpty()) visible.append(tail);
-            diag("generate result ok=" + ok + ", thought=" + filter.everThought());
-            Telemetry.send(this, ok ? "generate_ok" : "generate_error");
+                text.getBytes(StandardCharsets.UTF_8), Core.nativeMaxTokens());
+            diag("generate result ok=" + ok + ", thought=" + Core.nativeLastGenerateThought());
+            Core.nativePulse(ok ? "generate_ok" : "generate_error");
             runOnUiThread(() -> {
                 stopThinkAnim();
                 renderReply(visible);

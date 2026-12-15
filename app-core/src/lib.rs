@@ -1,0 +1,37 @@
+//! App core: the Android cdylib (`libphoneagent.so`) for the
+//! Phone Agent Rust rebuild.
+//!
+//! This crate replaces the old C++ JNI bridge
+//! (`app-android/jni/bridge.cpp`) and exposes the ported Rust
+//! crates to the thin Java shell. It owns no logic of its own
+//! beyond wiring: settings come from pa-config, the model
+//! catalog and selection rules from pa-model-store, downloads
+//! from pa-downloader, inference sessions from pa-inference,
+//! the diagnostic log and step marker from pa-diagnostics, and
+//! telemetry pulses from pa-telemetry.
+//!
+//! File map, one job per file:
+//!
+//! - `state` holds the global app state and the inference
+//!   session slot.
+//! - `step_mirror` holds the step-text mirror and the crash
+//!   handlers, mirroring the C bridge's globals.
+//! - `poster` holds the production telemetry `Poster` (ureq).
+//! - `bridge_jni` holds the four `LlamaBridge` JNI exports.
+//! - `core_jni` holds the setup, diag, pulse, settings, and
+//!   chooser `Core` JNI exports.
+//! - `download_jni` holds the download and self-update `Core`
+//!   JNI exports.
+//! - `chooser` builds the model chooser JSON.
+//! - `update_info` parses the self-update feed JSON.
+//! - `json_help` holds small shared JNI string helpers.
+
+mod bridge_jni;
+mod chooser;
+mod core_jni;
+mod download_jni;
+mod json_help;
+mod poster;
+mod state;
+mod step_mirror;
+mod update_info;

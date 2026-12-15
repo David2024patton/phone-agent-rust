@@ -1,5 +1,23 @@
 # STATUS
 
+2026-12-15 (Rust rebuild): 0.7.0 built and published. Everything
+that is ours is Rust now: pa-config, pa-model-store, pa-downloader,
+pa-inference (hand-rolled FFI on the pinned llama.cpp 4530d1c; the
+llama_cpp crate was evaluated and rejected, it cannot load the
+qwen35 architecture), pa-diagnostics, pa-telemetry, and the new
+app-core cdylib (libphoneagent.so) whose JNI exports replace
+bridge.cpp. Java is a thin shell: UI and platform calls only.
+Gates at publish: 69 workspace tests green, clippy and fmt clean,
+readelf sweep of the shipped APK clean (every .so needs only
+sibling or Android system libs; no libomp, no libstdc++), all 17
+JNI exports present in the shipped library, chooser JSON seam
+verified on both sides. Host smoke through the Rust session loads
+the real SOMPOA model and streams a reply with intact emoji
+(the think filter is byte-based; per-piece decoding provably
+corrupts characters split across tokens). On-device proof awaits
+David installing 0.7.0; the app on his phone should offer the
+update on its next check.
+
 2026-12-15 (build law): David restated hard modularity for this
 build (every feature its own module, tiny single-purpose files,
 defined interfaces only; violations are defects fixed before the

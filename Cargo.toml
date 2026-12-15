@@ -21,6 +21,7 @@ members = [
   "core/18-provider-router",
   "shared/telemetry",
   "shared/diagnostics",
+  "app-core",
 ]
 
 [workspace.package]

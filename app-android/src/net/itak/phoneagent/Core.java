@@ -1,0 +1,69 @@
+package net.itak.phoneagent;
+
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.os.Build;
+
+import java.util.TimeZone;
+
+/**
+ * Java face over the Rust core (libphoneagent.so). All app logic
+ * lives in Rust: settings, telemetry pulses, the model catalog and
+ * fit verdicts, selection, downloads, and update checks. This class
+ * only gathers the Android-side facts the core needs at setup and
+ * declares the native calls.
+ */
+public final class Core {
+    static {
+        System.loadLibrary("ggml-base");
+        System.loadLibrary("ggml-cpu");
+        System.loadLibrary("ggml");
+        System.loadLibrary("llama");
+        System.loadLibrary("phoneagent");
+    }
+
+    /** Download progress, reported by the Rust core as it works. */
+    public interface ProgressCallback {
+        void onProgress(long done, long total);
+    }
+
+    private Core() {}
+
+    /**
+     * Hand the core the facts only Android can provide: the app
+     * files directory, the app version name, the device model, the
+     * Android release, and the local UTC offset in seconds.
+     * Idempotent on the Rust side, so both the activity and the
+     * download service call it on start.
+     */
+    public static void setup(Context ctx) {
+        String filesDir = ctx.getFilesDir().getAbsolutePath();
+        String appVersion = "";
+        try {
+            PackageInfo info = ctx.getPackageManager()
+                .getPackageInfo(ctx.getPackageName(), 0);
+            if (info.versionName != null) appVersion = info.versionName;
+        } catch (Exception ignored) {}
+        int utcOffsetSecs = (int) (TimeZone.getDefault()
+            .getOffset(System.currentTimeMillis()) / 1000);
+        nativeSetup(filesDir, appVersion, Build.MODEL,
+            Build.VERSION.RELEASE, utcOffsetSecs);
+    }
+
+    public static native void nativeSetup(String filesDir, String appVersion,
+        String device, String androidRelease, int utcOffsetSecs);
+    public static native void nativeDiag(String msg);
+    public static native void nativePulse(String event);
+    public static native boolean nativePulseIsOn();
+    public static native void nativePulseSetOn(boolean on);
+    public static native long nativeHeartbeatMs();
+    public static native int nativeMaxTokens();
+    public static native boolean nativeLastGenerateThought();
+    public static native String nativeChooserJson(long totalRamBytes);
+    public static native String nativeResolveSelection(String savedFileName);
+    public static native String nativeDownload(String url, String fileName,
+        long expectedBytes, ProgressCallback cb);
+    public static native String nativeFetchUpdateInfo(int currentVersionCode);
+    public static native String nativeDownloadUpdate(String apkUrl,
+        long expectedBytes, ProgressCallback cb);
+}

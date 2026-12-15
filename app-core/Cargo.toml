@@ -1,0 +1,20 @@
+[package]
+name = "pa-android-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "phoneagent"
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21"
+libc = "0.2"
+serde_json = "1"
+ureq = { version = "2", features = ["tls"] }
+pa-config = { path = "../core/01-config" }
+pa-model-store = { path = "../core/02-model-store" }
+pa-downloader = { path = "../core/03-downloader" }
+pa-inference = { path = "../core/04-inference" }
+pa-diagnostics = { path = "../shared/diagnostics" }
+pa-telemetry = { path = "../shared/telemetry" }
