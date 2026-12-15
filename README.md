@@ -28,7 +28,7 @@ The full study and plan live in PLAN.md.
 | Device | RAM | Memory pipe | Comfortable ceiling | Speed note |
 | --- | --- | --- | --- | --- |
 | TCL NXTPAPER 70 Pro (Dimensity 7300) | 8 GB | about 34 GB/s | 4B at Q4 | 4B about 5 to 9 tok/s, CPU only |
-| Galaxy S23 Ultra (Snapdragon 8 Gen 2) | 8 or 12 GB | about 68 GB/s | 9B at Q4 on the 12 GB model | 8B est. 8 to 12 tok/s |
+| Galaxy S23 Ultra (Snapdragon 8 Gen 2) | 8 GB (Chris's) | about 68 GB/s | 4B at Q4 | 4B est. 12 to 18 tok/s |
 | REDMAGIC 12 Pro (Snapdragon 8 Elite Gen 5) | 12 or 16 GB | 84.8 GB/s | 14B at Q4 on the 16 GB model | 8B about 10 to 14 tok/s |
 | ROG Ally X (Ryzen Z1 Extreme) | 24 GB | 120 GB/s | 14B at Q4, 20B class MoE | Qwen3.5-4B measured about 25 tok/s |
 | ROG Xbox Ally X (Ryzen AI Z2 Extreme) | 24 GB | 128 GB/s | 14B at Q4, 20B class MoE | Same class as Ally X, a step faster |

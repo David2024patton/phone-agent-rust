@@ -25,7 +25,7 @@ a device built to shed heat holds its speed through a long agent run.
 | Device | RAM | Pipe | Ceiling | Lock-in |
 | --- | --- | --- | --- | --- |
 | [TCL NXTPAPER 70 Pro](tcl-nxtpaper-70-pro.md) | 8 GB | about 34 GB/s | 4B Q4 | None, normal Android |
-| [Galaxy S23 Ultra](galaxy-s23-ultra.md) | 8 or 12 GB | about 68 GB/s | 9B Q4 (12 GB model) | None, normal Android |
+| [Galaxy S23 Ultra](galaxy-s23-ultra.md) | 8 GB (Chris's; 12 GB exists) | about 68 GB/s | 4B Q4 on Chris's | None, normal Android |
 | [REDMAGIC 12 Pro](redmagic-12-pro.md) | 12 or 16 GB | 84.8 GB/s | 14B Q4 (16 GB model) | None, normal Android |
 | [ROG Ally X](rog-ally-x.md) | 24 GB | 120 GB/s | 14B Q4, 20B MoE | None, full Windows PC |
 | [ROG Xbox Ally X](rog-xbox-ally-x.md) | 24 GB | 128 GB/s | 14B Q4, 20B MoE | None, full Windows PC |
