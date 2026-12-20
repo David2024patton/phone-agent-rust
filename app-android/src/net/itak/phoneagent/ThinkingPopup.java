@@ -8,11 +8,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * The thinking pill's popup: what the local engine actually
- * reports about thinking (a yes or no for the last reply, never
- * the thinking itself), plus entries for the level controls that
- * arrive with the provider system in Phase 1, and a switch-model
- * row that hands back to the host.
+ * The thinking pill's popup: a floating card anchored top-left
+ * under the header (drift 07 entry D1). The local model manages
+ * its own effort and its thinking is filtered from view, so the
+ * body says exactly that; the level rows are entries for the
+ * controls that arrive with the provider system in Phase 1, and
+ * the switch row hands back to the host.
  */
 public final class ThinkingPopup {
     private ThinkingPopup() {}
@@ -34,26 +35,17 @@ public final class ThinkingPopup {
 
         TextView body = UiTheme.text(act, UiTheme.TEXT_NOTE,
             UiTheme.COLOR_TEXT, false);
-        body.setText("Levels aren't reported for this model.");
+        body.setText("This model manages its own effort. Its thinking is "
+            + "filtered from view; only the answer is shown.");
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
         blp.topMargin = UiTheme.dp(act, UiTheme.GAP);
+        blp.bottomMargin = UiTheme.dp(act, UiTheme.GAP);
         body.setLayoutParams(blp);
         content.addView(body);
 
-        TextView last = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
-        last.setText("Last reply used hidden thinking: "
-            + (Core.nativeLastGenerateThought() ? "yes" : "no")
-            + ". The local engine hides the thinking itself; only the answer is shown.");
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        llp.topMargin = UiTheme.dp(act, 4);
-        llp.bottomMargin = UiTheme.dp(act, UiTheme.GAP);
-        last.setLayoutParams(llp);
-        content.addView(last);
+        content.addView(divider(act));
 
         final Dialog[] box = new Dialog[1];
         View.OnClickListener levelSlot = v -> {
@@ -61,18 +53,30 @@ public final class ThinkingPopup {
             SlotActivity.open(act, "Thinking levels", "Phase 1",
                 "Custom thinking levels arrive with the provider system in Phase 1, where models report their levels.");
         };
-        content.addView(row(act, R.drawable.ic_plan, "Customize thinking", levelSlot));
-        content.addView(row(act, R.drawable.ic_plus, "Add thinking level", levelSlot));
-        content.addView(row(act, R.drawable.ic_branch, "Switch model...", v -> {
+        content.addView(row(act, R.drawable.ic_plan, UiTheme.COLOR_TEXT,
+            "Customize thinking", levelSlot));
+        content.addView(row(act, R.drawable.ic_plus, UiTheme.COLOR_ACCENT,
+            "Add thinking level", levelSlot));
+        content.addView(row(act, R.drawable.ic_swap, UiTheme.COLOR_ACCENT,
+            "Switch model\u2026", v -> {
             if (box[0] != null) box[0].dismiss();
             if (host != null) host.onSwitchModel();
         }));
 
-        box[0] = SheetUi.cardSheet(act, content);
+        box[0] = SheetUi.topLeftCard(act, content);
     }
 
-    private static View row(Activity act, int iconRes, String label,
-                            View.OnClickListener click) {
+    private static View divider(Activity act) {
+        View line = new View(act);
+        line.setBackgroundColor(UiTheme.COLOR_EDGE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(act, 1));
+        line.setLayoutParams(lp);
+        return line;
+    }
+
+    private static View row(Activity act, int iconRes, int iconTint,
+                            String label, View.OnClickListener click) {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -82,7 +86,7 @@ public final class ThinkingPopup {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT));
         android.widget.ImageView icon = UiTheme.iconView(act, iconRes,
-            UiTheme.ICON_GLYPH, UiTheme.COLOR_TEXT);
+            UiTheme.ICON_GLYPH, iconTint);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
             UiTheme.dp(act, UiTheme.ICON_GLYPH),
             UiTheme.dp(act, UiTheme.ICON_GLYPH));

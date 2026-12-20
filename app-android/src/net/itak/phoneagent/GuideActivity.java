@@ -2,7 +2,6 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -51,7 +50,8 @@ public class GuideActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root);
 
-        root.addView(topBar("Learn AlphaAide"));
+        root.addView(BackBar.build(this, "Learn AlphaAide",
+            UiTheme.COLOR_TEXT));
 
         root.addView(block("What AlphaAide is",
             "AlphaAide is an aide that lives on your phone. The "
@@ -84,27 +84,6 @@ public class GuideActivity extends Activity {
         root.addView(block("The road", road.toString()));
 
         setContentView(scroll);
-    }
-
-    // Shared screen chrome: back glyph plus the screen title.
-    private LinearLayout topBar(String title) {
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = UiTheme.text(this, UiTheme.TEXT_HEADLINE,
-            UiTheme.COLOR_TEXT, false);
-        back.setText("<");
-        back.setGravity(Gravity.CENTER);
-        int backSize = UiTheme.dp(this, UiTheme.ICON_BTN);
-        back.setLayoutParams(new LinearLayout.LayoutParams(
-            backSize, backSize));
-        back.setOnClickListener(v -> finish());
-        top.addView(back);
-        TextView titleView = UiTheme.text(this, UiTheme.TEXT_TITLE,
-            UiTheme.COLOR_TEXT, true);
-        titleView.setText(title);
-        top.addView(titleView);
-        return top;
     }
 
     private LinearLayout block(String title, String body) {

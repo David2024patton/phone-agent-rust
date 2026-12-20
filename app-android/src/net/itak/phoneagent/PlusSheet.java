@@ -8,10 +8,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * The composer's plus sheet: context facts, attach entries for
- * later phases, and the voice auto-send switch. Opened from the
- * plus button in the composer; slot rows dismiss the sheet first,
- * then open their placeholder screen.
+ * The composer's plus sheet: a floating card anchored to the
+ * left above the composer (drift 07 entry A1). Its first row is
+ * the context summary in the Context & limits sheet's own
+ * formats, and tapping it opens that sheet. Hairlines divide the
+ * card into the reference's groups (entry A2). Slot rows dismiss
+ * the sheet first, then open their placeholder screen.
  */
 public final class PlusSheet {
     private PlusSheet() {}
@@ -25,12 +27,22 @@ public final class PlusSheet {
 
         final Dialog[] box = new Dialog[1];
 
-        // Context and usage: information only, not clickable.
-        String contextSub = hasModel
-            ? "Context window: 4,096 tokens. Tokens used are not reported by the local engine."
-            : "No model loaded yet.";
-        content.addView(row(act, R.drawable.ic_context, UiTheme.COLOR_MUTED,
-            "Context and Usage", contextSub, null, null, false));
+        // Context and Usage: the sheet's own wording. Before the
+        // first request the reference line stands; after it, the
+        // "<used> / <window> tokens used" format (entry A3). The
+        // used count is the ContextSheet estimate.
+        int used = ContextSheet.estimatedUsedTokens(act);
+        String contextSub = used > 0
+            ? used + " / " + ContextSheet.compact(LocalProvider.CTX_TOKENS)
+                + " tokens used"
+            : "Context usage will appear after the first request.";
+        content.addView(contextRow(act, "Context and Usage", contextSub,
+            v -> {
+                dismiss(box);
+                ContextSheet.show(act);
+            }));
+
+        content.addView(divider(act));
 
         content.addView(row(act, R.drawable.ic_image, UiTheme.COLOR_TEXT,
             "Photo or image", null, null, v -> {
@@ -45,6 +57,8 @@ public final class PlusSheet {
                 SlotActivity.open(act, "Any file", "Phase 6",
                     "Attaching files for the model to read arrives with tools in Phase 6.");
             }, false));
+
+        content.addView(divider(act));
 
         // Auto send: a saved switch, live today, used by voice in
         // Phase 13. The state text updates in place.
@@ -76,28 +90,29 @@ public final class PlusSheet {
         });
         content.addView(autoRow);
 
-        // Schedule message: greyed until scheduling is built.
-        String scheduleSub = (composerText == null || composerText.trim().isEmpty())
-            ? "Write a message first"
-            : "Scheduling is not built yet";
-        content.addView(row(act, R.drawable.ic_clock, UiTheme.COLOR_MUTED,
-            "Schedule message", scheduleSub, null, null, true));
+        content.addView(divider(act));
 
-        TextView footer = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
-        footer.setText("Auto send applies when voice input lands in Phase 13.");
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        flp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-        footer.setLayoutParams(flp);
-        content.addView(footer);
+        // Schedule message: the whole row container is disabled
+        // until scheduling is built (entry A6).
+        View schedule = row(act, R.drawable.ic_clock, UiTheme.COLOR_MUTED,
+            "Schedule message", "Write a message first", null, null, true);
+        schedule.setEnabled(false);
+        content.addView(schedule);
 
-        box[0] = SheetUi.cardSheet(act, content);
+        box[0] = SheetUi.leftCard(act, content);
     }
 
     private static void dismiss(Dialog[] box) {
         if (box[0] != null) box[0].dismiss();
+    }
+
+    private static View divider(Activity act) {
+        View line = new View(act);
+        line.setBackgroundColor(UiTheme.COLOR_EDGE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(act, 1));
+        line.setLayoutParams(lp);
+        return line;
     }
 
     private static LinearLayout rowLayout(Activity act) {
@@ -109,6 +124,39 @@ public final class PlusSheet {
         row.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    /**
+     * The context row: its icon is the two-tone ring drawable
+     * (grey ring, light-blue arc, entry A7), so it is added
+     * without a color tint.
+     */
+    private static View contextRow(Activity act, String title, String subtitle,
+                                   View.OnClickListener click) {
+        LinearLayout row = rowLayout(act);
+        android.widget.ImageView icon = new android.widget.ImageView(act);
+        icon.setImageResource(R.drawable.ic_context_ring);
+        int s = UiTheme.dp(act, UiTheme.ICON_GLYPH);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(s, s);
+        ilp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
+        icon.setLayoutParams(ilp);
+        row.addView(icon);
+
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView t = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        t.setText(title);
+        col.addView(t);
+        TextView sub = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        sub.setText(subtitle);
+        col.addView(sub);
+        row.addView(col);
+        if (click != null) row.setOnClickListener(click);
         return row;
     }
 

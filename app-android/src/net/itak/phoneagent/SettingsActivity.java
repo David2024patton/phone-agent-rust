@@ -21,17 +21,32 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The Settings screen: a guide card at the top, a search field
- * that filters the rows under it, and data-driven sections of
- * rows. Every row either opens a real screen, opens an honest
- * SlotActivity naming the phase that brings the real thing, or
- * runs a real action (update check, pulse switch, log share).
- * There is deliberately no "New section" button: the reference
- * settings screen has one for user-created sections, and this
- * app has no user-section system, so the button would be fake.
- * All colors and sizes come from UiTheme.
+ * The Settings screen, rebuilt to the reference structure in
+ * docs/drift/02-settings.md: guide card, search field, the
+ * "New section" button, the standalone "Assistant over other
+ * apps" row, then the sections AI & models, Your assistant,
+ * Integrations, Look & feel, Device & privacy, Data & sync,
+ * and Help & about, with the reference row titles, subtitles,
+ * and order. Every row either opens a real screen, opens an
+ * honest SlotActivity naming the phase that brings the real
+ * thing (or saying plainly that no phase in the plan covers
+ * it), or runs a real action (update check, pulse switch, log
+ * share).
+ *
+ * Two deliberate deviations from the reference, kept by
+ * standing rule: the "Auto pulse" row stays reachable in
+ * Device & privacy because the telemetry pulse opt-out is
+ * user-controllable, and "Share debug log" stays reachable
+ * in Help & about. The guide card headline is "Learn
+ * AlphaAide", our name, not the reference's.
+ *
+ * The light palette and blob tile shapes for this screen
+ * live in SettingsPalette; sizes shared with the rest of the
+ * app come from UiTheme.
  */
 public class SettingsActivity extends Activity {
+
+    private static final String NO_PHASE = "No phase in the plan";
 
     /** One settings row, as data. The list is the screen. */
     private static final class RowData {
@@ -63,13 +78,29 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** One named section: a header plus its rows. */
+    /** One named section: a header plus its rows. An empty
+     *  header means the rows stand alone with no header above
+     *  them. Pink sections get pale pink icon tiles; the rest
+     *  get pale blue, as in the reference. */
     private static final class Section {
         final String header;
+        final boolean pinkTiles;
         final List<RowData> rows = new ArrayList<>();
 
-        Section(String header) {
+        Section(String header, boolean pinkTiles) {
             this.header = header;
+            this.pinkTiles = pinkTiles;
+        }
+
+        boolean headerMatches(String query) {
+            if (query.isEmpty()) return true;
+            return header.toLowerCase(Locale.US)
+                .contains(query.toLowerCase(Locale.US));
+        }
+
+        int tileColor() {
+            return pinkTiles ? SettingsPalette.COLOR_TILE_PINK
+                : SettingsPalette.COLOR_TILE_BLUE;
         }
     }
 
@@ -86,17 +117,19 @@ public class SettingsActivity extends Activity {
         buildSections();
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(UiTheme.COLOR_BG);
+        scroll.setBackgroundColor(SettingsPalette.COLOR_BG);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(UiTheme.COLOR_BG);
+        root.setBackgroundColor(SettingsPalette.COLOR_BG);
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root);
 
-        root.addView(topBar("Settings"));
+        root.addView(BackBar.build(this, "Settings",
+            SettingsPalette.COLOR_TEXT));
         root.addView(guideCard());
         root.addView(searchRow());
+        root.addView(newSectionButton());
 
         listHost = new LinearLayout(this);
         listHost.setOrientation(LinearLayout.VERTICAL);
@@ -106,32 +139,12 @@ public class SettingsActivity extends Activity {
         setContentView(scroll);
     }
 
-    // Shared screen chrome: back glyph plus the screen title.
-    private LinearLayout topBar(String title) {
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = UiTheme.text(this, UiTheme.TEXT_HEADLINE,
-            UiTheme.COLOR_TEXT, false);
-        back.setText("<");
-        back.setGravity(Gravity.CENTER);
-        int backSize = UiTheme.dp(this, UiTheme.ICON_BTN);
-        back.setLayoutParams(new LinearLayout.LayoutParams(
-            backSize, backSize));
-        back.setOnClickListener(v -> finish());
-        top.addView(back);
-        TextView titleView = UiTheme.text(this, UiTheme.TEXT_TITLE,
-            UiTheme.COLOR_TEXT, true);
-        titleView.setText(title);
-        top.addView(titleView);
-        return top;
-    }
-
     private LinearLayout guideCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(UiTheme.rounded(this,
-            UiTheme.COLOR_USER_BUBBLE, UiTheme.RADIUS_CARD));
+            SettingsPalette.COLOR_GUIDE_FILL,
+            SettingsPalette.GUIDE_RADIUS));
         int p = UiTheme.dp(this, UiTheme.PAD_CARD);
         card.setPadding(p, p, p, p);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -144,18 +157,21 @@ public class SettingsActivity extends Activity {
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        LinearLayout circle = new LinearLayout(this);
-        circle.setGravity(Gravity.CENTER);
-        circle.setBackground(UiTheme.pill(this, UiTheme.COLOR_BADGE_BG));
-        int circleSize = UiTheme.dp(this, 44);
-        circle.setLayoutParams(new LinearLayout.LayoutParams(
-            circleSize, circleSize));
-        circle.addView(UiTheme.iconView(this, R.drawable.ic_book,
-            UiTheme.ICON_GLYPH, UiTheme.COLOR_TEXT));
-        topRow.addView(circle);
+        LinearLayout tile = new LinearLayout(this);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(UiTheme.rounded(this,
+            SettingsPalette.COLOR_GUIDE_TILE,
+            SettingsPalette.GUIDE_TILE_RADIUS));
+        int tileSize = UiTheme.dp(this,
+            SettingsPalette.GUIDE_TILE_SIZE);
+        tile.setLayoutParams(new LinearLayout.LayoutParams(
+            tileSize, tileSize));
+        tile.addView(UiTheme.iconView(this, R.drawable.ic_book,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_ON_ACCENT));
+        topRow.addView(tile);
 
         TextView pace = UiTheme.text(this, UiTheme.TEXT_NOTE,
-            UiTheme.COLOR_ON_ACCENT, false);
+            SettingsPalette.COLOR_TEXT, false);
         pace.setText("Your guide, at your pace");
         LinearLayout.LayoutParams paceLp = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -163,12 +179,15 @@ public class SettingsActivity extends Activity {
         pace.setLayoutParams(paceLp);
         topRow.addView(pace);
 
-        topRow.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
-            UiTheme.ICON_GLYPH, UiTheme.COLOR_ON_ACCENT));
+        ImageView arrow = UiTheme.iconView(this,
+            R.drawable.ic_arrow_up, UiTheme.ICON_GLYPH,
+            SettingsPalette.COLOR_TEXT);
+        arrow.setRotation(90f);
+        topRow.addView(arrow);
         card.addView(topRow);
 
         TextView headline = UiTheme.text(this, 24f,
-            UiTheme.COLOR_ON_ACCENT, true);
+            SettingsPalette.COLOR_TEXT, true);
         headline.setText("Learn AlphaAide");
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -178,7 +197,7 @@ public class SettingsActivity extends Activity {
         card.addView(headline);
 
         TextView body = UiTheme.text(this, UiTheme.TEXT_NOTE,
-            UiTheme.COLOR_BADGE_TEXT, false);
+            SettingsPalette.COLOR_TEXT, false);
         body.setText("Friendly, step-by-step guides to everything "
             + "you can do here.");
         body.setLineSpacing(0, 1.3f);
@@ -195,7 +214,8 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
+        row.setBackground(UiTheme.pill(this,
+            SettingsPalette.COLOR_SEARCH_FILL));
         int h = UiTheme.dp(this, 14);
         int v = UiTheme.dp(this, 6);
         row.setPadding(h, v, h, v);
@@ -207,7 +227,7 @@ public class SettingsActivity extends Activity {
 
         ImageView searchIcon = UiTheme.iconView(this,
             R.drawable.ic_search, UiTheme.ICON_GLYPH,
-            UiTheme.COLOR_MUTED);
+            SettingsPalette.COLOR_MUTED);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
             UiTheme.dp(this, UiTheme.ICON_GLYPH),
             UiTheme.dp(this, UiTheme.ICON_GLYPH));
@@ -217,8 +237,8 @@ public class SettingsActivity extends Activity {
 
         EditText input = new EditText(this);
         input.setHint("Search settings");
-        input.setTextColor(UiTheme.COLOR_TEXT);
-        input.setHintTextColor(UiTheme.COLOR_MUTED);
+        input.setTextColor(SettingsPalette.COLOR_TEXT);
+        input.setHintTextColor(SettingsPalette.COLOR_MUTED);
         input.setTextSize(UiTheme.TEXT_BODY);
         input.setBackground(null);
         input.setSingleLine(true);
@@ -237,16 +257,70 @@ public class SettingsActivity extends Activity {
         return row;
     }
 
+    // The reference "New section" pill. This app has no
+    // user-created section system and no phase in the plan
+    // covers one, so the button opens an honest slot.
+    private LinearLayout newSectionButton() {
+        LinearLayout btn = new LinearLayout(this);
+        btn.setOrientation(LinearLayout.HORIZONTAL);
+        btn.setGravity(Gravity.CENTER);
+        btn.setBackground(UiTheme.pill(this,
+            SettingsPalette.COLOR_GUIDE_FILL));
+        int v = UiTheme.dp(this, 12);
+        btn.setPadding(0, v, 0, v);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
+        btn.setLayoutParams(blp);
+
+        ImageView plus = UiTheme.iconView(this, R.drawable.ic_plus,
+            UiTheme.ICON_GLYPH, SettingsPalette.COLOR_TEXT);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+            UiTheme.dp(this, UiTheme.ICON_GLYPH),
+            UiTheme.dp(this, UiTheme.ICON_GLYPH));
+        plp.setMargins(0, 0, UiTheme.dp(this, UiTheme.GAP), 0);
+        plus.setLayoutParams(plp);
+        btn.addView(plus);
+
+        TextView label = UiTheme.text(this, UiTheme.TEXT_BODY,
+            SettingsPalette.COLOR_TEXT, false);
+        label.setText("New section");
+        btn.addView(label);
+
+        btn.setOnClickListener(view -> SlotActivity.open(this,
+            "New section", NO_PHASE,
+            "User-created settings sections are not in the plan "
+                + "yet. The sections on this screen are the ones "
+                + "the app ships with, in the order the app "
+                + "ships them."));
+        return btn;
+    }
+
     private void buildSections() {
-        Section ai = new Section("AI & models");
+        Section standalone = new Section("", false);
+        standalone.rows.add(new RowData(R.drawable.ic_hand,
+            "Assistant over other apps",
+            "Ask about any screen without leaving the app you are in",
+            () -> SlotActivity.open(this,
+                "Assistant over other apps", "Phase 8",
+                "Phase 8 builds the hands: the assistant seeing "
+                    + "the screen and acting on it one verified "
+                    + "gesture at a time. An assistant that floats "
+                    + "over other apps is not named as its own "
+                    + "step in the plan, so this row is a slot "
+                    + "until that work is scheduled.")));
+        sections.add(standalone);
+
+        Section ai = new Section("AI & models", false);
         ai.rows.add(new RowData(R.drawable.ic_nodes,
             "Models & providers",
             "Connections, models and fallback routing",
             () -> startActivity(new Intent(this,
-                ProvidersActivity.class))));
+                ModelsProvidersActivity.class))));
         ai.rows.add(new RowData(R.drawable.ic_person,
             "Connected accounts",
-            "Accounts arrive as connectors land",
+            "Connect your ChatGPT account",
             () -> SlotActivity.open(this, "Connected accounts",
                 "Phase 12",
                 "Accounts connect one connector at a time, starting "
@@ -261,16 +335,18 @@ public class SettingsActivity extends Activity {
                 startActivity(i);
             }));
         ai.rows.add(new RowData(R.drawable.ic_router,
-            "Router",
-            "Send each chat to the best available model",
-            () -> SlotActivity.open(this, "Router", "Phase 2",
-                "The router picks the best available model for each "
-                    + "chat and steps to the next one when a limit "
-                    + "hits, logging every switch. It arrives in "
-                    + "Phase 2. Today every chat runs on this phone.")));
+            "9Router",
+            "Install and manage a local model router",
+            () -> SlotActivity.open(this, "9Router", NO_PHASE,
+                "Installing and managing a local model router is "
+                    + "not in the plan yet. The router the plan "
+                    + "does name, in Phase 2, is a different "
+                    + "feature: it routes chats between providers, "
+                    + "and its settings live with Models & "
+                    + "providers.")));
         sections.add(ai);
 
-        Section assistant = new Section("Your assistant");
+        Section assistant = new Section("Your assistant", true);
         assistant.rows.add(new RowData(R.drawable.ic_chat,
             "Chat settings",
             "Chat instructions, images and startup",
@@ -306,32 +382,195 @@ public class SettingsActivity extends Activity {
                     + "It arrives with voice in Phase 13.")));
         sections.add(assistant);
 
-        Section app = new Section("App");
-        app.rows.add(new RowData(R.drawable.ic_download,
-            "Updates", updatesSubtitle(),
-            this::checkForUpdates));
-        app.rows.add(new RowData(R.drawable.ic_privacy_pulse,
+        Section integrations = new Section("Integrations", false);
+        integrations.rows.add(new RowData(R.drawable.ic_globe,
+            "Web search",
+            "Search provider and API credentials",
+            () -> SlotActivity.open(this, "Web search", "Phase 6",
+                "Web search arrives as a tool in Phase 6, behind "
+                    + "its access gate. The provider and credential "
+                    + "settings for it land in the same phase.")));
+        integrations.rows.add(new RowData(R.drawable.ic_layers,
+            "Connected tools",
+            "Add and configure MCP servers",
+            () -> SlotActivity.open(this, "Connected tools",
+                NO_PHASE,
+                "MCP servers are not named in the plan yet. "
+                    + "Connectors in the plan arrive as tool "
+                    + "families, GitHub first in Phase 11, but no "
+                    + "phase covers adding your own MCP servers, "
+                    + "so this row is a slot until one does.")));
+        integrations.rows.add(new RowData(R.drawable.ic_github,
+            "GitHub",
+            "Sign in, import repositories and publish changes",
+            () -> SlotActivity.open(this, "GitHub", "Phase 11",
+                "The GitHub connector arrives in Phase 11: sign "
+                    + "in, read repositories, and prepare changes "
+                    + "that only publish with your approval.")));
+        integrations.rows.add(new RowData(R.drawable.ic_plane,
+            "Telegram",
+            "Continue chats and edit projects from your paired bot",
+            () -> SlotActivity.open(this, "Telegram", "Phase 12",
+                "Later connectors arrive one at a time in "
+                    + "Phase 12, in the order picked for them. "
+                    + "Telegram is not named there yet, so this "
+                    + "row is a slot until it is picked.")));
+        sections.add(integrations);
+
+        Section look = new Section("Look & feel", false);
+        look.rows.add(new RowData(R.drawable.ic_image,
+            "Appearance",
+            "Workspace layout, theme and colors",
+            () -> SlotActivity.open(this, "Appearance", NO_PHASE,
+                "Layout, theme, and color choices are not in "
+                    + "the plan yet. This screen already follows "
+                    + "the reference light face; the rest of the "
+                    + "app keeps its dark face until a theme "
+                    + "choice is built.")));
+        look.rows.add(new RowData(R.drawable.ic_speak,
+            "App language",
+            "Choose a language or help translate the app",
+            () -> SlotActivity.open(this, "App language", NO_PHASE,
+                "Language choices and translation help are not "
+                    + "in the plan yet. The app ships in English "
+                    + "today.")));
+        look.rows.add(new RowData(R.drawable.ic_bolt,
+            "AH Rumble",
+            "Haptic pulses as chats think, call tools and finish",
+            () -> SlotActivity.open(this, "AH Rumble", NO_PHASE,
+                "Haptic pulses during chats are not in the plan "
+                    + "yet. This is about vibration you feel, not "
+                    + "the diagnostic pulse, which has its own "
+                    + "switch in Device & privacy.")));
+        sections.add(look);
+
+        Section device = new Section("Device & privacy", true);
+        device.rows.add(new RowData(R.drawable.ic_shield,
+            "Privacy & security",
+            "App lock, biometrics and screenshot access",
+            () -> SlotActivity.open(this, "Privacy & security",
+                NO_PHASE,
+                "App lock, biometrics, and screenshot access are "
+                    + "not in the plan yet. The approvals fence in "
+                    + "Phase 7 covers what the assistant may do, "
+                    + "not locking the app itself.")));
+        device.rows.add(new RowData(R.drawable.ic_clock,
+            "Background & notifications",
+            "Background work, battery and notifications",
+            () -> SlotActivity.open(this,
+                "Background & notifications", "Phase 8",
+                "Phase 8 touches background work, battery "
+                    + "guards, and a persistent notification for "
+                    + "the hands, but it names no settings row "
+                    + "for them, so this row is a slot until "
+                    + "that work lands.")));
+        device.rows.add(new RowData(R.drawable.ic_folder,
+            "Storage",
+            "Shared tools, file usage and safe cleanup",
+            () -> SlotActivity.open(this, "Storage", NO_PHASE,
+                "A storage screen for shared tools, file usage, "
+                    + "and safe cleanup is not in the plan yet. "
+                    + "The Phase 3 storage gate only checks that "
+                    + "a model file fits before it downloads.")));
+        // Deliberate deviation, kept by standing rule: the
+        // telemetry pulse opt-out stays reachable here.
+        device.rows.add(new RowData(R.drawable.ic_privacy_pulse,
             "Auto pulse",
             "Small diagnostic pings to our own collector. "
                 + "Never chat content.",
             this::togglePulse, true));
-        app.rows.add(new RowData(R.drawable.ic_file,
+        sections.add(device);
+
+        Section data = new Section("Data & sync", false);
+        data.rows.add(new RowData(R.drawable.ic_archive,
+            "Backups",
+            "Encrypted settings and chat backups",
+            () -> SlotActivity.open(this, "Backups", NO_PHASE,
+                "Encrypted backups of settings and chats are "
+                    + "not in the plan yet. Chats and settings "
+                    + "live on this phone today, with no backup "
+                    + "copy.")));
+        data.rows.add(new RowData(R.drawable.ic_branch,
+            "FTP / SFTP sync",
+            "Preview uploads and downloads between a local "
+                + "workspace and a remote folder",
+            () -> SlotActivity.open(this, "FTP / SFTP sync",
+                NO_PHASE,
+                "Syncing a workspace with a remote folder over "
+                    + "FTP or SFTP is not in the plan yet.")));
+        data.rows.add(new RowData(R.drawable.ic_layers,
+            "FTP server",
+            "Share a selected workspace with an FTP client",
+            () -> SlotActivity.open(this, "FTP server", NO_PHASE,
+                "Sharing a workspace from the phone with an FTP "
+                    + "client is not in the plan yet.")));
+        data.rows.add(new RowData(R.drawable.ic_context,
+            "Usage",
+            "Token usage, costs and activity over time",
+            () -> SlotActivity.open(this, "Usage", NO_PHASE,
+                "A usage screen for tokens, costs, and activity "
+                    + "over time is not in the plan yet. The chat "
+                    + "screen shows the context meter for the "
+                    + "current chat once Phase 4 lands it.")));
+        sections.add(data);
+
+        Section help = new Section("Help & about", false);
+        help.rows.add(new RowData(R.drawable.ic_gear,
+            "Troubleshooting",
+            "Check connections, permissions and device tools",
+            () -> SlotActivity.open(this, "Troubleshooting",
+                NO_PHASE,
+                "A troubleshooting screen that checks "
+                    + "connections, permissions, and device tools "
+                    + "is not in the plan yet. The diagnostic log "
+                    + "share at the bottom of this section is the "
+                    + "check that exists today.")));
+        help.rows.add(new RowData(R.drawable.ic_terminal,
+            "Provider request log",
+            "Capture what is sent to your providers, inspect "
+                + "errors and streaming responses.",
+            () -> SlotActivity.open(this, "Provider request log",
+                NO_PHASE,
+                "Capturing what is sent to providers is not in "
+                    + "the plan yet. Today chats run on this "
+                    + "phone, so nothing is sent to a provider.")));
+        help.rows.add(new RowData(R.drawable.ic_check,
+            "Setup guide",
+            "Revisit the app setup steps",
+            () -> startActivity(new Intent(this,
+                OnboardingActivity.class))));
+        help.rows.add(new RowData(R.drawable.ic_download,
+            "Updates",
+            "Check GitHub Releases for a newer build",
+            this::checkForUpdates));
+        help.rows.add(new RowData(R.drawable.ic_star,
+            "About",
+            "Version, license, credits and links",
+            () -> SlotActivity.open(this, "About", NO_PHASE,
+                aboutBody())));
+        // Deliberate deviation, kept by standing rule: the
+        // debug log share stays reachable here.
+        help.rows.add(new RowData(R.drawable.ic_file,
             "Share debug log",
             "Send the on-device diagnostic log",
             () -> DiagShare.share(this)));
-        sections.add(app);
+        sections.add(help);
     }
 
-    private String updatesSubtitle() {
+    private String aboutBody() {
+        String version = "";
         try {
             PackageInfo info = getPackageManager()
                 .getPackageInfo(getPackageName(), 0);
             if (info.versionName != null
                     && !info.versionName.isEmpty()) {
-                return "AlphaAide " + info.versionName;
+                version = " This build is AlphaAide "
+                    + info.versionName + ".";
             }
         } catch (Exception ignored) {}
-        return "Check for a newer AlphaAide";
+        return "A full About screen with version, license, "
+            + "credits, and links is not in the plan yet."
+            + version;
     }
 
     private void rebuildList(String query) {
@@ -339,56 +578,76 @@ public class SettingsActivity extends Activity {
         listHost.removeAllViews();
         pulseState = null;
         for (Section section : sections) {
+            boolean headerHit = section.headerMatches(query);
             List<RowData> visible = new ArrayList<>();
             for (RowData row : section.rows) {
-                if (row.matches(query)) visible.add(row);
+                if (headerHit || row.matches(query)) {
+                    visible.add(row);
+                }
             }
             if (visible.isEmpty()) continue;
-            TextView header = UiTheme.text(this, UiTheme.TEXT_SMALL,
-                UiTheme.COLOR_BADGE_TEXT, true);
-            header.setText(section.header);
-            LinearLayout.LayoutParams hlp =
+            if (!section.header.isEmpty()) {
+                TextView header = UiTheme.text(this,
+                    UiTheme.TEXT_BODY,
+                    SettingsPalette.COLOR_HEADER, false);
+                header.setText(section.header);
+                LinearLayout.LayoutParams hlp =
+                    new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                hlp.setMargins(UiTheme.dp(this, UiTheme.GAP),
+                    UiTheme.dp(this, UiTheme.GAP + 6),
+                    0, UiTheme.dp(this, UiTheme.GAP));
+                header.setLayoutParams(hlp);
+                listHost.addView(header);
+            }
+            LinearLayout group = new LinearLayout(this);
+            group.setOrientation(LinearLayout.VERTICAL);
+            group.setBackground(UiTheme.rounded(this,
+                SettingsPalette.COLOR_GROUP,
+                SettingsPalette.GROUP_RADIUS));
+            int gp = UiTheme.dp(this, SettingsPalette.GROUP_PAD);
+            group.setPadding(gp, gp, gp, gp);
+            LinearLayout.LayoutParams glp =
                 new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
-            hlp.setMargins(0, UiTheme.dp(this, UiTheme.GAP + 6),
+            glp.setMargins(0, section.header.isEmpty()
+                    ? UiTheme.dp(this, UiTheme.GAP) : 0,
                 0, UiTheme.dp(this, UiTheme.GAP));
-            header.setLayoutParams(hlp);
-            listHost.addView(header);
+            group.setLayoutParams(glp);
             for (RowData row : visible) {
-                listHost.addView(buildRow(row));
+                group.addView(buildRow(row, section.tileColor()));
             }
+            listHost.addView(group);
         }
     }
 
-    // The one row builder: icon tile, title and subtitle column,
-    // and a chevron on the right. The pulse row swaps the chevron
-    // for its live ON or OFF state text.
-    private View buildRow(final RowData row) {
+    // One row inside its section's grouped block: blob icon
+    // tile in the section color, title and subtitle column,
+    // and a chevron on the right. The pulse row swaps the
+    // chevron for its live ON or OFF state text.
+    private View buildRow(final RowData row, int tileColor) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(UiTheme.rounded(this,
-            UiTheme.COLOR_SURFACE, UiTheme.RADIUS_CARD));
-        int p = UiTheme.dp(this, UiTheme.PAD_CARD);
-        card.setPadding(p, p, p, p);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+        int h = UiTheme.dp(this, UiTheme.PAD_CARD);
+        int v = UiTheme.dp(this, UiTheme.ROW_PAD_V);
+        card.setPadding(h, v, h, v);
+        card.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, 0, 0, UiTheme.dp(this, UiTheme.GAP));
-        card.setLayoutParams(clp);
+            LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout tile = new LinearLayout(this);
         tile.setGravity(Gravity.CENTER);
-        tile.setBackground(UiTheme.rounded(this,
-            UiTheme.COLOR_TILE_BG, 12));
+        tile.setBackground(SettingsPalette.blob(this, tileColor));
         int tileSize = UiTheme.dp(this, UiTheme.ICON_TILE);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
             tileSize, tileSize);
         tlp.setMargins(0, 0, UiTheme.dp(this, UiTheme.GAP), 0);
         tile.setLayoutParams(tlp);
         tile.addView(UiTheme.iconView(this, row.iconRes,
-            UiTheme.ICON_GLYPH, UiTheme.COLOR_ON_ACCENT));
+            UiTheme.ICON_GLYPH, SettingsPalette.COLOR_TILE_GLYPH));
         card.addView(tile);
 
         LinearLayout col = new LinearLayout(this);
@@ -396,27 +655,27 @@ public class SettingsActivity extends Activity {
         col.setLayoutParams(new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_TEXT, false);
+            SettingsPalette.COLOR_TEXT, false);
         title.setText(row.title);
         col.addView(title);
         TextView sub = UiTheme.text(this, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
+            SettingsPalette.COLOR_MUTED, false);
         sub.setText(row.subtitle);
         col.addView(sub);
         card.addView(col);
 
         if (row.isPulse) {
             pulseState = UiTheme.text(this, UiTheme.TEXT_SMALL,
-                UiTheme.COLOR_TEXT, true);
+                SettingsPalette.COLOR_TEXT, true);
             pulseState.setText(Core.nativePulseIsOn() ? "ON" : "OFF");
             card.addView(pulseState);
         } else {
             card.addView(UiTheme.iconView(this,
                 R.drawable.ic_chev_right, UiTheme.ICON_GLYPH,
-                UiTheme.COLOR_MUTED));
+                SettingsPalette.COLOR_MUTED));
         }
 
-        card.setOnClickListener(v -> row.action.run());
+        card.setOnClickListener(view -> row.action.run());
         return card;
     }
 

@@ -32,10 +32,29 @@ public final class UiTheme {
     public static final int COLOR_GRAD_BOTTOM = 0xFF0E1116;
     public static final int COLOR_BADGE_BG = 0xFF27354D;
     public static final int COLOR_BADGE_TEXT = 0xFF9CC2FF;
+    public static final int COLOR_SEG_SELECTED = 0xFF404A5E;
+    public static final int COLOR_PRIMARY = 0xFF2A4A7F;
     // Warning callouts and the solid blue icon tiles.
     public static final int COLOR_WARNING = 0xFFF59E0B;
     public static final int COLOR_WARNING_BG = 0xFF3A2B10;
     public static final int COLOR_TILE_BG = 0xFF2563EB;
+    // Sheet family colors, pixel-sampled from the reference dark
+    // captures (drift 07 entries C2, C9, C23, B3): the near-black
+    // sheet ground, the muted slate used for a selected tab and
+    // the current model card, the disabled footer button fill,
+    // and the pale red of the Full auto bolt.
+    public static final int COLOR_SHEET_BG = 0xFF121316;
+    public static final int COLOR_SELECT_SLATE = 0xFF3F4759;
+    public static final int COLOR_FOOTER_BTN_BG = 0xFF27282B;
+    public static final int COLOR_PALE_RED = 0xFFF2B8B5;
+    // Context breakdown dots (drift 01 entry 10), in row order:
+    // Messages, Tool definitions, System Prompt, Meta Context,
+    // Free space.
+    public static final int COLOR_DOT_MESSAGES = 0xFF2563EB;
+    public static final int COLOR_DOT_TOOLS = 0xFFA78BFA;
+    public static final int COLOR_DOT_SYSTEM = 0xFF64748B;
+    public static final int COLOR_DOT_META = 0xFF6B7280;
+    public static final int COLOR_DOT_FREE = 0xFFD1D5DB;
 
     // Sizes, in dp (text sizes in sp).
     public static final int PAD_ROOT = 16;
@@ -56,6 +75,7 @@ public final class UiTheme {
     public static final int ICON_GLYPH = 22;
     public static final int ROW_PAD_V = 12;
     public static final float TEXT_TITLE = 20f;
+    public static final float TEXT_SHEET_TITLE = 17f;
     public static final float TEXT_BODY = 16f;
     public static final float TEXT_SMALL = 13f;
     public static final float TEXT_CHIP = 12f;
@@ -135,7 +155,7 @@ public final class UiTheme {
         TextView t = text(ctx, TEXT_SMALL,
             selected ? COLOR_ON_ACCENT : COLOR_MUTED, selected);
         t.setText(label);
-        if (selected) t.setBackground(pill(ctx, COLOR_USER_BUBBLE));
+        if (selected) t.setBackground(pill(ctx, COLOR_SELECT_SLATE));
         t.setGravity(Gravity.CENTER);
         int h = dp(ctx, 14);
         int v = dp(ctx, 8);

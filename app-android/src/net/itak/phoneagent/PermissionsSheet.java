@@ -26,9 +26,13 @@ public final class PermissionsSheet {
     private static final int[] RUNG_TINTS = {
         UiTheme.COLOR_TEXT,
         UiTheme.COLOR_ACCENT,
-        UiTheme.COLOR_BADGE_TEXT,
+        UiTheme.COLOR_PALE_RED,
         UiTheme.COLOR_WARNING,
     };
+
+    // The reference card gives the icons a wide zone before the
+    // text column (drift 07 entry B4).
+    private static final int ICON_ZONE_W = 48;
 
     public static void show(final Activity act, final Runnable onChanged) {
         LinearLayout content = new LinearLayout(act);
@@ -36,21 +40,12 @@ public final class PermissionsSheet {
         int pad = UiTheme.dp(act, UiTheme.PAD_CARD);
         content.setPadding(pad, pad, pad, pad);
 
-        TextView title = UiTheme.text(act, UiTheme.TEXT_TITLE,
-            UiTheme.COLOR_TEXT, true);
+        // Reference title: body-plus size, regular weight, and no
+        // subtitle line under it (entries B1 and B2).
+        TextView title = UiTheme.text(act, UiTheme.TEXT_SHEET_TITLE,
+            UiTheme.COLOR_TEXT, false);
         title.setText("Permissions");
         content.addView(title);
-
-        TextView sub = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
-        sub.setText("The standing order the app's tools will obey as tools land (Phase 7).");
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = UiTheme.dp(act, 4);
-        slp.bottomMargin = UiTheme.dp(act, UiTheme.GAP);
-        sub.setLayoutParams(slp);
-        content.addView(sub);
 
         final Dialog[] box = new Dialog[1];
         final int current = UiSettings.rung(act);
@@ -68,12 +63,13 @@ public final class PermissionsSheet {
 
             android.widget.ImageView icon = UiTheme.iconView(act,
                 RUNG_ICONS[rung], UiTheme.ICON_GLYPH, RUNG_TINTS[rung]);
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                UiTheme.dp(act, UiTheme.ICON_GLYPH),
-                UiTheme.dp(act, UiTheme.ICON_GLYPH));
-            ilp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
-            icon.setLayoutParams(ilp);
-            row.addView(icon);
+            LinearLayout iconZone = new LinearLayout(act);
+            iconZone.setGravity(Gravity.CENTER_VERTICAL);
+            iconZone.setLayoutParams(new LinearLayout.LayoutParams(
+                UiTheme.dp(act, ICON_ZONE_W),
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+            iconZone.addView(icon);
+            row.addView(iconZone);
 
             LinearLayout col = new LinearLayout(act);
             col.setOrientation(LinearLayout.VERTICAL);
@@ -107,6 +103,6 @@ public final class PermissionsSheet {
             content.addView(row);
         }
 
-        box[0] = SheetUi.cardSheet(act, content);
+        box[0] = SheetUi.offsetCard(act, content);
     }
 }

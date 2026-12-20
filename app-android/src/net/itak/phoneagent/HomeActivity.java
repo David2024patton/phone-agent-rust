@@ -8,7 +8,6 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -39,12 +38,12 @@ public class HomeActivity extends Activity {
     private LinearLayout root;
     private LinearLayout modeSeg;
     private LinearLayout body;
-    private LinearLayout noModelBox;
+    private LinearLayout toolsHolder;
     private TextView primaryLabel;
-    private Button installUpdateBtn;
     private String query = "";
     private int mode = UiSettings.MODE_CHAT;
     private int listTab = 0;
+    private boolean toolsExpanded = false;
     private final List<ModelEntry> models = new ArrayList<>();
     private Updater updater;
     private File pendingUpdateApk;
@@ -84,11 +83,8 @@ public class HomeActivity extends Activity {
             onboardingLaunched = true;
             launchOnboarding(false);
         }
-        if (android.os.Build.VERSION.SDK_INT >= 33
-            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
-        }
+        // The notification permission ask lives in onboarding,
+        // framed over the welcome step; it is not asked here.
         diag("auto update check on start");
         runAutoUpdateCheck();
         Core.nativePulse("app_start");
@@ -130,7 +126,6 @@ public class HomeActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_ONBOARDING) {
             onboardingShowing = false;
-            noModelBox.setVisibility(hasAnyModel() ? View.GONE : View.VISIBLE);
             showPendingUpdatePrompt();
         }
     }
@@ -142,8 +137,9 @@ public class HomeActivity extends Activity {
             @Override public void onUpdateReady(File apk, String versionName) {
                 diag("update ready: " + versionName + " at " + apk.getAbsolutePath());
                 pendingUpdateApk = apk;
-                installUpdateBtn.setText("Install update " + versionName);
-                installUpdateBtn.setVisibility(View.VISIBLE);
+                // The launch pop-up already asked; install straight
+                // away instead of parking a button on the home column.
+                updater.install(apk);
             }
         });
         updater.check();
@@ -210,16 +206,6 @@ public class HomeActivity extends Activity {
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
         root.setPadding(pad, pad, pad, pad);
         root.addView(buildHeader());
-        installUpdateBtn = UiTheme.primaryButton(this, "Install update");
-        installUpdateBtn.setVisibility(View.GONE);
-        installUpdateBtn.setOnClickListener(v -> {
-            if (pendingUpdateApk != null && updater != null) {
-                diag("installing update from " + pendingUpdateApk.getAbsolutePath());
-                updater.install(pendingUpdateApk);
-            }
-        });
-        root.addView(installUpdateBtn, wrapLp(UiTheme.GAP));
-        root.addView(buildNoModelBox(), wrapLp(UiTheme.GAP));
         modeSeg = new LinearLayout(this);
         modeSeg.setOrientation(LinearLayout.HORIZONTAL);
         root.addView(modeSeg, wrapLp(UiTheme.GAP));
@@ -231,11 +217,39 @@ public class HomeActivity extends Activity {
         root.addView(body, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         rebuildBody();
-        root.addView(HomeRows.toolsCard(this, v -> SlotActivity.open(this,
-            "Tools", "Phase 6", "Tools let AlphaAide act: read files, search, "
-                + "and work in a workspace, each behind the permissions ladder. "
-                + "They arrive in Phase 6.")), wrapLp(UiTheme.GAP));
+        toolsHolder = new LinearLayout(this);
+        toolsHolder.setOrientation(LinearLayout.VERTICAL);
+        root.addView(toolsHolder, wrapLp(UiTheme.GAP));
+        rebuildTools();
         root.addView(buildDoors(), wrapLp(UiTheme.GAP));
+    }
+
+    // The Tools card expands in place; rebuilding swaps the card
+    // inside its holder so the doors below never move.
+    private void rebuildTools() {
+        toolsHolder.removeAllViews();
+        toolsHolder.addView(HomeRows.toolsCard(this, toolsExpanded,
+            v -> {
+                toolsExpanded = !toolsExpanded;
+                rebuildTools();
+            },
+            key -> {
+                if (HomeRows.TOOL_TERMINAL.equals(key)) {
+                    SlotActivity.open(this, "Terminal", "Phase 6",
+                        "A terminal for the workspace arrives with the tool set in Phase 6.");
+                } else if (HomeRows.TOOL_BUILD.equals(key)) {
+                    SlotActivity.open(this, "Build & test", "Phase 6",
+                        "Build and test runs arrive with the tool set in Phase 6.");
+                } else if (HomeRows.TOOL_SCHEDULED.equals(key)) {
+                    SlotActivity.open(this, "Scheduled tasks", "Phase 6",
+                        "Scheduled tasks arrive with the tool set in Phase 6.");
+                } else if (HomeRows.TOOL_WORKSPACES.equals(key)) {
+                    SlotActivity.open(this, "Workspaces for this chat", "Phase 5",
+                        "Workspaces group chats around a folder of work. They arrive "
+                            + "with the agent loop in Phase 5. Today the one workspace is "
+                            + HomeRows.WORKSPACE_NAME + ".");
+                }
+            }));
     }
 
     private LinearLayout buildHeader() {
@@ -257,28 +271,7 @@ public class HomeActivity extends Activity {
         nlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
         name.setLayoutParams(nlp);
         header.addView(name);
-        LinearLayout tune = new LinearLayout(this);
-        tune.setGravity(Gravity.CENTER);
-        tune.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
-        int btn = UiTheme.dp(this, UiTheme.ICON_BTN);
-        tune.setLayoutParams(new LinearLayout.LayoutParams(btn, btn));
-        tune.addView(UiTheme.iconView(this, R.drawable.ic_sliders, ROW_ICON, UiTheme.COLOR_TEXT));
-        tune.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-        header.addView(tune);
         return header;
-    }
-
-    private LinearLayout buildNoModelBox() {
-        noModelBox = new LinearLayout(this);
-        noModelBox.setOrientation(LinearLayout.VERTICAL);
-        noModelBox.setVisibility(View.GONE);
-        TextView note = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        note.setText("No model yet");
-        noModelBox.addView(note);
-        Button choose = UiTheme.secondaryButton(this, "Choose a model");
-        choose.setOnClickListener(v -> launchOnboarding(true));
-        noModelBox.addView(choose, wrapLp(UiTheme.GAP));
-        return noModelBox;
     }
 
     private void buildModeSeg() {
@@ -304,7 +297,7 @@ public class HomeActivity extends Activity {
         LinearLayout btn = new LinearLayout(this);
         btn.setOrientation(LinearLayout.HORIZONTAL);
         btn.setGravity(Gravity.CENTER);
-        btn.setBackground(UiTheme.pill(this, UiTheme.COLOR_USER_BUBBLE));
+        btn.setBackground(UiTheme.pill(this, UiTheme.COLOR_PRIMARY));
         btn.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(this, PRIMARY_H)));
         btn.addView(UiTheme.iconView(this, R.drawable.ic_plan, ROW_ICON, UiTheme.COLOR_ON_ACCENT));
@@ -332,8 +325,7 @@ public class HomeActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(UiTheme.roundedEdge(this, UiTheme.COLOR_SURFACE,
-            UiTheme.COLOR_EDGE, UiTheme.RADIUS_INPUT, false));
+        bar.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
         int p = UiTheme.dp(this, 12);
         bar.setPadding(p, 0, p, 0);
         bar.addView(UiTheme.iconView(this, R.drawable.ic_search, ROW_ICON, UiTheme.COLOR_MUTED));
@@ -353,29 +345,54 @@ public class HomeActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable s) {
                 query = s == null ? "" : s.toString();
-                if (mode == UiSettings.MODE_CHAT && listTab == 0) rebuildBody();
+                rebuildBody();
             }
         });
         bar.addView(searchBox);
         return bar;
     }
 
-    private View projectsCard() {
-        return HomeRows.projectsCard(this, v -> SlotActivity.open(this,
-            "Projects", "Phase 5", "Projects group chats around a folder of work, "
-                + "each with its own instructions and files. They arrive with the "
-                + "agent loop in Phase 5."));
+    private void openArchivedSlot() {
+        SlotActivity.open(this, "Archived chats",
+            "Phase 4", "The archive view is a Phase 4 follow-up. Today, long-press "
+                + "a chat in the list to delete it for good.");
+    }
+
+    private HomeRows.ChatListener chatListener() {
+        return new HomeRows.ChatListener() {
+            @Override public void onOpen(ChatStore.ThreadData t) {
+                Intent i = new Intent(HomeActivity.this, MainActivity.class);
+                i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
+                startActivity(i);
+            }
+            @Override public void onDeleted(ChatStore.ThreadData t) { rebuildBody(); }
+        };
+    }
+
+    private ScrollView listScroll(View list) {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        slp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        scroll.setLayoutParams(slp);
+        scroll.addView(list);
+        return scroll;
     }
 
     private void rebuildBody() {
         body.removeAllViews();
-        if (mode == UiSettings.MODE_CODE) {
-            body.addView(projectsCard(), wrapLp(UiTheme.GAP));
-            TextView line = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-            line.setText("Code chats arrive with the agent loop (Phase 5).");
-            body.addView(line, wrapLp(UiTheme.GAP));
+        if (mode == UiSettings.MODE_CHAT) {
+            // Chat mode: the toggle row is replaced by the single
+            // labeled Archived pill chip, then the flat chat list.
+            LinearLayout chipRow = new LinearLayout(this);
+            chipRow.setOrientation(LinearLayout.HORIZONTAL);
+            chipRow.addView(HomeRows.archivedChip(this, v -> openArchivedSlot()));
+            body.addView(chipRow, wrapLp(UiTheme.GAP));
+            body.addView(listScroll(HomeRows.chatList(this, query, chatListener())));
             return;
         }
+        // Code mode: Chats/Projects toggle with the bare archive
+        // icon beside it, then the list for the active tab.
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -390,37 +407,19 @@ public class HomeActivity extends Activity {
         }));
         row.addView(seg, new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout archive = new LinearLayout(this);
-        archive.setGravity(Gravity.CENTER);
-        archive.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
-        int ab = UiTheme.dp(this, UiTheme.ICON_BTN);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ab, ab);
+        LinearLayout archive = HomeRows.bareArchiveButton(this, v -> openArchivedSlot());
+        LinearLayout.LayoutParams alp = (LinearLayout.LayoutParams) archive.getLayoutParams();
         alp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
         archive.setLayoutParams(alp);
-        archive.addView(UiTheme.iconView(this, R.drawable.ic_archive, ROW_ICON, UiTheme.COLOR_TEXT));
-        archive.setOnClickListener(v -> SlotActivity.open(this, "Archived chats",
-            "Phase 4", "The archive view is a Phase 4 follow-up. Today, long-press "
-                + "a chat in the list to delete it for good."));
         row.addView(archive);
         body.addView(row, wrapLp(UiTheme.GAP));
         if (listTab == 1) {
-            body.addView(projectsCard(), wrapLp(UiTheme.GAP));
+            TextView none = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
+            none.setText("No projects yet.");
+            body.addView(none, wrapLp(UiTheme.GAP));
             return;
         }
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        slp.topMargin = UiTheme.dp(this, UiTheme.GAP);
-        scroll.setLayoutParams(slp);
-        scroll.addView(HomeRows.chatList(this, query, new HomeRows.ChatListener() {
-            @Override public void onOpen(ChatStore.ThreadData t) {
-                Intent i = new Intent(HomeActivity.this, MainActivity.class);
-                i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
-                startActivity(i);
-            }
-            @Override public void onDeleted(ChatStore.ThreadData t) { rebuildBody(); }
-        }));
-        body.addView(scroll);
+        body.addView(listScroll(HomeRows.groupedChatList(this, query, chatListener())));
     }
 
     private LinearLayout buildDoors() {

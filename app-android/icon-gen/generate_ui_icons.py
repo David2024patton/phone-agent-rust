@@ -212,6 +212,23 @@ def draw_g_chev_down(d):
     gpoly(d, [(0.28, 0.38), (0.50, 0.62), (0.72, 0.38)])
 
 
+def draw_g_chev_up(d):
+    gpoly(d, [(0.28, 0.62), (0.50, 0.38), (0.72, 0.62)])
+
+
+def draw_g_refresh(d):
+    garc(d, (0.27, 0.23, 0.81, 0.77), 10, 300)
+    gpoly(d, [(0.76, 0.31), (0.60, 0.30), (0.68, 0.17)],
+          width=gw(0.05))
+
+
+def draw_g_wrench(d):
+    garc(d, (0.30, 0.14, 0.68, 0.52), 300, 595)
+    gline(d, [(0.44 * GM, 0.46 * GM), (0.28 * GM, 0.72 * GM)],
+          width=gw(0.09))
+    gdot(d, 0.27, 0.73, 0.05)
+
+
 def draw_g_chev_right(d):
     gpoly(d, [(0.38, 0.28), (0.62, 0.50), (0.38, 0.72)])
 
@@ -529,6 +546,7 @@ def draw_g_wave(d):
 GLYPHS = {
     "ic_menu": draw_g_menu,
     "ic_chev_down": draw_g_chev_down,
+    "ic_chev_up": draw_g_chev_up,
     "ic_chev_right": draw_g_chev_right,
     "ic_folder": draw_g_folder,
     "ic_github": draw_g_github,
@@ -565,6 +583,8 @@ GLYPHS = {
     "ic_terminal": draw_g_terminal,
     "ic_globe": draw_g_globe,
     "ic_undo": draw_g_undo,
+    "ic_refresh": draw_g_refresh,
+    "ic_wrench": draw_g_wrench,
     "ic_sliders": draw_g_sliders,
     "ic_book": draw_g_book,
     "ic_person": draw_g_person,

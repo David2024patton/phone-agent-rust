@@ -10,23 +10,39 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 
 /**
- * The two sheet shapes of the harness face: a full-width bottom
- * sheet with rounded top corners and a drag handle, and a floating
- * card sheet inset by the root padding. Both build the chrome
- * around the caller's content, show the dialog, and return it.
+ * The sheet shapes of the harness face: a full-width bottom sheet
+ * with rounded top corners and a drag handle, a centered floating
+ * card sheet, and the anchored floating cards the reference uses
+ * for the plus sheet, the permissions sheet, the thinking popup,
+ * and the more-options menu. Anchors and widths are fractions of
+ * the screen, taken from the reference capture bounds in
+ * docs/drift/07-sheets.md (entries A1, B4, D1, E1). Every shape
+ * builds the chrome around the caller's content, shows the
+ * dialog, and returns it. Tapping outside dismisses every shape.
  */
 public final class SheetUi {
     private SheetUi() {}
 
-    private static final int HANDLE_W = 40;
+    private static final int HANDLE_W = 30;
     private static final int HANDLE_H = 4;
     private static final int HANDLE_GAP = 10;
+
+    // Anchored card geometry, as fractions of the screen size.
+    private static final float CARD_W_WIDE = 0.71f;
+    private static final float CARD_W_THINKING = 0.60f;
+    private static final float PLUS_LEFT = 0.054f;
+    private static final float PERMS_LEFT = 0.176f;
+    private static final float CARD_BOTTOM_GAP = 0.12f;
+    private static final float THINKING_LEFT = 0.046f;
+    private static final float THINKING_TOP = 0.104f;
+    private static final float MENU_RIGHT = 0.024f;
+    private static final float MENU_TOP = 0.053f;
 
     public static Dialog bottomSheet(Activity act, View content) {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(UiTheme.COLOR_SURFACE);
+        bg.setColor(UiTheme.COLOR_SHEET_BG);
         float r = UiTheme.dp(act, UiTheme.RADIUS_SHEET);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         wrap.setBackground(bg);
@@ -38,6 +54,12 @@ public final class SheetUi {
         placeWindow(d, Gravity.BOTTOM, 0);
         d.setCanceledOnTouchOutside(true);
         d.show();
+        // The scrim around the sheet closes it; name it for
+        // accessibility, as the reference does ("Close sheet").
+        Window w = d.getWindow();
+        if (w != null) {
+            w.getDecorView().setContentDescription("Close sheet");
+        }
         return d;
     }
 
@@ -45,7 +67,7 @@ public final class SheetUi {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setBackground(
-            UiTheme.rounded(act, UiTheme.COLOR_SURFACE, UiTheme.RADIUS_CARD));
+            UiTheme.rounded(act, UiTheme.COLOR_SHEET_BG, UiTheme.RADIUS_CARD));
         wrap.addView(content);
 
         Dialog d = new Dialog(act);
@@ -65,10 +87,68 @@ public final class SheetUi {
         return d;
     }
 
+    /** Plus sheet: floating card anchored left, above the composer. */
+    public static Dialog leftCard(Activity act, View content) {
+        return floatingCard(act, content, Gravity.BOTTOM | Gravity.LEFT,
+            CARD_W_WIDE, PLUS_LEFT, CARD_BOTTOM_GAP);
+    }
+
+    /** Permissions: floating card right of center, above the composer. */
+    public static Dialog offsetCard(Activity act, View content) {
+        return floatingCard(act, content, Gravity.BOTTOM | Gravity.LEFT,
+            CARD_W_WIDE, PERMS_LEFT, CARD_BOTTOM_GAP);
+    }
+
+    /** Thinking popup: floating card dropping from the top left. */
+    public static Dialog topLeftCard(Activity act, View content) {
+        return floatingCard(act, content, Gravity.TOP | Gravity.LEFT,
+            CARD_W_THINKING, THINKING_LEFT, THINKING_TOP);
+    }
+
+    /** More-options menu: floating card dropping from the top right. */
+    public static Dialog topRightCard(Activity act, View content) {
+        return floatingCard(act, content, Gravity.TOP | Gravity.RIGHT,
+            CARD_W_WIDE, MENU_RIGHT, MENU_TOP);
+    }
+
+    /**
+     * A floating card rounded on all four corners, no drag handle.
+     * xFraction and yFraction position it: for a bottom gravity
+     * yFraction is the gap above the screen bottom, for a top
+     * gravity the drop below the screen top.
+     */
+    private static Dialog floatingCard(Activity act, View content, int gravity,
+                                       float widthFraction, float xFraction,
+                                       float yFraction) {
+        LinearLayout wrap = new LinearLayout(act);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setBackground(
+            UiTheme.rounded(act, UiTheme.COLOR_SHEET_BG, UiTheme.RADIUS_CARD));
+        wrap.addView(content);
+
+        Dialog d = new Dialog(act);
+        d.setContentView(wrap);
+        placeWindow(d, gravity, 0);
+        d.setCanceledOnTouchOutside(true);
+        d.show();
+        Window w = d.getWindow();
+        if (w != null) {
+            android.util.DisplayMetrics dm =
+                act.getResources().getDisplayMetrics();
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.x = (int) (dm.widthPixels * xFraction);
+            lp.y = (int) (dm.heightPixels * yFraction);
+            w.setAttributes(lp);
+            w.setLayout((int) (dm.widthPixels * widthFraction),
+                WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+        return d;
+    }
+
     private static View handle(Activity act) {
         View pill = new View(act);
         pill.setBackground(
-            UiTheme.pill(act, UiTheme.COLOR_EDGE));
+            UiTheme.pill(act, UiTheme.COLOR_MUTED));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             UiTheme.dp(act, HANDLE_W), UiTheme.dp(act, HANDLE_H));
         lp.gravity = Gravity.CENTER_HORIZONTAL;

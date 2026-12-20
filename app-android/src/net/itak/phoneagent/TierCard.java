@@ -1,27 +1,57 @@
 package net.itak.phoneagent;
 
 import android.content.Context;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
+import java.util.Locale;
+
 /**
- * One model tier card for the onboarding model pick: a drawn icon
- * in a white rounded tile, the tier name with a Recommended pill
- * badge when the core recommends it, the one-line description, the
- * plain typing-speed line, and the size with the device fit
- * verdict. While a download runs, the
- * card carries the progress percent itself and takes the accent
- * outline. The fit verdicts and the recommended flag come from
- * the Rust core through ModelEntry; this class only renders them
- * and owns the display labels for the verdicts.
+ * One model card for the chooser, in the reference's vertical
+ * shape: the real model name as the title with a per-card overflow
+ * button at the top right, the tier word as a secondary label, the
+ * size line in the reference format ("533 MB \u00B7 GGUF"), one
+ * description line that says what the model is good for and where
+ * it is limited (the typing-speed fact folded in, not a separate
+ * line), the fit verdict on its own line, and for the recommended
+ * card a badge pill on its own line plus the sentence that
+ * explains the pick. The card ends with a filled Download button;
+ * while a download runs the button slot itself carries the numeric
+ * percent, and a stopped download says so on the card. Downloaded
+ * and current state are shown on the card instead of offering a
+ * fresh download. A too-big tier stays full opacity: its action
+ * slot carries the plain reason it cannot be downloaded instead
+ * of a silently dead, faded card.
+ *
+ * The fit verdicts and the recommended flag come from the Rust
+ * core through ModelEntry; this class only renders them and owns
+ * the display labels. The recommended flag is speed-first on
+ * purpose (the fastest tier that still fits comfortably), so the
+ * badge word stays "Recommended" and the sentence describes speed
+ * and fit, never "best quality" or "largest model".
  */
 public class TierCard {
+
+    /** Actions the card can ask its host to run for its entry. */
+    public interface ActionListener {
+        void onDownload(ModelEntry e);
+        void onUseCurrent(ModelEntry e);
+        void onDelete(ModelEntry e);
+    }
+
     private final Context ctx;
     private final ModelEntry entry;
     private final LinearLayout root;
-    private final TextView percent;
+    private final Button actionButton;
+    private final TextView actionNote;
+    private ActionListener listener;
+    private boolean downloaded = false;
+    private boolean current = false;
 
     /** Display label for a Rust fit verdict. */
     public static String fitLabel(ModelEntry e) {
@@ -30,18 +60,64 @@ public class TierCard {
         return "Too big for this phone";
     }
 
-    /** A tier the phone cannot run is shown dimmed and untappable. */
+    /** A tier the phone cannot run offers no download. */
     public static boolean fits(ModelEntry e) {
         return !"toobig".equals(e.fit);
     }
 
-    public TierCard(Context ctx, ModelEntry entry, int iconRes) {
+    /**
+     * The model's real name, from the stable catalog id the Rust
+     * core assigns (the catalog URLs and file names carry the same
+     * names). Falls back to the tier title for an unknown id.
+     */
+    public static String modelName(ModelEntry e) {
+        if ("light".equals(e.id)) return "Qwen 3.5 0.8B";
+        if ("balanced".equals(e.id)) return "Qwen 3.5 2B";
+        if ("powerful".equals(e.id)) return "Qwen 3.5 4B";
+        return e.title;
+    }
+
+    /** Size line in the reference format: MB under a gigabyte, then the format. */
+    public static String sizeLine(ModelEntry e) {
+        if (e.bytes < 1_000_000_000L) {
+            return Math.round(e.bytes / 1_000_000.0) + " MB \u00B7 GGUF";
+        }
+        return String.format(Locale.US, "%.2f", e.bytes / 1_000_000_000.0) + " GB \u00B7 GGUF";
+    }
+
+    /**
+     * One description slot per tier: what it is good for, its
+     * typing-speed fact, and its honest limit, in plain sentences
+     * built from the catalog's own blurb and speed line.
+     */
+    public static String description(ModelEntry e) {
+        if ("light".equals(e.id)) {
+            return e.blurb + " " + e.speedLine
+                + ". Best for simple chat; limited room for long or hard questions.";
+        }
+        if ("balanced".equals(e.id)) {
+            return e.blurb + " " + e.speedLine
+                + ", so answers take longer to arrive.";
+        }
+        if ("powerful".equals(e.id)) {
+            return e.blurb + " " + e.speedLine
+                + ", and it needs the most memory of the three.";
+        }
+        return e.blurb + " " + e.speedLine + ".";
+    }
+
+    /** Why the badged card is the pick, in our speed-first terms. */
+    public static String recommendedSentence() {
+        return "Our pick for this phone: the fastest typing that still "
+            + "fits comfortably in its memory.";
+    }
+
+    public TierCard(Context ctx, ModelEntry entry) {
         this.ctx = ctx;
         this.entry = entry;
 
         root = new LinearLayout(ctx);
-        root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        root.setOrientation(LinearLayout.VERTICAL);
         int pad = UiTheme.dp(ctx, UiTheme.PAD_CARD);
         root.setPadding(pad, pad, pad, pad);
         root.setBackground(UiTheme.roundedEdge(ctx, UiTheme.COLOR_SURFACE,
@@ -52,55 +128,127 @@ public class TierCard {
         rootLp.setMargins(0, UiTheme.dp(ctx, 6), 0, UiTheme.dp(ctx, 6));
         root.setLayoutParams(rootLp);
 
-        ImageView icon = new ImageView(ctx);
-        icon.setImageResource(iconRes);
-        int tile = UiTheme.dp(ctx, UiTheme.TILE_ICON);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(tile, tile);
-        iconLp.setMargins(0, 0, UiTheme.dp(ctx, 12), 0);
-        icon.setLayoutParams(iconLp);
-        root.addView(icon);
-
-        LinearLayout col = new LinearLayout(ctx);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setLayoutParams(new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
+        // Title row: real model name, overflow button top right.
         LinearLayout titleRow = new LinearLayout(ctx);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = UiTheme.text(ctx, UiTheme.TEXT_TITLE, UiTheme.COLOR_TEXT, true);
-        title.setText(entry.title);
+        title.setText(modelName(entry));
         titleRow.addView(title, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        if (entry.recommended) {
-            titleRow.addView(UiTheme.badge(ctx, "Recommended"));
+        ImageView overflow = UiTheme.iconView(ctx, R.drawable.ic_dots_v,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED);
+        overflow.setContentDescription("Options for " + modelName(entry));
+        int ovPad = UiTheme.dp(ctx, 6);
+        overflow.setPadding(ovPad, ovPad, ovPad, ovPad);
+        overflow.setOnClickListener(v -> showOverflow(overflow));
+        titleRow.addView(overflow);
+        root.addView(titleRow);
+
+        // Tier word as the secondary label under the real name.
+        TextView tier = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+        tier.setText(entry.title + " tier");
+        root.addView(tier);
+
+        TextView size = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+        size.setText(sizeLine(entry));
+        root.addView(size);
+
+        TextView desc = UiTheme.text(ctx, UiTheme.TEXT_NOTE, UiTheme.COLOR_MUTED, false);
+        desc.setText(description(entry));
+        desc.setPadding(0, UiTheme.dp(ctx, 6), 0, 0);
+        root.addView(desc);
+
+        if (fits(entry)) {
+            TextView fit = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+                entry.recommended ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_MUTED, false);
+            fit.setText(fitLabel(entry));
+            fit.setPadding(0, UiTheme.dp(ctx, 6), 0, 0);
+            root.addView(fit);
         }
-        percent = UiTheme.text(ctx, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
-        percent.setVisibility(View.GONE);
-        LinearLayout.LayoutParams pctLp = new LinearLayout.LayoutParams(
+
+        if (entry.recommended) {
+            LinearLayout badgeRow = new LinearLayout(ctx);
+            badgeRow.setOrientation(LinearLayout.HORIZONTAL);
+            badgeRow.setPadding(0, UiTheme.dp(ctx, 8), 0, 0);
+            badgeRow.addView(UiTheme.badge(ctx, "Recommended"));
+            root.addView(badgeRow);
+            TextView why = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+            why.setText(recommendedSentence());
+            why.setPadding(0, UiTheme.dp(ctx, 6), 0, 0);
+            root.addView(why);
+        }
+
+        // Action slot: filled Download button, or the state that
+        // replaces it (downloaded, current, or the too-big reason).
+        actionButton = UiTheme.primaryButton(ctx, "Download");
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
-        pctLp.setMargins(UiTheme.dp(ctx, 8), 0, 0, 0);
-        percent.setLayoutParams(pctLp);
-        titleRow.addView(percent);
-        col.addView(titleRow);
+        btnLp.setMargins(0, UiTheme.dp(ctx, 10), 0, 0);
+        actionButton.setLayoutParams(btnLp);
+        actionButton.setOnClickListener(v -> {
+            if (listener != null) listener.onDownload(entry);
+        });
+        root.addView(actionButton);
 
-        TextView blurb = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        blurb.setText(entry.blurb);
-        col.addView(blurb);
+        actionNote = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_WARNING, false);
+        actionNote.setPadding(0, UiTheme.dp(ctx, 10), 0, 0);
+        actionNote.setVisibility(View.GONE);
+        root.addView(actionNote);
 
-        TextView speed = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_TEXT, false);
-        speed.setText(entry.speedLine);
-        col.addView(speed);
+        refreshActionSlot();
+    }
 
-        TextView sizeFit = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
-            entry.recommended ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_MUTED, false);
-        sizeFit.setText(entry.sizeText + "  -  " + fitLabel(entry));
-        col.addView(sizeFit);
+    private void showOverflow(View anchor) {
+        PopupMenu menu = new PopupMenu(ctx, anchor);
+        if (!downloaded && fits(entry)) menu.getMenu().add("Download");
+        if (downloaded && !current) menu.getMenu().add("Use this model");
+        if (downloaded) menu.getMenu().add("Delete model");
+        if (menu.getMenu().size() == 0) menu.getMenu().add("No actions yet");
+        menu.setOnMenuItemClickListener(item -> {
+            if (listener == null) return true;
+            String t = String.valueOf(item.getTitle());
+            if ("Download".equals(t)) listener.onDownload(entry);
+            else if ("Use this model".equals(t)) listener.onUseCurrent(entry);
+            else if ("Delete model".equals(t)) listener.onDelete(entry);
+            return true;
+        });
+        menu.show();
+    }
 
-        root.addView(col);
+    private void refreshActionSlot() {
+        if (!fits(entry)) {
+            actionButton.setVisibility(View.GONE);
+            actionNote.setText("Too big for this phone: it needs more memory "
+                + "than this phone has, so it cannot be downloaded here.");
+            actionNote.setVisibility(View.VISIBLE);
+            return;
+        }
+        actionNote.setVisibility(View.GONE);
+        actionButton.setVisibility(View.VISIBLE);
+        if (downloaded) {
+            actionButton.setText(current ? "On this phone - Current" : "On this phone");
+            actionButton.setEnabled(false);
+        } else {
+            actionButton.setText("Download");
+            actionButton.setEnabled(true);
+        }
+    }
 
-        if (!fits(entry)) root.setAlpha(0.45f);
+    public void setActionListener(ActionListener listener) {
+        this.listener = listener;
+    }
+
+    /** Downloaded and current state, from the host's on-disk check. */
+    public void setOwnedState(boolean downloaded, boolean current) {
+        this.downloaded = downloaded;
+        this.current = current;
+        refreshActionSlot();
+    }
+
+    public boolean isDownloaded() {
+        return downloaded;
     }
 
     public View view() {
@@ -111,22 +259,24 @@ public class TierCard {
         return entry;
     }
 
-    /** Download starting: accent outline, percent showing at 0. */
+    /** Download starting: accent outline, percent on the button slot. */
     public void setDownloading() {
         root.setBackground(UiTheme.roundedEdge(ctx, UiTheme.COLOR_SURFACE,
             UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, true));
-        percent.setText("0%");
-        percent.setVisibility(View.VISIBLE);
+        actionNote.setVisibility(View.GONE);
+        actionButton.setVisibility(View.VISIBLE);
+        actionButton.setText("Downloading 0%");
+        actionButton.setEnabled(false);
     }
 
     public void setPercent(int pct) {
-        percent.setText(pct + "%");
-        percent.setVisibility(View.VISIBLE);
+        actionButton.setText("Downloading " + pct + "%");
     }
 
-    /** Download stopped: the card says so; the page carries why. */
+    /** Download stopped: the card says so and the button resumes it. */
     public void setStopped() {
-        percent.setText("Stopped");
-        percent.setVisibility(View.VISIBLE);
+        actionButton.setVisibility(View.VISIBLE);
+        actionButton.setText("Stopped - tap to resume");
+        actionButton.setEnabled(true);
     }
 }

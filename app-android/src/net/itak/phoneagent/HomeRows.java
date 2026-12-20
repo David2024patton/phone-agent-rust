@@ -11,15 +11,20 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.Locale;
 
 /**
  * The row builders for the home screen: segmented control halves,
- * chat list rows with search matching and the delete confirm, the
- * Projects and Tools cards, and the bottom door buttons. Kept out
+ * the Archived chip and the bare archive button, chat list rows
+ * with search matching, the workspace grouping used in Code mode,
+ * the expandable Tools card, and the bottom door buttons. Kept out
  * of HomeActivity so that file stays the launcher and lifecycle
- * only. All colors and sizes come from UiTheme.
+ * only. All colors and sizes come from UiTheme; the workspace name
+ * and count below are the one workspace this app knows today and
+ * move to a real workspace store when one lands.
  */
 public final class HomeRows {
     private HomeRows() {}
@@ -27,11 +32,53 @@ public final class HomeRows {
     private static final int SEG_ICON = 18;
     private static final int ROW_ICON = 20;
     private static final int TILE_RADIUS = 10;
-    private static final int DOOR_H = 52;
+    private static final int TILE_GLYPH = 22;
+    private static final int DOOR_H = 48;
+    private static final int ARCHIVE_CHIP_H = 48;
+    private static final int ARCHIVE_CHIP_PAD_H = 16;
+    private static final int GROUP_TILE = 36;
+    private static final int GROUP_TILE_GLYPH = 20;
+    private static final int TREE_LINE_W = 2;
+    private static final int TREE_LINE_INSET = 17;
+    private static final int ROW_PAD_H = 16;
+    private static final int ROW_PAD_V = 12;
+    private static final int OVERFLOW_BTN = 40;
+    private static final int TOOL_ROW_H = 56;
+    private static final int TOOL_TILE = 32;
+    private static final int TOOL_TILE_GLYPH = 18;
+    private static final int TOOL_ROW_PAD_V = 10;
+    private static final long MIN_MS = 60_000L;
+    private static final long HOUR_MS = 60L * MIN_MS;
+    private static final long DAY_MS = 24L * HOUR_MS;
+    private static final long WEEK_MS = 7L * DAY_MS;
+
+    // The single workspace the app works in today. Named here so a
+    // real workspace store can replace these two values in one place.
+    public static final String WORKSPACE_NAME = "App workspace";
+    public static final int WORKSPACE_COUNT = 1;
+
+    // Expanded Tools row keys, passed to the ToolListener.
+    public static final String TOOL_TERMINAL = "terminal";
+    public static final String TOOL_BUILD = "build";
+    public static final String TOOL_SCHEDULED = "scheduled";
+    public static final String TOOL_WORKSPACES = "workspaces";
+
+    // The Code mode workspace group starts open; the chevron flips it.
+    private static boolean workspaceGroupOpen = true;
 
     public interface ChatListener {
         void onOpen(ChatStore.ThreadData thread);
         void onDeleted(ChatStore.ThreadData thread);
+    }
+
+    public interface ToolListener {
+        void onTool(String toolKey);
+    }
+
+    /** The collapsed Tools subtitle and the Workspaces row subtitle. */
+    public static String workspaceSummary() {
+        return WORKSPACE_COUNT + (WORKSPACE_COUNT == 1 ? " workspace" : " workspaces")
+            + " \u00B7 Primary: " + WORKSPACE_NAME;
     }
 
     public static LinearLayout segContainer(Context ctx) {
@@ -43,22 +90,21 @@ public final class HomeRows {
         return seg;
     }
 
-    // One half of a segmented control: icon plus label in a row,
-    // the selected half filled with the user bubble color.
+    // One half of a segmented control: icon plus body-size label,
+    // the selected half filled with the muted slate seg color.
     public static LinearLayout segHalf(Context ctx, int iconRes, String label,
                                        boolean selected, View.OnClickListener onClick) {
         LinearLayout half = new LinearLayout(ctx);
         half.setOrientation(LinearLayout.HORIZONTAL);
         half.setGravity(Gravity.CENTER);
-        if (selected) half.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_USER_BUBBLE));
+        if (selected) half.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_SEG_SELECTED));
         int v = UiTheme.dp(ctx, 8);
         half.setPadding(0, v, 0, v);
         half.setLayoutParams(new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        half.addView(UiTheme.iconView(ctx, iconRes, SEG_ICON,
-            selected ? UiTheme.COLOR_ON_ACCENT : UiTheme.COLOR_MUTED));
-        TextView t = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
-            selected ? UiTheme.COLOR_ON_ACCENT : UiTheme.COLOR_MUTED, selected);
+        int tint = selected ? UiTheme.COLOR_TEXT : UiTheme.COLOR_MUTED;
+        half.addView(UiTheme.iconView(ctx, iconRes, SEG_ICON, tint));
+        TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY, tint, selected);
         t.setText(label);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -67,6 +113,41 @@ public final class HomeRows {
         half.addView(t);
         half.setOnClickListener(onClick);
         return half;
+    }
+
+    // Chat mode replaces the Chats/Projects toggle with this one
+    // labeled pill chip, filled with the seg selected tint.
+    public static LinearLayout archivedChip(Context ctx, View.OnClickListener onClick) {
+        LinearLayout chip = new LinearLayout(ctx);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_SEG_SELECTED));
+        int h = UiTheme.dp(ctx, ARCHIVE_CHIP_PAD_H);
+        chip.setPadding(h, 0, h, 0);
+        chip.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, UiTheme.dp(ctx, ARCHIVE_CHIP_H)));
+        chip.addView(UiTheme.iconView(ctx, R.drawable.ic_archive, ROW_ICON, UiTheme.COLOR_TEXT));
+        TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, false);
+        t.setText("Archived");
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        t.setLayoutParams(tlp);
+        chip.addView(t);
+        chip.setOnClickListener(onClick);
+        return chip;
+    }
+
+    // Code mode keeps the archive affordance as a bare icon beside
+    // the toggle: no circle, no fill, no label.
+    public static LinearLayout bareArchiveButton(Context ctx, View.OnClickListener onClick) {
+        LinearLayout btn = new LinearLayout(ctx);
+        btn.setGravity(Gravity.CENTER);
+        int s = UiTheme.dp(ctx, UiTheme.ICON_BTN);
+        btn.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        btn.addView(UiTheme.iconView(ctx, R.drawable.ic_archive, ROW_ICON, UiTheme.COLOR_TEXT));
+        btn.setOnClickListener(onClick);
+        return btn;
     }
 
     private static boolean matches(Context ctx, ChatStore.ThreadData t, String q) {
@@ -85,42 +166,157 @@ public final class HomeRows {
         return false;
     }
 
+    private static List<ChatStore.ThreadData> matched(Context ctx, String query) {
+        String q = query == null ? "" : query.trim();
+        List<ChatStore.ThreadData> out = new ArrayList<>();
+        for (ChatStore.ThreadData t : ChatStore.list(ctx)) {
+            if (matches(ctx, t, q)) out.add(t);
+        }
+        return out;
+    }
+
+    private static TextView emptyLine(Context ctx, String query) {
+        String q = query == null ? "" : query.trim();
+        TextView empty = UiTheme.text(ctx, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
+        empty.setText(q.isEmpty() ? "Your conversations will appear here."
+            : "No chats match your search.");
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        elp.topMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        empty.setLayoutParams(elp);
+        return empty;
+    }
+
+    private static LinearLayout.LayoutParams rowLp(Context ctx, boolean first) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (!first) lp.topMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        return lp;
+    }
+
+    /** The flat chat list used in Chat mode. */
     public static LinearLayout chatList(final Activity act, String query,
                                         final ChatListener listener) {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
-        String q = query == null ? "" : query.trim();
-        int shown = 0;
-        for (ChatStore.ThreadData t : ChatStore.list(act)) {
-            if (!matches(act, t, q)) continue;
-            shown++;
-            LinearLayout card = chatRow(act, t, listener);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (shown > 1) clp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-            card.setLayoutParams(clp);
-            col.addView(card);
+        List<ChatStore.ThreadData> threads = matched(act, query);
+        for (int i = 0; i < threads.size(); i++) {
+            col.addView(chatRow(act, threads.get(i), listener), rowLp(act, i == 0));
         }
-        if (shown == 0) {
-            TextView empty = UiTheme.text(act, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setText(q.isEmpty() ? "No chats yet. Start one with New chat."
-                : "No chats match your search.");
-            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            elp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-            empty.setLayoutParams(elp);
-            col.addView(empty);
-        }
+        if (threads.isEmpty()) col.addView(emptyLine(act, query));
         return col;
     }
 
-    private static LinearLayout chatRow(Activity act, final ChatStore.ThreadData t,
-                                        final ChatListener listener) {
-        LinearLayout card = UiTheme.rowCard(act);
+    /**
+     * The Code mode list: a Recent Code chats header, then the chats
+     * grouped under the workspace row (chevron, tile, name, count
+     * badge) with a tree line down the left into the child rows.
+     * The group chevron collapses and reopens the group in place.
+     */
+    public static LinearLayout groupedChatList(final Activity act, String query,
+                                               final ChatListener listener) {
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        List<ChatStore.ThreadData> threads = matched(act, query);
+        if (threads.isEmpty()) {
+            col.addView(emptyLine(act, query));
+            return col;
+        }
+        TextView header = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
+        header.setText("Recent Code chats");
+        col.addView(header);
+        LinearLayout rowsHost = new LinearLayout(act);
+        rowsHost.setOrientation(LinearLayout.VERTICAL);
+        fillGroupRows(act, rowsHost, threads, listener);
+        LinearLayout group = groupRow(act, threads.size(), rowsHost);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        glp.topMargin = UiTheme.dp(act, UiTheme.GAP);
+        group.setLayoutParams(glp);
+        col.addView(group);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = UiTheme.dp(act, UiTheme.GAP);
+        rowsHost.setLayoutParams(rlp);
+        rowsHost.setVisibility(workspaceGroupOpen ? View.VISIBLE : View.GONE);
+        col.addView(rowsHost);
+        return col;
+    }
+
+    private static void fillGroupRows(Activity act, LinearLayout host,
+                                      List<ChatStore.ThreadData> threads,
+                                      ChatListener listener) {
+        host.removeAllViews();
+        LinearLayout tree = new LinearLayout(act);
+        tree.setOrientation(LinearLayout.HORIZONTAL);
+        View line = new View(act);
+        line.setBackgroundColor(UiTheme.COLOR_EDGE);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+            UiTheme.dp(act, TREE_LINE_W), LinearLayout.LayoutParams.MATCH_PARENT);
+        llp.leftMargin = UiTheme.dp(act, TREE_LINE_INSET);
+        llp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
+        line.setLayoutParams(llp);
+        tree.addView(line);
+        LinearLayout rows = new LinearLayout(act);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setLayoutParams(new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        for (int i = 0; i < threads.size(); i++) {
+            rows.addView(chatRow(act, threads.get(i), listener), rowLp(act, i == 0));
+        }
+        tree.addView(rows);
+        host.addView(tree);
+    }
+
+    private static LinearLayout groupRow(final Activity act, int count,
+                                         final LinearLayout rowsHost) {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        final ImageView chev = UiTheme.iconView(act,
+            workspaceGroupOpen ? R.drawable.ic_chev_down : R.drawable.ic_chev_right,
+            ROW_ICON, UiTheme.COLOR_MUTED);
+        row.addView(chev);
+        LinearLayout tile = new LinearLayout(act);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(UiTheme.rounded(act, UiTheme.COLOR_BADGE_BG, TILE_RADIUS));
+        int s = UiTheme.dp(act, GROUP_TILE);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(s, s);
+        tlp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        tile.setLayoutParams(tlp);
+        tile.addView(UiTheme.iconView(act, R.drawable.ic_folder,
+            GROUP_TILE_GLYPH, UiTheme.COLOR_TEXT));
+        row.addView(tile);
+        TextView name = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
+        name.setText(WORKSPACE_NAME);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        nlp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        name.setLayoutParams(nlp);
+        row.addView(name);
+        row.addView(UiTheme.badge(act, String.valueOf(count)));
+        row.setOnClickListener(v -> {
+            workspaceGroupOpen = !workspaceGroupOpen;
+            rowsHost.setVisibility(workspaceGroupOpen ? View.VISIBLE : View.GONE);
+            chev.setImageResource(workspaceGroupOpen
+                ? R.drawable.ic_chev_down : R.drawable.ic_chev_right);
+        });
+        return row;
+    }
+
+    // A full pill row: bold title, relative time under it, and a
+    // horizontal overflow button at the right edge. Tap opens the
+    // chat; long-press and the overflow Delete item both confirm
+    // before deleting.
+    private static LinearLayout chatRow(Activity act, final ChatStore.ThreadData t,
+                                        final ChatListener listener) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(UiTheme.pill(act, UiTheme.COLOR_SURFACE));
+        int padH = UiTheme.dp(act, ROW_PAD_H);
+        int padV = UiTheme.dp(act, ROW_PAD_V);
+        row.setPadding(padH, padV, padH, padV);
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setLayoutParams(new LinearLayout.LayoutParams(
@@ -130,22 +326,38 @@ public final class HomeRows {
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(title);
-        TextView preview = UiTheme.text(act, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        preview.setText(t.lastText == null ? "" : t.lastText);
-        preview.setMaxLines(1);
-        preview.setEllipsize(TextUtils.TruncateAt.END);
-        col.addView(preview);
+        TextView time = UiTheme.text(act, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+        time.setText(relativeLabel(t.updatedMs));
+        col.addView(time);
         row.addView(col);
-        TextView time = UiTheme.text(act, UiTheme.TEXT_CHIP, UiTheme.COLOR_MUTED, false);
-        time.setText(timeLabel(t.updatedMs));
-        row.addView(time);
-        card.addView(row);
-        card.setOnClickListener(v -> listener.onOpen(t));
-        card.setOnLongClickListener(v -> {
+        LinearLayout overflow = new LinearLayout(act);
+        overflow.setGravity(Gravity.CENTER);
+        int ob = UiTheme.dp(act, OVERFLOW_BTN);
+        overflow.setLayoutParams(new LinearLayout.LayoutParams(ob, ob));
+        overflow.addView(UiTheme.iconView(act, R.drawable.ic_dots_h,
+            ROW_ICON, UiTheme.COLOR_MUTED));
+        overflow.setOnClickListener(v -> showRowMenu(act, t, listener));
+        row.addView(overflow);
+        row.setOnClickListener(v -> listener.onOpen(t));
+        row.setOnLongClickListener(v -> {
             confirmDelete(act, t, listener);
             return true;
         });
-        return card;
+        return row;
+    }
+
+    private static void showRowMenu(final Activity act, final ChatStore.ThreadData t,
+                                    final ChatListener listener) {
+        new AlertDialog.Builder(act)
+            .setTitle(t.title == null ? "" : t.title)
+            .setItems(new String[]{"Open", "Delete chat"}, (d, which) -> {
+                if (which == 0) {
+                    listener.onOpen(t);
+                } else {
+                    confirmDelete(act, t, listener);
+                }
+            })
+            .show();
     }
 
     private static void confirmDelete(final Activity act, final ChatStore.ThreadData t,
@@ -162,34 +374,46 @@ public final class HomeRows {
             .show();
     }
 
-    private static String timeLabel(long ms) {
+    // Relative time in the reference shape: 5m ago, 2h ago, 3d ago.
+    private static String relativeLabel(long ms) {
+        long diff = System.currentTimeMillis() - ms;
+        if (diff < MIN_MS) return "just now";
+        if (diff < HOUR_MS) return (diff / MIN_MS) + "m ago";
+        if (diff < DAY_MS) return (diff / HOUR_MS) + "h ago";
+        if (diff < WEEK_MS) return (diff / DAY_MS) + "d ago";
         Calendar then = Calendar.getInstance();
         then.setTimeInMillis(ms);
-        Calendar now = Calendar.getInstance();
-        boolean today = then.get(Calendar.YEAR) == now.get(Calendar.YEAR)
-            && then.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR);
-        return new SimpleDateFormat(today ? "h:mm a" : "MMM d", Locale.US).format(then.getTime());
+        return new SimpleDateFormat("MMM d", Locale.US).format(then.getTime());
     }
 
-    // A rounded tile with a white glyph, shared by the cards below.
-    private static LinearLayout iconTile(Context ctx, int iconRes) {
+    // A rounded tile with a light glyph on the muted navy tile
+    // color, shared by the Tools card header and its expanded rows.
+    private static LinearLayout iconTile(Context ctx, int iconRes, int tileDp, int glyphDp) {
         LinearLayout tile = new LinearLayout(ctx);
         tile.setGravity(Gravity.CENTER);
-        tile.setBackground(UiTheme.rounded(ctx, UiTheme.COLOR_TILE_BG, TILE_RADIUS));
-        int s = UiTheme.dp(ctx, UiTheme.ICON_TILE);
+        tile.setBackground(UiTheme.rounded(ctx, UiTheme.COLOR_BADGE_BG, TILE_RADIUS));
+        int s = UiTheme.dp(ctx, tileDp);
         tile.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-        tile.addView(UiTheme.iconView(ctx, iconRes, 22, UiTheme.COLOR_ON_ACCENT));
+        tile.addView(UiTheme.iconView(ctx, iconRes, glyphDp, UiTheme.COLOR_TEXT));
         return tile;
     }
 
-    private static LinearLayout titledCard(Context ctx, int iconRes, String title,
-                                           String bodyText, boolean chevron,
-                                           View.OnClickListener onClick) {
+    /**
+     * The Tools card: a header row (tile, title, workspace summary,
+     * chevron) that expands in place. Expanded, it carries the
+     * Terminal and Build & test half-width pair, the Scheduled
+     * tasks pill, and the Workspaces for this chat pill. Row taps
+     * go to the ToolListener; the header tap toggles expansion
+     * through onToggle, and the caller rebuilds the card.
+     */
+    public static LinearLayout toolsCard(Context ctx, boolean expanded,
+                                         View.OnClickListener onToggle,
+                                         final ToolListener toolListener) {
         LinearLayout card = UiTheme.rowCard(ctx);
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(iconTile(ctx, iconRes));
+        LinearLayout header = new LinearLayout(ctx);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(iconTile(ctx, R.drawable.ic_nodes, UiTheme.ICON_TILE, TILE_GLYPH));
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -197,34 +421,110 @@ public final class HomeRows {
         clp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
         col.setLayoutParams(clp);
         TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
-        t.setText(title);
+        t.setText("Tools");
         col.addView(t);
         TextView b = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        b.setText(bodyText);
+        b.setText(workspaceSummary());
         col.addView(b);
-        row.addView(col);
-        if (chevron) {
-            ImageView chev = UiTheme.iconView(ctx, R.drawable.ic_chev_down,
-                ROW_ICON, UiTheme.COLOR_MUTED);
-            LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
-                UiTheme.dp(ctx, ROW_ICON), UiTheme.dp(ctx, ROW_ICON));
-            chlp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
-            chev.setLayoutParams(chlp);
-            row.addView(chev);
-        }
-        card.addView(row);
-        card.setOnClickListener(onClick);
+        header.addView(col);
+        ImageView chev = UiTheme.iconView(ctx, expanded
+            ? R.drawable.ic_chev_up : R.drawable.ic_chev_down,
+            ROW_ICON, UiTheme.COLOR_MUTED);
+        LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
+            UiTheme.dp(ctx, ROW_ICON), UiTheme.dp(ctx, ROW_ICON));
+        chlp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        chev.setLayoutParams(chlp);
+        header.addView(chev);
+        header.setOnClickListener(onToggle);
+        card.addView(header);
+        if (!expanded) return card;
+        LinearLayout pair = new LinearLayout(ctx);
+        pair.setOrientation(LinearLayout.HORIZONTAL);
+        pair.addView(toolPill(ctx, R.drawable.ic_terminal, "Terminal",
+            v -> toolListener.onTool(TOOL_TERMINAL)));
+        LinearLayout build = toolPill(ctx, R.drawable.ic_wrench, "Build & test",
+            v -> toolListener.onTool(TOOL_BUILD));
+        LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) build.getLayoutParams();
+        blp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        build.setLayoutParams(blp);
+        pair.addView(build);
+        card.addView(pair, gapLp(ctx));
+        card.addView(toolPillFull(ctx, R.drawable.ic_clock, "Scheduled tasks",
+            v -> toolListener.onTool(TOOL_SCHEDULED)), gapLp(ctx));
+        card.addView(workspacesPill(ctx,
+            v -> toolListener.onTool(TOOL_WORKSPACES)), gapLp(ctx));
         return card;
     }
 
-    public static LinearLayout projectsCard(Context ctx, View.OnClickListener onClick) {
-        return titledCard(ctx, R.drawable.ic_layers, "Projects",
-            "Group chats around a folder of work.", false, onClick);
+    private static LinearLayout.LayoutParams gapLp(Context ctx) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        return lp;
     }
 
-    public static LinearLayout toolsCard(Context ctx, View.OnClickListener onClick) {
-        return titledCard(ctx, R.drawable.ic_nodes, "Tools",
-            "No workspace yet. Tools arrive with Phase 6.", true, onClick);
+    private static LinearLayout toolPill(Context ctx, int iconRes, String label,
+                                         View.OnClickListener onClick) {
+        LinearLayout pill = new LinearLayout(ctx);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_SURFACE));
+        int h = UiTheme.dp(ctx, 12);
+        pill.setPadding(h, 0, h, 0);
+        pill.setLayoutParams(new LinearLayout.LayoutParams(
+            0, UiTheme.dp(ctx, TOOL_ROW_H), 1f));
+        pill.addView(iconTile(ctx, iconRes, TOOL_TILE, TOOL_TILE_GLYPH));
+        pill.addView(toolLabel(ctx, label));
+        pill.setOnClickListener(onClick);
+        return pill;
+    }
+
+    private static LinearLayout toolPillFull(Context ctx, int iconRes, String label,
+                                             View.OnClickListener onClick) {
+        LinearLayout pill = toolPill(ctx, iconRes, label, onClick);
+        pill.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(ctx, TOOL_ROW_H)));
+        return pill;
+    }
+
+    private static TextView toolLabel(Context ctx, String label) {
+        TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, false);
+        t.setText(label);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        t.setLayoutParams(tlp);
+        return t;
+    }
+
+    // The last expanded Tools row: taller, two lines, subtitle bound
+    // to the same workspace summary as the collapsed card.
+    private static LinearLayout workspacesPill(Context ctx, View.OnClickListener onClick) {
+        LinearLayout pill = new LinearLayout(ctx);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_SURFACE));
+        int h = UiTheme.dp(ctx, 12);
+        int v = UiTheme.dp(ctx, TOOL_ROW_PAD_V);
+        pill.setPadding(h, v, h, v);
+        pill.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        pill.addView(iconTile(ctx, R.drawable.ic_folder, TOOL_TILE, TOOL_TILE_GLYPH));
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        clp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        col.setLayoutParams(clp);
+        TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
+        t.setText("Workspaces for this chat");
+        col.addView(t);
+        TextView b = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+        b.setText(workspaceSummary());
+        col.addView(b);
+        pill.addView(col);
+        pill.setOnClickListener(onClick);
+        return pill;
     }
 
     public static LinearLayout door(Context ctx, int iconRes, String label,

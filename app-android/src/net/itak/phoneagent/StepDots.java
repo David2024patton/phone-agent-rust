@@ -1,33 +1,46 @@
 package net.itak.phoneagent;
 
 import android.content.Context;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 
 /**
- * The onboarding progress indicator: a row of small rounded bars,
- * one per step. Bars up to and including the current step burn in
- * the accent color; the rest sit in the edge color. Pure view; the
- * onboarding activity owns which step is current.
+ * The onboarding progress indicator, in the reference shape: a
+ * centered row of small dots with one elongated pill for the
+ * current step. Completed steps are small filled accent dots,
+ * upcoming steps are small pale dots, and only the current step
+ * stretches into a pill. The row carries a "Step N of M" content
+ * description so accessibility announces the position the dots
+ * show. Pure view; the onboarding activity owns which step is
+ * current and how many steps the flow really has.
  */
 public class StepDots {
+    // Named sizes for the indicator, in dp.
+    private static final int DOT_DP = 8;
+    private static final int PILL_W_DP = 24;
+    private static final int GAP_DP = 8;
+
     private final Context ctx;
     private final LinearLayout row;
-    private final View[] bars;
+    private final View[] marks;
+    private final int count;
 
     public StepDots(Context ctx, int count) {
         this.ctx = ctx;
+        this.count = count;
         row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        bars = new View[count];
+        row.setGravity(Gravity.CENTER);
+        marks = new View[count];
         for (int i = 0; i < count; i++) {
-            View bar = new View(ctx);
+            View mark = new View(ctx);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                UiTheme.dp(ctx, UiTheme.STEP_BAR_W), UiTheme.dp(ctx, UiTheme.STEP_BAR_H));
-            if (i > 0) lp.setMargins(UiTheme.dp(ctx, UiTheme.STEP_BAR_GAP), 0, 0, 0);
-            bar.setLayoutParams(lp);
-            bars[i] = bar;
-            row.addView(bar);
+                UiTheme.dp(ctx, DOT_DP), UiTheme.dp(ctx, DOT_DP));
+            if (i > 0) lp.setMargins(UiTheme.dp(ctx, GAP_DP), 0, 0, 0);
+            mark.setLayoutParams(lp);
+            marks[i] = mark;
+            row.addView(mark);
         }
         setStep(0);
     }
@@ -37,9 +50,20 @@ public class StepDots {
     }
 
     public void setStep(int current) {
-        for (int i = 0; i < bars.length; i++) {
-            bars[i].setBackground(UiTheme.pill(ctx,
-                i <= current ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_EDGE));
+        for (int i = 0; i < marks.length; i++) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) marks[i].getLayoutParams();
+            if (i == current) {
+                lp.width = UiTheme.dp(ctx, PILL_W_DP);
+                marks[i].setBackground(UiTheme.pill(ctx, UiTheme.COLOR_ACCENT));
+            } else if (i < current) {
+                lp.width = UiTheme.dp(ctx, DOT_DP);
+                marks[i].setBackground(UiTheme.pill(ctx, UiTheme.COLOR_ACCENT));
+            } else {
+                lp.width = UiTheme.dp(ctx, DOT_DP);
+                marks[i].setBackground(UiTheme.pill(ctx, UiTheme.COLOR_EDGE));
+            }
+            marks[i].setLayoutParams(lp);
         }
+        row.setContentDescription("Step " + (current + 1) + " of " + count);
     }
 }

@@ -1,7 +1,6 @@
 package net.itak.phoneagent;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.view.Gravity;
 import android.view.View;
@@ -9,9 +8,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * The header overflow menu, as a bottom sheet: quick-open entries
- * for later phases, live rows for thinking, permission, find in
- * chat, and the real context limits. Slot rows dismiss the sheet
+ * The header overflow menu, as a floating card anchored top-right
+ * under the header (drift 07 entry E1): quick-open entries for
+ * later phases, live rows for thinking, permission, find in chat,
+ * and the real Context & limits sheet. Slot rows dismiss the menu
  * first, then open their placeholder screen; live rows hand back
  * to the host.
  */
@@ -31,16 +31,8 @@ public final class QuickMenu {
         int pad = UiTheme.dp(act, UiTheme.PAD_CARD);
         content.setPadding(pad, pad, pad, pad);
 
-        TextView title = UiTheme.text(act, UiTheme.TEXT_TITLE,
-            UiTheme.COLOR_TEXT, true);
-        title.setText("Quick Open");
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        tlp.bottomMargin = UiTheme.dp(act, UiTheme.GAP);
-        title.setLayoutParams(tlp);
-        content.addView(title);
-
+        // No title header: the first row is "Quick Open" itself
+        // (entry E2).
         final Dialog[] box = new Dialog[1];
 
         content.addView(row(act, 0, 0, "Quick Open", null, false,
@@ -69,7 +61,7 @@ public final class QuickMenu {
                 "Two plans side by side arrive with the agent loop in Phase 5.")));
 
         content.addView(row(act, R.drawable.ic_brain, UiTheme.COLOR_TEXT,
-            "Thinking", "- Thinking", true, v -> {
+            "Thinking \u00B7 On", null, true, v -> {
                 dismiss(box);
                 if (host != null) host.onOpenThinking();
             }));
@@ -77,8 +69,9 @@ public final class QuickMenu {
         int rung = UiSettings.rung(act);
         content.addView(row(act, R.drawable.ic_shield,
             rung == UiSettings.RUNG_FULL_ACCESS
-                ? UiTheme.COLOR_WARNING : UiTheme.COLOR_MUTED,
-            "Permission", "- " + UiSettings.RUNG_NAMES[rung], true, v -> {
+                ? UiTheme.COLOR_WARNING : UiTheme.COLOR_ACCENT,
+            "Permission \u00B7 " + UiSettings.RUNG_NAMES[rung], null, true,
+            v -> {
                 dismiss(box);
                 if (host != null) host.onOpenPermissions();
             }));
@@ -89,16 +82,11 @@ public final class QuickMenu {
                 if (host != null) host.onFindInChat();
             }));
 
-        content.addView(row(act, R.drawable.ic_context, UiTheme.COLOR_TEXT,
-            "Context & limits", null, false, v -> {
+        content.addView(row(act, R.drawable.ic_chart_search,
+            UiTheme.COLOR_TEXT,
+            ContextSheet.TITLE, null, false, v -> {
                 dismiss(box);
-                new AlertDialog.Builder(act)
-                    .setTitle("Context & limits")
-                    .setMessage("Context window: 4,096 tokens\n"
-                        + "Longest reply: " + Core.nativeMaxTokens() + " tokens\n"
-                        + "Tokens used in this chat: not reported by the local engine")
-                    .setPositiveButton("Close", null)
-                    .show();
+                ContextSheet.show(act);
             }));
 
         content.addView(divider(act));
@@ -112,8 +100,10 @@ public final class QuickMenu {
             slot(act, box, "Web preview (localhost)", "Phase 6",
                 "Previewing a local web server arrives with tools in Phase 6.")));
 
-        // Undo: greyed, no click; chat changes no files yet.
+        // Undo: the row container is disabled, no click, no
+        // right-side note; chat changes no files yet (entry E5).
         LinearLayout undo = rowLayout(act);
+        undo.setEnabled(false);
         android.widget.ImageView undoIcon = UiTheme.iconView(act,
             R.drawable.ic_undo, UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED);
         LinearLayout.LayoutParams uilp = new LinearLayout.LayoutParams(
@@ -124,17 +114,13 @@ public final class QuickMenu {
         undo.addView(undoIcon);
         TextView undoLabel = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_MUTED, false);
-        undoLabel.setText("Undo file changes...");
+        undoLabel.setText("Undo file changes\u2026");
         undoLabel.setLayoutParams(new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         undo.addView(undoLabel);
-        TextView undoNote = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
-        undoNote.setText("Nothing to undo");
-        undo.addView(undoNote);
         content.addView(undo);
 
-        box[0] = SheetUi.bottomSheet(act, content);
+        box[0] = SheetUi.topRightCard(act, content);
     }
 
     private static void dismiss(Dialog[] box) {

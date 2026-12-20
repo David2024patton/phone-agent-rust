@@ -15,16 +15,24 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The chat message list: a scrolling column of bubbles. User
- * bubbles sit right on the accent color; assistant bubbles sit
- * left on the surface color. This class owns only the message
- * views; MainActivity owns what goes in them.
+ * The chat message list: a scrolling column of messages. User
+ * messages sit right in a neutral grey bubble; assistant replies
+ * are plain full width text under a small caps app name label,
+ * with no bubble fill and no inset. This class owns only the
+ * message views; MainActivity owns what goes in them.
  *
- * It also owns the meta row under an assistant bubble (copy,
- * speak, details, plus time and model lines), and find-in-chat
- * search over the live bubble texts, with one highlighted match.
+ * It also owns the meta row under an assistant reply (copy,
+ * speak, details, plus time and model lines) and the second
+ * pill row under it, and find-in-chat search over the live
+ * message texts, with one highlighted match.
  */
 public class ChatLog {
+
+    private static final String ASSISTANT_LABEL = "AlphaAide";
+    private static final int PILL_ICON_DP = 16;
+    private static final int PILL_PAD_H_DP = 10;
+    private static final int PILL_PAD_V_DP = 4;
+    private static final int PILL_TEXT_GAP_DP = 4;
 
     /** Facts shown in and under one assistant reply's meta row. */
     public static final class MetaInfo {
@@ -32,6 +40,13 @@ public class ChatLog {
         public String modelLine;
         public String detail;
         public String copyText;
+        /**
+         * Optional second row pill text, left aligned. Set only
+         * when the value is a number we truly have for this reply
+         * (a measured duration); leave null when it is not, for
+         * example on a restored thread, and no pill row renders.
+         */
+        public String pillLine;
     }
 
     public interface MetaListener {
@@ -67,20 +82,31 @@ public class ChatLog {
 
     private TextView bubble(boolean user) {
         TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY,
-            user ? UiTheme.COLOR_ON_ACCENT : UiTheme.COLOR_TEXT, false);
-        t.setPadding(UiTheme.dp(ctx, 12), UiTheme.dp(ctx, 9),
-                     UiTheme.dp(ctx, 12), UiTheme.dp(ctx, 9));
-        t.setBackground(UiTheme.rounded(ctx,
-            user ? UiTheme.COLOR_USER_BUBBLE : UiTheme.COLOR_SURFACE,
-            UiTheme.RADIUS_BUBBLE));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.gravity = user ? Gravity.RIGHT : Gravity.LEFT;
-        int inset = UiTheme.dp(ctx, UiTheme.BUBBLE_INSET);
+            UiTheme.COLOR_TEXT, false);
         int gap = UiTheme.dp(ctx, 4);
-        if (user) lp.setMargins(inset, gap, 0, gap);
-        else lp.setMargins(0, gap, inset, gap);
+        LinearLayout.LayoutParams lp;
+        if (user) {
+            // Neutral grey bubble, dark theme surface with the
+            // primary text color. The accent color is reserved
+            // for controls, never for the user bubble fill.
+            t.setPadding(UiTheme.dp(ctx, 12), UiTheme.dp(ctx, 9),
+                         UiTheme.dp(ctx, 12), UiTheme.dp(ctx, 9));
+            t.setBackground(UiTheme.rounded(ctx,
+                UiTheme.COLOR_SURFACE, UiTheme.RADIUS_BUBBLE));
+            lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.RIGHT;
+            lp.setMargins(UiTheme.dp(ctx, UiTheme.BUBBLE_INSET), gap, 0, gap);
+        } else {
+            // Plain full width reply text: no bubble fill, no
+            // padding, no inset on either side.
+            lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.LEFT;
+            lp.setMargins(0, gap, 0, gap);
+        }
         t.setLayoutParams(lp);
         messages.addView(t);
         bubbles.add(t);
@@ -93,8 +119,24 @@ public class ChatLog {
         bubble(true).setText(text);
     }
 
-    /** Adds an empty assistant bubble and returns it for streaming. */
+    /** The small caps app name label above an assistant reply. */
+    private void addAssistantLabel() {
+        TextView label = UiTheme.text(ctx, UiTheme.TEXT_CHIP,
+            UiTheme.COLOR_MUTED, true);
+        label.setText(ASSISTANT_LABEL);
+        label.setAllCaps(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        int gap = UiTheme.dp(ctx, 4);
+        lp.setMargins(0, gap, 0, 0);
+        label.setLayoutParams(lp);
+        messages.addView(label);
+    }
+
+    /** Adds the reply label and an empty reply view for streaming. */
     public TextView addAssistant() {
+        addAssistantLabel();
         return bubble(false);
     }
 
@@ -126,7 +168,7 @@ public class ChatLog {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
         int gap = UiTheme.dp(ctx, 4);
-        rowLp.setMargins(0, gap, UiTheme.dp(ctx, UiTheme.BUBBLE_INSET), gap);
+        rowLp.setMargins(0, gap, 0, gap);
         row.setLayoutParams(rowLp);
 
         row.addView(metaButton(R.drawable.ic_copy, v -> {
@@ -164,7 +206,51 @@ public class ChatLog {
         row.addView(right);
 
         messages.addView(row);
+        addPillRow(info);
         scrollToBottom();
+    }
+
+    /**
+     * The second row under the meta row: one left aligned pill
+     * carrying a value we truly have for this reply. There is no
+     * speed pill and no cache pill: the local bridge reports
+     * neither a token count nor a cache figure, so no such
+     * number is rendered. No pillLine, no row.
+     */
+    private void addPillRow(MetaInfo info) {
+        if (info.pillLine == null || info.pillLine.isEmpty()) return;
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        int gap = UiTheme.dp(ctx, 4);
+        rowLp.setMargins(0, gap, 0, gap);
+        row.setLayoutParams(rowLp);
+
+        LinearLayout pill = new LinearLayout(ctx);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_SURFACE));
+        pill.setPadding(UiTheme.dp(ctx, PILL_PAD_H_DP),
+            UiTheme.dp(ctx, PILL_PAD_V_DP),
+            UiTheme.dp(ctx, PILL_PAD_H_DP),
+            UiTheme.dp(ctx, PILL_PAD_V_DP));
+        pill.addView(UiTheme.iconView(ctx, R.drawable.ic_clock,
+            PILL_ICON_DP, UiTheme.COLOR_MUTED));
+        TextView value = UiTheme.text(ctx, UiTheme.TEXT_CHIP,
+            UiTheme.COLOR_MUTED, false);
+        value.setText(info.pillLine);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        vlp.leftMargin = UiTheme.dp(ctx, PILL_TEXT_GAP_DP);
+        value.setLayoutParams(vlp);
+        pill.addView(value);
+        row.addView(pill);
+
+        messages.addView(row);
     }
 
     // ---- Find in chat ----------------------------------------------
@@ -218,9 +304,13 @@ public class ChatLog {
 
     private void restoreBubble(int i) {
         boolean user = bubbleIsUser.get(i);
-        bubbles.get(i).setBackground(UiTheme.rounded(ctx,
-            user ? UiTheme.COLOR_USER_BUBBLE : UiTheme.COLOR_SURFACE,
-            UiTheme.RADIUS_BUBBLE));
+        if (user) {
+            bubbles.get(i).setBackground(UiTheme.rounded(ctx,
+                UiTheme.COLOR_SURFACE, UiTheme.RADIUS_BUBBLE));
+        } else {
+            // Assistant replies are plain text with no fill.
+            bubbles.get(i).setBackground(null);
+        }
     }
 
     public void scrollToBottom() {

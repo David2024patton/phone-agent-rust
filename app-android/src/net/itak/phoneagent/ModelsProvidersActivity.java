@@ -1,0 +1,356 @@
+package net.itak.phoneagent;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+/**
+ * The Models & providers settings screen, reached from the
+ * Settings row of the same name. Four card groups in reference
+ * order: the grouped card (Manage providers, then Read text in
+ * images), the Separate plan and execute models card, the Current
+ * configuration card, and the Fallbacks card. Manage providers
+ * opens the Providers list screen. Model values, thinking, and
+ * the context window are read from ProviderSettings, and the
+ * default permission from the live UiSettings rung: nothing on
+ * this screen is a hard coded literal. Plan and execute and the
+ * fallback chain are Phase 2 router and fallbacks, so their rows
+ * open labeled slot pages naming that phase. All colors and
+ * sizes come from UiTheme.
+ */
+public class ModelsProvidersActivity extends Activity {
+
+    private static final int TILE_RADIUS = 12;
+    private static final int HERO_TILE = 64;
+    private static final int HERO_TEXT = 22;
+    private static final int CONFIG_LABEL_W = 150;
+    private static final int DIVIDER_H = 1;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        Core.setup(this);
+        super.onCreate(savedInstanceState);
+        Core.nativeDiag("models and providers settings opened");
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(UiTheme.COLOR_BG);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(UiTheme.COLOR_BG);
+        int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
+        root.setPadding(pad, pad, pad, pad);
+        scroll.addView(root);
+
+        root.addView(topBar());
+        root.addView(withGap(heroRow()));
+        root.addView(withGap(groupedCard()));
+        root.addView(withGap(planExecuteCard()));
+        root.addView(withGap(currentConfigCard()));
+        root.addView(withGap(fallbacksCard()));
+
+        setContentView(scroll);
+    }
+
+    // Header: drawn back arrow plus the screen title.
+    private LinearLayout topBar() {
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        BackArrowView back = new BackArrowView(this);
+        int backSize = UiTheme.dp(this, UiTheme.ICON_BTN);
+        back.setLayoutParams(new LinearLayout.LayoutParams(
+            backSize, backSize));
+        back.setOnClickListener(v -> finish());
+        top.addView(back);
+        TextView title = UiTheme.text(this, UiTheme.TEXT_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        title.setText("Models & providers");
+        top.addView(title);
+        return top;
+    }
+
+    // Hero row: large icon tile left, the two line text right.
+    private LinearLayout heroRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tile = new LinearLayout(this);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(UiTheme.rounded(this,
+            UiTheme.COLOR_TILE_BG, UiTheme.RADIUS_CARD));
+        int size = UiTheme.dp(this, HERO_TILE);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            size, size);
+        tlp.setMargins(0, 0, UiTheme.dp(this, UiTheme.GAP), 0);
+        tile.setLayoutParams(tlp);
+        tile.addView(UiTheme.iconView(this, R.drawable.ic_brain,
+            UiTheme.TILE_ICON, UiTheme.COLOR_ON_ACCENT));
+        row.addView(tile);
+        TextView text = UiTheme.text(this, HERO_TEXT,
+            UiTheme.COLOR_TEXT, true);
+        text.setText("Connections, models and fallback routing");
+        text.setLineSpacing(0, 1.2f);
+        row.addView(text, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        return row;
+    }
+
+    // Grouped card: Manage providers over Read text in images.
+    private LinearLayout groupedCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        card.addView(manageProvidersRow());
+        card.addView(divider());
+        card.addView(readTextRow());
+        return card;
+    }
+
+    private LinearLayout manageProvidersRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(iconTile(R.drawable.ic_lock));
+        LinearLayout col = textCol("Manage providers",
+            "Add connections, sign in and choose models");
+        row.addView(col);
+        row.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+        row.setOnClickListener(v -> {
+            Core.nativeDiag("models and providers: manage providers");
+            startActivity(new Intent(this, ProvidersActivity.class));
+        });
+        return row;
+    }
+
+    private LinearLayout readTextRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.TOP);
+        row.addView(iconTile(R.drawable.ic_image));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        title.setText("Read text in images");
+        col.addView(title);
+        TextView body = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        body.setText("For models that cannot see images, the text "
+            + "in your pictures and screenshots is read on this "
+            + "phone and sent instead. Works offline.");
+        body.setLineSpacing(0, 1.3f);
+        col.addView(body);
+        row.addView(col);
+
+        Switch toggle = new Switch(this);
+        toggle.setContentDescription("Read text in images");
+        toggle.setChecked(ProviderSettings.readTextImages(this));
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            ProviderSettings.setReadTextImages(this, on);
+            Core.nativeDiag("models and providers: read text in "
+                + "images set to " + on);
+        });
+        row.addView(toggle);
+        return row;
+    }
+
+    // Plan and execute card: header, description verbatim, then
+    // the two picker rows reading the live ProviderSettings values.
+    private LinearLayout planExecuteCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        title.setText("Separate plan and execute models");
+        head.addView(title, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(UiTheme.badge(this, "Phase 2"));
+        card.addView(head);
+
+        TextView desc = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        desc.setText("Configure models for dual planning. When "
+            + "activated from chat, planning runs with the plan "
+            + "model and execution runs with the execute model.");
+        desc.setLineSpacing(0, 1.3f);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = UiTheme.dp(this, 4);
+        desc.setLayoutParams(dlp);
+        card.addView(desc);
+
+        card.addView(pickerRow("Plan model",
+            ProviderSettings.planModel(this)));
+        card.addView(pickerRow("Execute model",
+            ProviderSettings.executeModel(this)));
+        return card;
+    }
+
+    private LinearLayout pickerRow(final String label, String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setContentDescription("Choose " + label + " model");
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        row.setLayoutParams(rlp);
+        row.addView(textCol(label, value));
+        row.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+        row.setOnClickListener(v -> SlotActivity.open(this,
+            label, "Phase 2",
+            "Picking the " + label.toLowerCase(java.util.Locale.US)
+                + " arrives with the router in Phase 2. The value "
+                + "shown is the live configured model."));
+        return row;
+    }
+
+    // Current configuration: two column rows read from the live
+    // configuration, plus the footnote.
+    private LinearLayout currentConfigCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        title.setText("Current configuration");
+        card.addView(title);
+        card.addView(configRow("Model",
+            ProviderCatalog.HARNESS_NAME + " \u00B7 "
+                + ProviderSettings.activeModel(this)));
+        card.addView(configRow("Thinking",
+            ProviderSettings.thinking(this)));
+        card.addView(configRow("Context window \u00B7 Code",
+            ProviderSettings.contextCode(this)));
+        int rung = UiSettings.rung(this);
+        String permission = rung >= 0
+            && rung < UiSettings.RUNG_NAMES.length
+            ? UiSettings.RUNG_NAMES[rung] : "";
+        card.addView(configRow("Default permission", permission));
+        TextView foot = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        foot.setText("Model and thinking change from the chat header.");
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        flp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        foot.setLayoutParams(flp);
+        card.addView(foot);
+        return card;
+    }
+
+    private LinearLayout configRow(String label, String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.TOP);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        row.setLayoutParams(rlp);
+        TextView labelView = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        labelView.setText(label);
+        labelView.setLayoutParams(new LinearLayout.LayoutParams(
+            UiTheme.dp(this, CONFIG_LABEL_W),
+            LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.addView(labelView);
+        TextView valueView = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_TEXT, false);
+        valueView.setText(value);
+        row.addView(valueView, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        return row;
+    }
+
+    // Fallbacks: its own tappable card, a Phase 2 labeled slot.
+    private LinearLayout fallbacksCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        title.setText("Fallbacks");
+        head.addView(title, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(UiTheme.badge(this, "Phase 2"));
+        card.addView(head);
+        TextView sub = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        sub.setText("No default chain \u00B7 Set backup models");
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = UiTheme.dp(this, 4);
+        sub.setLayoutParams(slp);
+        card.addView(sub);
+        card.setOnClickListener(v -> SlotActivity.open(this,
+            "Fallbacks", "Phase 2",
+            "The backup model chain editor arrives with the router "
+                + "in Phase 2. No default chain is set yet."));
+        return card;
+    }
+
+    private LinearLayout iconTile(int iconRes) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(UiTheme.rounded(this,
+            UiTheme.COLOR_TILE_BG, TILE_RADIUS));
+        int tileSize = UiTheme.dp(this, UiTheme.ICON_TILE);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            tileSize, tileSize);
+        tlp.setMargins(0, 0, UiTheme.dp(this, UiTheme.GAP), 0);
+        tile.setLayoutParams(tlp);
+        tile.addView(UiTheme.iconView(this, iconRes,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_ON_ACCENT));
+        return tile;
+    }
+
+    private LinearLayout textCol(String title, String sub) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView titleView = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        titleView.setText(title);
+        col.addView(titleView);
+        TextView subView = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        subView.setText(sub);
+        col.addView(subView);
+        return col;
+    }
+
+    private View divider() {
+        View d = new View(this);
+        d.setBackgroundColor(UiTheme.COLOR_EDGE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            UiTheme.dp(this, DIVIDER_H));
+        lp.setMargins(0, UiTheme.dp(this, UiTheme.GAP),
+            0, UiTheme.dp(this, UiTheme.GAP));
+        d.setLayoutParams(lp);
+        return d;
+    }
+
+    private View withGap(View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
+        v.setLayoutParams(lp);
+        return v;
+    }
+}

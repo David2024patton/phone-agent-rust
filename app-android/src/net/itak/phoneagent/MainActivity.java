@@ -47,6 +47,10 @@ public class MainActivity extends Activity {
     private static final int THINKING_ICON_DP = 16;
     private static final String READY_TEXT =
         "Ready. The brain is on this phone now. Say hello.";
+    /** Estimate divisor for reply token counts, per drift 01. */
+    private static final int CHARS_PER_TOKEN_ESTIMATE = 4;
+    /** Middle dot joining duration and finish time in a meta row. */
+    private static final String META_SEPARATOR = " \u00B7 ";
 
     private TextView status;
     private TextView modelName;
@@ -162,13 +166,11 @@ public class MainActivity extends Activity {
                 String finish = timeText(System.currentTimeMillis());
                 String title = selected != null ? selected.title : "Unknown model";
                 ChatLog.MetaInfo info = new ChatLog.MetaInfo();
-                info.timeLine = secs + "s - " + finish;
+                info.timeLine = secs + "s" + META_SEPARATOR + finish;
                 info.modelLine = title;
-                info.detail = title
-                    + "\nFinished " + finish
-                    + "\nTook " + secs + "s"
-                    + "\nContext window: 4,096 tokens"
-                    + "\nTokens used are not reported by the local engine.";
+                info.detail = replyDetail(title, finish,
+                    "Took " + secs + "s", finalText);
+                info.pillLine = "Took " + secs + "s";
                 info.copyText = finalText;
                 chatLog.addMeta(info);
                 setStatus(READY_TEXT);
@@ -218,14 +220,6 @@ public class MainActivity extends Activity {
 
         root.addView(buildHeader());
 
-        status = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        statusLp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
-        status.setLayoutParams(statusLp);
-        root.addView(status);
-
         dlBtn = UiTheme.primaryButton(this, "Download model (2.7 GB)");
         root.addView(dlBtn);
 
@@ -260,6 +254,24 @@ public class MainActivity extends Activity {
 
         findBar = new FindBar(this, chatLog);
         root.addView(findBar.view());
+
+        // Status strip: directly above the composer, present only
+        // while something is running, waiting, or reporting a
+        // problem. When the chat is idle there is no status line
+        // on screen at all (see setStatus).
+        status = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+        status.setBackground(UiTheme.rounded(this, UiTheme.COLOR_SURFACE,
+            UiTheme.RADIUS_CARD));
+        int statusPad = UiTheme.dp(this, UiTheme.GAP);
+        status.setPadding(statusPad, statusPad, statusPad, statusPad);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusLp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0,
+            UiTheme.dp(this, UiTheme.GAP));
+        status.setLayoutParams(statusLp);
+        status.setVisibility(View.GONE);
+        root.addView(status);
 
         root.addView(buildComposer());
 
@@ -441,7 +453,7 @@ public class MainActivity extends Activity {
         bar.addView(lockBtn);
 
         input = new EditText(this);
-        input.setHint("Message...");
+        input.setHint("Message\u2026");
         input.setTextColor(UiTheme.COLOR_TEXT);
         input.setHintTextColor(UiTheme.COLOR_MUTED);
         input.setTextSize(UiTheme.TEXT_BODY);
@@ -468,7 +480,9 @@ public class MainActivity extends Activity {
         if (lockBtn == null || lockIcon == null) return;
         int rung = UiSettings.rung(this);
         if (rung == UiSettings.RUNG_FULL_ACCESS) {
-            lockBtn.setBackground(UiTheme.pill(this, UiTheme.COLOR_USER_BUBBLE));
+            // Neutral edge fill, not the old accent user bubble
+            // color: the rung is told apart by its icon and tint.
+            lockBtn.setBackground(UiTheme.pill(this, UiTheme.COLOR_EDGE));
             lockIcon.setImageResource(R.drawable.ic_lock_open);
             lockIcon.setColorFilter(UiTheme.COLOR_WARNING);
         } else if (rung == UiSettings.RUNG_FULL_AUTO) {
@@ -495,6 +509,33 @@ public class MainActivity extends Activity {
         return new SimpleDateFormat("h:mm a", Locale.US).format(new Date(ms));
     }
 
+    /**
+     * The per-reply details text. The context window is read from
+     * its one source, LocalProvider.CTX_TOKENS, never a written
+     * out literal. The reply token count is an estimate from the
+     * reply text length, labelled as one: the local engine
+     * reports no count of its own. tookLine is null on a restored
+     * thread, where no duration was stored, so none is shown.
+     */
+    private String replyDetail(String title, String finish,
+                               String tookLine, String replyText) {
+        long estTokens = (replyText == null ? 0 : replyText.length())
+            / CHARS_PER_TOKEN_ESTIMATE;
+        StringBuilder sb = new StringBuilder(title);
+        sb.append("\nFinished ").append(finish);
+        if (tookLine != null) sb.append("\n").append(tookLine);
+        sb.append("\nContext window: ")
+            .append(String.format(Locale.US, "%,d",
+                LocalProvider.CTX_TOKENS))
+            .append(" tokens");
+        sb.append("\nReply tokens: about ").append(estTokens)
+            .append(" (estimated from text length, about ")
+            .append(CHARS_PER_TOKEN_ESTIMATE)
+            .append(" characters per token. The local engine does")
+            .append(" not report its own count.)");
+        return sb.toString();
+    }
+
     private String modelTitleFor(String fileName) {
         if (fileName != null) {
             for (ModelEntry e : models) {
@@ -515,9 +556,12 @@ public class MainActivity extends Activity {
                 String title = modelTitleFor(thread.modelFile);
                 String time = timeText(m.tsMs);
                 ChatLog.MetaInfo info = new ChatLog.MetaInfo();
+                // Restored messages store no duration, so the
+                // meta line stays time only and no duration pill
+                // renders: nothing is invented for an old reply.
                 info.timeLine = time;
                 info.modelLine = title;
-                info.detail = title + "\nFinished " + time;
+                info.detail = replyDetail(title, time, null, m.text);
                 info.copyText = m.text;
                 chatLog.addMeta(info);
             }
@@ -617,7 +661,17 @@ public class MainActivity extends Activity {
     }
 
     private void setStatus(String s) {
-        runOnUiThread(() -> status.setText(s));
+        runOnUiThread(() -> {
+            // The ready sentence is the idle state: the strip
+            // goes away instead of staying on screen permanently.
+            if (s == null || s.isEmpty() || READY_TEXT.equals(s)) {
+                status.setText("");
+                status.setVisibility(View.GONE);
+            } else {
+                status.setText(s);
+                status.setVisibility(View.VISIBLE);
+            }
+        });
     }
 
     // ---- Download ---------------------------------------------------------
@@ -697,12 +751,14 @@ public class MainActivity extends Activity {
         animRunning = true;
         animating = true;
         animDots = 0;
+        status.setVisibility(View.VISIBLE);
         status.post(new Runnable() {
             @Override public void run() {
                 if (!animating) { animRunning = false; return; }
                 StringBuilder sb = new StringBuilder("Thinking");
                 for (int i = 0; i < animDots % 4; i++) sb.append('.');
                 animDots++;
+                status.setVisibility(View.VISIBLE);
                 status.setText(sb.toString());
                 status.postDelayed(this, 400);
             }

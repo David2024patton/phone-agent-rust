@@ -11,6 +11,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -18,18 +19,30 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The model picker bottom sheet: header with the all-chats scope
- * chip, a search field, the switch-provider row, the All models /
- * Recent / Favourites tabs, the model rows, and a footer naming
- * the current model. One rebuild() re-renders the tabs, the count
- * line, and the rows whenever the tab, the search text, or a
- * favourite changes, so the three never drift apart.
+ * The model picker bottom sheet: a pinned header, one scroll area
+ * holding the search field, the switch-provider row, the All
+ * models / Recent / Favourites tabs, the count line, and the model
+ * rows, then a pinned options row and footer naming the current
+ * model. One rebuild() re-renders the tabs, the count line, and
+ * the rows whenever the tab, the search text, a favourite, the
+ * thinking-only filter, or the show-all state changes, so they
+ * never drift apart.
  *
- * The scope chip is decorative in this build: every chat uses the
- * one on-device model, so "All chats" is the only scope there is.
- * The reference sheet's thinking-only filter and edit-list icons
- * are deliberately absent: the catalog carries no per-model
- * thinking flag, and there is no editable list to edit.
+ * The entry point matters, as in the reference captures: opened
+ * from chat, the header carries the "All chats" scope chip and
+ * the footer reads "For all chats"; opened from Providers, there
+ * is no chip and the footer reads "For this selection". The
+ * existing show() entry is the chat one, the only caller today.
+ *
+ * Recent and Favourites stay: they are real working features of
+ * this app (recents and favourites are stored in UiSettings),
+ * even though the reference emulator capture shows one tab.
+ *
+ * Rows render only real data from ModelEntry: the provider name
+ * and context window in the subtitle, capability chips only for
+ * capabilities the entry actually carries, and a rate line only
+ * when the entry has one. Local models have no rate limit, so no
+ * rate line is printed for them.
  */
 public final class ModelPickerSheet {
     private ModelPickerSheet() {}
@@ -47,16 +60,26 @@ public final class ModelPickerSheet {
     };
 
     private static final int TRANSPARENT = 0x00000000;
-    private static final int TILE_RADIUS = 12;
+    private static final int TILE_RADIUS = 8;
+    private static final int PROVIDER_TILE = 26;
     private static final int CHEV_SIZE = 16;
     private static final int SEARCH_GLYPH = 20;
-    private static final int BRANCH_GLYPH = 18;
-    private static final int CHECK_BADGE = 30;
-    private static final int CHECK_GLYPH = 18;
+    private static final int SEARCH_H = 52;
+    private static final int SWAP_GLYPH = 18;
+    private static final int CHECK_BADGE = 16;
+    private static final int CHECK_GLYPH = 10;
     private static final int STAR_BOX = 40;
+    private static final int CHIP_GLYPH = 14;
+    private static final int CHIP_GAP = 12;
+    private static final int INFO_RING = 26;
+    private static final int INFO_BOX = 44;
+    private static final int OPTIONS_BOX = 44;
+    private static final int OPTIONS_GLYPH = 22;
     private static final int FOOTER_BTN_H = 52;
     private static final int ROW_GAP = 4;
     private static final int DIVIDER_H = 1;
+    /** Rows shown before "Show all" expands the list. */
+    private static final int PREVIEW_COUNT = 5;
 
     /** Everything rebuild() needs, gathered once by show(). */
     private static final class State {
@@ -65,20 +88,36 @@ public final class ModelPickerSheet {
         String currentFile;
         Callback cb;
         Dialog dialog;
+        boolean fromProviders;
         LinearLayout tabsBox;
         LinearLayout listBox;
         TextView countView;
         String query = "";
         int tab = TAB_ALL;
+        boolean showAll;
+        boolean thinkingOnly;
     }
 
+    /** Chat entry point: scope chip shown, footer "For all chats". */
     public static void show(Activity act, List<ModelEntry> models,
                             String currentFile, Callback cb) {
+        show(act, models, currentFile, cb, false);
+    }
+
+    /**
+     * Full entry point. fromProviders is the Providers entry: no
+     * scope chip, the provider row names all providers, and the
+     * footer reads "For this selection".
+     */
+    public static void show(Activity act, List<ModelEntry> models,
+                            String currentFile, Callback cb,
+                            boolean fromProviders) {
         final State st = new State();
         st.act = act;
         st.models = models;
         st.currentFile = currentFile == null ? "" : currentFile;
         st.cb = cb;
+        st.fromProviders = fromProviders;
 
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -86,19 +125,29 @@ public final class ModelPickerSheet {
         root.setPadding(pad, pad, pad, pad);
 
         root.addView(headerRow(st));
-        root.addView(searchRow(st), gapTop(act));
-        root.addView(providerRow(st), gapTop(act));
+
+        // One scroll area for search, provider row, tabs, count
+        // line, and rows, as in the reference: only the header,
+        // the options row, and the footer stay pinned.
+        LinearLayout scrollCol = new LinearLayout(act);
+        scrollCol.setOrientation(LinearLayout.VERTICAL);
+        scrollCol.addView(searchRow(st), gapTop(act));
+        scrollCol.addView(providerRow(st), gapTop(act));
         st.tabsBox = new LinearLayout(act);
         st.tabsBox.setOrientation(LinearLayout.HORIZONTAL);
-        root.addView(st.tabsBox, gapTop(act));
-        st.countView = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
-        root.addView(st.countView, gapTop(act));
+        scrollCol.addView(st.tabsBox, gapTop(act));
+        scrollCol.addView(countRow(st), gapTop(act));
         st.listBox = new LinearLayout(act);
         st.listBox.setOrientation(LinearLayout.VERTICAL);
+        scrollCol.addView(st.listBox);
         ScrollView scroll = new ScrollView(act);
-        scroll.addView(st.listBox);
-        root.addView(scroll, gapTop(act));
+        scroll.addView(scrollCol);
+        LinearLayout.LayoutParams scrollLp =
+            new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        root.addView(scroll, scrollLp);
+
+        root.addView(optionsRow(st), gapTop(act));
         root.addView(footer(st), gapTop(act));
 
         st.dialog = SheetUi.bottomSheet(act, root);
@@ -113,7 +162,8 @@ public final class ModelPickerSheet {
         return lp;
     }
 
-    // Header: title, the decorative all-chats scope chip, close.
+    // Header: title, the all-chats scope chip (chat entry only),
+    // and close.
     private static View headerRow(final State st) {
         Activity act = st.act;
         LinearLayout row = new LinearLayout(act);
@@ -126,21 +176,26 @@ public final class ModelPickerSheet {
         row.addView(title, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Decorative only: this build has the one all-chats scope,
-        // so the chip names it and takes no tap.
-        LinearLayout scope = new LinearLayout(act);
-        scope.setOrientation(LinearLayout.HORIZONTAL);
-        scope.setGravity(Gravity.CENTER_VERTICAL);
-        TextView scopeText = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_BADGE_TEXT, false);
-        scopeText.setText("All chats");
-        scope.addView(scopeText);
-        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(
-            UiTheme.dp(act, CHEV_SIZE), UiTheme.dp(act, CHEV_SIZE));
-        chevLp.leftMargin = UiTheme.dp(act, ROW_GAP);
-        scope.addView(UiTheme.iconView(act, R.drawable.ic_chev_down,
-            CHEV_SIZE, UiTheme.COLOR_BADGE_TEXT), chevLp);
-        row.addView(scope);
+        if (!st.fromProviders) {
+            // Decorative only: this build has the one all-chats
+            // scope, so the chip names it and takes no tap. Plain
+            // accent text with a chevron, no pill background.
+            LinearLayout scope = new LinearLayout(act);
+            scope.setOrientation(LinearLayout.HORIZONTAL);
+            scope.setGravity(Gravity.CENTER_VERTICAL);
+            TextView scopeText = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_BADGE_TEXT, false);
+            scopeText.setText("All chats");
+            scope.addView(scopeText);
+            LinearLayout.LayoutParams chevLp =
+                new LinearLayout.LayoutParams(
+                    UiTheme.dp(act, CHEV_SIZE),
+                    UiTheme.dp(act, CHEV_SIZE));
+            chevLp.leftMargin = UiTheme.dp(act, ROW_GAP);
+            scope.addView(UiTheme.iconView(act, R.drawable.ic_chev_down,
+                CHEV_SIZE, UiTheme.COLOR_BADGE_TEXT), chevLp);
+            row.addView(scope);
+        }
 
         LinearLayout closeBox = new LinearLayout(act);
         closeBox.setGravity(Gravity.CENTER);
@@ -159,17 +214,20 @@ public final class ModelPickerSheet {
         return row;
     }
 
-    // Search pill: filters the visible rows by title as you type.
+    // Search field: a tall rounded rectangle, outline only with a
+    // transparent interior, filtering rows by title or provider.
     private static View searchRow(final State st) {
         Activity act = st.act;
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(UiTheme.roundedEdge(act, UiTheme.COLOR_SURFACE,
-            UiTheme.COLOR_EDGE, UiTheme.RADIUS_INPUT, false));
+        row.setBackground(UiTheme.roundedEdge(act, TRANSPARENT,
+            UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, false));
         int h = UiTheme.dp(act, UiTheme.PAD_CARD);
-        int v = UiTheme.dp(act, UiTheme.GAP);
-        row.setPadding(h, v, h, v);
+        row.setPadding(h, 0, h, 0);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            UiTheme.dp(act, SEARCH_H)));
 
         row.addView(UiTheme.iconView(act, R.drawable.ic_search,
             SEARCH_GLYPH, UiTheme.COLOR_MUTED));
@@ -205,6 +263,8 @@ public final class ModelPickerSheet {
 
     // Switch provider: outside providers land in Phase 1, so the
     // pill explains that on a slot page; this build is on-device.
+    // The trailing note names all providers from the Providers
+    // entry, and the current provider from the chat entry.
     private static View providerRow(final State st) {
         final Activity act = st.act;
         LinearLayout row = new LinearLayout(act);
@@ -219,8 +279,8 @@ public final class ModelPickerSheet {
         int h = UiTheme.dp(act, UiTheme.PAD_CARD);
         int v = UiTheme.dp(act, UiTheme.GAP);
         pillBtn.setPadding(h, v, h, v);
-        pillBtn.addView(UiTheme.iconView(act, R.drawable.ic_branch,
-            BRANCH_GLYPH, UiTheme.COLOR_TEXT));
+        pillBtn.addView(UiTheme.iconView(act, R.drawable.ic_swap,
+            SWAP_GLYPH, UiTheme.COLOR_TEXT));
         TextView label = UiTheme.text(act, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_TEXT, false);
         label.setText("Switch provider");
@@ -245,7 +305,8 @@ public final class ModelPickerSheet {
 
         TextView note = UiTheme.text(act, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        note.setText("On-device");
+        note.setText(st.fromProviders
+            ? "All providers" : ModelCatalog.PROVIDER_NAME);
         LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -255,10 +316,158 @@ public final class ModelPickerSheet {
         return row;
     }
 
-    // Footer: divider, the current model for all chats, and the
-    // state-display button (it reports, it does not act).
-    private static View footer(State st) {
+    // Count line: "<N> models" plus the show-all toggle on the
+    // left, the Edit list slot button and the refresh button on
+    // the right, as in the reference count row.
+    private static View countRow(final State st) {
+        final Activity act = st.act;
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        st.countView = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        st.countView.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        st.countView.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                st.showAll = !st.showAll;
+                rebuild(st);
+            }
+        });
+        row.addView(st.countView);
+
+        // Edit list is an honest slot: this build has no editable
+        // model list (order and visibility are the catalog's), so
+        // the button opens the slot page naming the phase.
+        TextView edit = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_TEXT, false);
+        edit.setText("Edit list");
+        edit.setContentDescription("Edit list");
+        edit.setPadding(UiTheme.dp(act, UiTheme.GAP), 0,
+            UiTheme.dp(act, UiTheme.GAP), 0);
+        edit.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (st.dialog != null) st.dialog.dismiss();
+                SlotActivity.open(act, "Edit list", "Phase 1",
+                    "Reordering and hiding models arrives with the "
+                    + "provider system in Phase 1. Until then the "
+                    + "list is the catalog order, and the star on a "
+                    + "row is how you mark the models you use.");
+            }
+        });
+        row.addView(edit);
+
+        // Refresh is real: it re-reads the catalog from the Rust
+        // core and re-renders the rows from the fresh list.
+        LinearLayout refreshBox = new LinearLayout(act);
+        refreshBox.setGravity(Gravity.CENTER);
+        int boxSize = UiTheme.dp(act, UiTheme.ICON_BTN);
+        refreshBox.setLayoutParams(
+            new LinearLayout.LayoutParams(boxSize, boxSize));
+        refreshBox.setContentDescription("Refresh models");
+        refreshBox.addView(UiTheme.iconView(act, R.drawable.ic_refresh,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_TEXT));
+        refreshBox.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                st.models = ModelCatalog.load(act);
+                Core.nativeDiag("picker refresh: models="
+                    + st.models.size());
+                rebuild(st);
+            }
+        });
+        row.addView(refreshBox);
+        return row;
+    }
+
+    // Pinned options row: the Thinking only toggle pill on the
+    // left (a real filter over the entries' thinking flag), and
+    // the Model options slot button on the right.
+    private static View optionsRow(final State st) {
+        final Activity act = st.act;
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        final LinearLayout toggle = new LinearLayout(act);
+        toggle.setOrientation(LinearLayout.HORIZONTAL);
+        toggle.setGravity(Gravity.CENTER_VERTICAL);
+        int h = UiTheme.dp(act, UiTheme.PAD_CARD);
+        int v = UiTheme.dp(act, UiTheme.GAP);
+        toggle.setPadding(h, v, h, v);
+        toggle.setContentDescription("Thinking only");
+        toggle.addView(UiTheme.iconView(act, R.drawable.ic_brain,
+            SWAP_GLYPH, UiTheme.COLOR_TEXT));
+        TextView toggleText = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_TEXT, false);
+        toggleText.setText("Thinking only");
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        tLp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        toggleText.setLayoutParams(tLp);
+        toggle.addView(toggleText);
+        styleThinkingToggle(st, toggle);
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                st.thinkingOnly = !st.thinkingOnly;
+                Core.nativeDiag("picker thinking only: "
+                    + st.thinkingOnly);
+                styleThinkingToggle(st, toggle);
+                rebuild(st);
+            }
+        });
+        row.addView(toggle);
+        View spacer = new View(act);
+        row.addView(spacer, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout optionsBox = new LinearLayout(act);
+        optionsBox.setGravity(Gravity.CENTER);
+        optionsBox.setBackground(UiTheme.roundedEdge(act, TRANSPARENT,
+            UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, false));
+        int boxSize = UiTheme.dp(act, OPTIONS_BOX);
+        optionsBox.setLayoutParams(
+            new LinearLayout.LayoutParams(boxSize, boxSize));
+        optionsBox.setContentDescription("Model options");
+        optionsBox.addView(UiTheme.iconView(act, R.drawable.ic_dots_h,
+            OPTIONS_GLYPH, UiTheme.COLOR_TEXT));
+        optionsBox.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (st.dialog != null) st.dialog.dismiss();
+                SlotActivity.open(act, "Model options", "Phase 1",
+                    "Per-model options arrive with the provider "
+                    + "system in Phase 1, where each provider reports "
+                    + "the options its models carry. The on-device "
+                    + "engine exposes none in this build.");
+            }
+        });
+        row.addView(optionsBox);
+        return row;
+    }
+
+    private static void styleThinkingToggle(State st, View toggle) {
         Activity act = st.act;
+        toggle.setSelected(st.thinkingOnly);
+        if (st.thinkingOnly) {
+            toggle.setBackground(UiTheme.pill(act,
+                UiTheme.COLOR_BADGE_BG));
+        } else {
+            toggle.setBackground(UiTheme.roundedEdge(act, TRANSPARENT,
+                UiTheme.COLOR_EDGE, 999, false));
+        }
+    }
+
+    // Footer: divider, the entry-dependent scope label, the
+    // current model name with its provider name and the details
+    // info button, and the disabled state-display button.
+    private static View footer(final State st) {
+        final Activity act = st.act;
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
 
@@ -269,34 +478,47 @@ public final class ModelPickerSheet {
             UiTheme.dp(act, DIVIDER_H)));
         col.addView(divider);
 
-        ModelEntry current = currentEntry(st);
+        final ModelEntry current = currentEntry(st);
         TextView scope = UiTheme.text(act, UiTheme.TEXT_CHIP,
             UiTheme.COLOR_MUTED, false);
-        scope.setText("For all chats");
+        scope.setText(st.fromProviders
+            ? "For this selection" : "For all chats");
         col.addView(scope, gapTop(act));
 
+        LinearLayout nameRow = new LinearLayout(act);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout nameCol = new LinearLayout(act);
+        nameCol.setOrientation(LinearLayout.VERTICAL);
         TextView name = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_TEXT, true);
         name.setText(current == null ? "No model" : current.title);
-        col.addView(name);
-
+        nameCol.addView(name);
         TextView sub = UiTheme.text(act, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        sub.setText("On-device model");
-        col.addView(sub);
+        sub.setText(current == null
+            ? ModelCatalog.PROVIDER_NAME : current.providerName);
+        nameCol.addView(sub);
+        nameRow.addView(nameCol, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        nameRow.addView(infoButton(st, current));
+        col.addView(nameRow);
 
+        // State display only, as in the reference: the button is
+        // disabled, in disabled styling, and does not act.
         LinearLayout btn = new LinearLayout(act);
         btn.setOrientation(LinearLayout.HORIZONTAL);
         btn.setGravity(Gravity.CENTER);
-        btn.setBackground(UiTheme.roundedEdge(act, UiTheme.COLOR_SURFACE,
-            UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, false));
+        btn.setEnabled(false);
+        btn.setBackground(UiTheme.rounded(act, UiTheme.COLOR_FOOTER_BTN_BG,
+            UiTheme.RADIUS_CARD));
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             UiTheme.dp(act, FOOTER_BTN_H));
         btnLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
         btn.setLayoutParams(btnLp);
         TextView btnText = UiTheme.text(act, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_TEXT, false);
+            UiTheme.COLOR_MUTED, false);
         btnText.setText(current == null
             ? "No model selected" : "Current model");
         btn.addView(btnText);
@@ -307,21 +529,74 @@ public final class ModelPickerSheet {
                     UiTheme.dp(act, CHECK_GLYPH));
             chkLp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
             btn.addView(UiTheme.iconView(act, R.drawable.ic_check,
-                CHECK_GLYPH, UiTheme.COLOR_ACCENT), chkLp);
+                CHECK_GLYPH, UiTheme.COLOR_MUTED), chkLp);
         }
         col.addView(btn);
         return col;
     }
 
+    // The circled-i details button at the footer's right: drawn
+    // as a ring with an "i" glyph. It reports the selected model's
+    // real facts (provider, context, size, download state).
+    private static View infoButton(final State st,
+                                   final ModelEntry current) {
+        final Activity act = st.act;
+        LinearLayout box = new LinearLayout(act);
+        box.setGravity(Gravity.CENTER);
+        int boxSize = UiTheme.dp(act, INFO_BOX);
+        box.setLayoutParams(
+            new LinearLayout.LayoutParams(boxSize, boxSize));
+        box.setContentDescription("Selected model details");
+        LinearLayout ring = new LinearLayout(act);
+        ring.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(TRANSPARENT);
+        circle.setStroke(UiTheme.dp(act, 1), UiTheme.COLOR_MUTED);
+        ring.setBackground(circle);
+        int ringSize = UiTheme.dp(act, INFO_RING);
+        ring.setLayoutParams(
+            new LinearLayout.LayoutParams(ringSize, ringSize));
+        TextView glyph = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, true);
+        glyph.setText("i");
+        glyph.setGravity(Gravity.CENTER);
+        ring.addView(glyph);
+        box.addView(ring);
+        box.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (current == null) {
+                    Core.nativeDiag("picker details: no model selected");
+                    Toast.makeText(act, "No model selected yet.",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String details = current.title + " - "
+                    + current.providerName + " - "
+                    + current.contextLabel() + " - "
+                    + current.sizeText + " - "
+                    + (downloaded(act, current)
+                        ? "On this phone" : "Not downloaded");
+                Core.nativeDiag("picker details: " + details);
+                Toast.makeText(act, details,
+                    Toast.LENGTH_LONG).show();
+            }
+        });
+        return box;
+    }
+
     /**
      * The one re-render path: tabs, count line, and rows all come
      * from the same filtered list, so a tab switch, a search edit,
-     * and a star toggle each just call this.
+     * a star toggle, the thinking-only filter, and the show-all
+     * toggle each just call this.
      */
     private static void rebuild(State st) {
         rebuildTabs(st);
         List<ModelEntry> visible = visibleModels(st);
-        st.countView.setText(visible.size() + " models");
+        st.countView.setText(visible.size() + " models \u00B7 "
+            + (st.showAll ? "Show less" : "Show all"));
         st.listBox.removeAllViews();
         if (visible.isEmpty()) {
             TextView empty = UiTheme.text(st.act, UiTheme.TEXT_SMALL,
@@ -329,8 +604,11 @@ public final class ModelPickerSheet {
             empty.setText("Nothing here yet.");
             st.listBox.addView(empty);
         }
-        for (ModelEntry e : visible) {
-            st.listBox.addView(modelRow(st, e));
+        int shown = st.showAll
+            ? visible.size()
+            : Math.min(visible.size(), PREVIEW_COUNT);
+        for (int i = 0; i < shown; i++) {
+            st.listBox.addView(modelRow(st, visible.get(i)));
         }
     }
 
@@ -341,9 +619,13 @@ public final class ModelPickerSheet {
             final int tab = i;
             TextView t = UiTheme.segButton(act, TAB_LABELS[i],
                 tab == st.tab);
-            if (tab != st.tab) {
-                // segButton already styled the selected pill; an
-                // inactive tab is plain muted text, same padding.
+            if (tab == st.tab) {
+                // Muted slate fill, not the saturated bubble blue:
+                // override the segButton fill with the sampled slate.
+                t.setBackground(UiTheme.pill(act,
+                    UiTheme.COLOR_SELECT_SLATE));
+                t.setTextColor(UiTheme.COLOR_TEXT);
+            } else {
                 t.setTextColor(UiTheme.COLOR_MUTED);
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -362,7 +644,10 @@ public final class ModelPickerSheet {
         }
     }
 
-    /** Tab order first, then the case-insensitive title filter. */
+    /**
+     * Tab order first, then the thinking-only filter, then the
+     * case-insensitive title-or-provider search filter.
+     */
     private static List<ModelEntry> visibleModels(State st) {
         List<ModelEntry> base = new ArrayList<>();
         if (st.tab == TAB_RECENT) {
@@ -378,12 +663,20 @@ public final class ModelPickerSheet {
         } else {
             base.addAll(st.models);
         }
-        String q = st.query.trim().toLowerCase();
-        if (q.isEmpty()) return base;
-        List<ModelEntry> out = new ArrayList<>();
+        List<ModelEntry> filtered = new ArrayList<>();
         for (ModelEntry e : base) {
-            if (e.title != null
-                && e.title.toLowerCase().contains(q)) out.add(e);
+            if (st.thinkingOnly && !e.supportsThinking) continue;
+            filtered.add(e);
+        }
+        String q = st.query.trim().toLowerCase();
+        if (q.isEmpty()) return filtered;
+        List<ModelEntry> out = new ArrayList<>();
+        for (ModelEntry e : filtered) {
+            boolean titleHit = e.title != null
+                && e.title.toLowerCase().contains(q);
+            boolean providerHit = e.providerName.toLowerCase()
+                .contains(q);
+            if (titleHit || providerHit) out.add(e);
         }
         return out;
     }
@@ -395,16 +688,12 @@ public final class ModelPickerSheet {
         final boolean onPhone = downloaded(act, e);
         final boolean fav = UiSettings.isFavourite(act, e.fileName);
 
+        // The card and the favourite star are siblings, as in the
+        // reference: the star sits in its own column outside the
+        // card, so it never shifts the card's right edge.
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        int hp = UiTheme.dp(act, UiTheme.PAD_CARD);
-        int vp = UiTheme.dp(act, UiTheme.ROW_PAD_V);
-        row.setPadding(hp, vp, hp, vp);
-        if (isCurrent) {
-            row.setBackground(UiTheme.rounded(act,
-                UiTheme.COLOR_USER_BUBBLE, UiTheme.RADIUS_CARD));
-        }
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -412,19 +701,24 @@ public final class ModelPickerSheet {
         rowLp.bottomMargin = UiTheme.dp(act, ROW_GAP);
         row.setLayoutParams(rowLp);
 
-        LinearLayout tile = new LinearLayout(act);
-        tile.setGravity(Gravity.CENTER);
-        tile.setBackground(UiTheme.rounded(act, isCurrent
-            ? UiTheme.COLOR_BADGE_BG : UiTheme.COLOR_SURFACE,
-            TILE_RADIUS));
-        int tileSize = UiTheme.dp(act, UiTheme.ICON_TILE);
-        tile.setLayoutParams(
-            new LinearLayout.LayoutParams(tileSize, tileSize));
-        TextView letter = UiTheme.text(act, UiTheme.TEXT_GLYPH,
-            UiTheme.COLOR_TEXT, true);
-        letter.setText(firstLetter(e.title));
-        tile.addView(letter);
-        row.addView(tile);
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        int hp = UiTheme.dp(act, UiTheme.PAD_CARD);
+        int vp = UiTheme.dp(act, UiTheme.ROW_PAD_V);
+        card.setPadding(hp, vp, hp, vp);
+        if (isCurrent) {
+            // Slate fill with a thin light outline, per reference.
+            card.setBackground(UiTheme.roundedEdge(act,
+                UiTheme.COLOR_SELECT_SLATE, UiTheme.COLOR_BADGE_TEXT,
+                UiTheme.RADIUS_CARD, false));
+        } else {
+            card.setBackground(UiTheme.rounded(act,
+                UiTheme.COLOR_SURFACE, UiTheme.RADIUS_CARD));
+        }
+        card.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(providerTile(act, e, isCurrent));
 
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -439,21 +733,26 @@ public final class ModelPickerSheet {
         TextView sub = UiTheme.text(act, UiTheme.TEXT_SMALL,
             isCurrent ? UiTheme.COLOR_BADGE_TEXT : UiTheme.COLOR_MUTED,
             false);
-        if (onPhone) {
-            sub.setText("On this phone" + (isCurrent ? " - Current" : ""));
-        } else {
-            sub.setText(e.sizeText + " - not downloaded");
-        }
+        sub.setText(subtitle(e, isCurrent, onPhone));
         col.addView(sub);
-        row.addView(col);
+        if (e.hasCapabilities()) col.addView(chipsRow(act, e));
+        if (e.hasRateLine()) {
+            TextView rate = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            rate.setText(e.rateLine);
+            col.addView(rate);
+        }
+        card.addView(col);
 
-        if (isCurrent) row.addView(checkBadge(act));
+        if (isCurrent) card.addView(checkBadge(act));
+        row.addView(card);
 
         LinearLayout starBox = new LinearLayout(act);
         starBox.setGravity(Gravity.CENTER);
         int starSize = UiTheme.dp(act, STAR_BOX);
         starBox.setLayoutParams(
             new LinearLayout.LayoutParams(starSize, starSize));
+        starBox.setContentDescription("Favourite");
         starBox.addView(UiTheme.iconView(act, fav
                 ? R.drawable.ic_star_fill : R.drawable.ic_star,
             UiTheme.ICON_GLYPH,
@@ -469,7 +768,7 @@ public final class ModelPickerSheet {
         });
         row.addView(starBox);
 
-        row.setOnClickListener(new View.OnClickListener() {
+        card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (st.dialog != null) st.dialog.dismiss();
@@ -481,7 +780,103 @@ public final class ModelPickerSheet {
         return row;
     }
 
-    /** The current model's check: line icon inside a circle ring. */
+    /**
+     * The reference subtitle: provider facts only. The download
+     * state is appended only for a model that is not on the phone
+     * yet, because tapping such a row starts its download and the
+     * row has to say so before the tap.
+     */
+    private static String subtitle(ModelEntry e, boolean isCurrent,
+                                   boolean onPhone) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(e.providerName);
+        if (isCurrent) sb.append(" \u00B7 Current");
+        String ctx = e.contextLabel();
+        if (!ctx.isEmpty()) sb.append(" \u00B7 ").append(ctx);
+        if (!onPhone) {
+            sb.append(" \u00B7 ").append(e.sizeText)
+                .append(" - not downloaded");
+        }
+        return sb.toString();
+    }
+
+    /** The small provider tile: rounded square, provider initial. */
+    private static View providerTile(Activity act, ModelEntry e,
+                                     boolean isCurrent) {
+        LinearLayout tile = new LinearLayout(act);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(UiTheme.rounded(act, isCurrent
+            ? UiTheme.COLOR_BADGE_BG : UiTheme.COLOR_SURFACE,
+            TILE_RADIUS));
+        int tileSize = UiTheme.dp(act, PROVIDER_TILE);
+        tile.setLayoutParams(
+            new LinearLayout.LayoutParams(tileSize, tileSize));
+        TextView letter = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_TEXT, true);
+        letter.setText(firstLetter(e.providerName));
+        tile.addView(letter);
+        return tile;
+    }
+
+    /**
+     * The capability chips line: one icon-plus-label chip per
+     * capability the entry actually carries, each described the
+     * way the reference describes it. Flags that are false render
+     * nothing, so no chip ever claims a missing capability.
+     */
+    private static View chipsRow(Activity act, ModelEntry e) {
+        LinearLayout chips = new LinearLayout(act);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiTheme.dp(act, ROW_GAP);
+        chips.setLayoutParams(lp);
+        boolean first = true;
+        if (e.supportsThinking) {
+            chips.addView(chip(act, R.drawable.ic_brain, "Thinking",
+                "Thinking: Reported by this provider", !first));
+            first = false;
+        }
+        if (e.supportsTools) {
+            chips.addView(chip(act, R.drawable.ic_sliders, "Tools",
+                "Tools: Reported by this provider", !first));
+            first = false;
+        }
+        if (e.supportsImages) {
+            chips.addView(chip(act, R.drawable.ic_image, "Images",
+                "Images: Reported by this provider", !first));
+        }
+        return chips;
+    }
+
+    private static View chip(Activity act, int iconRes, String label,
+                             String description, boolean withGap) {
+        LinearLayout chip = new LinearLayout(act);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setContentDescription(description);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (withGap) lp.leftMargin = UiTheme.dp(act, CHIP_GAP);
+        chip.setLayoutParams(lp);
+        chip.addView(UiTheme.iconView(act, iconRes, CHIP_GLYPH,
+            UiTheme.COLOR_MUTED));
+        TextView text = UiTheme.text(act, UiTheme.TEXT_CHIP,
+            UiTheme.COLOR_MUTED, false);
+        text.setText(label);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        tLp.leftMargin = UiTheme.dp(act, ROW_GAP);
+        text.setLayoutParams(tLp);
+        chip.addView(text);
+        return chip;
+    }
+
+    /** The current model's check: small check inside a circle ring. */
     private static View checkBadge(Activity act) {
         LinearLayout box = new LinearLayout(act);
         box.setGravity(Gravity.CENTER);
@@ -493,8 +888,9 @@ public final class ModelPickerSheet {
         int size = UiTheme.dp(act, CHECK_BADGE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             size, size);
-        lp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
+        lp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
         box.setLayoutParams(lp);
+        box.setContentDescription("Selected");
         box.addView(UiTheme.iconView(act, R.drawable.ic_check,
             CHECK_GLYPH, UiTheme.COLOR_ON_ACCENT));
         return box;

@@ -4,6 +4,15 @@ package net.itak.phoneagent;
  * One model the first-run chooser offers, exactly as the Rust core
  * describes it in the chooser JSON. The fit verdict and the
  * recommended flag are computed in Rust; Java only renders them.
+ *
+ * The provider facts (provider name, context window, capability
+ * flags, rate line) are filled in by ModelCatalog from the real
+ * provider that serves the entry, so the model picker can render
+ * the reference subtitle, chips, and rate lines from data instead
+ * of inventing them. A capability flag is true only when this
+ * build honestly supports it for the model; an empty rate line
+ * means the provider has no rate limit to report, and renderers
+ * must omit the line rather than print a placeholder.
  */
 public final class ModelEntry {
     public final String id;
@@ -18,10 +27,32 @@ public final class ModelEntry {
     /** Rust fit verdict: "comfort", "tight", or "toobig". */
     public final String fit;
     public final boolean recommended;
+    /** Display name of the provider serving this model. */
+    public final String providerName;
+    /** Context window the provider runs this model with, in tokens. */
+    public final int contextTokens;
+    /** True only when the provider reports hidden thinking for it. */
+    public final boolean supportsThinking;
+    /** True only when this build wires tool calling to the model. */
+    public final boolean supportsTools;
+    /** True only when this build wires image input to the model. */
+    public final boolean supportsImages;
+    /** Provider rate line, or empty when there is no rate limit. */
+    public final String rateLine;
 
     ModelEntry(String id, String title, String blurb, String speedLine,
                String url, String fileName, long bytes, String sizeText,
                String fit, boolean recommended) {
+        this(id, title, blurb, speedLine, url, fileName, bytes, sizeText,
+            fit, recommended, "", 0, false, false, false, "");
+    }
+
+    ModelEntry(String id, String title, String blurb, String speedLine,
+               String url, String fileName, long bytes, String sizeText,
+               String fit, boolean recommended, String providerName,
+               int contextTokens, boolean supportsThinking,
+               boolean supportsTools, boolean supportsImages,
+               String rateLine) {
         this.id = id;
         this.title = title;
         this.blurb = blurb;
@@ -32,5 +63,30 @@ public final class ModelEntry {
         this.sizeText = sizeText;
         this.fit = fit;
         this.recommended = recommended;
+        this.providerName = providerName == null ? "" : providerName;
+        this.contextTokens = contextTokens;
+        this.supportsThinking = supportsThinking;
+        this.supportsTools = supportsTools;
+        this.supportsImages = supportsImages;
+        this.rateLine = rateLine == null ? "" : rateLine;
+    }
+
+    /** Context label in the reference shape, for example "4K ctx". */
+    public String contextLabel() {
+        if (contextTokens <= 0) return "";
+        if (contextTokens >= 1024 && contextTokens % 1024 == 0) {
+            return (contextTokens / 1024) + "K ctx";
+        }
+        return contextTokens + " ctx";
+    }
+
+    /** True when any capability chip should render for this model. */
+    public boolean hasCapabilities() {
+        return supportsThinking || supportsTools || supportsImages;
+    }
+
+    /** True when a real provider rate line exists for this model. */
+    public boolean hasRateLine() {
+        return !rateLine.isEmpty();
     }
 }
