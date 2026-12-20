@@ -1095,6 +1095,14 @@ guide carries them as an autopsy report, not as a citation.
   a live company of that name already sells a harness for AI
   agents (alphaharness.ai). The icon is still open (see
   Decisions, Open).
+- **The signing key is a fresh AlphaAide key** (David's call,
+  2026-12-20): RSA 4096, CN=AlphaAide, cert SHA-256 begins
+  175b1863, stored at app-android/alphaaide.keystore with its
+  record in app-android/SIGNING.md. It signs every build from
+  0.7.1 on and never changes. The day-one lab key
+  (phoneagent.keystore) signed up to 0.7.0 and is retired;
+  moving to the new key cost one uninstall and reinstall,
+  once.
 
 ### Open (David's calls, with the trade in one line each)
 

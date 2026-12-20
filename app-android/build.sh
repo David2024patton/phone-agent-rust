@@ -64,13 +64,13 @@ cd - > /dev/null
 
 echo "== zipalign and sign"
 "$BT/zipalign" -f 4 "$OUT/app-unaligned.apk" "$OUT/app-aligned.apk"
-if [ ! -f "$APP/phoneagent.keystore" ]; then
-    keytool -genkeypair -keystore "$APP/phoneagent.keystore" \
-        -alias phoneagent -keyalg RSA -keysize 2048 -validity 10000 \
-        -storepass android -keypass android -dname "CN=Phone Agent"
+if [ ! -f "$APP/alphaaide.keystore" ]; then
+    keytool -genkeypair -keystore "$APP/alphaaide.keystore" \
+        -alias alphaaide -keyalg RSA -keysize 4096 -validity 10000 \
+        -storepass 0f4e5940f450f88bd9915e3ac7c2200b -keypass 0f4e5940f450f88bd9915e3ac7c2200b -dname "CN=AlphaAide"
 fi
-"$BT/apksigner" sign --ks "$APP/phoneagent.keystore" \
-    --ks-pass pass:android --key-pass pass:android \
+"$BT/apksigner" sign --ks "$APP/alphaaide.keystore" \
+    --ks-pass pass:0f4e5940f450f88bd9915e3ac7c2200b --key-pass pass:0f4e5940f450f88bd9915e3ac7c2200b \
     --out "$APP/phone-agent.apk" "$OUT/app-aligned.apk"
 
 echo "== verify"
