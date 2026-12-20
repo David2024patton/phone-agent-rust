@@ -1084,6 +1084,17 @@ guide carries them as an autopsy report, not as a citation.
 - Modularity law, nothing hard coded, debugging, linting, and
   telemetry from birth, and the readelf sweep before any APK
   ships. These are repo law (docs/RULES.md), not preferences.
+- **The name is AlphaAide** (David's pick, 2026-12-20). An
+  aide is an officer's personal assistant: carries the
+  messages, keeps the record, remembers everything. That is
+  the job. Collision-checked the same night: no app on either
+  store, no GitHub project, no product, and no federal
+  trademark found on a first look; alphaaide.com sits on a
+  domain marketplace (about $4,965) if it is ever wanted.
+  David's first pick, AlphaHarness, was dropped on evidence:
+  a live company of that name already sells a harness for AI
+  agents (alphaharness.ai). The icon is still open (see
+  Decisions, Open).
 
 ### Open (David's calls, with the trade in one line each)
 
@@ -1123,10 +1134,10 @@ guide carries them as an autopsy report, not as a citation.
   the later phases stand on. (Raised by the five-critic panel
   on this guide, 2026-12-15; the order above is unchanged until
   David calls it.)
-- **Name and icon.** Or the app stays an unnamed lab build
-  until the hands land. Trade: a name makes it a product in
-  his head and on his home screen; waiting costs nothing but
-  the feeling.
+- **Icon.** The name is settled (AlphaAide, above). The icon
+  is still David's call, or it waits until the hands land.
+  Trade: an icon makes it a product on his home screen;
+  waiting costs nothing but the feeling.
 
 ---
 
