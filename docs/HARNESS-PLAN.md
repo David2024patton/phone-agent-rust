@@ -1139,6 +1139,16 @@ guide carries them as an autopsy report, not as a citation.
   and none is downloaded yet; after a model exists it never
   appears again. Engine, download, update, and telemetry
   behavior unchanged.
+- **Design method: skeleton first, built inside out**
+  (David, 2026-12-20): the new layout is built from the
+  inside out. The skeleton UI goes in first: the frame, the
+  flow, the empty slots where modules will live. Then pieces
+  are added into the skeleton one at a time, each landing in
+  its slot. A screen is never painted finished in one pass
+  and called done. This is the grid-and-tiles law applied to
+  the app's face: the frame is the grid, every later phase
+  (providers, router, model library, tools) arrives as a
+  module added into a slot the skeleton already holds.
 - **The external-provider onboarding step is NOT faked**
   (settled with the 0.9.0 rebuild, 2026-12-20): the reference
   flow includes a "connect an external provider" step. Ours is
