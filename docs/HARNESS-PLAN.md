@@ -1176,6 +1176,17 @@ guide carries them as an autopsy report, not as a citation.
   with the provider doors (Phase 1) and the server door
   (Phase 14), where the heavy models run on hardware that can
   run them fast.
+- **Updates announce themselves** (David's order,
+  2026-12-20): an available update pops up on its own when
+  the app opens. David lived the old way the same day: 0.8.0
+  was published and the app never told him; he had to go
+  hunting in the menu for Check for updates. From 0.9.2 the
+  launch check shows a pop-up naming the new version and its
+  release notes, with Update now (the same single updater
+  flow the menu item runs) and Later (gone for that launch,
+  back on a later one). At most one pop-up per launch, and a
+  failed check stays silent in the diagnostics log: no pop-up,
+  no error box.
 
 ### Open (David's calls, with the trade in one line each)
 

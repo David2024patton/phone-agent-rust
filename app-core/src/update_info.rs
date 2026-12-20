@@ -1,12 +1,13 @@
 //! Parsing the self-update feed for `Core.nativeFetchUpdateInfo`.
 //!
 //! The feed is the public `version.json` from the releases repo:
-//! `versionName`, `versionCode`, `apkUrl`, and `bytes`. The Java
-//! shell gets back a normalized object: `available` (the feed's
-//! version code is newer than the caller's), `versionName`,
-//! `versionCode`, `apkUrl`, and `bytes`. Missing or mistyped
-//! fields fall back to empty or zero, matching the Java
-//! `optString` / `optLong` behavior in `Updater`.
+//! `versionName`, `versionCode`, `apkUrl`, `bytes`, and `notes`.
+//! The Java shell gets back a normalized object: `available` (the
+//! feed's version code is newer than the caller's), `versionName`,
+//! `versionCode`, `apkUrl`, `bytes`, and `notes` (the release
+//! notes the launch pop-up shows). Missing or mistyped fields
+//! fall back to empty or zero, matching the Java `optString` /
+//! `optLong` behavior in `Updater`.
 
 use serde_json::{json, Value};
 
@@ -25,12 +26,18 @@ pub fn update_info_json(feed_body: &str, current_version_code: i32) -> String {
         .unwrap_or("")
         .to_string();
     let bytes = feed.get("bytes").and_then(Value::as_u64).unwrap_or(0);
+    let notes = feed
+        .get("notes")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     json!({
         "available": version_code > i64::from(current_version_code),
         "versionName": version_name,
         "versionCode": version_code,
         "apkUrl": apk_url,
         "bytes": bytes,
+        "notes": notes,
     })
     .to_string()
 }
@@ -44,7 +51,7 @@ pub fn error_json(message: &str) -> String {
 mod tests {
     use super::*;
 
-    const FEED: &str = r#"{"versionName":"0.7.0","versionCode":12,"apkUrl":"https://example.test/app.apk","bytes":123456}"#;
+    const FEED: &str = r#"{"versionName":"0.7.0","versionCode":12,"apkUrl":"https://example.test/app.apk","bytes":123456,"notes":"What changed in this one."}"#;
 
     fn parse(text: &str) -> Value {
         serde_json::from_str(text).expect("update info output is valid JSON")
@@ -58,6 +65,7 @@ mod tests {
         assert_eq!(out["versionCode"], 12);
         assert_eq!(out["apkUrl"], "https://example.test/app.apk");
         assert_eq!(out["bytes"], 123456);
+        assert_eq!(out["notes"], "What changed in this one.");
     }
 
     #[test]
@@ -74,6 +82,7 @@ mod tests {
         assert_eq!(out["versionCode"], 0);
         assert_eq!(out["apkUrl"], "");
         assert_eq!(out["bytes"], 0);
+        assert_eq!(out["notes"], "");
     }
 
     #[test]

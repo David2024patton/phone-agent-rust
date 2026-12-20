@@ -28,6 +28,12 @@ public class Updater {
         void onUpToDate();
     }
 
+    /** Info-only result for the launch pop-up: no download runs. */
+    public interface InfoCallback {
+        void onInfo(boolean available, String versionName, String notes);
+        void onInfoError(String error);
+    }
+
     private final Activity activity;
     private final Callback cb;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -39,11 +45,43 @@ public class Updater {
 
     private void status(String msg) { ui.post(() -> cb.onStatus(msg)); }
 
+    private int myVersionCode() throws Exception {
+        return (int) activity.getPackageManager()
+            .getPackageInfo(activity.getPackageName(), 0).getLongVersionCode();
+    }
+
+    /**
+     * Fetch the feed info only, without downloading anything. The
+     * launch pop-up path uses this: an available update is the
+     * user's call (Update now runs check(), the same full flow as
+     * the menu item). Errors go to onInfoError and nowhere else;
+     * the caller keeps them in the diagnostics log.
+     */
+    public void fetchInfo(InfoCallback icb) {
+        new Thread(() -> {
+            try {
+                String info = Core.nativeFetchUpdateInfo(myVersionCode());
+                JSONObject j = new JSONObject(info);
+                if (j.has("error")) {
+                    String err = j.optString("error", "");
+                    ui.post(() -> icb.onInfoError(err));
+                } else {
+                    boolean available = j.optBoolean("available", false);
+                    String name = j.optString("versionName", "");
+                    String notes = j.optString("notes", "");
+                    ui.post(() -> icb.onInfo(available, name, notes));
+                }
+            } catch (Exception e) {
+                String err = String.valueOf(e.getMessage());
+                ui.post(() -> icb.onInfoError(err));
+            }
+        }).start();
+    }
+
     public void check() {
         new Thread(() -> {
             try {
-                int mine = (int) activity.getPackageManager()
-                    .getPackageInfo(activity.getPackageName(), 0).getLongVersionCode();
+                int mine = myVersionCode();
                 String info = Core.nativeFetchUpdateInfo(mine);
                 JSONObject j = new JSONObject(info);
                 if (j.has("error")) {

@@ -49,6 +49,12 @@ public class MainActivity extends Activity {
     private Updater updater;
     private Button installUpdateBtn;
     private File pendingUpdateApk;
+    // Launch update pop-up state: shown at most once per launch,
+    // and held back while the onboarding flow is in front.
+    private boolean updatePromptShown = false;
+    private boolean onboardingShowing = false;
+    private String pendingPromptName;
+    private String pendingPromptNotes;
     private ModelEntry selected;
     private final List<ModelEntry> models = new ArrayList<>();
     private Button chooseBtn;
@@ -72,6 +78,54 @@ public class MainActivity extends Activity {
             }
         });
         updater.check();
+    }
+
+    // The launch check: info only, no download. An available
+    // update announces itself in a pop-up (UpdatePrompt); "Update
+    // now" there runs runUpdateCheck(), the same full flow as the
+    // menu item. Up to date and failures stay silent here: both
+    // land in the diagnostics log and nowhere else.
+    private void runAutoUpdateCheck() {
+        Updater info = new Updater(this, new Updater.Callback() {
+            @Override public void onStatus(String msg) { }
+            @Override public void onUpdateReady(File apk, String versionName) { }
+            @Override public void onUpToDate() { }
+        });
+        info.fetchInfo(new Updater.InfoCallback() {
+            @Override public void onInfo(boolean available, String versionName, String notes) {
+                if (!available) {
+                    diag("update check: up to date");
+                    return;
+                }
+                diag("update available: " + versionName);
+                pendingPromptName = versionName;
+                pendingPromptNotes = notes;
+                showPendingUpdatePrompt();
+            }
+            @Override public void onInfoError(String error) {
+                diag("update check failed: " + error);
+            }
+        });
+    }
+
+    // Show the held pop-up once this launch, and only while the
+    // chat home is the screen in front. While onboarding is up,
+    // the prompt waits in the pending fields and
+    // onActivityResult calls this again.
+    private void showPendingUpdatePrompt() {
+        if (updatePromptShown || pendingPromptName == null) return;
+        if (onboardingShowing || isFinishing()) return;
+        updatePromptShown = true;
+        final String name = pendingPromptName;
+        final String notes = pendingPromptNotes == null ? "" : pendingPromptNotes;
+        pendingPromptName = null;
+        pendingPromptNotes = null;
+        UpdatePrompt.show(this, name, notes,
+            () -> {
+                diag("update pop-up: update now for " + name);
+                runUpdateCheck();
+            },
+            () -> diag("update pop-up: later for " + name));
     }
 
     // Diagnostics: every step and failure lands in diag.log on the
@@ -288,7 +342,7 @@ public class MainActivity extends Activity {
         sendBtn.setOnClickListener(v -> sendMessage());
 
         diag("auto update check on start");
-        runUpdateCheck();
+        runAutoUpdateCheck();
 
         Core.nativePulse("app_start");
         startHeartbeat();
@@ -376,6 +430,7 @@ public class MainActivity extends Activity {
     }
 
     private void launchOnboarding(boolean pickOnly) {
+        onboardingShowing = true;
         Intent i = new Intent(this, OnboardingActivity.class);
         i.putExtra(OnboardingActivity.EXTRA_PICK_ONLY, pickOnly);
         startActivityForResult(i, REQ_ONBOARDING);
@@ -384,7 +439,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_ONBOARDING) enterFromState(true);
+        if (requestCode == REQ_ONBOARDING) {
+            onboardingShowing = false;
+            enterFromState(true);
+            showPendingUpdatePrompt();
+        }
     }
 
     private void setStatus(String s) {
