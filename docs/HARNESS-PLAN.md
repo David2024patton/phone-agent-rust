@@ -1103,6 +1103,10 @@ guide carries them as an autopsy report, not as a citation.
   (phoneagent.keystore) signed up to 0.7.0 and is retired;
   moving to the new key cost one uninstall and reinstall,
   once.
+- **One app** (David's call, 2026-12-20): the harness grows
+  inside this app, which is AlphaAide. There is no second,
+  separate agent app. Chat-only use is this same app with the
+  agent modules switched off, per the settings-switch law.
 
 ### Open (David's calls, with the trade in one line each)
 
