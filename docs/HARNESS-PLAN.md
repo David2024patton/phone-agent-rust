@@ -1116,6 +1116,36 @@ guide carries them as an autopsy report, not as a citation.
   menu) shipped as 0.8.0, face only, no behavior change.
   Phases 1 to 3 (providers, router, model library) follow
   inside this face, in the order already set in this guide.
+- **The 0.8.0 face was rejected; 0.9.0 rebuilt it to the
+  reference standard** (David's verdict, 2026-12-20): David
+  called the 0.8.0 face "AI slop" against the AnythingLLM
+  Mobile onboarding screenshots from his own phone. It was a
+  reskin of the lab layout, not a designed first run. 0.9.0
+  (versionCode 13) rebuilt the first run to that reference
+  standard: a real onboarding flow separate from the chat home
+  (step bars at the top, model pick with drawn tier icons in
+  white rounded tiles, a Recommended pill badge and accent
+  border on the recommended tier, the confirm dialog with the
+  real size, the download percent on the card itself with an
+  accent outline, the honest skip line), then a Data Handling
+  & Privacy step whose three claims were checked against the
+  telemetry code (chats and the model stay on the device;
+  pulses carry event names and diagnostic step notes only,
+  never chat content; the Auto pulse switch turns them off).
+  The chat home was cleaned in the same pass: the duplicated
+  AlphaAide heading is gone (the name shows once, in the app
+  bar) and the overflow affordance is a small round icon
+  button. The onboarding shows only when no model is chosen
+  and none is downloaded yet; after a model exists it never
+  appears again. Engine, download, update, and telemetry
+  behavior unchanged.
+- **The external-provider onboarding step is NOT faked**
+  (settled with the 0.9.0 rebuild, 2026-12-20): the reference
+  flow includes a "connect an external provider" step. Ours is
+  not built and is not imitated in the onboarding. The skip
+  line stays honest ("Use the app without one for now"). The
+  provider step arrives with Phase 1, when the provider system
+  is real.
 
 ### Open (David's calls, with the trade in one line each)
 

@@ -23,6 +23,11 @@ public final class UiTheme {
     public static final int COLOR_TEXT = 0xFFF2F4F7;
     public static final int COLOR_MUTED = 0xFF9AA4B0;
     public static final int COLOR_ON_ACCENT = 0xFFFFFFFF;
+    // Onboarding gradient ground and the Recommended badge.
+    public static final int COLOR_GRAD_TOP = 0xFF182635;
+    public static final int COLOR_GRAD_BOTTOM = 0xFF0E1116;
+    public static final int COLOR_BADGE_BG = 0xFF27354D;
+    public static final int COLOR_BADGE_TEXT = 0xFF9CC2FF;
 
     // Sizes, in dp (text sizes in sp).
     public static final int PAD_ROOT = 16;
@@ -32,10 +37,18 @@ public final class UiTheme {
     public static final int RADIUS_BUBBLE = 18;
     public static final int RADIUS_INPUT = 24;
     public static final int BUBBLE_INSET = 56;
+    public static final int TILE_ICON = 56;
+    public static final int STEP_BAR_W = 40;
+    public static final int STEP_BAR_H = 4;
+    public static final int STEP_BAR_GAP = 8;
+    public static final int MENU_BTN = 40;
     public static final float TEXT_TITLE = 20f;
     public static final float TEXT_BODY = 16f;
     public static final float TEXT_SMALL = 13f;
     public static final float TEXT_CHIP = 12f;
+    public static final float TEXT_HEADLINE = 30f;
+    public static final float TEXT_NOTE = 14f;
+    public static final float TEXT_GLYPH = 18f;
 
     public static int dp(Context ctx, int value) {
         return (int) (value * ctx.getResources().getDisplayMetrics().density + 0.5f);
@@ -57,6 +70,22 @@ public final class UiTheme {
 
     public static GradientDrawable pill(Context ctx, int color) {
         return rounded(ctx, color, 999);
+    }
+
+    /** Vertical gradient ground for the onboarding pages. */
+    public static GradientDrawable gradientBg() {
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{COLOR_GRAD_TOP, COLOR_GRAD_BOTTOM});
+    }
+
+    /** Small pill badge, e.g. the Recommended tag on a tier card. */
+    public static TextView badge(Context ctx, String label) {
+        TextView t = text(ctx, TEXT_CHIP, COLOR_BADGE_TEXT, true);
+        t.setBackground(pill(ctx, COLOR_BADGE_BG));
+        int h = dp(ctx, 10);
+        int v = dp(ctx, 4);
+        t.setPadding(h, v, h, v);
+        return t;
     }
 
     public static TextView text(Context ctx, float sizeSp, int color, boolean bold) {

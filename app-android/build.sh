@@ -49,13 +49,15 @@ echo "== aapt2 link"
 "$BT/aapt2" link -o "$OUT/app-unaligned.apk" \
     -I "$PLATFORM" \
     --manifest "$APP/AndroidManifest.xml" \
+    --java "$OUT/gen" \
     --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
     --min-sdk-version 29 --target-sdk-version 34 \
     "$OUT/res.zip"
 
 echo "== javac"
 javac -source 8 -target 8 -cp "$PLATFORM" -d "$OUT/classes" \
-    "$APP"/src/net/itak/phoneagent/*.java
+    "$APP"/src/net/itak/phoneagent/*.java \
+    "$OUT"/gen/net/itak/phoneagent/R.java
 
 echo "== d8"
 "$BT/d8" --lib "$PLATFORM" --output "$OUT" "$OUT"/classes/net/itak/phoneagent/*.class

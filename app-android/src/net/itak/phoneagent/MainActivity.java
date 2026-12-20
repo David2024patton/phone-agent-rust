@@ -1,7 +1,9 @@
 package net.itak.phoneagent;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -10,21 +12,22 @@ import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * AlphaAide chat home: dark chat screen with a header (app name,
- * model chip, overflow menu), a bubble message list, and a rounded
- * composer. The three utility actions (share debug log, check for
- * updates, auto pulse) live in the overflow menu, not on the face.
+ * AlphaAide chat home: dark chat screen with a model chip, a
+ * bubble message list, a rounded composer, and a small round
+ * overflow button carrying the utility actions (share debug log,
+ * check for updates, auto pulse). The app name shows once, in the
+ * system app bar; there is no second heading inside the page.
+ *
+ * The first-run model pick and privacy step live in
+ * OnboardingActivity, launched from here when no model is chosen
+ * and none is downloaded yet.
  *
  * This activity is only UI and Android platform calls. All logic
  * (settings, pulses, the model catalog, downloads, updates) lives
@@ -48,8 +51,8 @@ public class MainActivity extends Activity {
     private File pendingUpdateApk;
     private ModelEntry selected;
     private final List<ModelEntry> models = new ArrayList<>();
-    private LinearLayout chooser;
     private Button chooseBtn;
+    private static final int REQ_ONBOARDING = 7;
     private volatile boolean animating = false;
     private boolean animRunning = false;
     private int animDots = 0;
@@ -88,43 +91,6 @@ public class MainActivity extends Activity {
             return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim();
         } catch (Exception e) {
             return "";
-        }
-    }
-
-    // The model catalog, fit verdicts, and the recommended flag all
-    // come from the Rust core as JSON. Java keeps only the parsed
-    // holders for rendering.
-    private void loadModels() {
-        models.clear();
-        try {
-            String json = Core.nativeChooserJson(totalRamBytes());
-            if (json == null || json.trim().isEmpty()) return;
-            JSONArray arr = null;
-            String trimmed = json.trim();
-            if (trimmed.startsWith("[")) {
-                arr = new JSONArray(trimmed);
-            } else {
-                JSONObject obj = new JSONObject(trimmed);
-                arr = obj.optJSONArray("models");
-                if (arr == null) arr = obj.optJSONArray("entries");
-                if (arr == null) arr = obj.optJSONArray("chooser");
-            }
-            if (arr == null) return;
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
-                models.add(new ModelEntry(
-                    o.optString("id", ""),
-                    o.optString("title", ""),
-                    o.optString("blurb", ""),
-                    o.optString("url", ""),
-                    o.optString("fileName", ""),
-                    o.optLong("bytes", 0),
-                    o.optString("sizeText", ""),
-                    o.optString("fit", ""),
-                    o.optBoolean("recommended", false)));
-            }
-        } catch (Exception e) {
-            diag("chooser parse failed: " + e);
         }
     }
 
@@ -196,7 +162,7 @@ public class MainActivity extends Activity {
             diag("previous run: " + lastStep);
         }
 
-        loadModels();
+        models.addAll(ModelCatalog.load(this));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -204,14 +170,18 @@ public class MainActivity extends Activity {
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
         root.setPadding(pad, pad, pad, pad);
 
-        // Header: app name left, overflow menu right.
+        // Header row: only the overflow button, small and round at
+        // the right edge. The app name itself shows once, in the
+        // system app bar.
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView title = UiTheme.text(this, UiTheme.TEXT_TITLE, UiTheme.COLOR_TEXT, true);
-        title.setText("AlphaAide");
-        header.addView(title, new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button menuBtn = UiTheme.secondaryButton(this, "...");
+        header.setGravity(Gravity.RIGHT);
+        TextView menuBtn = UiTheme.text(this, UiTheme.TEXT_GLYPH, UiTheme.COLOR_TEXT, true);
+        menuBtn.setText("\u2026");
+        menuBtn.setGravity(Gravity.CENTER);
+        menuBtn.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
+        int menuSize = UiTheme.dp(this, UiTheme.MENU_BTN);
+        menuBtn.setLayoutParams(new LinearLayout.LayoutParams(menuSize, menuSize));
         menuBtn.setOnClickListener(v -> showMenu(v));
         header.addView(menuBtn);
         root.addView(header);
@@ -241,12 +211,8 @@ public class MainActivity extends Activity {
 
         chooseBtn = UiTheme.secondaryButton(this, "Choose a model");
         chooseBtn.setVisibility(View.GONE);
-        chooseBtn.setOnClickListener(v -> showChooser());
+        chooseBtn.setOnClickListener(v -> launchOnboarding(true));
         root.addView(chooseBtn);
-
-        chooser = buildChooser();
-        chooser.setVisibility(View.GONE);
-        root.addView(chooser);
 
         installUpdateBtn = UiTheme.primaryButton(this, "Install update");
         installUpdateBtn.setVisibility(View.GONE);
@@ -295,30 +261,21 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        resolveSelection();
-        refreshChip();
-        File model = modelFile();
-        File part = selected != null
-            ? new File(getFilesDir(), selected.fileName + ".part") : null;
         if (lastStep.startsWith("CRASH")) {
             setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log item in the menu sends me the details.");
         }
-        if (selected != null && model.exists() && model.length() == selected.bytes) {
-            dlBtn.setVisibility(View.GONE);
-            setStatus("Model on phone (" + selected.title + "). Loading it...");
-            loadStarted = true;
-            loadModel();
-        } else if (part != null && part.exists() && part.length() > 0) {
-            dlBtn.setText("Resume download");
-            setStatus("Part of the " + selected.title + " model is already here (" + (part.length() / 1_000_000)
-                + " MB). Resuming where it left off.");
-            startDownload();
+        // A complete model on the phone, or a partial one to
+        // resume, means the app goes straight to work. Anything
+        // else is a first run: hand over to the onboarding flow.
+        resolveSelection();
+        refreshChip();
+        if (hasCompleteModel() || hasPartialModel()) {
+            enterFromState(false);
         } else {
-            dlBtn.setVisibility(View.GONE);
             selected = null;
             refreshChip();
-            setStatus("Welcome. What model would you like to use? You can change this later.");
-            showChooser();
+            dlBtn.setVisibility(View.GONE);
+            launchOnboarding(false);
         }
 
         if (android.os.Build.VERSION.SDK_INT >= 33
@@ -374,114 +331,60 @@ public class MainActivity extends Activity {
         }
     }
 
-    // First-run chooser: tier cards in the chat home's visual
-    // language, the size stated before anything downloads, and a
-    // skip door at the bottom. The menu reads the phone first: it
-    // names the device and its memory, marks the biggest model
-    // that fits well as Recommended, and disables models this
-    // phone cannot run. The fit verdicts and the recommended flag
-    // come from the Rust core; the strings below are only the
-    // display labels for those verdicts.
-    private long totalRamBytes() {
-        android.app.ActivityManager am =
-            (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
-        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
-        am.getMemoryInfo(mi);
-        return mi.totalMem;
+    // Entry state resolution. Used on first create and again when
+    // the onboarding flow returns: a complete model loads, a
+    // partial one resumes, and anything else leaves the chat home
+    // in no-model mode with the Choose a model button showing.
+    private boolean hasCompleteModel() {
+        if (selected == null) return false;
+        File model = modelFile();
+        return model.exists() && model.length() == selected.bytes;
     }
 
-    private LinearLayout buildChooser() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
+    private boolean hasPartialModel() {
+        if (selected == null) return false;
+        File part = new File(getFilesDir(), selected.fileName + ".part");
+        return part.exists() && part.length() > 0;
+    }
 
-        long ram = totalRamBytes();
-        double ramGb = ram / 1_000_000_000.0;
-        TextView header = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        header.setText("This phone: " + android.os.Build.MODEL + ", "
-            + String.format(Locale.US, "%.0f", ramGb) + " GB memory."
-            + " The picks below are sized for it.");
-        header.setPadding(0, UiTheme.dp(this, 8), 0, UiTheme.dp(this, 12));
-        box.addView(header);
-        diag("chooser: device " + android.os.Build.MODEL + ", ram bytes=" + ram);
-
-        for (ModelEntry e : models) {
-            String fit;
-            boolean enabled = true;
-            if ("comfort".equals(e.fit)) {
-                fit = "Fits this phone well";
-            } else if ("tight".equals(e.fit)) {
-                fit = "Tight on this phone, may run slow";
-            } else {
-                fit = "Too big for this phone";
-                enabled = false;
-            }
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            int cardPad = UiTheme.dp(this, UiTheme.PAD_CARD);
-            card.setPadding(cardPad, cardPad, cardPad, cardPad);
-            card.setBackground(UiTheme.roundedEdge(this, UiTheme.COLOR_SURFACE,
-                UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, e.recommended));
-            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-            cardLp.setMargins(0, UiTheme.dp(this, 4), 0, UiTheme.dp(this, 4));
-            card.setLayoutParams(cardLp);
-
-            TextView cardTitle = UiTheme.text(this, UiTheme.TEXT_BODY,
-                UiTheme.COLOR_TEXT, true);
-            cardTitle.setText(e.title + (e.recommended ? "  (Recommended)" : ""));
-            card.addView(cardTitle);
-            TextView cardBlurb = UiTheme.text(this, UiTheme.TEXT_SMALL,
-                UiTheme.COLOR_MUTED, false);
-            cardBlurb.setText(e.blurb);
-            card.addView(cardBlurb);
-            TextView cardFit = UiTheme.text(this, UiTheme.TEXT_SMALL,
-                e.recommended ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_MUTED, false);
-            cardFit.setText(e.sizeText + "  -  " + fit);
-            card.addView(cardFit);
-
-            if (!enabled) {
-                card.setAlpha(0.45f);
-            } else {
-                card.setOnClickListener(v -> confirmPick(e));
-            }
-            box.addView(card);
-        }
-        TextView skip = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_ACCENT, false);
-        skip.setText("Don't want to download a model? Use the app without one for now.");
-        skip.setPaintFlags(skip.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
-        skip.setPadding(0, UiTheme.dp(this, 24), 0, UiTheme.dp(this, 8));
-        skip.setOnClickListener(v -> {
-            chooser.setVisibility(View.GONE);
+    private void enterFromState(boolean afterOnboarding) {
+        resolveSelection();
+        refreshChip();
+        if (hasCompleteModel()) {
+            dlBtn.setVisibility(View.GONE);
+            chooseBtn.setVisibility(View.GONE);
+            setStatus("Model on phone (" + selected.title + "). Loading it...");
+            loadStarted = true;
+            loadModel();
+        } else if (hasPartialModel()) {
+            File part = new File(getFilesDir(), selected.fileName + ".part");
+            dlBtn.setText("Resume download");
+            dlBtn.setVisibility(View.VISIBLE);
+            chooseBtn.setVisibility(View.GONE);
+            setStatus("Part of the " + selected.title + " model is already here (" + (part.length() / 1_000_000)
+                + " MB). Resuming where it left off.");
+            startDownload();
+        } else {
+            dlBtn.setVisibility(View.GONE);
+            selected = null;
+            refreshChip();
             chooseBtn.setVisibility(View.VISIBLE);
-            setStatus("No model loaded. Everything else still works. Tap Choose a model whenever you are ready.");
-            diag("first run: skipped model download");
-        });
-        box.addView(skip);
-        return box;
+            if (afterOnboarding) {
+                setStatus("No model loaded. Everything else still works. Tap Choose a model whenever you are ready.");
+            }
+        }
     }
 
-    private void showChooser() {
-        chooser.setVisibility(View.VISIBLE);
-        chooseBtn.setVisibility(View.GONE);
+    private void launchOnboarding(boolean pickOnly) {
+        Intent i = new Intent(this, OnboardingActivity.class);
+        i.putExtra(OnboardingActivity.EXTRA_PICK_ONLY, pickOnly);
+        startActivityForResult(i, REQ_ONBOARDING);
     }
 
-    private void confirmPick(ModelEntry e) {
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("Download model?")
-            .setMessage("This will download the model to your device. It is " + e.sizeText + " in size.")
-            .setPositiveButton("Continue with download", (d, w) -> {
-                selected = e;
-                refreshChip();
-                getPreferences(MODE_PRIVATE).edit().putString("model_file", e.fileName).apply();
-                chooser.setVisibility(View.GONE);
-                dlBtn.setVisibility(View.VISIBLE);
-                dlBtn.setText("Download " + e.title + " (" + e.sizeText + ")");
-                diag("first run: picked " + e.id);
-                startDownload();
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_ONBOARDING) enterFromState(true);
     }
 
     private void setStatus(String s) {
