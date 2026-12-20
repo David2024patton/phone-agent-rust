@@ -18,6 +18,7 @@
 //!   handlers, mirroring the C bridge's globals.
 //! - `poster` holds the production telemetry `Poster` (ureq).
 //! - `bridge_jni` holds the four `LlamaBridge` JNI exports.
+//! - `catalog_jni` holds the model catalog `Core` JNI exports.
 //! - `core_jni` holds the setup, diag, pulse, settings, and
 //!   chooser `Core` JNI exports.
 //! - `download_jni` holds the download and self-update `Core`
@@ -27,6 +28,7 @@
 //! - `json_help` holds small shared JNI string helpers.
 
 mod bridge_jni;
+mod catalog_jni;
 mod chooser;
 mod core_jni;
 mod download_jni;

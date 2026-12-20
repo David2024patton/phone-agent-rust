@@ -16,12 +16,17 @@
 //! - `redact`: scrubbing secrets out of text.
 //! - `urlrule`: which base URLs a door may use at all.
 //! - `models`: reading a door's `/models` answer.
+//! - `catalog`: the models.dev catalog of real windows,
+//!   prices, and flags for the whole shelf, plus the
+//!   snapshot of it bundled with the crate.
 //!
 //! Provider timeouts and limits are named settings in
 //! pa-config (`provider_*`), never literals here. The app
 //! core reaches this crate through the `Core` JNI exports in
 //! app-core's `provider_jni`.
 
+mod catalog;
+mod catalog_parse;
 mod errors;
 mod models;
 mod presets;
@@ -31,6 +36,7 @@ mod sse;
 mod stream;
 mod urlrule;
 
+pub use catalog::{models_dev_provider_id, Catalog, CatalogHit, ModelFacts};
 pub use errors::{classify, Classified, ErrorClass};
 pub use models::parse_models;
 pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};

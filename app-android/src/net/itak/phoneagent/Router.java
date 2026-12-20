@@ -196,12 +196,72 @@ public class Router {
                 models.add(info.defaultModel);
             }
             for (String modelId : models) {
-                int window = modelId.equals(info.defaultModel)
-                    ? info.defaultModelWindow : 0;
+                int window = resolveWindowTokens(r, info, modelId);
                 out.add(new Candidate(r, info, modelId, window));
             }
         }
         return out;
+    }
+
+    /**
+     * The window for one candidate model, resolved in a fixed
+     * order. First, a nonzero window from the shipped preset
+     * default table wins when the model is the preset's default
+     * model: those are David's named values and they beat the
+     * catalog. Second, the models.dev catalog (Catalog.lookup)
+     * supplies the window when it has one for this provider and
+     * model. Anything else is 0, unknown, and the core never
+     * skips an unknown window.
+     *
+     * The catalog provider key is the record's preset id when
+     * the provider was made from a preset. That id is the stable
+     * key the catalog is keyed by: preset rows carry it, records
+     * copy it at creation (ProviderForm), and even a custom
+     * provider carries a stable preset id such as "custom". The
+     * record's own id cannot serve here: ProviderStore builds it
+     * as a prefix plus a random UUID, different on every install.
+     * Only a record with no preset id at all falls back to its
+     * own id.
+     */
+    private static int resolveWindowTokens(ProviderStore.Record rec,
+                                           PresetInfo info,
+                                           String modelId) {
+        if (rec == null || modelId == null || modelId.isEmpty()) {
+            return 0;
+        }
+        if (info != null && modelId.equals(info.defaultModel)
+                && info.defaultModelWindow != 0) {
+            return info.defaultModelWindow;
+        }
+        String providerKey = rec.presetId != null
+            && !rec.presetId.isEmpty() ? rec.presetId : rec.id;
+        if (providerKey == null || providerKey.isEmpty()) return 0;
+        try {
+            Catalog.Facts facts = Catalog.lookup(providerKey, modelId);
+            if (facts != null && facts.window > 0) {
+                return (int) Math.min(facts.window, Integer.MAX_VALUE);
+            }
+        } catch (Throwable t) {
+            diag("router: catalog window lookup failed for "
+                + providerKey + "/" + modelId + " (" + t + ")");
+        }
+        return 0;
+    }
+
+    /**
+     * The same window resolution for callers outside the router
+     * (the Context & limits sheet), so every surface resolves a
+     * model's window the same way: preset default table first,
+     * then the catalog, else 0 for unknown. The preset row is
+     * read fresh here because callers do not hold a PresetInfo.
+     */
+    public static int resolveWindowTokens(Context ctx,
+                                          ProviderStore.Record rec,
+                                          String modelId) {
+        if (rec == null) return 0;
+        PresetInfo info = rec.presetId == null
+            ? null : presetMap().get(rec.presetId);
+        return resolveWindowTokens(rec, info, modelId);
     }
 
     private static String candidatesJson(List<Candidate> candidates) {

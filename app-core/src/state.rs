@@ -4,7 +4,8 @@
 //! dir, the loaded settings, the diagnostic log, the telemetry
 //! handle, the Android-side facts (app version, device, Android
 //! release), and whether the last generate produced a think
-//! block. The inference session lives in its own slot beside it.
+//! block. The inference session and the model catalog each
+//! live in their own slot beside it.
 //!
 //! The step-text mirror at the bottom mirrors the C bridge
 //! (`app-android/jni/bridge.cpp`): plain static byte buffers for
@@ -16,6 +17,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
+use pa_cloud_brain::Catalog;
 use pa_config::Settings;
 use pa_diagnostics::DiagLog;
 use pa_inference::Session;
@@ -63,6 +65,41 @@ impl SessionSlot {
     pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Session>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// The model catalog slot, beside the session slot. `None`
+/// until a fetched cache installs a catalog; the read path
+/// lazy-loads the bundled snapshot on first use, so a
+/// lookup before any fetch still answers.
+pub struct CatalogSlot(Mutex<Option<Catalog>>);
+
+/// The global catalog slot: `None` until a catalog loads.
+pub static CATALOG: CatalogSlot = CatalogSlot(Mutex::new(None));
+
+impl CatalogSlot {
+    /// Lock the slot. A poisoned lock still yields its contents;
+    /// one bad catalog call must not wedge the rest.
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Catalog>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Install a freshly parsed catalog as the serving catalog,
+/// replacing whatever served before it.
+pub fn install_catalog(catalog: Catalog) {
+    *CATALOG.lock() = Some(catalog);
+}
+
+/// Run `f` against the serving catalog, lazy-loading the
+/// bundled snapshot into the slot on first use when no
+/// fetched catalog has been installed yet.
+pub fn with_catalog<R>(f: impl FnOnce(&Catalog) -> R) -> R {
+    let mut guard = CATALOG.lock();
+    if guard.is_none() {
+        *guard = Some(Catalog::bundled_snapshot());
+    }
+    let catalog = guard.as_ref().expect("catalog set above");
+    f(catalog)
 }
 
 /// Build a state rooted at `files_dir`, loading settings from

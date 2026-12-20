@@ -66,6 +66,14 @@ crate rows in Part 2 (router/, llm/, provider-core) now describe
 core/18-provider-router as a real crate. The full record is
 docs/DRIFT-0.12.0.md.
 
+Update, 0.13.0 (2026-12-20): Phase 3 landed. The rows it moved
+were updated in place: the live catalog row's catalog half is
+real now (models.dev wired, prices, and the meta-row estimate),
+so the row stays PARTIAL for its Usage screen half alone; the
+provider-core crate row in Part 2 names the catalog client
+inside core/16-cloud-brain. Feature counts do not move: no row
+changed status word. The full record is docs/DRIFT-0.13.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -297,7 +305,7 @@ Subtotal: 24 rows. 5 PRESENT, 5 SLOT, 14 NOT-YET.
 | Key testing | PRESENT | Test connection in the add and edit provider flow (ProviderProbe): GET /models first, a one-word completion as the fallback when the list route answers 404 or 405 or comes back empty, and a plain-words result either way. Models from a successful probe are tappable to fill the Model field. |
 | Vision support follows the model | NOT-YET | Phase 1 remainder. The live model lists carry model ids only, with no capability data, so there is nothing honest to follow yet. |
 | Custom cloud model IDs | PRESENT | The provider form (Add provider sheet, step 2) has a Model field, and the picker fills from live lists: models returned by a successful probe are tappable into the field, and the chat picker lists each provider's live-fetched models. |
-| Live catalog, prices, and Usage screen | PARTIAL | The live half is real: the model picker reads each configured provider's live /models list, with favourites and recents across sources. The catalog half is not: the models.dev catalog (Phase 1, step 5), prices, and cost tracking are still NOT-YET, and the Usage screen stays a settings slot with no phase in the plan. |
+| Live catalog, prices, and Usage screen | PARTIAL | The live half is real: the model picker reads each configured provider's live /models list, with favourites and recents across sources. The catalog half landed in 0.13.0: the models.dev catalog is wired (Rust client in core/16-cloud-brain, cached on device with a named refresh interval, bundled snapshot for the free shelf), windows and capability flags reach the picker, the router, and Context & limits, prices show in the catalog search, and a provider answer's meta row can carry a list-price estimate marked "est." when the service reported usage. What keeps the row PARTIAL: the Usage screen stays a settings slot with no phase in the plan, and endpoint pinning from the catalog (Phase 1, step 5, second half) is not built; no endpoint is read from the catalog today. |
 | Thinking controls follow the model | SLOT | ThinkingPopup.java exists in the chat header flow, and remote reasoning is now separated and hidden by the stream session in core/16-cloud-brain (reasoning deltas and in-content think blocks both count as thought, never shown). Per model level tables, custom levels and CEL mapping do not exist. Owner: Phase 1. |
 | Dual planning | NOT-YET | Phase 1. Not a named step; closest owner is the provider system. |
 | Per chat models | NOT-YET | Phase 1 remainder. One active provider and model still serve all chats in 0.11.0, and the picker footer says so ("For all chats"). |
@@ -451,7 +459,7 @@ no structure carries that job today; the owning phase is named.
 | data/transfer/ | NOT-YET | No structure. FTP rows are slots with no phase. |
 | data/update/ | MAPPED | app-android Updater.java, UpdateReceiver.java, UpdatePrompt.java, plus app-core update_info.rs. |
 | github/ | NOT-YET | No crate yet. HARNESS-PLAN Phase 11 creates 19-connector-github; the crate does not exist in the tree today. |
-| llm/ including llm/debug/ | MAPPED | Split, as before, but the Rust half is real now: core/16-cloud-brain is a working crate in 0.11.0 (preset catalog, chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier, secret redactor, plaintext URL rule, /models parser), and the shell carries Provider.java, ProviderStore.java, KeyVault.java, ProviderPresets.java, RemoteProvider.java, LocalProvider.java and ChatEngine.java behind the Provider seam. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), reached from the shell through the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. The debug subpackage question is answered: none was built; provider diagnostics ride the existing diag and pulse channels. |
+| llm/ including llm/debug/ | MAPPED | Split, as before, but the Rust half is real now: core/16-cloud-brain is a working crate in 0.11.0 (preset catalog, chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier, secret redactor, plaintext URL rule, /models parser), and in 0.13.0 it also carries the models.dev catalog client (tolerant parser with the window sanity rule, lookup, search, list-price cost estimation, and the bundled free-shelf snapshot), reached from the shell through app-core catalog_jni.rs and the shell Catalog and CatalogStore classes, and the shell carries Provider.java, ProviderStore.java, KeyVault.java, ProviderPresets.java, RemoteProvider.java, LocalProvider.java and ChatEngine.java behind the Provider seam. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), reached from the shell through the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. The debug subpackage question is answered: none was built; provider diagnostics ride the existing diag and pulse channels. |
 | local/ | MAPPED | core/02-model-store, core/03-downloader, core/04-inference, app-core chooser.rs, shell ModelCatalog.java, UserModels.java and OnboardingActivity. |
 | plugins/ | NOT-YET | No structure, no named phase. Closest owner: Phase 12. |
 | reminders/ | NOT-YET | No structure. Owner: Phase 6, step 3. |

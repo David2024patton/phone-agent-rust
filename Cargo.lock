@@ -389,6 +389,7 @@ version = "0.1.0"
 name = "pa-cloud-brain"
 version = "0.1.0"
 dependencies = [
+ "pa-config",
  "pa-inference",
  "serde",
  "serde_json",

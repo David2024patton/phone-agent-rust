@@ -18,6 +18,34 @@ import android.widget.TextView;
 public final class PlusSheet {
     private PlusSheet() {}
 
+    /**
+     * The window the summary line divides by. No active provider
+     * record means the on-device model is serving, so its window
+     * stands. With a record, the active model's window is
+     * resolved by Router.resolveWindowTokens (shipped preset
+     * default first, then the models.dev catalog); 0 comes back
+     * when the window is published nowhere we can read, and the
+     * caller words it that way instead of borrowing a number.
+     */
+    private static int summaryWindow(Activity act) {
+        try {
+            String activeId = ProviderStore.activeId(act);
+            if (activeId == null || activeId.isEmpty()) {
+                return LocalProvider.CTX_TOKENS;
+            }
+            ProviderStore.Record rec = ProviderStore.get(act, activeId);
+            if (rec == null) return LocalProvider.CTX_TOKENS;
+            String modelId = ProviderStore.activeModel(act);
+            if (modelId == null || modelId.isEmpty()) {
+                modelId = rec.defaultModel == null ? "" : rec.defaultModel;
+            }
+            return Router.resolveWindowTokens(act, rec, modelId);
+        } catch (Exception e) {
+            Core.nativeDiag("plus sheet window lookup failed: " + e);
+            return LocalProvider.CTX_TOKENS;
+        }
+    }
+
     public static void show(final Activity act, boolean hasModel,
                             String composerText) {
         LinearLayout content = new LinearLayout(act);
@@ -30,12 +58,22 @@ public final class PlusSheet {
         // Context and Usage: the sheet's own wording. Before the
         // first request the reference line stands; after it, the
         // "<used> / <window> tokens used" format (entry A3). The
-        // used count is the ContextSheet estimate.
+        // used count is the ContextSheet estimate, and the window
+        // is the serving model's: the on-device window, or the
+        // active provider model's window resolved the router's
+        // way. A provider window nobody publishes is said so,
+        // never filled in with the local number.
         int used = ContextSheet.estimatedUsedTokens(act);
-        String contextSub = used > 0
-            ? used + " / " + ContextSheet.compact(LocalProvider.CTX_TOKENS)
-                + " tokens used"
-            : "Context usage will appear after the first request.";
+        int window = summaryWindow(act);
+        String contextSub;
+        if (used <= 0) {
+            contextSub = "Context usage will appear after the first request.";
+        } else if (window > 0) {
+            contextSub = used + " / " + ContextSheet.compact(window)
+                + " tokens used";
+        } else {
+            contextSub = used + " tokens used \u00b7 window not published";
+        }
         content.addView(contextRow(act, "Context and Usage", contextSub,
             v -> {
                 dismiss(box);

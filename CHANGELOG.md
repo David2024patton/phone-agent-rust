@@ -1,5 +1,61 @@
 # CHANGELOG
 
+## 0.13.0 (build 21) - 2026-12-20
+- Phase 3: the models.dev live catalog is wired. A Rust
+  catalog client in core/16-cloud-brain parses the feed
+  (windows, max reply, reasoning / tool / vision flags,
+  list prices) with the plan's sanity rule: a window above
+  the named ceiling is refused to unknown, never handed to
+  the router. Named settings: catalog_url,
+  catalog_refresh_interval_hours (24),
+  catalog_fetch_timeout_ms (15000),
+  catalog_window_sanity_max (10000000),
+  catalog_snapshot_date (2026-12-20).
+- The catalog is cached on the device and refreshed in the
+  background when stale; a bundled snapshot (843 models,
+  the kilo and openrouter providers) ships in the app so a
+  first run offline still has real windows for the free
+  shelf. Surfaces show the catalog's age; stale never
+  serves silently. Pollinations is not in models.dev, so
+  openai-fast stays window-unknown.
+- Windows everywhere they are owed: router candidates
+  resolve preset default first, then the catalog, then
+  unknown; Context & limits shows the serving model's real
+  window for provider turns; the picker subtitle, the
+  per-reply details, and the plus sheet's summary line use
+  the same resolved window.
+- The picker shows catalog facts on provider rows (window,
+  max reply, Thinking / Tools / Images chips only where
+  the catalog asserts them), the Thinking-only filter is
+  honest now and persists, and search gains a "From the
+  catalog" section across all providers with prices or
+  Free labels; a tap selects the model when its provider
+  is configured and says so plainly when it is not.
+- Cost honesty: a provider answer's meta row can carry
+  "est. $X.XXXX" from list prices when the service
+  reported usage. Free, unpriced, local, and routed turns
+  show nothing. The Explore tab gains a read-only Free
+  shelf section from the catalog.
+- Proof: the router's window skip is tested against a
+  catalog window Phase 2 could not have known
+  (liquid/lfm-3-1.7b:free at 262144) in
+  core/18-provider-router/tests/catalog_window_skip.rs.
+  Not yet device-verified; the first on-phone check is
+  David's.
+
+## 0.12.0 (build 20) - 2026-12-20
+- Phase 2: the provider router (core/18-provider-router).
+  Free-shelf turns switch seamlessly on quota, failure, or
+  a slow first token, with bounded retries on ordinary
+  rate limits, partial replies never resent, window fit
+  checked before handover, and the fallback ladder shelf,
+  then the on-device model, then a plain-words message.
+  Pinned models are never silently switched. Every switch
+  is logged in diagnostics; the Fallbacks card in Models
+  & providers is the router's real surface. (Entry written
+  in the 0.13.0 cycle from docs/DRIFT-0.12.0.md; the
+  release itself shipped without one.)
+
 ## 0.11.0 (build 19) - 2026-12-20
 - Phase 1: the provider system is real. Chat runs over any
   configured provider with streaming, the full conversation

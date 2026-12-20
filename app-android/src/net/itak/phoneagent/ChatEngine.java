@@ -49,6 +49,33 @@ public class ChatEngine {
      *  when the active selection is pinned. Consumed by execute. */
     private volatile boolean forceRouteOnce = false;
 
+    // The last non-routed remote turn's reported usage and the
+    // catalog identity of the provider that served it, for the
+    // chat meta row's cost estimate. Token counts stay -1 and
+    // the strings empty for local turns, routed turns (whose
+    // serving provider this layer does not hold), and remote
+    // turns whose stream reported no usage.
+    private volatile long lastTurnInTokens = -1;
+    private volatile long lastTurnOutTokens = -1;
+    private volatile String lastTurnProviderKey = "";
+    private volatile String lastTurnModelId = "";
+
+    public long lastTurnInTokens() {
+        return lastTurnInTokens;
+    }
+
+    public long lastTurnOutTokens() {
+        return lastTurnOutTokens;
+    }
+
+    public String lastTurnProviderKey() {
+        return lastTurnProviderKey;
+    }
+
+    public String lastTurnModelId() {
+        return lastTurnModelId;
+    }
+
     public String lastServedLine() {
         return lastServedLine;
     }
@@ -256,6 +283,10 @@ public class ChatEngine {
         lastServedLine = "";
         lastTurnNotice = "";
         routedFailureMessage = "";
+        lastTurnInTokens = -1;
+        lastTurnOutTokens = -1;
+        lastTurnProviderKey = "";
+        lastTurnModelId = "";
         if (busy) {
             Core.nativeDiag("generate refused: engine already busy");
             safeDone(l, false, 0, "");
@@ -332,6 +363,18 @@ public class ChatEngine {
                 public void onDone(boolean ok) {
                     long durationMs =
                         (System.nanoTime() - startNs) / 1_000_000L;
+                    // Snapshot the serving remote provider's
+                    // reported usage before the done callback, so
+                    // the meta row can price this exact turn. A
+                    // local provider leaves the snapshot empty.
+                    Provider p = provider;
+                    if (p instanceof RemoteProvider) {
+                        RemoteProvider rp = (RemoteProvider) p;
+                        lastTurnInTokens = rp.lastPromptTokens;
+                        lastTurnOutTokens = rp.lastCompletionTokens;
+                        lastTurnProviderKey = rp.providerKey();
+                        lastTurnModelId = rp.modelId();
+                    }
                     recordTurn(userText.length(), full.length(), durationMs);
                     Core.nativeDiag("generate result ok=" + ok
                         + ", thought=" + Core.nativeLastGenerateThought());

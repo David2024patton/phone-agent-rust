@@ -1585,6 +1585,13 @@ public class OnboardingActivity extends Activity {
 
         buildTierCards(page);
 
+        // Free shelf: a read-only catalog list of the known free
+        // models, under the existing Explore content. It renders
+        // only entries the catalog actually carries and is
+        // absent entirely when it carries none.
+        View freeShelf = CatalogRows.freeShelfSection(this);
+        if (freeShelf != null) page.addView(freeShelf);
+
         statusLine = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         statusLine.setPadding(0, UiTheme.dp(this, 10), 0, 0);
         page.addView(statusLine);

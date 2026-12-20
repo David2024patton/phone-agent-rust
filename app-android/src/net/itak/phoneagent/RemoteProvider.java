@@ -99,6 +99,17 @@ public class RemoteProvider implements Provider {
         return lastUsageJson;
     }
 
+    /** The model id this provider serves. */
+    public String modelId() {
+        return modelId;
+    }
+
+    /** The catalog provider key for this provider's record:
+     *  its preset id when it has one, else its record id. */
+    public String providerKey() {
+        return rec == null ? "" : CatalogRows.providerKey(rec);
+    }
+
     @Override
     public void load(final LoadCallback cb) {
         new Thread(() -> {

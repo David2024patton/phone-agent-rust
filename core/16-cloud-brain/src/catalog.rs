@@ -1,0 +1,383 @@
+//! The models.dev model catalog: real context windows,
+//! output limits, capability flags, and prices for the whole
+//! provider shelf, in one lookup surface.
+//!
+//! The catalog is built from a models.dev feed body (see
+//! `catalog_parse`) or from the snapshot bundled with this
+//! crate, taken on the date named by the
+//! `catalog_snapshot_date` setting in pa-config. Facts the
+//! feed does not publish stay unknown: window and output 0,
+//! price `None`. Nothing here invents a number.
+//!
+//! Provider keys are our own preset and service keys; the
+//! mapping below turns one into the models.dev provider id
+//! that carries its facts. Pollinations is not in models.dev
+//! at all, so it maps to nothing: its models are only found
+//! if some other provider in the feed carries the same model
+//! id, which for its `openai-fast` default does not happen.
+
+use crate::catalog_parse::parse_models_dev;
+
+/// The published facts about one model. Window and output
+/// are in tokens; 0 means unknown. Prices are USD per 1M
+/// tokens; `None` means the feed publishes no price.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModelFacts {
+    /// Context window, in tokens; 0 = unknown.
+    pub window: u64,
+    /// Output limit, in tokens; 0 = unknown.
+    pub max_output: u64,
+    /// The model publishes reasoning support.
+    pub reasoning: bool,
+    /// The model publishes tool-call support.
+    pub tool_call: bool,
+    /// The model takes image input.
+    pub vision: bool,
+    /// Input price, USD per 1M tokens, when published.
+    pub input_price: Option<f64>,
+    /// Output price, USD per 1M tokens, when published.
+    pub output_price: Option<f64>,
+}
+
+/// One search result: which provider carries the model,
+/// under what names, and its facts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogHit {
+    /// The models.dev provider id.
+    pub provider_id: String,
+    /// The provider display name.
+    pub provider_name: String,
+    /// The model id under that provider.
+    pub model_id: String,
+    /// The model display name.
+    pub model_name: String,
+    /// The model's published facts.
+    pub facts: ModelFacts,
+}
+
+/// One provider's slice of the catalog, models sorted by id.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ProviderEntry {
+    pub(crate) provider_id: String,
+    pub(crate) provider_name: String,
+    pub(crate) models: Vec<CatalogEntry>,
+}
+
+/// One model inside a provider entry.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CatalogEntry {
+    pub(crate) model_id: String,
+    pub(crate) model_name: String,
+    pub(crate) facts: ModelFacts,
+}
+
+/// A parsed models.dev catalog. Providers are stored sorted
+/// by provider id, models sorted by model id, so lookups
+/// that fall back across providers and searches both come
+/// out in a stable order.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Catalog {
+    providers: Vec<ProviderEntry>,
+}
+
+/// Our provider key to the models.dev provider id that
+/// carries its facts, or `None` when the provider is not in
+/// models.dev at all. Keys we do not list pass through
+/// unchanged, so a key that already is a models.dev id (or a
+/// future one) still resolves.
+pub fn models_dev_provider_id(key: &str) -> Option<&str> {
+    match key {
+        "kilo" => Some("kilo"),
+        "openrouter" => Some("openrouter"),
+        "openai" => Some("openai"),
+        "anthropic" => Some("anthropic"),
+        "groq" => Some("groq"),
+        "deepseek" => Some("deepseek"),
+        // Verified against the live feed: the id is
+        // "togetherai", not "together".
+        "together" => Some("togetherai"),
+        "mistral" => Some("mistral"),
+        "google" => Some("google"),
+        // Not in models.dev; maps to nothing on purpose.
+        "pollinations" => None,
+        other => Some(other),
+    }
+}
+
+impl Catalog {
+    /// Build a catalog from one models.dev feed body.
+    /// `None` on a junk body; never panics. The sanity
+    /// ceiling applied to published limits is the named
+    /// `catalog_window_sanity_max` setting.
+    pub fn from_models_dev_json(body: &str) -> Option<Catalog> {
+        let sanity_max = pa_config::Settings::default().catalog_window_sanity_max;
+        parse_models_dev(body, sanity_max).map(|providers| Catalog { providers })
+    }
+
+    /// The catalog snapshot bundled with this crate, for use
+    /// before the first feed refresh. An empty catalog if
+    /// the bundled file ever failed to parse; the snapshot
+    /// test keeps that from shipping.
+    pub fn bundled_snapshot() -> Catalog {
+        let body = include_str!("../assets/catalog-snapshot.json");
+        Catalog::from_models_dev_json(body).unwrap_or_default()
+    }
+
+    /// Facts for one model under one of our provider keys.
+    /// The mapped models.dev provider is tried first, then
+    /// any provider carrying that model id (first in
+    /// provider id order). `None` when nobody publishes it.
+    pub fn lookup(&self, provider: &str, model: &str) -> Option<ModelFacts> {
+        if let Some(provider_id) = models_dev_provider_id(provider) {
+            if let Some(facts) = self.facts_at(provider_id, model) {
+                return Some(facts);
+            }
+        }
+        self.providers.iter().find_map(|p| {
+            p.models
+                .iter()
+                .find(|m| m.model_id == model)
+                .map(|m| m.facts)
+        })
+    }
+
+    /// Case-insensitive substring search over model ids and
+    /// names, at most `limit` hits, in stable order
+    /// (provider id, then model id).
+    pub fn search(&self, query: &str, limit: usize) -> Vec<CatalogHit> {
+        let needle = query.to_lowercase();
+        let mut hits = Vec::new();
+        for provider in &self.providers {
+            for model in &provider.models {
+                if hits.len() >= limit {
+                    return hits;
+                }
+                if model.model_id.to_lowercase().contains(&needle)
+                    || model.model_name.to_lowercase().contains(&needle)
+                {
+                    hits.push(CatalogHit {
+                        provider_id: provider.provider_id.clone(),
+                        provider_name: provider.provider_name.clone(),
+                        model_id: model.model_id.clone(),
+                        model_name: model.model_name.clone(),
+                        facts: model.facts,
+                    });
+                }
+            }
+        }
+        hits
+    }
+
+    /// Estimated cost in USD of one call at the published
+    /// per-1M-token prices: `(input_tokens * input_price +
+    /// output_tokens * output_price) / 1_000_000`. `None`
+    /// when the model is unknown or either price is missing:
+    /// a half-priced estimate is not an estimate.
+    pub fn estimate_cost_usd(
+        &self,
+        provider: &str,
+        model: &str,
+        input_tokens: u64,
+        output_tokens: u64,
+    ) -> Option<f64> {
+        let facts = self.lookup(provider, model)?;
+        let input_price = facts.input_price?;
+        let output_price = facts.output_price?;
+        Some(
+            (input_tokens as f64 * input_price + output_tokens as f64 * output_price) / 1_000_000.0,
+        )
+    }
+
+    /// How many models the catalog carries, all providers.
+    pub fn model_count(&self) -> usize {
+        self.providers.iter().map(|p| p.models.len()).sum()
+    }
+
+    /// Facts for a model id under one exact provider id.
+    fn facts_at(&self, provider_id: &str, model: &str) -> Option<ModelFacts> {
+        self.providers
+            .iter()
+            .find(|p| p.provider_id == provider_id)?
+            .models
+            .iter()
+            .find(|m| m.model_id == model)
+            .map(|m| m.facts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &str = r#"{
+        "kilo": {
+            "id": "kilo",
+            "name": "Kilo Gateway",
+            "models": {
+                "kilo-auto/free": {
+                    "id": "kilo-auto/free",
+                    "name": "Auto Free",
+                    "reasoning": true,
+                    "tool_call": true,
+                    "modalities": {"input": ["text"]},
+                    "limit": {"context": 256000, "output": 32768},
+                    "cost": {"input": 0, "output": 0}
+                },
+                "z-ai/glm-5.3": {
+                    "id": "z-ai/glm-5.3",
+                    "name": "GLM-5.3",
+                    "reasoning": true,
+                    "tool_call": true,
+                    "modalities": {"input": ["text"]},
+                    "limit": {"context": 1048576, "output": 131072},
+                    "cost": {"input": 1.4, "output": 4.4}
+                }
+            }
+        },
+        "togetherai": {
+            "id": "togetherai",
+            "name": "Together AI",
+            "models": {
+                "z-ai/glm-5.3": {
+                    "id": "z-ai/glm-5.3",
+                    "name": "GLM-5.3",
+                    "modalities": {"input": ["text"]},
+                    "limit": {"context": 1048576, "output": 131072}
+                }
+            }
+        }
+    }"#;
+
+    fn fixture() -> Catalog {
+        Catalog::from_models_dev_json(FIXTURE).expect("fixture parses")
+    }
+
+    #[test]
+    fn junk_bodies_build_no_catalog() {
+        assert!(Catalog::from_models_dev_json("").is_none());
+        assert!(Catalog::from_models_dev_json("not json").is_none());
+        assert!(Catalog::from_models_dev_json("{}").is_none());
+    }
+
+    #[test]
+    fn lookup_exact_provider_and_model() {
+        let facts = fixture()
+            .lookup("kilo", "kilo-auto/free")
+            .expect("kilo-auto/free is in the fixture");
+        assert_eq!(facts.window, 256_000);
+        assert_eq!(facts.max_output, 32_768);
+        assert!(facts.reasoning);
+        assert!(facts.tool_call);
+        assert!(!facts.vision);
+        assert_eq!(facts.input_price, Some(0.0));
+        assert_eq!(facts.output_price, Some(0.0));
+    }
+
+    #[test]
+    fn lookup_uses_the_provider_key_mapping() {
+        // "together" is our key; the feed id is "togetherai".
+        let facts = fixture()
+            .lookup("together", "z-ai/glm-5.3")
+            .expect("mapped lookup finds the model");
+        assert_eq!(facts.window, 1_048_576);
+        // The mapped provider's own entry wins: togetherai
+        // publishes no price for this model.
+        assert_eq!(facts.input_price, None);
+        assert_eq!(models_dev_provider_id("together"), Some("togetherai"));
+        assert_eq!(models_dev_provider_id("kilo"), Some("kilo"));
+        assert_eq!(models_dev_provider_id("pollinations"), None);
+        // Unknown keys pass through unchanged.
+        assert_eq!(models_dev_provider_id("some-door"), Some("some-door"));
+    }
+
+    #[test]
+    fn lookup_falls_back_to_any_provider_carrying_the_model() {
+        // OpenRouter is not in the fixture at all, but kilo
+        // carries the model id, so the facts still resolve.
+        let facts = fixture()
+            .lookup("openrouter", "z-ai/glm-5.3")
+            .expect("any-provider fallback finds the model");
+        assert_eq!(facts.window, 1_048_576);
+        assert_eq!(facts.input_price, Some(1.4));
+    }
+
+    #[test]
+    fn lookup_miss_and_pollinations_honesty() {
+        let catalog = fixture();
+        assert_eq!(catalog.lookup("kilo", "no/such-model"), None);
+        // Pollinations maps to nothing and openai-fast is
+        // carried by nobody: the honest answer is None.
+        assert_eq!(catalog.lookup("pollinations", "openai-fast"), None);
+    }
+
+    #[test]
+    fn estimate_math_and_missing_price() {
+        let catalog = fixture();
+        // 1M input at 1.4 plus 1M output at 4.4 is 5.80.
+        let cost = catalog
+            .estimate_cost_usd("kilo", "z-ai/glm-5.3", 1_000_000, 1_000_000)
+            .expect("priced model estimates");
+        assert!((cost - 5.8).abs() < 1e-9, "cost was {cost}");
+        // Half a million input tokens only: 0.5 * 1.4 = 0.70.
+        let cost = catalog
+            .estimate_cost_usd("kilo", "z-ai/glm-5.3", 500_000, 0)
+            .expect("priced model estimates");
+        assert!((cost - 0.7).abs() < 1e-9, "cost was {cost}");
+        // Free is a real price: zero, not missing.
+        assert_eq!(
+            catalog.estimate_cost_usd("kilo", "kilo-auto/free", 10_000, 10_000),
+            Some(0.0)
+        );
+        // No published price (togetherai entry) means no
+        // estimate, and an unknown model means none either.
+        assert_eq!(
+            catalog.estimate_cost_usd("together", "z-ai/glm-5.3", 1, 1),
+            None
+        );
+        assert_eq!(catalog.estimate_cost_usd("kilo", "no/such", 1, 1), None);
+    }
+
+    #[test]
+    fn search_is_case_insensitive_ordered_and_limited() {
+        let catalog = fixture();
+        let hits = catalog.search("GLM", 10);
+        assert_eq!(hits.len(), 2);
+        // Stable order: provider id first, so kilo before
+        // togetherai for the same model id.
+        assert_eq!(hits[0].provider_id, "kilo");
+        assert_eq!(hits[1].provider_id, "togetherai");
+        assert_eq!(hits[0].model_id, "z-ai/glm-5.3");
+        assert_eq!(hits[0].facts.window, 1_048_576);
+        // Name matches count too, and the limit is honored.
+        let hits = catalog.search("auto free", 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].model_name, "Auto Free");
+        assert_eq!(catalog.search("glm", 1).len(), 1);
+        assert!(catalog.search("glm", 0).is_empty());
+        assert!(catalog.search("nothing-matches", 10).is_empty());
+    }
+
+    #[test]
+    fn model_count_covers_every_provider() {
+        assert_eq!(fixture().model_count(), 3);
+        assert_eq!(Catalog::default().model_count(), 0);
+    }
+
+    #[test]
+    fn bundled_snapshot_parses_with_the_free_shelf() {
+        let catalog = Catalog::bundled_snapshot();
+        assert!(catalog.model_count() > 0);
+        let kilo_auto = catalog
+            .lookup("kilo", "kilo-auto/free")
+            .expect("snapshot carries kilo-auto/free");
+        assert_eq!(kilo_auto.window, 256_000);
+        let or_free = catalog
+            .lookup("openrouter", "openrouter/free")
+            .expect("snapshot carries openrouter/free");
+        assert_eq!(or_free.window, 200_000);
+        let nemotron = catalog
+            .lookup("kilo", "nvidia/nemotron-3-ultra-550b-a55b:free")
+            .expect("snapshot carries the nemotron free model");
+        assert_eq!(nemotron.window, 1_000_000);
+    }
+}

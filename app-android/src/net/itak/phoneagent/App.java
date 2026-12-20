@@ -17,6 +17,7 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         Core.setup(this);
+        CatalogStore.refreshIfStale(this);
     }
 
     public static App get(Context ctx) {

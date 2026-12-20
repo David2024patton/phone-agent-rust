@@ -155,6 +155,7 @@ public final class ModelPickerSheet {
         st.currentEntry = currentEntry;
         st.cb = cb;
         st.fromProviders = fromProviders;
+        st.thinkingOnly = UiSettings.thinkingOnly(act);
         for (ProviderStore.Record rec : ProviderStore.list(act)) {
             if (rec.enabled) st.providers.add(rec);
         }
@@ -191,6 +192,15 @@ public final class ModelPickerSheet {
         root.addView(footer(st), gapTop(act));
 
         st.dialog = SheetUi.bottomSheet(act, root);
+        // The catalog cache refreshes in the background when it
+        // is stale, so catalog facts and search stay current
+        // without blocking the sheet.
+        try {
+            CatalogStore.refreshIfStale(act);
+        } catch (Throwable t) {
+            Core.nativeDiag("picker catalog refresh skipped: "
+                + t.getClass().getSimpleName());
+        }
         rebuild(st);
         // Remote sections fetch on sheet open, once per provider
         // for this sheet instance; the rows fill in as each reply
@@ -521,6 +531,7 @@ public final class ModelPickerSheet {
             @Override
             public void onClick(View v) {
                 st.thinkingOnly = !st.thinkingOnly;
+                UiSettings.setThinkingOnly(act, st.thinkingOnly);
                 Core.nativeDiag("picker thinking only: "
                     + st.thinkingOnly);
                 styleThinkingToggle(st, toggle);
@@ -736,6 +747,85 @@ public final class ModelPickerSheet {
                 st.listBox.addView(providerSection(st, rec));
             }
         }
+        addCatalogSection(st);
+    }
+
+    /**
+     * The "From the catalog" search section: with a search
+     * query of two or more characters, up to
+     * CatalogRows.SEARCH_SECTION_LIMIT catalog hits render
+     * after the sheet's own results, with the catalog's age
+     * label in small text at the foot of the section. Row
+     * building and formatting live in CatalogRows.
+     */
+    private static void addCatalogSection(final State st) {
+        String q = st.query.trim();
+        if (q.length() < CatalogRows.SEARCH_MIN_CHARS) return;
+        List<Catalog.Hit> hits;
+        try {
+            hits = Catalog.search(q);
+        } catch (Throwable t) {
+            Core.nativeDiag("picker catalog search failed: "
+                + t.getClass().getSimpleName());
+            return;
+        }
+        if (hits == null || hits.isEmpty()) return;
+        Activity act = st.act;
+        TextView header = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        header.setText("From the catalog");
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        hLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
+        header.setLayoutParams(hLp);
+        st.listBox.addView(header);
+        int shown = Math.min(hits.size(),
+            CatalogRows.SEARCH_SECTION_LIMIT);
+        for (int i = 0; i < shown; i++) {
+            final Catalog.Hit hit = hits.get(i);
+            st.listBox.addView(CatalogRows.hitRow(act, hit,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        onCatalogHit(st, hit);
+                    }
+                }));
+        }
+        String age = null;
+        try {
+            age = CatalogStore.ageLabel(act);
+        } catch (Throwable ignored) {}
+        if (age != null && !age.isEmpty()) {
+            st.listBox.addView(mutedRow(act, age));
+        }
+    }
+
+    /**
+     * A tap on a catalog hit. When a configured provider maps
+     * to the hit's catalog provider (CatalogRows.matchProvider:
+     * preset key first, base URL host second), the hit's model
+     * is selected on that provider through the same code path a
+     * normal row tap uses. When none is configured, a plain
+     * note names the Providers screen and nothing is selected.
+     */
+    private static void onCatalogHit(State st, Catalog.Hit hit) {
+        Activity act = st.act;
+        ProviderStore.Record rec =
+            CatalogRows.matchProvider(st.providers, hit);
+        if (rec == null) {
+            Core.nativeDiag("picker catalog hit: no configured "
+                + "provider for " + hit.providerId);
+            Toast.makeText(act, "Add " + hit.providerName
+                + " in Providers to use this model",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+        ModelEntry e = ModelCatalog.remoteEntry(act, rec, hit.modelId);
+        if (st.dialog != null) st.dialog.dismiss();
+        if (st.cb == null) return;
+        ProviderStore.setActivePinned(act, e.providerId,
+            e.remoteModelId);
+        st.cb.onPick(e);
     }
 
     /**
@@ -905,7 +995,15 @@ public final class ModelPickerSheet {
                                                  List<ModelEntry> base) {
         List<ModelEntry> filtered = new ArrayList<>();
         for (ModelEntry e : base) {
-            if (st.thinkingOnly && !e.supportsThinking) continue;
+            // The Thinking only filter judges provider rows by
+            // the catalog: a row is hidden only when the catalog
+            // carries it and says reasoning is false. Rows with
+            // no catalog entry and local on-device rows always
+            // pass (CatalogRows.passesThinking).
+            if (st.thinkingOnly
+                    && !CatalogRows.passesThinking(st.act, e)) {
+                continue;
+            }
             filtered.add(e);
         }
         String q = st.query.trim().toLowerCase();
@@ -956,7 +1054,8 @@ public final class ModelPickerSheet {
         ProviderStore.Record rec = ProviderStore.get(st.act,
             rest.substring(0, sep));
         if (rec == null) return null;
-        return ModelCatalog.remoteEntry(rec, rest.substring(sep + 1));
+        return ModelCatalog.remoteEntry(st.act, rec,
+            rest.substring(sep + 1));
     }
 
     private static View modelRow(final State st, final ModelEntry e) {
@@ -1020,7 +1119,25 @@ public final class ModelPickerSheet {
             false);
         sub.setText(subtitle(e, isCurrent, onPhone));
         col.addView(sub);
-        if (e.hasCapabilities()) col.addView(chipsRow(act, e));
+        // Catalog facts for a provider row: the window and max
+        // reply line, then the capability chips, both only when
+        // the catalog carries the model. A row with no catalog
+        // entry renders exactly as before.
+        Catalog.Facts facts = e.isRemote()
+            ? CatalogRows.factsFor(act, e) : null;
+        if (facts != null) {
+            String line = CatalogRows.factsLine(facts);
+            if (!line.isEmpty()) {
+                TextView factsView = UiTheme.text(act,
+                    UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+                factsView.setText(line);
+                col.addView(factsView);
+            }
+            View catChips = CatalogRows.chipsRow(act, facts);
+            if (catChips != null) col.addView(catChips);
+        } else if (e.hasCapabilities()) {
+            col.addView(chipsRow(act, e));
+        }
         if (e.hasRateLine()) {
             TextView rate = UiTheme.text(act, UiTheme.TEXT_SMALL,
                 UiTheme.COLOR_MUTED, false);

@@ -49,6 +49,7 @@ public final class UiSettings {
     public static final String KEY_FAVS = "favourites";
     public static final String KEY_RECENTS = "recents";
     public static final String KEY_HOME_MODE = "home_mode";
+    public static final String KEY_THINKING_ONLY = "picker_thinking_only";
     public static final String KEY_LAST_OPENED_THREAD = "last_opened_thread";
     public static final String KEY_WORKSPACE_NAME = "workspace_name";
 
@@ -67,6 +68,15 @@ public final class UiSettings {
 
     public static void setRung(Context ctx, int rung) {
         prefs(ctx).edit().putInt(KEY_RUNG, rung).apply();
+    }
+
+    /** The model picker's Thinking only filter, kept across opens. */
+    public static boolean thinkingOnly(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_THINKING_ONLY, false);
+    }
+
+    public static void setThinkingOnly(Context ctx, boolean on) {
+        prefs(ctx).edit().putBoolean(KEY_THINKING_ONLY, on).apply();
     }
 
     public static boolean autoSend(Context ctx) {

@@ -21,8 +21,16 @@ import java.util.Locale;
  * shape from docs/drift/01-context.md. Every number here is an
  * estimate from text length at about 4 characters per token, the
  * reference's own honesty pattern: the local engine reports no
- * token count of its own. The window is LocalProvider.CTX_TOKENS,
- * the one loaded value. Tool definitions, System Prompt, and Meta
+ * token count of its own. The window follows the model that
+ * served: a local turn keeps LocalProvider.CTX_TOKENS, the one
+ * loaded value, and a provider turn shows that model's real
+ * window, resolved the way the router resolves it (the shipped
+ * preset default table first, then the models.dev catalog, else
+ * no window is published for the model and the sheet says so).
+ * When the last turn was served by a different door than the
+ * active selection (a router switch), the serving model's
+ * window wins when it can be resolved. Tool definitions,
+ * System Prompt, and Meta
  * Context are a true 0 today because ChatRunner sends only the
  * user text to the engine. Tab contents follow captures 41 to 49:
  * the Context tab's memory fields are labeled Phase 9 slots, the
@@ -36,6 +44,12 @@ public final class ContextSheet {
     private ContextSheet() {}
 
     public static final String TITLE = "Context & limits";
+
+    /** The window line's wording when no window is published
+     *  for the serving model: the sheet shows these words
+     *  instead of a number it does not have. */
+    public static final String WINDOW_NOT_PUBLISHED =
+        "window not published";
 
     // The reference estimation divisor: about 4 characters per token.
     public static final int CHARS_PER_TOKEN = 4;
@@ -89,11 +103,15 @@ public final class ContextSheet {
         + "before further actions; do not repeat completed operations.";
 
     public static void show(final Activity act) {
-        final int window = LocalProvider.CTX_TOKENS;
+        final ChatEngine engine = App.get(act).engine();
+        final WindowChoice choice = sheetWindow(act, engine);
+        final int window = choice.tokens;
+        final boolean providerWindow = choice.provider;
+        final String catalogAge = providerWindow
+            ? catalogAgeLabel(act) : "";
         final long msgChars = messageChars(act, null);
         final int used = estimateTokens(msgChars);
-        final int free = Math.max(0, window - used);
-        final ChatEngine engine = App.get(act).engine();
+        final int free = window > 0 ? Math.max(0, window - used) : 0;
         final long inChars = engine.sessionInputChars();
         final long outChars = engine.sessionOutputChars();
         final int requests = engine.sessionRequests();
@@ -156,11 +174,109 @@ public final class ContextSheet {
             buildTabs(act, tabRow, selected, rebuild[0]);
             closeBtn.setText(FOOTER_LABELS[selected[0]]);
             selectTab(act, body, selected[0], window, used, free,
-                inChars, outChars, requests, activeMs);
+                inChars, outChars, requests, activeMs,
+                providerWindow, catalogAge);
         };
         rebuild[0].run();
 
         box[0] = SheetUi.bottomSheet(act, content);
+    }
+
+    // ---- Window choice -------------------------------------------
+
+    /** The sheet's window: token count (0 when no window is
+     *  published for the serving model) and whether the window
+     *  belongs to a provider model rather than the local engine. */
+    private static final class WindowChoice {
+        final int tokens;
+        final boolean provider;
+
+        WindowChoice(int tokens, boolean provider) {
+            this.tokens = tokens;
+            this.provider = provider;
+        }
+    }
+
+    /**
+     * Which model's window the sheet shows. The engine's served
+     * line is the last turn's trail: it is cleared at every turn
+     * start and set only when a routed turn was served by a
+     * different door than the active selection, so a non-empty
+     * line means the last turn really did switch doors.
+     *
+     * A served line ending in the router's local suffix means
+     * the on-device model served the last turn, so the window is
+     * the local one. Any other served line names a switched
+     * remote door, and RouterSettings holds that door's record
+     * id and model id: the serving model's window is preferred
+     * when it resolves. Otherwise the active selection decides:
+     * a provider model resolves through Router (preset default
+     * table, then catalog, else 0 for not published), and a
+     * local selection keeps LocalProvider.CTX_TOKENS.
+     */
+    private static WindowChoice sheetWindow(Context ctx,
+                                            ChatEngine engine) {
+        String servedLine = engine != null
+            ? engine.lastServedLine() : "";
+        if (servedLine != null && servedLine.endsWith(
+                Router.SERVED_SEPARATOR + Router.SERVED_LOCAL_SUFFIX)) {
+            return new WindowChoice(LocalProvider.CTX_TOKENS, false);
+        }
+
+        ProviderStore.Record activeRec = null;
+        String activeModel = "";
+        ModelEntry current = engine != null ? engine.current() : null;
+        if (current != null && current.isRemote()) {
+            activeRec = ProviderStore.get(ctx, current.providerId);
+            activeModel = current.remoteModelId;
+        } else if (current == null) {
+            String activeId = ProviderStore.activeId(ctx);
+            if (activeId != null && !activeId.isEmpty()) {
+                activeRec = ProviderStore.get(ctx, activeId);
+                activeModel = ProviderStore.activeModel(ctx);
+            }
+        }
+        if (activeRec == null) {
+            return new WindowChoice(LocalProvider.CTX_TOKENS, false);
+        }
+        if (activeModel == null || activeModel.isEmpty()) {
+            activeModel = ProviderStore.activeModel(ctx);
+        }
+        if (activeModel == null || activeModel.isEmpty()) {
+            activeModel = activeRec.defaultModel == null
+                ? "" : activeRec.defaultModel;
+        }
+
+        if (servedLine != null && !servedLine.isEmpty()) {
+            String servingId = RouterSettings.servingId(ctx);
+            String servingModel = RouterSettings.servingModel(ctx);
+            ProviderStore.Record servingRec = servingId == null
+                || servingId.isEmpty()
+                ? null : ProviderStore.get(ctx, servingId);
+            if (servingRec != null && servingModel != null
+                    && !servingModel.isEmpty()) {
+                int servingWindow = Router.resolveWindowTokens(
+                    ctx, servingRec, servingModel);
+                if (servingWindow > 0) {
+                    return new WindowChoice(servingWindow, true);
+                }
+            }
+        }
+        return new WindowChoice(
+            Router.resolveWindowTokens(ctx, activeRec, activeModel),
+            true);
+    }
+
+    /** The catalog age line, or empty when it cannot be read. */
+    private static String catalogAgeLabel(Context ctx) {
+        try {
+            String label = CatalogStore.ageLabel(ctx);
+            return label == null ? "" : label;
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet catalog age read failed: "
+                + t);
+            return "";
+        }
     }
 
     // ---- Data ----------------------------------------------------
@@ -229,14 +345,16 @@ public final class ContextSheet {
     private static void selectTab(Activity act, LinearLayout body, int tab,
                                   int window, int used, int free,
                                   long inChars, long outChars, int requests,
-                                  long activeMs) {
+                                  long activeMs, boolean providerWindow,
+                                  String catalogAge) {
         body.removeAllViews();
         switch (tab) {
             case TAB_CONTEXT:
                 buildContext(act, body);
                 break;
             case TAB_LIMITS:
-                buildLimits(act, body, window, inChars, outChars, activeMs);
+                buildLimits(act, body, window, inChars, outChars,
+                    activeMs, providerWindow);
                 break;
             case TAB_RECOVERY:
                 buildRecovery(act, body);
@@ -244,7 +362,8 @@ public final class ContextSheet {
             case TAB_USAGE:
             default:
                 buildUsage(act, body, window, used, free,
-                    inChars, outChars, requests);
+                    inChars, outChars, requests, providerWindow,
+                    catalogAge);
                 break;
         }
     }
@@ -400,7 +519,9 @@ public final class ContextSheet {
 
     private static void buildUsage(Activity act, LinearLayout body, int window,
                                    int used, int free, long inChars,
-                                   long outChars, int requests) {
+                                   long outChars, int requests,
+                                   boolean providerWindow,
+                                   String catalogAge) {
         // Ring card: percent ring left, summary right.
         LinearLayout ringCard = UiTheme.rowCard(act);
         ringCard.setOrientation(LinearLayout.HORIZONTAL);
@@ -419,7 +540,9 @@ public final class ContextSheet {
             FrameLayout.LayoutParams.MATCH_PARENT));
         TextView pctText = UiTheme.text(act, UiTheme.TEXT_TITLE,
             UiTheme.COLOR_TEXT, true);
-        pctText.setText((window > 0 ? used * 100 / window : 0) + "%");
+        pctText.setText(window > 0
+            ? (used * 100 / window) + "%"
+            : String.valueOf(used));
         pctText.setGravity(Gravity.CENTER);
         center.addView(pctText);
         TextView usedWord = UiTheme.text(act, UiTheme.TEXT_SMALL,
@@ -442,9 +565,12 @@ public final class ContextSheet {
         summary.addView(cw);
         TextView counts = UiTheme.text(act, UiTheme.TEXT_TITLE,
             UiTheme.COLOR_TEXT, true);
-        counts.setText(used + " / " + compact(window));
+        counts.setText(window > 0
+            ? used + " / " + compact(window)
+            : used + " / " + WINDOW_NOT_PUBLISHED);
         summary.addView(counts);
-        TextView pill = UiTheme.badge(act, compact(free) + " free");
+        TextView pill = UiTheme.badge(act, window > 0
+            ? compact(free) + " free" : WINDOW_NOT_PUBLISHED);
         LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -453,6 +579,14 @@ public final class ContextSheet {
         summary.addView(pill);
         ringCard.addView(summary);
         body.addView(ringCard);
+
+        // The catalog age, in small text right under the window
+        // line: a provider window came from the catalog (or the
+        // catalog had none to give), so a stale catalog is
+        // visible here, never silent.
+        if (catalogAge != null && !catalogAge.isEmpty()) {
+            body.addView(noteText(act, catalogAge));
+        }
 
         // What fills the context: stacked bar, five rows, note.
         LinearLayout fillCard = UiTheme.rowCard(act);
@@ -479,18 +613,27 @@ public final class ContextSheet {
         fillCard.addView(stackedBar(act, values, dots, window));
 
         for (int i = 0; i < labels.length; i++) {
+            boolean last = i == labels.length - 1;
             fillCard.addView(breakdownRow(act, dots[i], labels[i],
-                i == labels.length - 1 ? compact(values[i])
+                last && window <= 0 ? WINDOW_NOT_PUBLISHED
+                    : last ? compact(values[i])
                     : String.valueOf(values[i]),
                 percent1(values[i], window)));
         }
 
         TextView note = UiTheme.text(act, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        note.setText("Estimated from text length, about 4 characters per "
-            + "token. The local engine does not report its own count, so "
-            + "the Session Tokens cards below are the same estimate, "
-            + "except Requests, which is a count of completed turns.");
+        note.setText(providerWindow
+            ? "Estimated from text length, about 4 characters per "
+                + "token. The provider does not report its own count, "
+                + "so the Session Tokens cards below are the same "
+                + "estimate, except Requests, which is a count of "
+                + "completed turns."
+            : "Estimated from text length, about 4 characters per "
+                + "token. The local engine does not report its own "
+                + "count, so the Session Tokens cards below are the "
+                + "same estimate, except Requests, which is a count "
+                + "of completed turns.");
         LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -543,13 +686,18 @@ public final class ContextSheet {
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         body.addView(row3);
 
-        body.addView(noteText(act,
-            "The local engine has no prompt cache reporting, so no "
-            + "cached token hits are recorded and no cache hit rate "
-            + "is shown."));
+        body.addView(noteText(act, providerWindow
+            ? "The provider does not report prompt cache use, so no "
+                + "cached token hits are recorded and no cache hit "
+                + "rate is shown."
+            : "The local engine has no prompt cache reporting, so no "
+                + "cached token hits are recorded and no cache hit "
+                + "rate is shown."));
 
-        // Estimated cost: the model runs on this phone, so there
-        // is no per-token cost to estimate.
+        // Estimated cost: a local model runs on this phone, so
+        // there is no per-token cost to estimate. A provider
+        // model is not costed here, so the card says so instead
+        // of showing a zero that is not true.
         LinearLayout costCard = UiTheme.rowCard(act);
         costCard.setLayoutParams(gapLp(act));
         TextView costLabel = UiTheme.text(act, UiTheme.TEXT_NOTE,
@@ -558,12 +706,15 @@ public final class ContextSheet {
         costCard.addView(costLabel);
         TextView costValue = UiTheme.text(act, UiTheme.TEXT_TITLE,
             UiTheme.COLOR_TEXT, true);
-        costValue.setText("$0.0000");
+        costValue.setText(providerWindow ? "Not reported" : "$0.0000");
         costCard.addView(costValue);
         TextView costNote = UiTheme.text(act, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        costNote.setText("The model runs on this phone, so there is no "
-            + "per-token cost.");
+        costNote.setText(providerWindow
+            ? "This model is served by a provider, and no per-token "
+                + "cost is estimated here."
+            : "The model runs on this phone, so there is no "
+                + "per-token cost.");
         costCard.addView(costNote);
         body.addView(costCard);
     }
@@ -655,24 +806,38 @@ public final class ContextSheet {
 
     private static void buildLimits(Activity act, LinearLayout body,
                                     int window, long inChars, long outChars,
-                                    long activeMs) {
+                                    long activeMs, boolean providerWindow) {
         body.addView(headerText(act,
             "Optional limits for the whole task, including subagents. "
             + "Leave blank for unlimited."));
 
-        // Our real limits, in the reference's field shape.
+        // Our real limits, in the reference's field shape. A
+        // provider model with no published window shows the
+        // words, never a zero dressed up as a window.
         LinearLayout cards = new LinearLayout(act);
         cards.setOrientation(LinearLayout.HORIZONTAL);
         cards.setLayoutParams(gapLp(act));
-        cards.addView(valueCard(act, compact(window),
-            "Context window (" + window + " tokens)", true));
+        cards.addView(window > 0
+            ? valueCard(act, compact(window),
+                "Context window (" + window + " tokens)", true)
+            : valueCard(act, WINDOW_NOT_PUBLISHED,
+                "Context window", true));
         cards.addView(valueCard(act, String.valueOf(Core.nativeMaxTokens()),
             "Longest reply (tokens)", false));
         body.addView(cards);
-        body.addView(noteText(act,
-            "These are the real limits the local engine is loaded "
-            + "with: the context window from the core settings and the "
-            + "longest single reply the engine will generate."));
+        body.addView(noteText(act, providerWindow
+            ? window > 0
+                ? "The context window is the serving model's real "
+                    + "window, from the preset default table or the "
+                    + "model catalog. The longest reply is the core "
+                    + "settings limit."
+                : "No context window is published for the serving "
+                    + "model, so none is shown. The longest reply is "
+                    + "the core settings limit."
+            : "These are the real limits the local engine is loaded "
+                + "with: the context window from the core settings "
+                + "and the longest single reply the engine will "
+                + "generate."));
 
         // The reference's editable task limits have no enforcing
         // engine behind them locally, so they are labeled slots.
@@ -686,18 +851,23 @@ public final class ContextSheet {
             body.addView(slot);
         }
 
-        body.addView(noteText(act,
-            "Pauses before the next request or action. In-flight work "
-            + "may exceed a limit. Raise a reached limit before "
-            + "resuming. The model runs on this phone, so the cost "
-            + "below is always $0.0000."));
+        body.addView(noteText(act, providerWindow
+            ? "Pauses before the next request or action. In-flight "
+                + "work may exceed a limit. Raise a reached limit "
+                + "before resuming."
+            : "Pauses before the next request or action. In-flight "
+                + "work may exceed a limit. Raise a reached limit "
+                + "before resuming. The model runs on this phone, so "
+                + "the cost below is always $0.0000."));
         // The reference code shows the Used line only once the
         // task has used tokens or time (TaskControls.kt).
         int usedTokens = estimateTokens(inChars) + estimateTokens(outChars);
         if (usedTokens > 0 || activeMs > 0) {
-            body.addView(noteText(act,
-                "Used: " + usedTokens + " tokens \u00b7 $0.0000 \u00b7 "
-                + (activeMs / 60000L) + " min"));
+            body.addView(noteText(act, providerWindow
+                ? "Used: " + usedTokens + " tokens \u00b7 "
+                    + (activeMs / 60000L) + " min"
+                : "Used: " + usedTokens + " tokens \u00b7 $0.0000 "
+                    + "\u00b7 " + (activeMs / 60000L) + " min"));
         }
     }
 

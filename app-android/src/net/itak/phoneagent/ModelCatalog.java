@@ -161,23 +161,35 @@ public final class ModelCatalog {
      * from the provider record and the model id the provider
      * itself reported. The entry id carries both, so favourites
      * and recents can key on it (the file name is empty: there is
-     * no file). The context window is unknown (0, and renderers
-     * omit the label at 0), no capability flags are claimed, and
-     * the rate line is the preset's own line: the shipped presets
-     * carry one only for the free doors, so every other provider
-     * gets an empty line and renderers omit it.
+     * no file). The context window is resolved the router's way
+     * (Router.resolveWindowTokens: the shipped preset default
+     * wins, else the models.dev catalog, else 0 for unknown, and
+     * renderers omit the label at 0), no capability flags are
+     * claimed on the entry itself (the picker reads those from
+     * the catalog directly), and the rate line is the preset's
+     * own line: the shipped presets carry one only for the free
+     * doors, so every other provider gets an empty line and
+     * renderers omit it.
      */
-    public static ModelEntry remoteEntry(ProviderStore.Record rec,
+    public static ModelEntry remoteEntry(android.content.Context ctx,
+                                         ProviderStore.Record rec,
                                          String modelId) {
         String rateLine = "";
         ProviderPresets.Preset preset = ProviderPresets.byId(rec.presetId);
         if (preset != null && preset.rateLine != null) {
             rateLine = preset.rateLine;
         }
+        int window = 0;
+        try {
+            window = Router.resolveWindowTokens(ctx, rec, modelId);
+        } catch (Exception e) {
+            Core.nativeDiag("remote entry window lookup failed for "
+                + modelId + ": " + e);
+        }
         return new ModelEntry(
             "remote:" + rec.id + ":" + modelId,
             modelId, "", "", "", "", 0, "", "", false,
-            rec.name, 0, false, false, false, rateLine,
+            rec.name, window, false, false, false, rateLine,
             rec.id, modelId);
     }
 
@@ -250,7 +262,7 @@ public final class ModelCatalog {
                     for (int i = 0; i < ids.length(); i++) {
                         String modelId = ids.optString(i, "");
                         if (!modelId.isEmpty()) {
-                            out.add(remoteEntry(rec, modelId));
+                            out.add(remoteEntry(appCtx, rec, modelId));
                         }
                     }
                     cb.onModels(out);

@@ -106,4 +106,18 @@ public final class Core {
     public static native String nativeRouterReport(long handle,
         String outcomeJson);
     public static native void nativeRouterEnd(long handle);
+    /** Model catalog (see Catalog, CatalogStore): config JSON,
+     *  cache load returning the installed model count (or -1
+     *  when the body does not parse, keeping the catalog that
+     *  was serving), one model's facts JSON, search hits JSON,
+     *  and a cost estimate. All catalog logic lives in Rust;
+     *  the Java side only moves strings across this seam. */
+    public static native String nativeCatalogConfigJson();
+    public static native int nativeCatalogLoad(String cacheJson);
+    public static native String nativeCatalogLookup(String providerKey,
+        String modelId);
+    public static native String nativeCatalogSearch(String query,
+        int limit);
+    public static native double nativeCatalogEstimate(String providerKey,
+        String modelId, long inputTokens, long outputTokens);
 }

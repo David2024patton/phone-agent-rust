@@ -1082,6 +1082,22 @@ guide carries them as an autopsy report, not as a citation.
   router_slow_backoff_ms=30000, router_rate_limit_retries=2,
   router_rate_limit_retry_delay_ms=3000, and
   router_max_switches_per_turn=4.
+- Phase 3 landed in 0.13.0: the models.dev catalog is wired
+  (Rust client in 16-cloud-brain, cached on the device with
+  the named settings catalog_url,
+  catalog_refresh_interval_hours=24,
+  catalog_fetch_timeout_ms=15000,
+  catalog_window_sanity_max=10000000, and a bundled snapshot
+  dated by catalog_snapshot_date=2026-12-20 covering the
+  free shelf). Windows now resolve preset default first,
+  then the catalog, then unknown; a catalog window that
+  fails sanity is refused to unknown, never handed to the
+  router. The picker shows real windows, max reply, and
+  capability chips from the catalog, the Thinking-only
+  filter is honest now, and a provider answer's meta row
+  may carry a list-price estimate marked "est." when the
+  service reported usage. Pollinations is not in
+  models.dev, so openai-fast stays window-unknown.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

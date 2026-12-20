@@ -195,6 +195,31 @@ pub struct Settings {
     /// read through the router config JSON; the dashboard
     /// router surface shows it as the max switches per turn.
     pub router_max_switches_per_turn: u32,
+    /// Model catalog: the models.dev feed the cloud brain
+    /// reads for real context windows, prices, and capability
+    /// flags across providers. Java: read through the catalog
+    /// config surface.
+    pub catalog_url: String,
+    /// Model catalog: how often a cached catalog is refreshed
+    /// from the feed, in hours. Java: read through the catalog
+    /// config surface.
+    pub catalog_refresh_interval_hours: u64,
+    /// Model catalog: fetch timeout for one catalog download,
+    /// in milliseconds. Java: read through the catalog config
+    /// surface.
+    pub catalog_fetch_timeout_ms: u64,
+    /// Model catalog: sanity ceiling on a published context
+    /// window or output limit, in tokens. A published value
+    /// above this is refused down to 0 (unknown) by the
+    /// catalog parser, never handed on. Java: read through
+    /// the catalog config surface.
+    pub catalog_window_sanity_max: u64,
+    /// Model catalog: the date the snapshot bundled with the
+    /// cloud brain was taken from the feed, ISO format. The
+    /// snapshot is a fallback for before the first refresh;
+    /// this date says how stale that fallback can be.
+    /// Java: read through the catalog config surface.
+    pub catalog_snapshot_date: String,
     /// Data classes that must never leave the phone for a cloud
     /// provider. Named data only this phase: nothing reads this
     /// list yet, and enforcement lands with the later phases
@@ -281,6 +306,11 @@ impl Default for Settings {
             router_rate_limit_retries: 2,
             router_rate_limit_retry_delay_ms: 3000,
             router_max_switches_per_turn: 4,
+            catalog_url: "https://models.dev/api.json".to_owned(),
+            catalog_refresh_interval_hours: 24,
+            catalog_fetch_timeout_ms: 15_000,
+            catalog_window_sanity_max: 10_000_000,
+            catalog_snapshot_date: "2026-12-20".to_owned(),
             never_offload_classes: vec!["private".to_owned()],
         }
     }
@@ -392,6 +422,16 @@ mod tests {
         assert_eq!(s.provider_probe_max_tokens, 16);
         assert_eq!(s.provider_stream_idle_timeout_ms, 120_000);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
+    }
+
+    #[test]
+    fn catalog_defaults_match_phase3_spec() {
+        let s = Settings::default();
+        assert_eq!(s.catalog_url, "https://models.dev/api.json");
+        assert_eq!(s.catalog_refresh_interval_hours, 24);
+        assert_eq!(s.catalog_fetch_timeout_ms, 15_000);
+        assert_eq!(s.catalog_window_sanity_max, 10_000_000);
+        assert_eq!(s.catalog_snapshot_date, "2026-12-20");
     }
 
     #[test]

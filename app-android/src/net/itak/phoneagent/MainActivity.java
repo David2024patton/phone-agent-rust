@@ -195,6 +195,17 @@ public class MainActivity extends Activity {
                 if (servedLine != null && !servedLine.isEmpty()) {
                     info.modelLine = servedLine;
                 }
+                // List-price cost estimate for a provider turn,
+                // only when the stream reported usage and the
+                // catalog can price the answering model at above
+                // zero; the suffix is empty otherwise (local
+                // turns, routed turns, free and unpriced models),
+                // so nothing is appended for them.
+                info.modelLine += CatalogRows.estimateSuffix(
+                    engine.lastTurnProviderKey(),
+                    engine.lastTurnModelId(),
+                    engine.lastTurnInTokens(),
+                    engine.lastTurnOutTokens());
                 info.detail = replyDetail(title, finish,
                     "Took " + secs + "s", finalText, selected);
                 info.pillLine = "Took " + secs + "s";
@@ -699,7 +710,8 @@ public class MainActivity extends Activity {
             modelId = rec.defaultModel == null ? "" : rec.defaultModel;
         }
         if (!modelId.isEmpty()) {
-            beginRemoteRestore(ModelCatalog.remoteEntry(rec, modelId));
+            beginRemoteRestore(ModelCatalog.remoteEntry(this, rec,
+                modelId));
             return true;
         }
         ModelCatalog.fetchRemoteModels(this, rec,
