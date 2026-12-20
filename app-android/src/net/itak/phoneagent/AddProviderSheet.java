@@ -15,16 +15,18 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The Add provider bottom sheet, step 1 of 3 only: a picker over
- * the provider catalog. Chrome comes from SheetUi (scrim tap to
+ * The Add provider bottom sheet, step 1 of 3: a picker over the
+ * provider catalog. Chrome comes from SheetUi (scrim tap to
  * close, drag handle, surface), this file adds the Close button,
  * the title block, the catalog search field, and the rows. Rows
  * are data from ProviderCatalog, in three blocks: featured,
- * Popular, and All providers. Picking a row is the only action
- * step 1 offers: it opens the labeled slot page naming the phase
- * that brings the real connection flow. No key field, URL field,
- * or Save, Connect, Continue, or Next button exists here, because
- * step 1 of the reference has none.
+ * Popular, and All providers. Rows that map to a core preset, and
+ * the named OpenAI compatible services in FUNCTIONAL below, go
+ * to step 2 (ProviderForm) with an editable default base URL.
+ * Every other row opens a slot page saying plainly that its
+ * connection flow is not built yet, and that an OpenAI
+ * compatible endpoint can be connected today through Custom
+ * endpoint. Steps 2 and 3 live in ProviderForm.
  */
 public final class AddProviderSheet {
     private AddProviderSheet() {}
@@ -39,12 +41,41 @@ public final class AddProviderSheet {
         Activity act;
         Dialog dialog;
         LinearLayout listBox;
+        Runnable onDone;
         String query = "";
     }
 
+    // Catalog rows with no core preset that still connect today:
+    // each becomes a custom style preset with a shipped editable
+    // default base URL and a required key. Columns: catalog name,
+    // preset id, default base URL.
+    private static final String[][] FUNCTIONAL = {
+        {"OpenRouter", "openrouter", "https://openrouter.ai/api/v1"},
+        {"OpenAI", "openai", "https://api.openai.com/v1"},
+        {"Groq", "groq", "https://api.groq.com/openai/v1"},
+        {"DeepSeek", "deepseek", "https://api.deepseek.com/v1"},
+        {"Together", "together", "https://api.together.xyz/v1"},
+        {"Mistral", "mistral", "https://api.mistral.ai/v1"},
+    };
+
+    // Catalog name to core preset id, for rows the catalog spells
+    // differently from the preset list.
+    private static final String[][] PRESET_ROWS = {
+        {"Custom endpoint", "custom"},
+        {"Ollama", "ollama"},
+        {"LM Studio", "lmstudio"},
+        {"Kilo", "kilo"},
+        {"Pollinations", "pollinations"},
+    };
+
     public static void show(final Activity act) {
+        show(act, null);
+    }
+
+    public static void show(final Activity act, Runnable onDone) {
         final State st = new State();
         st.act = act;
+        st.onDone = onDone;
 
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -261,20 +292,69 @@ public final class AddProviderSheet {
 
         row.setOnClickListener(v -> {
             if (st.dialog != null) st.dialog.dismiss();
-            if (e.kind == ProviderCatalog.KIND_CUSTOM) {
-                SlotActivity.open(act, "Custom endpoint", "Phase 14",
-                    "Point AlphaAide at your own server: the endpoint, "
-                        + "host, and port are named settings, never "
-                        + "wired in. The server door arrives in "
-                        + "Phase 14.");
+            ProviderForm.Spec spec = specFor(e);
+            if (spec != null) {
+                ProviderForm.show(act, spec, st.onDone);
             } else {
-                SlotActivity.open(act, e.name, "Phase 1",
-                    "Connecting " + e.name + " arrives with the "
-                        + "provider system in Phase 1. This sheet is "
-                        + "step 1, the picker; key entry is a later "
-                        + "step and is not built yet.");
+                SlotActivity.open(act, e.name, "Not built yet",
+                    "The connection flow for " + e.name + " is not "
+                        + "built yet. If this service offers an "
+                        + "OpenAI compatible endpoint, you can "
+                        + "connect it today through Custom endpoint "
+                        + "using its base URL.");
             }
         });
         return row;
+    }
+
+    // The step 2 spec for a catalog row, or null when the row has
+    // no working connection flow yet. A core preset wins first,
+    // matched by preset row name or by the preset's own name; the
+    // FUNCTIONAL table covers the named services with no preset.
+    private static ProviderForm.Spec specFor(ProviderCatalog.Entry e) {
+        for (String[] row : PRESET_ROWS) {
+            if (row[0].equals(e.name)) {
+                ProviderPresets.Preset p = ProviderPresets.byId(row[1]);
+                if (p != null) return ProviderForm.fromPreset(p);
+                if ("custom".equals(row[1])) {
+                    return new ProviderForm.Spec("custom", e.name, "",
+                        "", ProviderPresets.KEY_OPTIONAL, "");
+                }
+                if ("ollama".equals(row[1])) {
+                    return new ProviderForm.Spec("ollama", e.name,
+                        "http://localhost:11434/v1", "",
+                        ProviderPresets.KEY_NONE, "");
+                }
+                if ("lmstudio".equals(row[1])) {
+                    return new ProviderForm.Spec("lmstudio", e.name,
+                        "http://localhost:1234/v1", "",
+                        ProviderPresets.KEY_NONE, "");
+                }
+                return null;
+            }
+        }
+        for (ProviderPresets.Preset p : ProviderPresets.all()) {
+            if (p.name != null && p.name.equalsIgnoreCase(e.name)) {
+                return ProviderForm.fromPreset(p);
+            }
+        }
+        for (String[] row : FUNCTIONAL) {
+            if (row[0].equals(e.name)) {
+                return new ProviderForm.Spec(row[1], e.name, row[2],
+                    "", ProviderPresets.KEY_REQUIRED, "");
+            }
+        }
+        return null;
+    }
+
+    /** Edit a saved provider: opens step 2 prefilled, with Delete. */
+    public static void showEdit(Activity act, ProviderStore.Record rec) {
+        showEdit(act, rec, null);
+    }
+
+    /** Edit a saved provider, running onDone after save or delete. */
+    public static void showEdit(Activity act, ProviderStore.Record rec,
+                                Runnable onDone) {
+        ProviderForm.showEdit(act, rec, onDone);
     }
 }

@@ -39,6 +39,17 @@ public final class ModelEntry {
     public final boolean supportsImages;
     /** Provider rate line, or empty when there is no rate limit. */
     public final String rateLine;
+    /**
+     * Id of the ProviderStore record serving this model, for a
+     * remote entry. Empty for a local entry: the on-device engine
+     * has no provider record.
+     */
+    public final String providerId;
+    /**
+     * The model id the remote provider knows this model by, for
+     * a remote entry. Empty for a local entry.
+     */
+    public final String remoteModelId;
 
     ModelEntry(String id, String title, String blurb, String speedLine,
                String url, String fileName, long bytes, String sizeText,
@@ -53,6 +64,18 @@ public final class ModelEntry {
                int contextTokens, boolean supportsThinking,
                boolean supportsTools, boolean supportsImages,
                String rateLine) {
+        this(id, title, blurb, speedLine, url, fileName, bytes, sizeText,
+            fit, recommended, providerName, contextTokens,
+            supportsThinking, supportsTools, supportsImages, rateLine,
+            "", "");
+    }
+
+    ModelEntry(String id, String title, String blurb, String speedLine,
+               String url, String fileName, long bytes, String sizeText,
+               String fit, boolean recommended, String providerName,
+               int contextTokens, boolean supportsThinking,
+               boolean supportsTools, boolean supportsImages,
+               String rateLine, String providerId, String remoteModelId) {
         this.id = id;
         this.title = title;
         this.blurb = blurb;
@@ -69,6 +92,13 @@ public final class ModelEntry {
         this.supportsTools = supportsTools;
         this.supportsImages = supportsImages;
         this.rateLine = rateLine == null ? "" : rateLine;
+        this.providerId = providerId == null ? "" : providerId;
+        this.remoteModelId = remoteModelId == null ? "" : remoteModelId;
+    }
+
+    /** True when a configured remote provider serves this model. */
+    public boolean isRemote() {
+        return !providerId.isEmpty();
     }
 
     /** Context label in the reference shape, for example "4K ctx". */

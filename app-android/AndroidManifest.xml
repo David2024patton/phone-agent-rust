@@ -7,12 +7,20 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Cleartext is permitted at the platform level only so the
+         provider doors the plan sanctions can be reached at all
+         (localhost and tailnet addresses, HARNESS-PLAN Phase 1
+         step 3). The real gate is ours: the Rust URL rule refuses
+         plaintext anywhere else before an address can be saved,
+         and the form shows a plain-words warning for the allowed
+         plaintext doors. -->
     <application
         android:name=".App"
         android:label="AlphaAide"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:largeHeap="true"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material">
         <service
             android:name=".DownloadService"

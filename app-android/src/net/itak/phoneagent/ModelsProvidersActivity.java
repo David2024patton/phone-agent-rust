@@ -16,13 +16,15 @@ import android.widget.TextView;
  * order: the grouped card (Manage providers, then Read text in
  * images), the Separate plan and execute models card, the Current
  * configuration card, and the Fallbacks card. Manage providers
- * opens the Providers list screen. Model values, thinking, and
- * the context window are read from ProviderSettings, and the
- * default permission from the live UiSettings rung: nothing on
- * this screen is a hard coded literal. Plan and execute and the
- * fallback chain are Phase 2 router and fallbacks, so their rows
- * open labeled slot pages naming that phase. All colors and
- * sizes come from UiTheme.
+ * opens the Providers list screen. The Current configuration
+ * card reads the active provider and model from ProviderStore,
+ * falling back to the on-device model when no provider is
+ * active; thinking and the context window are read from
+ * ProviderSettings, and the default permission from the live
+ * UiSettings rung: nothing on this screen is a hard coded
+ * literal. Plan and execute and the fallback chain are Phase 2
+ * router and fallbacks, so their rows open labeled slot pages
+ * naming that phase. All colors and sizes come from UiTheme.
  */
 public class ModelsProvidersActivity extends Activity {
 
@@ -218,16 +220,16 @@ public class ModelsProvidersActivity extends Activity {
     }
 
     // Current configuration: two column rows read from the live
-    // configuration, plus the footnote.
+    // configuration, plus the footnote. The Model row names the
+    // active provider and its model from ProviderStore, or the
+    // on-device model when no provider is active.
     private LinearLayout currentConfigCard() {
         LinearLayout card = UiTheme.rowCard(this);
         TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
             UiTheme.COLOR_TEXT, true);
         title.setText("Current configuration");
         card.addView(title);
-        card.addView(configRow("Model",
-            ProviderCatalog.HARNESS_NAME + " \u00B7 "
-                + ProviderSettings.activeModel(this)));
+        card.addView(configRow("Model", currentModelLine()));
         card.addView(configRow("Thinking",
             ProviderSettings.thinking(this)));
         card.addView(configRow("Context window \u00B7 Code",
@@ -247,6 +249,39 @@ public class ModelsProvidersActivity extends Activity {
         foot.setLayoutParams(flp);
         card.addView(foot);
         return card;
+    }
+
+    // The live Model line for the Current configuration card:
+    // active provider name and active model when a provider is
+    // active, otherwise the on-device wording and local model.
+    private String currentModelLine() {
+        String activeId = ProviderStore.activeId(this);
+        if (activeId != null && !activeId.isEmpty()) {
+            ProviderStore.Record rec = ProviderStore.get(this, activeId);
+            if (rec != null) {
+                String model = ProviderStore.activeModel(this);
+                if (model == null || model.isEmpty()) {
+                    model = rec.defaultModel;
+                }
+                if (model == null || model.isEmpty()) {
+                    model = "model picked later";
+                }
+                return rec.name + " \u00B7 " + model;
+            }
+        }
+        return "On this phone \u00B7 " + localModelName();
+    }
+
+    // The local model name from the catalog: the current entry,
+    // else the first downloaded one, else a plain no model line.
+    private String localModelName() {
+        java.util.List<ModelEntry> models = ModelCatalog.load(this);
+        ModelEntry current = ModelCatalog.currentEntry(this, models);
+        if (current != null) return current.title;
+        for (ModelEntry e : models) {
+            if (ModelCatalog.isDownloaded(this, e)) return e.title;
+        }
+        return "No model downloaded";
     }
 
     private LinearLayout configRow(String label, String value) {

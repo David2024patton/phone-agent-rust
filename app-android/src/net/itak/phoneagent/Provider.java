@@ -33,6 +33,27 @@ public interface Provider {
     /** Generates a reply off the UI thread, streaming pieces. */
     void generate(String userText, GenListener l);
 
+    /**
+     * Generates a reply from a full conversation history, where
+     * each element is a {role, content} pair. The default takes
+     * the last "user" message and delegates to the single-message
+     * generate, which is all a local provider needs; providers
+     * that serve a remote API override this to send the whole
+     * history.
+     */
+    default void generate(java.util.List<String[]> messages, GenListener l) {
+        String lastUser = "";
+        if (messages != null) {
+            for (String[] m : messages) {
+                if (m != null && m.length >= 2 && "user".equals(m[0])
+                        && m[1] != null) {
+                    lastUser = m[1];
+                }
+            }
+        }
+        generate(lastUser, l);
+    }
+
     /** Frees the loaded model session, if any. */
     void release();
 }

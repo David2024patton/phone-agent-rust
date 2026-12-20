@@ -7,7 +7,12 @@ import android.os.StatFs;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -146,6 +151,182 @@ public final class ModelCatalog {
      * picker, and the selection-by-file-name load path exactly
      * like a catalog model.
      */
+    /** Fallback timeouts, used only when the core provider config
+     *  cannot be read; they mirror the core config defaults. */
+    private static final int FALLBACK_CONNECT_TIMEOUT_MS = 20000;
+    private static final int FALLBACK_READ_TIMEOUT_MS = 120000;
+
+    /**
+     * One remote model offered by a configured provider, built
+     * from the provider record and the model id the provider
+     * itself reported. The entry id carries both, so favourites
+     * and recents can key on it (the file name is empty: there is
+     * no file). The context window is unknown (0, and renderers
+     * omit the label at 0), no capability flags are claimed, and
+     * the rate line is the preset's own line: the shipped presets
+     * carry one only for the free doors, so every other provider
+     * gets an empty line and renderers omit it.
+     */
+    public static ModelEntry remoteEntry(ProviderStore.Record rec,
+                                         String modelId) {
+        String rateLine = "";
+        ProviderPresets.Preset preset = ProviderPresets.byId(rec.presetId);
+        if (preset != null && preset.rateLine != null) {
+            rateLine = preset.rateLine;
+        }
+        return new ModelEntry(
+            "remote:" + rec.id + ":" + modelId,
+            modelId, "", "", "", "", 0, "", "", false,
+            rec.name, 0, false, false, false, rateLine,
+            rec.id, modelId);
+    }
+
+    /** Result of a remote model list fetch: exactly one of the
+     *  two methods fires, on a background thread. */
+    public interface RemoteModelsCallback {
+        void onModels(List<ModelEntry> entries);
+        void onError(String reason);
+    }
+
+    /**
+     * Fetches one provider's model list: GET {baseUrl}/models
+     * with the stored key as a Bearer token when one exists, on a
+     * background thread, with the connect and read timeouts from
+     * the core provider config. The reply body goes through the
+     * core's model list parser, which hands back a JSON array of
+     * model id strings. Any failure (no address, a non-success
+     * status, an unreadable reply, a network error) reports one
+     * plain-words reason through onError, worded by the core's
+     * error classifier where it has an opinion; this method never
+     * throws and never blocks the caller.
+     */
+    public static void fetchRemoteModels(final Context ctx,
+            final ProviderStore.Record rec,
+            final RemoteModelsCallback cb) {
+        if (cb == null) return;
+        if (rec == null || rec.baseUrl == null
+                || rec.baseUrl.trim().isEmpty()) {
+            cb.onError("no address is set for this provider");
+            return;
+        }
+        final Context appCtx = ctx.getApplicationContext();
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection conn = null;
+                try {
+                    String base = rec.baseUrl.trim();
+                    while (base.endsWith("/")) {
+                        base = base.substring(0, base.length() - 1);
+                    }
+                    conn = (HttpURLConnection) new URL(base + "/models")
+                        .openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(ProviderPresets.configInt(
+                        ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS,
+                        FALLBACK_CONNECT_TIMEOUT_MS));
+                    conn.setReadTimeout(ProviderPresets.configInt(
+                        ProviderPresets.CONFIG_READ_TIMEOUT_MS,
+                        FALLBACK_READ_TIMEOUT_MS));
+                    String key = KeyVault.get(appCtx, rec.id);
+                    if (key != null && !key.isEmpty()) {
+                        conn.setRequestProperty("Authorization",
+                            "Bearer " + key);
+                    }
+                    int status = conn.getResponseCode();
+                    InputStream in = status >= 200 && status < 300
+                        ? conn.getInputStream() : conn.getErrorStream();
+                    String body = readBody(in);
+                    if (status < 200 || status >= 300) {
+                        cb.onError(classifyWording(status, body));
+                        return;
+                    }
+                    List<ModelEntry> out = new ArrayList<>();
+                    String parsed = Core.nativeProviderModelsJson(body);
+                    if (parsed == null || parsed.trim().isEmpty()) {
+                        cb.onError(classifyWording(status, body));
+                        return;
+                    }
+                    JSONArray ids = new JSONArray(parsed.trim());
+                    for (int i = 0; i < ids.length(); i++) {
+                        String modelId = ids.optString(i, "");
+                        if (!modelId.isEmpty()) {
+                            out.add(remoteEntry(rec, modelId));
+                        }
+                    }
+                    cb.onModels(out);
+                } catch (Exception e) {
+                    Core.nativeDiag("remote models fetch failed for "
+                        + rec.name + ": " + e);
+                    // The same unreachable wording the provider
+                    // layer uses when a door does not answer.
+                    cb.onError("Could not reach " + hostOf(rec.baseUrl)
+                        + ". Check the address and the network.");
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+        });
+        t.start();
+    }
+
+    private static String readBody(InputStream in) throws Exception {
+        if (in == null) return "";
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int n;
+        while ((n = in.read(chunk)) != -1) buf.write(chunk, 0, n);
+        return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * The plain-words reason for a failed provider reply, from
+     * the core's error classifier (the same call every provider
+     * surface uses). The classifier answers JSON; the wording is
+     * read from its message-shaped fields, in order. When the
+     * classifier has nothing usable, the fallback is the HTTP
+     * status, or the raw network note for a request that never
+     * got a reply. Never empty, never throws.
+     */
+    public static String classifyWording(int status, String body) {
+        try {
+            String json = Core.nativeProviderClassifyJson(status,
+                body == null ? "" : body);
+            if (json != null && !json.trim().isEmpty()) {
+                String trimmed = json.trim();
+                if (trimmed.startsWith("{")) {
+                    JSONObject o = new JSONObject(trimmed);
+                    String[] fields = {
+                        "message", "userMessage", "detail", "error",
+                        "reason", "summary", "kind",
+                    };
+                    for (String f : fields) {
+                        String v = o.optString(f, "");
+                        if (!v.isEmpty()) return v;
+                    }
+                } else if (!trimmed.startsWith("[")
+                        && !trimmed.startsWith("\"")) {
+                    return trimmed;
+                }
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("provider classify failed: " + e);
+        }
+        if (status > 0) {
+            return "The service returned an error (HTTP "
+                + status + ").";
+        }
+        if (body != null && !body.trim().isEmpty()) return body.trim();
+        return "network error";
+    }
+
+    private static String hostOf(String baseUrl) {
+        try {
+            String h = new URL(baseUrl).getHost();
+            if (h != null && !h.isEmpty()) return h;
+        } catch (Exception ignored) {}
+        return baseUrl == null ? "" : baseUrl;
+    }
+
     public static List<ModelEntry> load(Context ctx) {
         List<ModelEntry> models = loadCatalog(ctx);
         for (ModelEntry e : UserModels.entries(ctx)) {

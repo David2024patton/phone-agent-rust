@@ -35,9 +35,14 @@ import java.util.Locale;
 /**
  * Two flows in one activity.
  *
- * First run (no pick_only extra) is a four step flow in the
- * reference shape: a welcome step, the model pick, the privacy
- * step, and a closing summary that names what is actually ready.
+ * First run (no pick_only extra) is a five step flow in the
+ * reference shape: a welcome step, the model pick, the provider
+ * step, the privacy step, and a closing summary that names what
+ * is actually ready. The provider step offers the external door
+ * beside the on-device door: it opens AddProviderSheet, watches
+ * ProviderStore for a saved provider while it is on screen, and
+ * a saved provider counts as a way to finish even when no local
+ * model was downloaded.
  * The notification permission is asked over the welcome step, and
  * its result is remembered and shown back on the summary as a done
  * row. Every step shares one bottom bar: a Back text button at the
@@ -69,9 +74,10 @@ public class OnboardingActivity extends Activity {
     // First-run steps, in order. The count is the real step count.
     private static final int STEP_WELCOME = 0;
     private static final int STEP_MODEL = 1;
-    private static final int STEP_PRIVACY = 2;
-    private static final int STEP_DONE = 3;
-    private static final int STEP_COUNT = 4;
+    private static final int STEP_PROVIDER = 2;
+    private static final int STEP_PRIVACY = 3;
+    private static final int STEP_DONE = 4;
+    private static final int STEP_COUNT = 5;
 
     // Pick-only tabs and Explore sub-tabs.
     private static final int TAB_MY_MODELS = 0;
@@ -111,6 +117,8 @@ public class OnboardingActivity extends Activity {
     private String linkFileName;
     private boolean sawDownloading = false;
     private boolean advanced = false;
+    private boolean providerWatching = false;
+    private boolean providerPolling = false;
     private boolean notifAsked = false;
     private boolean notifGranted = false;
     private final Handler poller = new Handler(Looper.getMainLooper());
@@ -308,6 +316,22 @@ public class OnboardingActivity extends Activity {
         diag("onboarding: notifications " + (notifGranted ? "granted" : "not granted"));
     }
 
+    /**
+     * If the provider sheet ever runs as its own screen instead of
+     * a dialog, its save lands while this activity is paused; on
+     * return, repaint the provider step in its connected state.
+     * The dialog case is covered by pollProviderSave.
+     */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!pickOnly && step == STEP_PROVIDER
+                && connectedProvider() != null) {
+            providerWatching = false;
+            showProviderStep();
+        }
+    }
+
     // ----- first run steps ----------------------------------------
 
     private void showWelcome() {
@@ -400,7 +424,162 @@ public class OnboardingActivity extends Activity {
         // The skip path keeps its meaning inside the bar pattern:
         // with nothing downloaded yet the pill reads "Skip for now".
         setBottomBar(hasModel ? "Continue" : "Skip for now",
-            v -> showPrivacyStep(), true, v -> showWelcome());
+            v -> showProviderStep(), true, v -> showWelcome());
+    }
+
+    // ----- provider step (first run only) -------------------------
+
+    /**
+     * The provider this onboarding can call connected: the active
+     * record when one is set, else the first saved record. The
+     * sheet persists through ProviderStore and sets the active id
+     * on save; the list fallback covers a save that landed without
+     * an active pick. Null when nothing is saved yet.
+     */
+    private ProviderStore.Record connectedProvider() {
+        String active = ProviderStore.activeId(this);
+        if (active != null && !active.isEmpty()) {
+            ProviderStore.Record r = ProviderStore.get(this, active);
+            if (r != null) return r;
+        }
+        List<ProviderStore.Record> all = ProviderStore.list(this);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /** Example services for the provider door, named from the real
+     *  preset list the core ships, never a copied list here. */
+    private String providerExamplesLine() {
+        List<ProviderPresets.Preset> presets = ProviderPresets.all();
+        if (presets.isEmpty()) {
+            return "A service you connect with its web address, and "
+                + "its key when it needs one.";
+        }
+        StringBuilder sb = new StringBuilder("Services like ");
+        for (int i = 0; i < presets.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(presets.get(i).name);
+        }
+        sb.append(".");
+        return sb.toString();
+    }
+
+    /** One door card on the provider step: bold title, plain body. */
+    private LinearLayout doorCard(String title, String body) {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, UiTheme.dp(this, 12), 0, 0);
+        card.setLayoutParams(lp);
+        TextView t = UiTheme.text(this, UiTheme.TEXT_TITLE, UiTheme.COLOR_TEXT, true);
+        t.setText(title);
+        card.addView(t);
+        TextView b = UiTheme.text(this, UiTheme.TEXT_NOTE, UiTheme.COLOR_MUTED, false);
+        b.setText(body);
+        b.setPadding(0, UiTheme.dp(this, 6), 0, 0);
+        card.addView(b);
+        return card;
+    }
+
+    private void openProviderSheet() {
+        diag("onboarding: add provider sheet opened from provider step");
+        AddProviderSheet.show(this);
+        providerWatching = true;
+        pollProviderSave();
+    }
+
+    /**
+     * The sheet is a dialog over this activity, so no result comes
+     * back through onActivityResult: while the provider step is on
+     * screen, poll ProviderStore and repaint the step in its
+     * connected state the moment a saved provider appears.
+     */
+    private void pollProviderSave() {
+        if (providerPolling) return;
+        providerPolling = true;
+        poller.postDelayed(() -> {
+            providerPolling = false;
+            if (!providerWatching || step != STEP_PROVIDER) return;
+            if (connectedProvider() != null) {
+                providerWatching = false;
+                diag("onboarding: provider saved during onboarding");
+                showProviderStep();
+            } else {
+                pollProviderSave();
+            }
+        }, 600);
+    }
+
+    private void showProviderStep() {
+        step = STEP_PROVIDER;
+        dots.view().setVisibility(View.VISIBLE);
+        dots.setStep(STEP_PROVIDER);
+        ProviderStore.Record connected = connectedProvider();
+        providerWatching = connected == null;
+        diag("onboarding: provider step, " + (connected == null
+            ? "no provider connected"
+            : "connected to " + connected.name));
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(headline("Connect a provider?"));
+
+        TextView intro = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
+        intro.setText("The model on this phone works offline, with no "
+            + "connection at all. A provider service can be faster or "
+            + "stronger. You can use either one, or both side by side, "
+            + "and the model picker switches between them whenever "
+            + "you like.");
+        page.addView(intro);
+
+        ModelEntry ready = readyModel();
+        page.addView(doorCard("On this phone",
+            ready != null
+                ? TierCard.modelName(ready) + " is downloaded on this "
+                    + "phone and ready to chat, with no connection at all."
+                : "No model downloaded yet. You can go back and pick "
+                    + "one, or add one later in Settings, under Local "
+                    + "models."));
+
+        if (connected == null) {
+            page.addView(doorCard("A provider service",
+                providerExamplesLine() + " Connect one and chats you "
+                    + "send it run through that service instead of the "
+                    + "model on this phone."));
+            TextView skip = UiTheme.text(this, UiTheme.TEXT_BODY,
+                UiTheme.COLOR_MUTED, false);
+            skip.setText("Don't want to connect a provider? Use the app "
+                + "without one for now.");
+            skip.setGravity(Gravity.CENTER);
+            int sp = UiTheme.dp(this, 12);
+            skip.setPadding(sp, UiTheme.dp(this, 20), sp, sp);
+            skip.setOnClickListener(v -> showPrivacyStep());
+            page.addView(skip);
+            setPage(page);
+            setBottomBar("Connect a provider", v -> openProviderSheet(),
+                true, v -> showModelStep());
+            pollProviderSave();
+        } else {
+            String modelLine = connected.defaultModel != null
+                && !connected.defaultModel.isEmpty()
+                ? "Model: " + connected.defaultModel + "."
+                : "Model picked later, in the provider settings.";
+            LinearLayout card = doorCard("A provider service",
+                "Connected: " + connected.name + ". " + modelLine);
+            Button change = UiTheme.secondaryButton(this,
+                "Connect a different provider");
+            LinearLayout.LayoutParams changeLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            changeLp.setMargins(0, UiTheme.dp(this, 10), 0, 0);
+            change.setLayoutParams(changeLp);
+            change.setOnClickListener(v -> openProviderSheet());
+            card.addView(change);
+            page.addView(card);
+            setPage(page);
+            setBottomBar("Continue", v -> showPrivacyStep(),
+                true, v -> showModelStep());
+        }
     }
 
     private void showPrivacyStep() {
@@ -413,17 +592,21 @@ public class OnboardingActivity extends Activity {
         page.addView(headline("Data Handling & Privacy"));
 
         TextView intro = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
-        intro.setText("With AlphaAide, your chats and the model itself stay on this phone.");
+        intro.setText("What stays on this phone depends on how you chat. "
+            + "The on-device model keeps everything here; a provider you "
+            + "connect receives what you send it.");
         page.addView(intro);
 
         page.addView(PrivacyRow.row(this, R.drawable.ic_privacy_chats,
-            "Chats stay on this phone",
-            "Your conversations live on this device. They are never uploaded, "
-                + "and nothing you say to the model leaves the phone."));
+            "On-device chats stay on this phone",
+            "Chats with the model on this phone live on this device and "
+                + "are never uploaded. Chats you send to a provider you "
+                + "connected go to that provider instead."));
         page.addView(PrivacyRow.row(this, R.drawable.ic_privacy_device,
             "The model runs on this phone",
-            "The AI brain runs right here, on your hardware. It works with "
-                + "no connection at all."));
+            "The on-device AI brain runs right here, on your hardware. "
+                + "It works with no connection at all. A provider you "
+                + "connect runs on that service, not on this phone."));
         page.addView(PrivacyRow.row(this, R.drawable.ic_privacy_pulse,
             "Diagnostics are your call",
             "The app can send small diagnostic pulses to our own server: event "
@@ -431,7 +614,7 @@ public class OnboardingActivity extends Activity {
                 + "off any time with the Auto pulse switch in the menu."));
 
         setPage(page);
-        setBottomBar("Continue", v -> showSummaryStep(), true, v -> showModelStep());
+        setBottomBar("Continue", v -> showSummaryStep(), true, v -> showProviderStep());
     }
 
     private void showSummaryStep() {
@@ -479,6 +662,23 @@ public class OnboardingActivity extends Activity {
         } else {
             rows.addView(doneRow(false, "No model yet",
                 "You can pick one any time in Settings, under Local models."));
+        }
+        // A saved provider is a ready way to chat on its own, even
+        // with no local model above: the summary names it as ready,
+        // and Start chatting finishes the same either way.
+        ProviderStore.Record connected = connectedProvider();
+        if (connected != null) {
+            String modelLine = connected.defaultModel != null
+                && !connected.defaultModel.isEmpty()
+                ? connected.defaultModel
+                : "model picked later";
+            rows.addView(doneRow(true, "Provider connected: " + connected.name,
+                "Chats can run through " + connected.name + " (" + modelLine
+                    + "). The model picker switches between it and a local "
+                    + "model whenever you like."));
+        } else {
+            rows.addView(doneRow(false, "No provider connected",
+                "You can connect one any time under Providers."));
         }
         if (notifGranted) {
             rows.addView(doneRow(true, "Notifications on",
@@ -545,7 +745,8 @@ public class OnboardingActivity extends Activity {
     public void onBackPressed() {
         if (!pickOnly) {
             if (step == STEP_MODEL) { showWelcome(); return; }
-            if (step == STEP_PRIVACY) { showModelStep(); return; }
+            if (step == STEP_PROVIDER) { showModelStep(); return; }
+            if (step == STEP_PRIVACY) { showProviderStep(); return; }
             if (step == STEP_DONE) { showPrivacyStep(); return; }
         }
         super.onBackPressed();
@@ -1027,7 +1228,7 @@ public class OnboardingActivity extends Activity {
                         refreshOwnedStates();
                         refreshPickOnly();
                     } else {
-                        showPrivacyStep();
+                        showProviderStep();
                     }
                     break;
                 case "failed":

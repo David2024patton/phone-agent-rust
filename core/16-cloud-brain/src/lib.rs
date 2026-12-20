@@ -1,6 +1,41 @@
-//! Module 16-cloud-brain: Optional OpenAI-compatible cloud client. Off by default; the local model is the default brain. Keys stay in the Android Keystore via the shim.
+//! Module 16-cloud-brain: Optional OpenAI-compatible cloud
+//! client. Off by default; the local model is the default
+//! brain. Keys stay in the Android Keystore via the shim.
 //!
-//! Phase 0 scaffold. This crate is an empty shell that names the
-//! module, its job, and its place in the flow. Behavior lands one
-//! module at a time, each behind its switch in 01-config, each with
-//! diagnostics, lint gates, and telemetry from birth.
+//! Phase 1 provider core: the pure-Rust half of talking to a
+//! cloud door. The network calls themselves live in the Java
+//! shell (it owns the keystore and the HTTP stack); this
+//! crate owns everything that can be decided without a
+//! socket:
+//!
+//! - `presets`: the shipped provider preset catalog, as data.
+//! - `request`: building a streaming chat completions body.
+//! - `sse`: incremental parsing of the streamed reply.
+//! - `stream`: one reply session, SSE plus think filtering.
+//! - `errors`: classifying an HTTP failure in plain words.
+//! - `redact`: scrubbing secrets out of text.
+//! - `urlrule`: which base URLs a door may use at all.
+//! - `models`: reading a door's `/models` answer.
+//!
+//! Provider timeouts and limits are named settings in
+//! pa-config (`provider_*`), never literals here. The app
+//! core reaches this crate through the `Core` JNI exports in
+//! app-core's `provider_jni`.
+
+mod errors;
+mod models;
+mod presets;
+mod redact;
+mod request;
+mod sse;
+mod stream;
+mod urlrule;
+
+pub use errors::{classify, Classified, ErrorClass};
+pub use models::parse_models;
+pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
+pub use redact::{redact, MASK};
+pub use request::{build_body, build_body_from_json, ChatMessage};
+pub use sse::{ChunkFact, SseParser, Usage};
+pub use stream::StreamSession;
+pub use urlrule::{check, UrlCheck};

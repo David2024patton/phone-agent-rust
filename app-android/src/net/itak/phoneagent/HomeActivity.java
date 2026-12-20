@@ -130,6 +130,9 @@ public class HomeActivity extends Activity {
     }
 
     // A complete model, or a partial one to resume, counts as having one.
+    // Since Phase 1 a saved provider also counts: a provider-only
+    // user finished onboarding on purpose and must not be sent back
+    // into it on every cold start.
     private boolean hasAnyModel() {
         for (ModelEntry e : models) {
             File f = new File(getFilesDir(), e.fileName);
@@ -137,6 +140,7 @@ public class HomeActivity extends Activity {
             File part = new File(getFilesDir(), e.fileName + ".part");
             if (part.exists() && part.length() > 0) return true;
         }
+        if (!ProviderStore.list(this).isEmpty()) return true;
         return false;
     }
 

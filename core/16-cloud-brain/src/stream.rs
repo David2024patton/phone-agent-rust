@@ -1,0 +1,185 @@
+//! One streaming reply session: SSE parsing plus think
+//! filtering, combined.
+//!
+//! Bytes from the network go in through
+//! [`StreamSession::feed`]; visible answer text comes out.
+//! Two kinds of thought are kept out of the answer:
+//!
+//! - Reasoning deltas (the Kilo shape): the SSE parser flags
+//!   them and drops their text, and the flag lands in
+//!   [`StreamSession::thought`].
+//! - Think blocks inside the content itself (`<think>...`
+//!   markup some doors inline): pa-inference's `ThinkFilter`
+//!   hides them, and its `ever_thought` lands in the same
+//!   flag.
+//!
+//! Either way the caller sees one `thought()` answer: did
+//! this reply think before it answered.
+
+use pa_inference::ThinkFilter;
+
+use crate::sse::{ChunkFact, SseParser, Usage};
+
+/// A stateful session for one streaming reply.
+#[derive(Debug, Default)]
+pub struct StreamSession {
+    parser: SseParser,
+    filter: ThinkFilter,
+    thought: bool,
+    usage: Option<Usage>,
+    finish_reason: Option<String>,
+    done: bool,
+}
+
+impl StreamSession {
+    /// A fresh session, nothing fed yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Feed raw stream bytes; returns the answer text that
+    /// became visible during this feed (possibly empty). The
+    /// text always decodes cleanly on its own: a character
+    /// split across feeds is held until it completes. The
+    /// think filter also holds back a short tail (up to one
+    /// tag long) that could be the start of a split think
+    /// tag, so the last few characters of a reply land at
+    /// [`StreamSession::finish`] instead of in a feed.
+    pub fn feed(&mut self, bytes: &[u8]) -> String {
+        let facts = self.parser.feed(bytes);
+        self.absorb(facts)
+    }
+
+    /// End of stream: returns any remaining visible text,
+    /// including a trailing chunk that never got its newline
+    /// and whatever the think filter was holding back.
+    pub fn finish(&mut self) -> String {
+        let facts = self.parser.finish();
+        let mut text = self.absorb(facts);
+        let tail = self.filter.flush();
+        // At end of stream the held bytes go out as they are;
+        // lossy decoding here can only meet genuinely corrupt
+        // data, the honest end of the line.
+        text.push_str(&String::from_utf8_lossy(&tail));
+        text
+    }
+
+    /// True if this reply thought before answering, by
+    /// reasoning delta or by an in-content think block.
+    pub fn thought(&self) -> bool {
+        self.thought || self.filter.ever_thought()
+    }
+
+    /// Token counts as (prompt, completion, total), when the
+    /// door reported them.
+    pub fn usage(&self) -> Option<(u64, u64, u64)> {
+        self.usage
+            .map(|u| (u.prompt_tokens, u.completion_tokens, u.total_tokens))
+    }
+
+    /// The finish reason ("stop", "length", ...), when a
+    /// chunk carried one.
+    pub fn finish_reason(&self) -> Option<&str> {
+        self.finish_reason.as_deref()
+    }
+
+    /// True once the `data: [DONE]` marker arrived.
+    pub fn done(&self) -> bool {
+        self.done
+    }
+
+    /// Fold parsed chunk facts into the session: collect the
+    /// content, run it through the think filter, and record
+    /// the flags. Returns the newly visible text.
+    fn absorb(&mut self, facts: Vec<ChunkFact>) -> String {
+        let mut content: Vec<u8> = Vec::new();
+        for fact in facts {
+            if fact.reasoning_present {
+                self.thought = true;
+            }
+            if fact.usage.is_some() {
+                self.usage = fact.usage;
+            }
+            if fact.finish_reason.is_some() {
+                self.finish_reason = fact.finish_reason;
+            }
+            if fact.done {
+                self.done = true;
+            }
+            content.extend_from_slice(&fact.content);
+        }
+        let visible = self.filter.feed(&content);
+        String::from_utf8_lossy(&visible).into_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CHUNK: &[u8] = b"data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
+
+    #[test]
+    fn plain_stream_shows_content() {
+        // The think filter holds back a short tail that could
+        // be the start of a split tag, so a five-letter answer
+        // lands whole at finish; feed and finish together are
+        // the full visible text.
+        let mut s = StreamSession::new();
+        let out = s.feed(CHUNK) + &s.finish();
+        assert_eq!(out, "Hello");
+        assert!(!s.thought());
+        assert_eq!(s.usage(), None);
+    }
+
+    #[test]
+    fn inline_think_block_is_hidden_and_flagged() {
+        let mut s = StreamSession::new();
+        let out = s.feed(
+            b"data: {\"choices\":[{\"delta\":{\"content\":\"<think>ponder</think>Answer\"}}]}\n\n",
+        ) + &s.finish();
+        assert_eq!(out, "Answer");
+        assert!(s.thought());
+    }
+
+    #[test]
+    fn reasoning_delta_sets_thought_without_leaking() {
+        let mut s = StreamSession::new();
+        let out = s.feed(
+            b"data: {\"choices\":[{\"delta\":{\"content\":\"\",\"reasoning\":\"secret plan\"}}]}\n\n",
+        );
+        assert_eq!(out, "");
+        assert!(s.thought());
+        let out =
+            s.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\n") + &s.finish();
+        assert_eq!(out, "done");
+    }
+
+    #[test]
+    fn done_usage_and_finish_reason_are_recorded() {
+        let mut s = StreamSession::new();
+        s.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":2,\"total_tokens\":3}}\n\n");
+        s.feed(b"data: [DONE]\n\n");
+        assert!(s.done());
+        assert_eq!(s.finish_reason(), Some("stop"));
+        assert_eq!(s.usage(), Some((1, 2, 3)));
+    }
+
+    #[test]
+    fn byte_at_a_time_feeding_matches_whole_feeding() {
+        let stream: &[u8] =
+            b"data: {\"choices\":[{\"delta\":{\"content\":\"caf\xc3\xa9\"}}]}\n\ndata: [DONE]\n\n";
+        let mut whole = StreamSession::new();
+        let whole_out = whole.feed(stream) + &whole.finish();
+
+        let mut drip = StreamSession::new();
+        let mut drip_out = String::new();
+        for byte in stream {
+            drip_out.push_str(&drip.feed(&[*byte]));
+        }
+        drip_out.push_str(&drip.finish());
+        assert_eq!(drip_out, whole_out);
+        assert_eq!(drip_out, "caf\u{e9}");
+        assert!(drip.done());
+    }
+}

@@ -2,6 +2,9 @@ package net.itak.phoneagent;
 
 import android.content.Context;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The run layer: schedules turns for one chat thread and owns its
  * state and persistence. It creates the thread on first send,
@@ -83,6 +86,20 @@ public class ChatRunner {
             ROLE_USER, text, System.currentTimeMillis()));
         ChatStore.save(ctx, thread);
 
+        // The history for this turn: every stored message as a
+        // {role, text} pair, with the failure marker stripped from
+        // assistant texts so a past failure is not fed back to the
+        // provider as if it were part of the reply.
+        final List<String[]> history = new ArrayList<String[]>();
+        for (ChatStore.Msg m : thread.messages) {
+            String t = m.text == null ? "" : m.text;
+            if (ROLE_ASSISTANT.equals(m.role)
+                    && t.endsWith(FAILED_SUFFIX)) {
+                t = t.substring(0, t.length() - FAILED_SUFFIX.length());
+            }
+            history.add(new String[]{m.role, t});
+        }
+
         busy = true;
         ui.onUserMessage(text);
         ui.onReplyStart();
@@ -90,7 +107,7 @@ public class ChatRunner {
 
         final StringBuilder full = new StringBuilder();
         final boolean[] answering = {false};
-        engine.execute(text, new ChatEngine.ExecListener() {
+        engine.execute(text, history, new ChatEngine.ExecListener() {
             @Override
             public void onPiece(String piece) {
                 full.append(piece);
@@ -104,7 +121,19 @@ public class ChatRunner {
             @Override
             public void onDone(boolean ok, long durationMs,
                                String finalText) {
-                String stored = ok ? finalText : finalText + FAILED_SUFFIX;
+                String failure = ok || engine == null
+                    ? "" : engine.lastFailureMessage();
+                String stored;
+                if (ok) {
+                    stored = finalText;
+                } else if (failure != null && !failure.isEmpty()) {
+                    // A remote failure carries a plain-words reason;
+                    // store that as the message so the user sees
+                    // what went wrong instead of a bare marker.
+                    stored = "The provider could not answer: " + failure;
+                } else {
+                    stored = finalText + FAILED_SUFFIX;
+                }
                 if (thread != null) {
                     thread.messages.add(new ChatStore.Msg(
                         ROLE_ASSISTANT, stored,

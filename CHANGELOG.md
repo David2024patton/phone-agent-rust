@@ -1,5 +1,51 @@
 # CHANGELOG
 
+## 0.11.0 (build 19) - 2026-12-20
+- Phase 1: the provider system is real. Chat runs over any
+  configured provider with streaming, the full conversation
+  history, think filtering, and the provider name in the
+  meta row. The wire work lives in a new Rust crate,
+  core/16-cloud-brain (preset catalog, chat-completions
+  request builder, incremental SSE parser, stream session,
+  HTTP error classifier, secret redactor, plaintext URL
+  rule, /models parser; 47 unit tests plus 4 fixture tests
+  against real captured Kilo door output).
+- Presets shipped: the AlphaFlux server door (public door
+  https://ai.itak.live/v1, tailnet alternate, key
+  required), Custom endpoint, Ollama, LM Studio, Kilo free
+  and Pollinations free (both keyless), plus OpenRouter,
+  OpenAI, Groq, DeepSeek, Together and Mistral as
+  custom-style presets with required keys. OpenAI
+  (Responses) stays a slot; A2Agent stays unbuilt.
+- Add provider sheet works end to end: picker, form (name,
+  base URL, masked key field, model field, plaintext
+  warning before save, URL refusal with its reason, Test
+  connection), confirmation. Test connection asks /models
+  first and falls back to a one-word completion; models it
+  finds are tappable into the Model field. Edit and Delete
+  are real. Keys are Keystore-wrapped in app-private
+  storage and masked everywhere.
+- The model picker lists live-fetched models per provider
+  with favourites and recents across sources. Providers
+  screen and Current configuration read the real active
+  provider and model. A failed remote turn is stated
+  plainly in the chat and a pop-up offers the on-device
+  model; there is no silent swap (the router is Phase 2).
+- Onboarding gained the external-provider step (skippable;
+  a saved provider alone finishes it, and the home gate
+  counts a saved provider), and its privacy step now says
+  plainly that a connected provider receives what you
+  send it.
+- Plaintext doors are reachable at the socket level
+  (manifest cleartext flag) while the Rust URL rule keeps
+  enforcement: https required, http only for localhost or
+  tailnet 100.64/10, with a warning in the form.
+- Known caveat: Pollinations answers /models, but its
+  completion alias is currently refused upstream with a
+  400 (their alias fault). Nothing in this release is
+  device-verified yet; the first on-device check is
+  David's phone. Full record: docs/DRIFT-0.11.0.md.
+
 ## 0.6.0 (build 9) - 2026-12-15
 - The model menu reads the phone first (David's ask): the
   chooser names the device and its memory, marks the biggest

@@ -26,6 +26,9 @@ Sources mapped, all read first hand this cycle:
 Status words, used exactly as the task defines them:
 
 - PRESENT: in our build today. The row names where.
+- PARTIAL: part of the row is real today and part is not. The row
+  says which half is which. Added in the 0.11.0 update, where two
+  rows landed in halves.
 - SLOT: a labeled slot exists in our UI. The row names the slot and
   its phase.
 - NOT-YET: no surface yet. The row names the owning phase from
@@ -34,11 +37,11 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 206 total. 21 PRESENT, 42 SLOT, 143 NOT-YET,
-  0 UNCLASSIFIED.
+- Features (Part 1): 206 total. 25 PRESENT, 41 SLOT, 138 NOT-YET,
+  2 PARTIAL, 0 UNCLASSIFIED.
 - Modules and crates (Part 2): 75 rows across the two breakdowns.
-  22 mapped to a structure that exists today (real or stub crate,
-  or a Java package), 53 NOT-YET. The two breakdowns overlap in
+  23 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 52 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2.
 - Tools (Part 3): 107 total. 0 PRESENT, 0 SLOT, 107 NOT-YET. This
@@ -47,6 +50,14 @@ Counts, counted from the rows in this file:
   tools yet. Run shapes for tool rows exist as labeled previews
   (the `runui/` package, in flight), but a preview shape for tool
   rows in general is not a slot for any one named tool.
+
+Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
+were updated in place and the counts above recount them: the
+free shelf, key testing, and custom cloud model IDs are PRESENT;
+the live catalog row and the reasoning indicators row are
+PARTIAL, in the halves their notes name; the provider-core crate
+row in Part 2 is MAPPED now that core/16-cloud-brain is a real
+crate. The full record is docs/DRIFT-0.11.0.md.
 
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
@@ -72,14 +83,14 @@ theirs, shortened.
 | Pin, archive, select, context | SLOT | Archive on a chat row opens the Phase 4 slot (ChatStore has no archive support, per drift 03). Pin and multi select have no surface. Compaction is Phase 5. |
 | Image inspection (view / zoom chat image) | NOT-YET | Phase 6 (tools). |
 | Automatic read only tools in Chat | NOT-YET | Phase 6, step 2 (read only tools, read-url and search behind gates). |
-| Research across providers | NOT-YET | Phase 6 (web search tool) with Phase 1 providers. |
+| Research across providers | NOT-YET | Phase 6 (web search tool). The provider half of this row is real now: Phase 1 providers landed in 0.11.0. The research tool itself is still Phase 6. |
 | Reading and checking (web_search, web_fetch, citations) | NOT-YET | Phase 6, step 2. |
 | Rich replies and activity | NOT-YET | Phase 4 (chat home). In flight work covers plain text plus code rendering only (ReplySegments.java, CodeBlockView.java, uncommitted). Tables, charts, LaTeX and Mermaid have no surface. |
 | Answers you can work with (attachments, gallery, Find, Quote, Regenerate) | NOT-YET | Phase 4. One piece exists: Find in chat (FindBar.java in MainActivity). Attachments, gallery, quote and regenerate have no surface. |
 | Streaming answers | PRESENT | MainActivity plus ChatEngine plus ChatLog: streaming replies, think content hidden, Thinking animation. The fade-in, the plus N badge, Edit on the latest question and the Jump to section outline are not built. |
 | Live Mode | SLOT | Settings row "Live Mode", slot labeled Phase 13. Matches HARNESS-PLAN Phase 13 (voice). |
 | Reminders, alarms, timers | NOT-YET | Phase 6, step 3 (cheap Android intent tools: alarms and reminders, draft only until Phase 7). |
-| Retry on another model | NOT-YET | Phase 1 (provider system and picker). |
+| Retry on another model | NOT-YET | Phase 2 (the router). Phase 1 landed the provider system and picker in 0.11.0. A failed remote turn is stated plainly in the chat and a pop-up offers the on-device model (MainActivity), but there is no silent swap and no automatic retry on another model: that is the router's job. |
 | Saved answers | NOT-YET | Phase 4 (chat home). No saved answers surface or store. |
 | Ask the agent to change settings | NOT-YET | Phase 6 (tools). No app_settings tool exists. |
 | Instructions and recall (search_chats and friends) | NOT-YET | Phase 9 (memory) for recall; global instructions ride Phase 4 Pals and Phase 9 personalization. |
@@ -250,7 +261,7 @@ Subtotal: 7 rows. 0 PRESENT, 1 SLOT, 6 NOT-YET.
 | Shizuku failure reporting | NOT-YET | Phase 8. |
 | Resume card (interrupted tasks) | NOT-YET | Phase 5 (agent loop and checkpoints family). |
 | Troubleshooting | SLOT | Settings row "Troubleshooting" (slot, no phase in the plan). The real piece today is Share debug log (DiagShare.java), reachable in Help & about. |
-| Provider request log | SLOT | Settings row "Provider request log" (slot, no phase in the plan). Its slot text says chats run on this phone today, which stops being true once Phase 1 providers land; the row will need rewording then. |
+| Provider request log | SLOT | Settings row "Provider request log" (slot, no phase in the plan). The surface is still a slot, but its text was reworded in 0.11.0: it no longer claims chats run only on this phone. Provider requests go to the on-device diagnostics, with secrets redacted by the redactor in core/16-cloud-brain. |
 | Storage inventory and cleanup | SLOT | Settings row "Storage" (slot, no phase in the plan). |
 | Settings search | PRESENT | SettingsActivity.java: a search field filters the settings list by row title and subtitle, live today. It does not yet open a page, expand a closed section and highlight one control the way theirs does. |
 | Auto continue | NOT-YET | Phase 5. |
@@ -271,29 +282,29 @@ Subtotal: 24 rows. 5 PRESENT, 5 SLOT, 14 NOT-YET.
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
 | Continue with ChatGPT (accounts) | SLOT | Settings row "Connected accounts", slot labeled Phase 12. HARNESS-PLAN Phase 12 is later connectors; a ChatGPT account route is not named there. |
-| Built in keyless Harness provider (free shelf) | NOT-YET | Phase 1, step 4 (free shelf providers: Kilo and Pollinations, keyless). |
-| A2Agent preset | NOT-YET | Phase 1. Our ProviderCatalog (126 lines) carries our own provider list; no A2Agent preset is in it. |
-| Core provider types | PRESENT | LocalProvider.java (local GGUF through 04-inference) plus the provider system in ProvidersActivity, ProviderCatalog and ChatEngine: OpenAI compatible endpoints are the cloud shape today. Anthropic and Gemini as separate wire types, and OpenAI Responses, are Phase 1 steps 2 and 3 territory and are not separate implementations yet. |
-| Fast provider setup | PRESENT | AddProviderSheet.java (280 lines): add a connection by key, first catalog model preselected in the sheet's flow. |
-| Connection controls (key pools, proxy) | NOT-YET | Phase 1. ProviderSettings holds one key per provider today; pools of up to 20 named keys, rotation and per provider proxy do not exist. |
-| Key testing | NOT-YET | Phase 1, step 7 (prove each provider from diagnostics). No per key Test button. |
-| Vision support follows the model | NOT-YET | Phase 1 (capabilities ride the catalog, step 5). |
-| Custom cloud model IDs | SLOT | Model picker "Model options" opens the slot labeled Phase 1. Custom IDs cannot be typed into the picker yet. |
-| Live catalog, prices, and Usage screen | NOT-YET | Phase 1, step 5 (models.dev catalog) for the catalog; the Usage screen is a settings slot with no phase in the plan. Prices and cost tracking: Phase 1. |
-| Thinking controls follow the model | SLOT | ThinkingPopup.java exists in the chat header flow. Per model level tables, custom levels and CEL mapping do not exist. Owner: Phase 1. |
+| Built in keyless Harness provider (free shelf) | PRESENT | Phase 1 landed in 0.11.0: Kilo (https://api.kilo.ai/api/gateway, default kilo-auto/free) and Pollinations (https://text.pollinations.ai/openai, default openai-fast) ship as keyless presets in the Rust preset catalog (core/16-cloud-brain) and in the Add provider sheet. One honest caveat: Pollinations answers its /models list, but its completion alias is currently refused upstream with a 400; see docs/DRIFT-0.11.0.md. |
+| A2Agent preset | NOT-YET | No A2Agent preset ships in 0.11.0. The preset catalog (Rust core/16-cloud-brain, read by the shell through ProviderPresets) carries our six core presets plus six custom-style services; A2Agent is not one of them. It is connectable only if it offers an OpenAI-compatible endpoint, through the Custom endpoint preset. |
+| Core provider types | PRESENT | The OpenAI-compatible shape is now the implemented general shape behind the Provider seam: the wire work (chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier) lives in the Rust crate core/16-cloud-brain, with LocalProvider (local GGUF through 04-inference) and RemoteProvider in the shell behind the same seam. Anthropic and Gemini as separate wire types are still NOT-YET, and OpenAI (Responses) stays a labeled slot: a different API shape, not the chat-completions shape. |
+| Fast provider setup | PRESENT | AddProviderSheet.java plus ProviderForm.java: a three step flow (picker, form, confirmation). The form carries name, base URL, the key as a masked password field (Replace in edit mode), and a model field; a plaintext warning shows before save, a bad URL is refused with its reason, and Test connection proves the door from inside the flow. Step 1 lists all six core presets, including the AlphaFlux server door, Kilo, and Pollinations rows added to ProviderCatalog.featured() at integration. |
+| Connection controls (key pools, proxy) | NOT-YET | One key per provider is real and tested in 0.11.0: the key is held per provider record (ProviderStore) in KeyVault, and the add and edit flow tests the connection. Pools of up to 20 named keys, rotation and per provider proxy still do not exist. Owner: Phase 1 remainder. |
+| Key testing | PRESENT | Test connection in the add and edit provider flow (ProviderProbe): GET /models first, a one-word completion as the fallback when the list route answers 404 or 405 or comes back empty, and a plain-words result either way. Models from a successful probe are tappable to fill the Model field. |
+| Vision support follows the model | NOT-YET | Phase 1 remainder. The live model lists carry model ids only, with no capability data, so there is nothing honest to follow yet. |
+| Custom cloud model IDs | PRESENT | The provider form (Add provider sheet, step 2) has a Model field, and the picker fills from live lists: models returned by a successful probe are tappable into the field, and the chat picker lists each provider's live-fetched models. |
+| Live catalog, prices, and Usage screen | PARTIAL | The live half is real: the model picker reads each configured provider's live /models list, with favourites and recents across sources. The catalog half is not: the models.dev catalog (Phase 1, step 5), prices, and cost tracking are still NOT-YET, and the Usage screen stays a settings slot with no phase in the plan. |
+| Thinking controls follow the model | SLOT | ThinkingPopup.java exists in the chat header flow, and remote reasoning is now separated and hidden by the stream session in core/16-cloud-brain (reasoning deltas and in-content think blocks both count as thought, never shown). Per model level tables, custom levels and CEL mapping do not exist. Owner: Phase 1. |
 | Dual planning | NOT-YET | Phase 1. Not a named step; closest owner is the provider system. |
-| Per chat models | NOT-YET | Phase 1, step 6 (picker and named settings). One active provider and model serve all chats today. |
+| Per chat models | NOT-YET | Phase 1 remainder. One active provider and model still serve all chats in 0.11.0, and the picker footer says so ("For all chats"). |
 | Fallback chains | NOT-YET | Phase 2 (the router). |
 | One provider list | PRESENT | ProviderCatalog.java is the one list behind both ProvidersActivity (settings) and ModelPickerSheet (in chat). Disable and reorder controls from their version do not exist. |
 | Favourites and Recents | PRESENT | ModelPickerSheet.java: All models, Recent and Favourites tabs, kept deliberately after drift entry C8 ruled the emulator capture incomplete against David's phone captures. |
 | Provider first picker | PRESENT | ModelPickerSheet.java (923 lines): opens on the active provider, searchable, with a Manage providers route. The Use model confirm staging from their version is not copied. |
-| Manage models (visibility) | SLOT | Model picker "Edit list" opens the slot labeled Phase 1. Per model visibility checkboxes do not exist. |
-| Reasoning indicators | NOT-YET | Phase 1. |
-| Custom provider headers | NOT-YET | Phase 1. |
-| Bulk provider actions | NOT-YET | Phase 1. No multi select in ProvidersActivity. |
-| Real context limits (server sized) | NOT-YET | Phase 1, step 3, with the context truth rules: the serving size wins. Today the local window (4096) is real and shown; a self hosted server's props endpoint is not read. |
+| Manage models (visibility) | SLOT | Model picker "Edit list" opens the slot labeled Phase 1. Per model visibility checkboxes do not exist; 0.11.0 did not change this row. |
+| Reasoning indicators | PARTIAL | A thought flag exists for remote streams: the stream session in core/16-cloud-brain marks reasoning as thought (separated, never shown). There is no per-model indicator surface in the UI. Owner: Phase 1 remainder. |
+| Custom provider headers | NOT-YET | Phase 1. No header fields exist on the provider form in 0.11.0. |
+| Bulk provider actions | NOT-YET | Phase 1. No multi select in ProvidersActivity; edit and delete are per provider in 0.11.0. |
+| Real context limits (server sized) | NOT-YET | Phase 1 remainder, with the context truth rules: the serving size wins. A remote window is shown only when it is known; the picker shows none rather than inventing one, and a server's props endpoint is not read. The local window (4096) stays real and shown. |
 
-Subtotal: 22 rows. 5 PRESENT, 4 SLOT, 13 NOT-YET.
+Subtotal: 22 rows. 8 PRESENT, 3 SLOT, 9 NOT-YET, 2 PARTIAL.
 
 ### 1.12 Voice and speech
 
@@ -344,7 +355,7 @@ Subtotal: 7 rows. 4 PRESENT, 1 SLOT, 2 NOT-YET.
 | Workspace tools trusted per item | NOT-YET | Phase 6 with Phase 7 approvals. No workspace tools exist. |
 | Repo Map | NOT-YET | Phase 5. Not a named HARNESS-PLAN step; closest owner is Phase 5 context assembly. |
 | Workspace ignore files | NOT-YET | Phase 6, with the workspace the file tools use. |
-| Context hygiene (secret redaction) | NOT-YET | Phase 5, step 4 (the armor line and provenance rules). No secret redactor crate exists in our tree yet; see Part 2. |
+| Context hygiene (secret redaction) | NOT-YET | Phase 5, step 4 (the armor line and provenance rules). One piece landed early with Phase 1: a redactor module inside core/16-cloud-brain scrubs provider secrets from diagnostics and errors (see Part 2). The armor line itself is still Phase 5. |
 | Optional root is explicit | NOT-YET | Phase 7 (the BLOCKED floor and ladder) with Phase 8 routes. |
 | Init and doctor commands | NOT-YET | Phase 10 (skills and slash command family) for /init; the doctor self test has no named phase. Closest owner: Phase 10. |
 
@@ -371,7 +382,7 @@ One row per numbered item in feature-map section 3.
 |---|---|---|
 | 1. Prompt improver | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
 | 2. Prompt cache policy | NOT-YET | Phase 1 (provider shaping family). |
-| 3. Keyless provider relay chain in detail | NOT-YET | Phase 1, step 4, with Phase 2 routing. Our free shelf is Kilo and Pollinations per HARNESS-PLAN; the OpenCode Zen relay hop is theirs, not in our plan. |
+| 3. Keyless provider relay chain in detail | PRESENT | For our shelf: Kilo and Pollinations are reached direct from the app in 0.11.0, with no relay hop in between. The OpenCode Zen relay hop in their chain is theirs, not ours, and is not built. Routing between providers is Phase 2. |
 | 4. Native C++ layer | PRESENT | Our equivalent is real but different in shape: llama.cpp behind core/04-inference FFI and app-core (libphoneagent.so), pinned commit, readelf swept. The PTY, ADB pairing and safetensors native pieces do not exist. |
 | 5. Editor is a bundled JavaScript engine | NOT-YET | Deliberate divergence, already noted in 1.6: ours will be native, not a port of their JavaScript engine. No editor exists today. |
 | 6. Bundled Mozilla CA bundle | NOT-YET | No phase in HARNESS-PLAN names it. No bundled CA store ships. |
@@ -382,16 +393,16 @@ One row per numbered item in feature-map section 3.
 | 11. Extra tools FEATURES.md never names | NOT-YET | Phase 6 (tools) and Phase 5 (subagent controls). Every one of these tools is also in Part 3. |
 | 12. Deferred tool loading | NOT-YET | Phase 6, step 1 (tools registered by family, schemas loaded per family; the budget depends on it). |
 | 13. A second Rumble file | NOT-YET | Structure note, not a feature: we have no Rumble code at all. See the AH Rumble slot in 1.13. |
-| 14. Provider debug log as an llm subpackage | SLOT | The surface is the "Provider request log" settings slot in 1.10. The subpackage structure question lands with Phase 1 provider work. |
+| 14. Provider debug log as an llm subpackage | SLOT | The surface is still the "Provider request log" settings slot in 1.10. The structure question is answered by 0.11.0: no separate debug subpackage was built. Provider diagnostics ride the existing diag and pulse channels, with secrets redacted. |
 | 15. GPU runtime as a separate repo module and CI | NOT-YET | No phase in HARNESS-PLAN names it. See GPU acceleration in 1.14. |
 | 16. Test weight (516 test files on their side) | PRESENT | Our discipline exists in smaller scale: every real crate carries tests (03-downloader has a tests folder; workspace cargo test is a Phase 0 gate), plus lint gates in shared/lint-gates. Parity of test volume is not claimed. |
 | 17. Learn guides as data files | SLOT | GuideActivity shows guides in app; the guides are not 22 per language JSON data files. English only. See Learn and tips in 1.10. |
 | 18. CodeGraph patches | NOT-YET | No phase in HARNESS-PLAN names CodeGraph. See 1.5. |
 
-Subtotal: 18 rows. 2 PRESENT, 2 SLOT, 14 NOT-YET.
+Subtotal: 18 rows. 3 PRESENT, 2 SLOT, 13 NOT-YET.
 
-Part 1 totals: 206 rows. 21 PRESENT, 42 SLOT, 143 NOT-YET,
-0 UNCLASSIFIED.
+Part 1 totals: 206 rows. 25 PRESENT, 41 SLOT, 138 NOT-YET,
+2 PARTIAL, 0 UNCLASSIFIED.
 
 ---
 
@@ -433,7 +444,7 @@ no structure carries that job today; the owning phase is named.
 | data/transfer/ | NOT-YET | No structure. FTP rows are slots with no phase. |
 | data/update/ | MAPPED | app-android Updater.java, UpdateReceiver.java, UpdatePrompt.java, plus app-core update_info.rs. |
 | github/ | NOT-YET | No crate yet. HARNESS-PLAN Phase 11 creates 19-connector-github; the crate does not exist in the tree today. |
-| llm/ including llm/debug/ | MAPPED | Split: stub crates core/16-cloud-brain and core/18-provider-router on the Rust side, and the working provider surface in the shell (Provider.java, ProviderCatalog.java, LocalProvider.java, ChatEngine.java). The debug subpackage is NOT-YET (Phase 1). |
+| llm/ including llm/debug/ | MAPPED | Split, as before, but the Rust half is real now: core/16-cloud-brain is a working crate in 0.11.0 (preset catalog, chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier, secret redactor, plaintext URL rule, /models parser), and the shell carries Provider.java, ProviderStore.java, KeyVault.java, ProviderPresets.java, RemoteProvider.java, LocalProvider.java and ChatEngine.java behind the Provider seam. core/18-provider-router is still a stub (Phase 2). The debug subpackage question is answered: none was built; provider diagnostics ride the existing diag and pulse channels. |
 | local/ | MAPPED | core/02-model-store, core/03-downloader, core/04-inference, app-core chooser.rs, shell ModelCatalog.java, UserModels.java and OnboardingActivity. |
 | plugins/ | NOT-YET | No structure, no named phase. Closest owner: Phase 12. |
 | reminders/ | NOT-YET | No structure. Owner: Phase 6, step 3. |
@@ -493,7 +504,7 @@ job, not by name. That numbering difference is divergence note 3.
 | core-bridge | MAPPED | app-core (bridge_jni.rs, core_jni.rs, download_jni.rs, threads_jni.rs): the one JNI seam, following the same job. |
 | core-config | MAPPED | core/01-config (real: settings.rs, store.rs). |
 | core-diag | MAPPED | shared/diagnostics plus shared/telemetry (real: step log, crash marker, pulse sender to our own collector only). |
-| secret-redactor | NOT-YET | No crate exists. The build plan renumbers this as its crate 03; in HARNESS-PLAN terms the armor and hygiene work lands with Phase 5, step 4. |
+| secret-redactor | NOT-YET | No separate crate exists. A redactor module now lives inside core/16-cloud-brain (redact.rs, landed with Phase 1 in 0.11.0) and scrubs provider secrets out of diagnostics and error text. A standalone crate, and the Phase 5 armor and hygiene work this row was counted under, are still not built. |
 | net-guard | NOT-YET | No crate exists. Build plan crate 04; HARNESS-PLAN owner: Phase 6, step 2 (read-url address validation). |
 | text-diff | NOT-YET | No crate. Owner: Phase 6 (patch and fuzzy edit inside the file tools). |
 | text-search | NOT-YET | No crate. Owner: Phase 6. |
@@ -501,7 +512,7 @@ job, not by name. That numbering difference is divergence note 3.
 | repo-map | NOT-YET | No crate. Owner: Phase 5. |
 | memory-core | NOT-YET | Stub crate core/14-memory. Owner: Phase 9. |
 | backup-core | NOT-YET | No crate, no phase in HARNESS-PLAN. The Backups settings row is a slot. |
-| provider-core | NOT-YET | Stub crates core/16-cloud-brain and core/18-provider-router, plus the working shell provider surface. Owner: Phase 1 and Phase 2. Counted NOT-YET as a crate, because the Rust crate is a stub and the working code is shell side. |
+| provider-core | MAPPED | core/16-cloud-brain is a real crate in 0.11.0 (see the llm/ row in 2.1), working behind the Provider seam with the shell provider surface. core/18-provider-router stays a stub; the router half is Phase 2. |
 | skill-plugin-core | NOT-YET | Stub crate core/13-skills. Owner: Phase 10; plugins have no phase. |
 | agent-core | NOT-YET | Stub crate core/07-agent-loop. Owner: Phase 5. |
 | workspace-core | NOT-YET | No crate. Owners: Phase 5 and Phase 6. |
@@ -509,12 +520,12 @@ job, not by name. That numbering difference is divergence note 3.
 | terminal-core | NOT-YET | No crate. Owner: Phase 6 family. |
 | local-models-core | MAPPED | core/02-model-store plus core/03-downloader plus app-core chooser.rs (real). The llama.cpp engine stays C++ behind core/04-inference, exactly as this grid prescribes. |
 
-Subtotal: 18 rows. 4 MAPPED, 14 NOT-YET.
+Subtotal: 18 rows. 5 MAPPED, 13 NOT-YET.
 
 Part 2 totals: the task asks for modules mapped / not-yet across
 both breakdowns. Section 2.1 has 57 rows (18 mapped, 39 not-yet)
-and section 2.2 has 18 rows (4 mapped, 14 not-yet). Combined that
-is 75 rows, 22 mapped and 53 not-yet. The two breakdowns overlap
+and section 2.2 has 18 rows (5 mapped, 13 not-yet). Combined that
+is 75 rows, 23 mapped and 52 not-yet. The two breakdowns overlap
 in job, so the combined number double counts some jobs (repo-map
 appears in both, for example). That overlap is theirs and the
 architecture plan's, not an error in the mapping.

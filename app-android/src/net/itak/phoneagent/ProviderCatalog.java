@@ -19,6 +19,7 @@ public final class ProviderCatalog {
     public static final int KIND_LOCAL = 1;
     public static final int KIND_COUNT = 2;
     public static final int KIND_CUSTOM = 3;
+    public static final int KIND_FREE = 4;
 
     /** One catalog row. */
     public static final class Entry {
@@ -47,6 +48,8 @@ public final class ProviderCatalog {
                         ? " model" : " models");
                 case KIND_CUSTOM:
                     return "Connect any compatible API or local server";
+                case KIND_FREE:
+                    return "Free \u00B7 no key needed";
                 case KIND_KEY:
                 default:
                     return "API key required";
@@ -76,8 +79,11 @@ public final class ProviderCatalog {
     /** Sheet step 1, first block: the featured rows, in order. */
     public static List<Entry> featured() {
         List<Entry> out = new ArrayList<>();
+        out.add(new Entry("AlphaFlux server door", "A", KIND_KEY, 0, false));
         out.add(new Entry("A2Agent", "A", KIND_KEY, 0, true));
         out.add(new Entry("Custom endpoint", "", KIND_CUSTOM, 0, false));
+        out.add(new Entry("Kilo", "K", KIND_FREE, 0, false));
+        out.add(new Entry("Pollinations", "P", KIND_FREE, 0, false));
         return out;
     }
 

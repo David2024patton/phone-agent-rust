@@ -138,6 +138,37 @@ pub struct Settings {
     /// Telemetry pulse read timeout, in milliseconds.
     /// Java: `setReadTimeout(5000)` in `Telemetry`.
     pub pulse_read_timeout_ms: u64,
+
+    /// Cloud provider: HTTP connect timeout for a chat or probe
+    /// request to an OpenAI-compatible endpoint, in milliseconds.
+    /// Java: read through `Core.nativeProviderConfigJson` by the
+    /// provider client in the shell.
+    pub provider_connect_timeout_ms: u64,
+    /// Cloud provider: HTTP read timeout for a chat request, in
+    /// milliseconds. Long on purpose: a slow first token on a
+    /// free door is normal, not a hang.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_read_timeout_ms: u64,
+    /// Cloud provider: HTTP timeout for a connection probe (the
+    /// short test request that checks a door answers), in
+    /// milliseconds. Java: read through
+    /// `Core.nativeProviderConfigJson`.
+    pub provider_probe_timeout_ms: u64,
+    /// Cloud provider: token cap on a connection probe reply, so
+    /// a probe costs almost nothing.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_probe_max_tokens: u32,
+    /// Cloud provider: how long a streaming reply may sit silent
+    /// (no chunk at all) before the stream counts as stalled, in
+    /// milliseconds. Java: read through
+    /// `Core.nativeProviderConfigJson`.
+    pub provider_stream_idle_timeout_ms: u64,
+    /// Data classes that must never leave the phone for a cloud
+    /// provider. Named data only this phase: nothing reads this
+    /// list yet, and enforcement lands with the later phases
+    /// that route work off the device. Java: the provider
+    /// settings surface reads the class names from here.
+    pub never_offload_classes: Vec<String>,
 }
 
 impl Default for Settings {
@@ -207,6 +238,13 @@ impl Default for Settings {
 
             pulse_connect_timeout_ms: 5000,
             pulse_read_timeout_ms: 5000,
+
+            provider_connect_timeout_ms: 20_000,
+            provider_read_timeout_ms: 120_000,
+            provider_probe_timeout_ms: 20_000,
+            provider_probe_max_tokens: 16,
+            provider_stream_idle_timeout_ms: 120_000,
+            never_offload_classes: vec!["private".to_owned()],
         }
     }
 }
@@ -306,5 +344,16 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.pulse_connect_timeout_ms, 5000);
         assert_eq!(s.pulse_read_timeout_ms, 5000);
+    }
+
+    #[test]
+    fn provider_defaults_match_phase1_spec() {
+        let s = Settings::default();
+        assert_eq!(s.provider_connect_timeout_ms, 20_000);
+        assert_eq!(s.provider_read_timeout_ms, 120_000);
+        assert_eq!(s.provider_probe_timeout_ms, 20_000);
+        assert_eq!(s.provider_probe_max_tokens, 16);
+        assert_eq!(s.provider_stream_idle_timeout_ms, 120_000);
+        assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
     }
 }

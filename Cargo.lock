@@ -369,6 +369,7 @@ version = "0.1.0"
 dependencies = [
  "jni",
  "libc",
+ "pa-cloud-brain",
  "pa-config",
  "pa-diagnostics",
  "pa-downloader",
@@ -386,6 +387,11 @@ version = "0.1.0"
 [[package]]
 name = "pa-cloud-brain"
 version = "0.1.0"
+dependencies = [
+ "pa-inference",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pa-config"

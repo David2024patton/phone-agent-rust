@@ -72,4 +72,26 @@ public final class Core {
     public static native String nativeFetchUpdateInfo(int currentVersionCode);
     public static native String nativeDownloadUpdate(String apkUrl,
         long expectedBytes, ProgressCallback cb);
+    /** External provider data layer (see ProviderPresets,
+     *  ProviderStore, KeyVault): preset and config JSON, request
+     *  building, streaming decode, model list parsing, error
+     *  classification, secret redaction, and base URL checks. All
+     *  provider logic lives in Rust; the Java side only moves
+     *  strings and bytes across this seam. */
+    public static native String nativeProviderPresetsJson();
+    public static native String nativeProviderConfigJson();
+    public static native String nativeProviderBuildRequestJson(
+        String messagesJson, String model, int maxTokens);
+    public static native long nativeProviderStreamNew();
+    public static native String nativeProviderStreamFeed(long handle,
+        byte[] chunk);
+    public static native boolean nativeProviderStreamThought(long handle);
+    public static native String nativeProviderStreamUsageJson(long handle);
+    public static native String nativeProviderStreamFinish(long handle);
+    public static native void nativeProviderStreamFree(long handle);
+    public static native String nativeProviderModelsJson(String body);
+    public static native String nativeProviderClassifyJson(int status,
+        String body);
+    public static native String nativeRedact(String text, String secret);
+    public static native String nativeProviderUrlCheckJson(String baseUrl);
 }

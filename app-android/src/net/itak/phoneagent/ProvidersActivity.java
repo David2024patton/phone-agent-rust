@@ -21,12 +21,14 @@ import java.util.Locale;
  * the Add provider sheet, the provider search field, the Show
  * disabled chip and Search all models link, the helper text, and
  * one card per provider from ProviderCatalog (today the built-in
- * Harness card). Provider counts come from the catalog, switch and
- * chip states from ProviderSettings. Connecting providers is
- * Phase 1, so the links and card actions open labeled slot pages
- * naming that phase; local model downloads live on their own
- * screen and are not provider rows. All colors and sizes come
- * from UiTheme.
+ * Harness card), plus a Your providers section listing the real
+ * saved records from ProviderStore; tapping one opens the edit
+ * form. Provider counts come from the catalog, switch and chip
+ * states from ProviderSettings. Proxy support, bulk selection,
+ * and cross provider model search are not built yet, so those
+ * links open slot pages that say so plainly; local model
+ * downloads live on their own screen and are not provider rows.
+ * All colors and sizes come from UiTheme.
  */
 public class ProvidersActivity extends Activity {
 
@@ -34,6 +36,7 @@ public class ProvidersActivity extends Activity {
     private static final int TILE_RADIUS = 12;
 
     private LinearLayout harnessCard;
+    private LinearLayout yourBox;
     private TextView showDisabledChip;
     private String query = "";
 
@@ -55,7 +58,8 @@ public class ProvidersActivity extends Activity {
         root.addView(topBar());
         root.addView(withGap(linkRow()));
         Button add = UiTheme.primaryButton(this, "+ Add provider");
-        add.setOnClickListener(v -> AddProviderSheet.show(this));
+        add.setOnClickListener(v -> AddProviderSheet.show(this,
+            this::rebuildYourProviders));
         root.addView(withGap(add));
         root.addView(withGap(searchField()));
         root.addView(withGap(filterRow()));
@@ -69,9 +73,102 @@ public class ProvidersActivity extends Activity {
 
         harnessCard = harnessCard();
         root.addView(withGap(harnessCard));
+
+        TextView yourHeader = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        yourHeader.setText("Your providers");
+        root.addView(withGap(yourHeader));
+        yourBox = new LinearLayout(this);
+        yourBox.setOrientation(LinearLayout.VERTICAL);
+        root.addView(yourBox);
+        rebuildYourProviders();
         applyFilters();
 
         setContentView(scroll);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        rebuildYourProviders();
+    }
+
+    // The saved providers, read live from ProviderStore. Each row
+    // shows the name, the host only, an Active badge when it is
+    // the active provider, and its key state; a tap opens the
+    // edit form and the list rebuilds when the form finishes.
+    private void rebuildYourProviders() {
+        if (yourBox == null) return;
+        yourBox.removeAllViews();
+        String q = query.trim().toLowerCase(Locale.US);
+        String activeId = ProviderStore.activeId(this);
+        int shown = 0;
+        for (final ProviderStore.Record rec : ProviderStore.list(this)) {
+            if (!q.isEmpty()
+                    && !rec.name.toLowerCase(Locale.US).contains(q)
+                    && !ProviderForm.hostOnly(rec.baseUrl)
+                        .toLowerCase(Locale.US).contains(q)) {
+                continue;
+            }
+            if (!rec.enabled && !ProviderSettings.showDisabled(this)) {
+                continue;
+            }
+            yourBox.addView(yourProviderCard(rec,
+                rec.id != null && rec.id.equals(activeId)));
+            shown++;
+        }
+        if (shown == 0) {
+            TextView empty = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            empty.setText(q.isEmpty()
+                ? "No providers added yet. Use Add provider to "
+                    + "connect one."
+                : "No saved providers match your search.");
+            empty.setLineSpacing(0, 1.3f);
+            yourBox.addView(empty);
+        }
+    }
+
+    private LinearLayout yourProviderCard(
+            final ProviderStore.Record rec, boolean active) {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(0, 0, 0, UiTheme.dp(this, UiTheme.GAP));
+        card.setLayoutParams(clp);
+
+        LinearLayout nameRow = new LinearLayout(this);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        name.setText(rec.name);
+        nameRow.addView(name);
+        if (active) {
+            TextView badge = UiTheme.badge(this, "Active");
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            blp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+            badge.setLayoutParams(blp);
+            nameRow.addView(badge);
+        }
+        card.addView(nameRow);
+
+        TextView host = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        host.setText(ProviderForm.hostOnly(rec.baseUrl));
+        card.addView(host);
+
+        TextView keyState = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        keyState.setText(rec.hasKey ? "Key saved" : "No key");
+        card.addView(keyState);
+
+        card.setOnClickListener(v -> AddProviderSheet.showEdit(this,
+            rec, this::rebuildYourProviders));
+        return card;
     }
 
     // Header: drawn back arrow, title, and the subtitle under it.
@@ -103,23 +200,26 @@ public class ProvidersActivity extends Activity {
         return top;
     }
 
-    // First row under the header: two Phase 1 slot links.
+    // First row under the header: two slot links for controls
+    // that are not built yet.
     private LinearLayout linkRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView proxy = link("Global proxy");
         proxy.setOnClickListener(v -> SlotActivity.open(this,
-            "Global proxy", "Phase 1",
-            "One proxy for every provider connection arrives with "
-                + "the provider system in Phase 1."));
+            "Global proxy", "Not built yet",
+            "Proxy support is not built yet. Provider connections "
+                + "go direct today; a single proxy for every "
+                + "connection arrives in a later phase."));
         row.addView(proxy, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView select = link("Select providers");
         select.setOnClickListener(v -> SlotActivity.open(this,
-            "Select providers", "Phase 1",
-            "Multi select for the provider list arrives with the "
-                + "provider system in Phase 1."));
+            "Select providers", "Not built yet",
+            "Bulk actions on the provider list are not built yet. "
+                + "Providers are added and edited one at a time "
+                + "today; multi select arrives in a later phase."));
         row.addView(select);
         return row;
     }
@@ -167,7 +267,7 @@ public class ProvidersActivity extends Activity {
     }
 
     // Show disabled chip (state is a named setting) and the Search
-    // all models Phase 1 slot link.
+    // all models slot link (cross provider search is not built).
     private LinearLayout filterRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -196,9 +296,10 @@ public class ProvidersActivity extends Activity {
         alp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
         all.setLayoutParams(alp);
         all.setOnClickListener(x -> SlotActivity.open(this,
-            "Search all models", "Phase 1",
-            "Searching every model across providers arrives with "
-                + "the provider system in Phase 1."));
+            "Search all models", "Not built yet",
+            "Searching every model across providers is not built "
+                + "yet. Today each provider is tested on its own "
+                + "form, which lists the models it offers."));
         row.addView(all);
         return row;
     }
@@ -223,6 +324,7 @@ public class ProvidersActivity extends Activity {
             && (ProviderSettings.harnessEnabled(this)
                 || ProviderSettings.showDisabled(this));
         harnessCard.setVisibility(visible ? View.VISIBLE : View.GONE);
+        rebuildYourProviders();
     }
 
     // The built-in provider card: identity row with overflow, then
@@ -305,9 +407,10 @@ public class ProvidersActivity extends Activity {
 
         TextView manage = link("Manage models");
         manage.setOnClickListener(v -> SlotActivity.open(this,
-            "Manage models", "Phase 1",
-            "Choosing which of a provider's models are on arrives "
-                + "with the provider system in Phase 1."));
+            "Manage models", "Not built yet",
+            "Choosing which of a provider's models are on is not "
+                + "built yet. A provider's models are listed when "
+                + "you test its connection on the add or edit form."));
         footer.addView(manage);
         card.addView(footer);
 

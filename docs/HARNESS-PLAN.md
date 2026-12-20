@@ -1203,6 +1203,45 @@ guide carries them as an autopsy report, not as a citation.
   telemetry toggles. Everything else is a labeled slot
   naming the phase that will fill it, never a fake working
   control.
+- **Phase 1 landed in 0.11.0** (2026-12-20): the provider
+  system is real. Its shape is the one this guide set: a
+  Rust core (core/16-cloud-brain: preset catalog,
+  chat-completions request builder, incremental SSE parser,
+  stream session reusing the byte-safe ThinkFilter, HTTP
+  error classifier, secret redactor, plaintext URL rule,
+  /models parser) and a Java shell (ProviderStore,
+  KeyVault, ProviderPresets, ProviderProbe, RemoteProvider)
+  behind the existing Provider seam. Presets shipped: the
+  AlphaFlux server door (public https door, tailnet
+  alternate, key required), Custom endpoint, Ollama, LM
+  Studio, Kilo free, and Pollinations free, plus six
+  custom-style services with editable default bases and
+  required keys (OpenRouter, OpenAI, Groq, DeepSeek,
+  Together, Mistral). Keys sit in Keystore-wrapped
+  app-private storage (AES-GCM); if the wrap itself fails
+  the key falls back to app-private prefs with a marker
+  and a diag line, recorded in DRIFT-0.11.0.md. The
+  plaintext rule landed as planned: https required, http
+  only for localhost or tailnet 100.64/10 with a warning,
+  enforced in the Rust URL rule; the manifest's cleartext
+  flag only makes those doors reachable at the socket
+  level. Deliberately left: Anthropic and Gemini native
+  shapes, OpenAI (Responses) as anything but a slot, the
+  models.dev catalog with prices and cost tracking, per
+  chat models, key pools and proxy, custom headers, and
+  server-sized context windows. The router is Phase 2,
+  untouched: a failed remote turn is stated plainly and a
+  pop-up offers the on-device model, with no silent swap.
+  Live proof before the build, from the VM: the server
+  door answers 401 with an OpenAI-shaped auth error (door
+  reachable, key gate real), Kilo keyless answered /models
+  and completed a streamed kilo-auto/free reply end to end
+  (that stream is now the crate's test fixture), and
+  Pollinations answered /models while its completion alias
+  was refused upstream with a 400, their fault, recorded
+  honestly. Nothing in 0.11.0 is device-verified yet;
+  David's phone is the first on-device check. Full record:
+  docs/DRIFT-0.11.0.md.
 
 ### Open (David's calls, with the trade in one line each)
 

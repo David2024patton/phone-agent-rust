@@ -531,9 +531,11 @@ public class SettingsActivity extends Activity {
                 + "errors and streaming responses.",
             () -> SlotActivity.open(this, "Provider request log",
                 NO_PHASE,
-                "Capturing what is sent to providers is not in "
-                    + "the plan yet. Today chats run on this "
-                    + "phone, so nothing is sent to a provider.")));
+                "The provider request log surface is not built "
+                    + "yet. Provider requests are written to the "
+                    + "on-device diagnostics with secrets "
+                    + "redacted, and the Share debug log row below "
+                    + "sends that log.")));
         help.rows.add(new RowData(R.drawable.ic_check,
             "Setup guide",
             "Revisit the app setup steps",

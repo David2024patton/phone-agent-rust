@@ -120,14 +120,25 @@ public class MainActivity extends Activity {
     private final ModelPickerSheet.Callback pickerCallback =
         new ModelPickerSheet.Callback() {
             @Override public void onPick(ModelEntry e) {
-                UiSettings.pushRecent(MainActivity.this, e.fileName);
-                saveSelection(e.fileName);
+                // Recents and the saved selection key on the file
+                // name for a local model. A remote pick has no file
+                // name: its recent keys on the entry id, and the
+                // saved local selection stays untouched, so it
+                // still names the last local model for the failure
+                // fallback and the local restore.
+                UiSettings.pushRecent(MainActivity.this,
+                    e.isRemote() ? e.id : e.fileName);
+                if (!e.isRemote()) saveSelection(e.fileName);
                 selected = e;
                 if (runner != null) runner.setSelected(e);
                 refreshHeader();
-                if (!e.fileName.equals(engine.currentFile())) {
+                if (engine.current() == null
+                        || !e.id.equals(engine.current().id)) {
                     loadStarted = true;
-                    setStatus("Model on phone (" + e.title + "). Loading it...");
+                    setStatus(e.isRemote()
+                        ? "Loading " + e.title + " from "
+                            + e.providerName + "..."
+                        : "Model on phone (" + e.title + "). Loading it...");
                     startEngineLoad();
                 }
             }
@@ -170,14 +181,21 @@ public class MainActivity extends Activity {
                 String title = selected != null ? selected.title : "Unknown model";
                 ChatLog.MetaInfo info = new ChatLog.MetaInfo();
                 info.timeLine = secs + "s" + META_SEPARATOR + finish;
-                info.modelLine = title;
+                // A remote turn names its provider on the meta
+                // line; a local turn keeps the title alone, as
+                // before.
+                info.modelLine = selected != null && selected.isRemote()
+                    && !selected.providerName.isEmpty()
+                    ? title + META_SEPARATOR + selected.providerName
+                    : title;
                 info.detail = replyDetail(title, finish,
-                    "Took " + secs + "s", finalText);
+                    "Took " + secs + "s", finalText, selected);
                 info.pillLine = "Took " + secs + "s";
                 info.copyText = finalText;
                 chatLog.addMeta(info);
                 setStatus(READY_TEXT);
                 refreshSendEnabled();
+                if (!ok) maybeOfferLocalFallback();
             });
         }
         @Override public void onPhase(final int phase) {
@@ -301,17 +319,14 @@ public class MainActivity extends Activity {
         runner = new ChatRunner(this, engine, thread, selected, runnerUi);
         if (thread != null) renderThread(thread);
 
-        // A complete model on the phone, or a partial one to
-        // resume, means the app goes straight to work. Anything
-        // else is a first run: hand over to the onboarding flow.
-        if (hasCompleteModel() || hasPartialModel()) {
-            enterFromState(false);
-        } else {
-            selected = null;
-            if (runner != null) runner.setSelected(null);
-            refreshHeader();
-            dlBtn.setVisibility(View.GONE);
-            launchOnboarding(false);
+        // A stored remote selection restores first when its
+        // provider record still exists. Otherwise the local entry
+        // state decides, exactly as before: a complete model on
+        // the phone, or a partial one to resume, means the app
+        // goes straight to work, and anything else is a first
+        // run handed to the onboarding flow.
+        if (!tryRemoteRestore()) {
+            enterLocalFromState();
         }
 
         dlBtn.setOnClickListener(v -> startDownload());
@@ -414,12 +429,22 @@ public class MainActivity extends Activity {
 
     private void refreshHeader() {
         if (modelName == null) return;
-        modelName.setText(selected == null ? "No model" : selected.title);
+        if (selected == null) {
+            modelName.setText("No model");
+        } else if (selected.isRemote()
+                && !selected.providerName.isEmpty()) {
+            // The chip shows the remote model id and its provider.
+            modelName.setText(selected.title + META_SEPARATOR
+                + selected.providerName);
+        } else {
+            modelName.setText(selected.title);
+        }
     }
 
     private void openPicker() {
         ModelPickerSheet.show(this, models,
-            selected == null ? "" : selected.fileName, pickerCallback);
+            selected == null ? "" : selected.fileName, selected,
+            pickerCallback);
     }
 
     // ---- Composer ------------------------------------------------------
@@ -522,20 +547,49 @@ public class MainActivity extends Activity {
      */
     private String replyDetail(String title, String finish,
                                String tookLine, String replyText) {
+        return replyDetail(title, finish, tookLine, replyText, null);
+    }
+
+    /**
+     * The reply details for one entry. A local entry (or a
+     * restored thread, which passes no entry) reads exactly as
+     * before. A remote entry reports only what its provider
+     * actually carries: the context window is the entry's own
+     * when it is known and "not reported" when it is not (remote
+     * entries carry 0 for unknown), never the local engine's
+     * window, and the token estimate note names the provider
+     * instead of the local engine.
+     */
+    private String replyDetail(String title, String finish,
+                               String tookLine, String replyText,
+                               ModelEntry entry) {
         long estTokens = (replyText == null ? 0 : replyText.length())
             / CHARS_PER_TOKEN_ESTIMATE;
+        boolean remote = entry != null && entry.isRemote();
         StringBuilder sb = new StringBuilder(title);
         sb.append("\nFinished ").append(finish);
         if (tookLine != null) sb.append("\n").append(tookLine);
-        sb.append("\nContext window: ")
-            .append(String.format(Locale.US, "%,d",
-                LocalProvider.CTX_TOKENS))
-            .append(" tokens");
+        if (remote && entry.contextTokens > 0) {
+            sb.append("\nContext window: ")
+                .append(String.format(Locale.US, "%,d",
+                    entry.contextTokens))
+                .append(" tokens");
+        } else if (remote) {
+            sb.append("\nContext window: not reported by this provider");
+        } else {
+            sb.append("\nContext window: ")
+                .append(String.format(Locale.US, "%,d",
+                    LocalProvider.CTX_TOKENS))
+                .append(" tokens");
+        }
         sb.append("\nReply tokens: about ").append(estTokens)
             .append(" (estimated from text length, about ")
             .append(CHARS_PER_TOKEN_ESTIMATE)
-            .append(" characters per token. The local engine does")
-            .append(" not report its own count.)");
+            .append(remote
+                ? " characters per token. The provider does"
+                    + " not report its own count.)"
+                : " characters per token. The local engine does"
+                    + " not report its own count.)");
         return sb.toString();
     }
 
@@ -601,6 +655,77 @@ public class MainActivity extends Activity {
     private void saveSelection(String fileName) {
         getPreferences(MODE_PRIVATE).edit()
             .putString("model_file", fileName).apply();
+    }
+
+    /** The local entry state resolution used at launch when no
+     *  remote selection restores (and as its fallback). */
+    private void enterLocalFromState() {
+        if (hasCompleteModel() || hasPartialModel()) {
+            enterFromState(false);
+        } else {
+            selected = null;
+            if (runner != null) runner.setSelected(null);
+            refreshHeader();
+            dlBtn.setVisibility(View.GONE);
+            launchOnboarding(false);
+        }
+    }
+
+    /**
+     * Restores the stored remote selection at launch. Returns
+     * true when a remote entry is loading (or its model list
+     * fetch is running) and the caller must not run the local
+     * entry flow. The model is the stored active model, else the
+     * record's default model; when both are empty, the first
+     * model from a background fetch is used, and a failed or
+     * empty fetch falls back to the local entry flow exactly as
+     * if no remote selection existed. False when there is no
+     * active provider or its record is gone.
+     */
+    private boolean tryRemoteRestore() {
+        String activeId = ProviderStore.activeId(this);
+        if (activeId == null || activeId.isEmpty()) return false;
+        final ProviderStore.Record rec = ProviderStore.get(this, activeId);
+        if (rec == null) return false;
+        String modelId = ProviderStore.activeModel(this);
+        if (modelId == null || modelId.isEmpty()) {
+            modelId = rec.defaultModel == null ? "" : rec.defaultModel;
+        }
+        if (!modelId.isEmpty()) {
+            beginRemoteRestore(ModelCatalog.remoteEntry(rec, modelId));
+            return true;
+        }
+        ModelCatalog.fetchRemoteModels(this, rec,
+            new ModelCatalog.RemoteModelsCallback() {
+                @Override public void onModels(
+                        final List<ModelEntry> entries) {
+                    runOnUiThread(() -> {
+                        if (!entries.isEmpty()) {
+                            beginRemoteRestore(entries.get(0));
+                        } else {
+                            enterLocalFromState();
+                        }
+                    });
+                }
+                @Override public void onError(String reason) {
+                    diag("remote restore fetch failed: " + reason);
+                    runOnUiThread(() -> enterLocalFromState());
+                }
+            });
+        return true;
+    }
+
+    /** Selects a restored remote entry and loads it. */
+    private void beginRemoteRestore(ModelEntry entry) {
+        selected = entry;
+        if (runner != null) runner.setSelected(entry);
+        refreshHeader();
+        dlBtn.setVisibility(View.GONE);
+        chooseBtn.setVisibility(View.GONE);
+        loadStarted = true;
+        setStatus("Loading " + entry.title + " from "
+            + entry.providerName + "...");
+        startEngineLoad();
     }
 
     private boolean hasCompleteModel() {
@@ -736,12 +861,81 @@ public class MainActivity extends Activity {
 
     private void startEngineLoad() {
         if (selected == null) return;
-        engine.loadModel(this, selected, ok -> runOnUiThread(() -> {
+        engine.loadEntry(this, selected, ok -> runOnUiThread(() -> {
             modelReady = ok;
             refreshHeader();
             refreshSendEnabled();
             setStatus(ok ? READY_TEXT : "Model failed to load.");
         }));
+    }
+
+    // ---- Remote failure fallback --------------------------------------------
+
+    /**
+     * After a failed remote turn, offers the on-device model in a
+     * plain-words popup (never a small inline line). Called once
+     * from the reply-done path, so it shows at most once per
+     * failed turn. It stays quiet unless the current entry is
+     * remote and the engine kept a plain failure message for the
+     * turn. Runs on the UI thread (the reply-done callback posts
+     * there before calling this).
+     */
+    private void maybeOfferLocalFallback() {
+        if (selected == null || !selected.isRemote()) return;
+        String failure = engine.lastFailureMessage();
+        if (failure == null || failure.isEmpty()) return;
+        final ModelEntry local = bestLocalEntry();
+        String useLabel = local != null
+            ? "Use the on-device model" : "Choose a model";
+        new AlertDialog.Builder(this)
+            .setTitle("Provider could not answer")
+            .setMessage(failure)
+            .setPositiveButton(useLabel, (d, w) -> {
+                if (local == null) {
+                    openPicker();
+                    return;
+                }
+                // The user picked the on-device model over the
+                // remote one: the remote active selection goes,
+                // so the next launch restores this local pick.
+                ProviderStore.clearActive(MainActivity.this);
+                UiSettings.pushRecent(MainActivity.this, local.fileName);
+                saveSelection(local.fileName);
+                selected = local;
+                if (runner != null) runner.setSelected(local);
+                refreshHeader();
+                loadStarted = true;
+                setStatus("Model on phone (" + local.title
+                    + "). Loading it...");
+                startEngineLoad();
+            })
+            .setNegativeButton("Stay", null)
+            .show();
+    }
+
+    /**
+     * The local entry the failure offer would switch to: the last
+     * local selection when its file is fully on the phone, else
+     * the chooser's recommended model when that one is downloaded.
+     * Null when no local model is downloaded.
+     */
+    private ModelEntry bestLocalEntry() {
+        String saved = getPreferences(MODE_PRIVATE)
+            .getString("model_file", null);
+        if (saved != null) {
+            for (ModelEntry e : models) {
+                if (saved.equals(e.fileName)
+                        && ModelCatalog.isDownloaded(this, e)) {
+                    return e;
+                }
+            }
+        }
+        for (ModelEntry e : models) {
+            if (e.recommended && ModelCatalog.isDownloaded(this, e)) {
+                return e;
+            }
+        }
+        return null;
     }
 
     // ---- Thinking animation ---------------------------------------------------

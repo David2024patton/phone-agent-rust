@@ -15,7 +15,10 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -86,6 +89,10 @@ public final class ModelPickerSheet {
         Activity act;
         List<ModelEntry> models;
         String currentFile;
+        /** The current entry itself, when the caller has it: the
+         *  only way a remote current model (empty file name) can
+         *  be recognised for the check mark and the footer. */
+        ModelEntry currentEntry;
         Callback cb;
         Dialog dialog;
         boolean fromProviders;
@@ -96,12 +103,34 @@ public final class ModelPickerSheet {
         int tab = TAB_ALL;
         boolean showAll;
         boolean thinkingOnly;
+        /** Enabled configured providers, one remote section each. */
+        List<ProviderStore.Record> providers =
+            new ArrayList<ProviderStore.Record>();
+        /** Remote fetch cache for this sheet instance only, keyed
+         *  by provider record id. */
+        Map<String, List<ModelEntry>> remoteModels =
+            new HashMap<String, List<ModelEntry>>();
+        Map<String, String> remoteErrors =
+            new HashMap<String, String>();
+        Set<String> remoteLoading = new HashSet<String>();
+        Set<String> remoteDone = new HashSet<String>();
     }
 
     /** Chat entry point: scope chip shown, footer "For all chats". */
     public static void show(Activity act, List<ModelEntry> models,
                             String currentFile, Callback cb) {
         show(act, models, currentFile, cb, false);
+    }
+
+    /**
+     * Chat entry point that also hands over the current entry, so
+     * a remote current model is recognised by its entry id (its
+     * file name is empty and cannot key the check mark).
+     */
+    public static void show(Activity act, List<ModelEntry> models,
+                            String currentFile, ModelEntry currentEntry,
+                            Callback cb) {
+        show(act, models, currentFile, cb, false, currentEntry);
     }
 
     /**
@@ -112,12 +141,23 @@ public final class ModelPickerSheet {
     public static void show(Activity act, List<ModelEntry> models,
                             String currentFile, Callback cb,
                             boolean fromProviders) {
+        show(act, models, currentFile, cb, fromProviders, null);
+    }
+
+    private static void show(Activity act, List<ModelEntry> models,
+                            String currentFile, Callback cb,
+                            boolean fromProviders,
+                            ModelEntry currentEntry) {
         final State st = new State();
         st.act = act;
         st.models = models;
         st.currentFile = currentFile == null ? "" : currentFile;
+        st.currentEntry = currentEntry;
         st.cb = cb;
         st.fromProviders = fromProviders;
+        for (ProviderStore.Record rec : ProviderStore.list(act)) {
+            if (rec.enabled) st.providers.add(rec);
+        }
 
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -151,6 +191,69 @@ public final class ModelPickerSheet {
         root.addView(footer(st), gapTop(act));
 
         st.dialog = SheetUi.bottomSheet(act, root);
+        rebuild(st);
+        // Remote sections fetch on sheet open, once per provider
+        // for this sheet instance; the rows fill in as each reply
+        // lands, and a failed fetch becomes one muted row in its
+        // section instead of an empty section.
+        for (ProviderStore.Record rec : st.providers) {
+            startRemoteFetch(st, rec);
+        }
+    }
+
+    /**
+     * Starts one provider's model list fetch unless this sheet
+     * already has it running or done. The result lands in the
+     * per-instance cache and re-renders the sheet on the UI
+     * thread; a failure stores its plain-words reason instead.
+     */
+    private static void startRemoteFetch(final State st,
+                                         final ProviderStore.Record rec) {
+        if (st.remoteLoading.contains(rec.id)
+                || st.remoteDone.contains(rec.id)) {
+            return;
+        }
+        st.remoteLoading.add(rec.id);
+        st.remoteErrors.remove(rec.id);
+        ModelCatalog.fetchRemoteModels(st.act, rec,
+            new ModelCatalog.RemoteModelsCallback() {
+                @Override public void onModels(
+                        final List<ModelEntry> entries) {
+                    st.act.runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            st.remoteLoading.remove(rec.id);
+                            st.remoteDone.add(rec.id);
+                            st.remoteModels.put(rec.id, entries);
+                            if (st.dialog != null
+                                    && st.dialog.isShowing()) {
+                                rebuild(st);
+                            }
+                        }
+                    });
+                }
+                @Override public void onError(final String reason) {
+                    st.act.runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            st.remoteLoading.remove(rec.id);
+                            st.remoteDone.add(rec.id);
+                            st.remoteErrors.put(rec.id, reason);
+                            if (st.dialog != null
+                                    && st.dialog.isShowing()) {
+                                rebuild(st);
+                            }
+                        }
+                    });
+                }
+            });
+    }
+
+    /** Re-arms a provider section after a failed fetch, so its
+     *  tap-to-retry row can fetch again. */
+    private static void retryRemoteFetch(State st,
+                                         ProviderStore.Record rec) {
+        st.remoteDone.remove(rec.id);
+        st.remoteErrors.remove(rec.id);
+        startRemoteFetch(st, rec);
         rebuild(st);
     }
 
@@ -306,7 +409,10 @@ public final class ModelPickerSheet {
         TextView note = UiTheme.text(act, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
         note.setText(st.fromProviders
-            ? "All providers" : ModelCatalog.PROVIDER_NAME);
+            ? "All providers"
+            : (st.currentEntry != null && st.currentEntry.isRemote()
+                ? st.currentEntry.providerName
+                : ModelCatalog.PROVIDER_NAME));
         LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -478,7 +584,8 @@ public final class ModelPickerSheet {
             UiTheme.dp(act, DIVIDER_H)));
         col.addView(divider);
 
-        final ModelEntry current = currentEntry(st);
+        final ModelEntry current = st.currentEntry != null
+            ? st.currentEntry : currentEntry(st);
         TextView scope = UiTheme.text(act, UiTheme.TEXT_CHIP,
             UiTheme.COLOR_MUTED, false);
         scope.setText(st.fromProviders
@@ -576,8 +683,10 @@ public final class ModelPickerSheet {
                     + current.providerName + " - "
                     + current.contextLabel() + " - "
                     + current.sizeText + " - "
-                    + (downloaded(act, current)
-                        ? "On this phone" : "Not downloaded");
+                    + (current.isRemote()
+                        ? "Remote model"
+                        : (downloaded(act, current)
+                            ? "On this phone" : "Not downloaded"));
                 Core.nativeDiag("picker details: " + details);
                 Toast.makeText(act, details,
                     Toast.LENGTH_LONG).show();
@@ -595,10 +704,16 @@ public final class ModelPickerSheet {
     private static void rebuild(State st) {
         rebuildTabs(st);
         List<ModelEntry> visible = visibleModels(st);
-        st.countView.setText(visible.size() + " models \u00B7 "
+        int total = visible.size();
+        if (st.tab == TAB_ALL) {
+            for (ProviderStore.Record rec : st.providers) {
+                total += remoteVisible(st, rec).size();
+            }
+        }
+        st.countView.setText(total + " models \u00B7 "
             + (st.showAll ? "Show less" : "Show all"));
         st.listBox.removeAllViews();
-        if (visible.isEmpty()) {
+        if (visible.isEmpty() && st.tab != TAB_ALL) {
             TextView empty = UiTheme.text(st.act, UiTheme.TEXT_SMALL,
                 UiTheme.COLOR_MUTED, false);
             empty.setText("Nothing here yet.");
@@ -610,6 +725,117 @@ public final class ModelPickerSheet {
         for (int i = 0; i < shown; i++) {
             st.listBox.addView(modelRow(st, visible.get(i)));
         }
+        if (st.tab == TAB_ALL) {
+            if (visible.isEmpty() && st.providers.isEmpty()) {
+                TextView empty = UiTheme.text(st.act,
+                    UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+                empty.setText("Nothing here yet.");
+                st.listBox.addView(empty);
+            }
+            for (ProviderStore.Record rec : st.providers) {
+                st.listBox.addView(providerSection(st, rec));
+            }
+        }
+    }
+
+    /**
+     * One configured provider's section in the All models tab:
+     * a header row naming the provider and its fetch state, then
+     * its model rows, or one muted state row (tap to load, loading,
+     * or the plain failure reason, which taps to retry). A failed
+     * provider never hides the section and never crashes the sheet.
+     */
+    private static View providerSection(final State st,
+                                        final ProviderStore.Record rec) {
+        Activity act = st.act;
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        colLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
+        col.setLayoutParams(colLp);
+
+        LinearLayout header = new LinearLayout(act);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        name.setText(rec.name);
+        header.addView(name, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView state = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        String error = st.remoteErrors.get(rec.id);
+        List<ModelEntry> entries = remoteVisible(st, rec);
+        if (error != null) {
+            state.setText("Could not load models");
+        } else if (st.remoteLoading.contains(rec.id)) {
+            state.setText("Loading models...");
+        } else if (st.remoteDone.contains(rec.id)) {
+            state.setText(entries.size() + " models");
+        } else {
+            state.setText("Tap to load models");
+        }
+        header.addView(state);
+        col.addView(header);
+
+        if (error != null) {
+            TextView fail = mutedRow(act,
+                "Could not load models: " + error);
+            fail.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    retryRemoteFetch(st, rec);
+                }
+            });
+            col.addView(fail);
+            return col;
+        }
+        if (!st.remoteDone.contains(rec.id)) {
+            TextView tap = mutedRow(act,
+                st.remoteLoading.contains(rec.id)
+                    ? "Loading models..." : "Tap to load models");
+            tap.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    startRemoteFetch(st, rec);
+                    rebuild(st);
+                }
+            });
+            col.addView(tap);
+            return col;
+        }
+        if (entries.isEmpty()) {
+            col.addView(mutedRow(act, "No models listed."));
+            return col;
+        }
+        int shown = st.showAll
+            ? entries.size()
+            : Math.min(entries.size(), PREVIEW_COUNT);
+        for (int i = 0; i < shown; i++) {
+            col.addView(modelRow(st, entries.get(i)));
+        }
+        return col;
+    }
+
+    private static TextView mutedRow(Activity act, String text) {
+        TextView t = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        t.setText(text);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiTheme.dp(act, ROW_GAP);
+        lp.bottomMargin = UiTheme.dp(act, ROW_GAP);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    /** One provider's fetched entries after the shared filters. */
+    private static List<ModelEntry> remoteVisible(State st,
+            ProviderStore.Record rec) {
+        List<ModelEntry> base = st.remoteModels.get(rec.id);
+        if (base == null) return new ArrayList<ModelEntry>();
+        return applyFilters(st, base);
     }
 
     private static void rebuildTabs(final State st) {
@@ -651,18 +877,32 @@ public final class ModelPickerSheet {
     private static List<ModelEntry> visibleModels(State st) {
         List<ModelEntry> base = new ArrayList<>();
         if (st.tab == TAB_RECENT) {
-            for (String fileName : UiSettings.recents(st.act)) {
-                ModelEntry e = byFile(st.models, fileName);
+            // Recents are keyed by file name for local models and
+            // by entry id for remote ones (their file name is
+            // empty); findByKey resolves either form.
+            for (String key : UiSettings.recents(st.act)) {
+                ModelEntry e = findByKey(st, key);
                 if (e != null) base.add(e);
             }
         } else if (st.tab == TAB_FAVS) {
             Set<String> favs = UiSettings.favourites(st.act);
             for (ModelEntry e : st.models) {
-                if (favs.contains(e.fileName)) base.add(e);
+                if (favs.contains(favKey(e))) base.add(e);
+            }
+            for (String key : favs) {
+                if (!key.startsWith("remote:")) continue;
+                ModelEntry e = findByKey(st, key);
+                if (e != null && !base.contains(e)) base.add(e);
             }
         } else {
             base.addAll(st.models);
         }
+        return applyFilters(st, base);
+    }
+
+    /** The thinking-only filter, then the search filter. */
+    private static List<ModelEntry> applyFilters(State st,
+                                                 List<ModelEntry> base) {
         List<ModelEntry> filtered = new ArrayList<>();
         for (ModelEntry e : base) {
             if (st.thinkingOnly && !e.supportsThinking) continue;
@@ -681,12 +921,57 @@ public final class ModelPickerSheet {
         return out;
     }
 
+    /**
+     * The UiSettings key for an entry: the file name for a local
+     * model, the entry id for a remote one. UiSettings stores
+     * plain strings and cannot tell the two apart, so the picker
+     * passes the right key at its own call sites.
+     */
+    private static String favKey(ModelEntry e) {
+        return e.isRemote() ? e.id : e.fileName;
+    }
+
+    /**
+     * Resolves a favourites or recents key to an entry: a local
+     * file name against the catalog list, a remote entry id
+     * against this sheet's fetched cache, and, failing that, a
+     * remote entry rebuilt from the id itself (the id carries the
+     * provider record id and the model id), so a recent or
+     * favourite remote model renders even before its provider's
+     * list has loaded.
+     */
+    private static ModelEntry findByKey(State st, String key) {
+        if (key == null) return null;
+        ModelEntry local = byFile(st.models, key);
+        if (local != null) return local;
+        for (List<ModelEntry> entries : st.remoteModels.values()) {
+            for (ModelEntry e : entries) {
+                if (key.equals(e.id)) return e;
+            }
+        }
+        if (!key.startsWith("remote:")) return null;
+        String rest = key.substring("remote:".length());
+        int sep = rest.indexOf(':');
+        if (sep <= 0 || sep == rest.length() - 1) return null;
+        ProviderStore.Record rec = ProviderStore.get(st.act,
+            rest.substring(0, sep));
+        if (rec == null) return null;
+        return ModelCatalog.remoteEntry(rec, rest.substring(sep + 1));
+    }
+
     private static View modelRow(final State st, final ModelEntry e) {
         final Activity act = st.act;
-        final boolean isCurrent = e.fileName != null
-            && e.fileName.equals(st.currentFile);
+        // Local rows key the current check on the file name, as
+        // before; remote rows have no file name, so they key on
+        // the entry id of the current entry (or, when the caller
+        // did not hand one over, the stored active selection).
+        final boolean isCurrent = e.isRemote()
+            ? (st.currentEntry != null
+                ? e.id.equals(st.currentEntry.id)
+                : e.id.equals(activeRemoteId(act)))
+            : (e.fileName != null && e.fileName.equals(st.currentFile));
         final boolean onPhone = downloaded(act, e);
-        final boolean fav = UiSettings.isFavourite(act, e.fileName);
+        final boolean fav = UiSettings.isFavourite(act, favKey(e));
 
         // The card and the favourite star are siblings, as in the
         // reference: the star sits in its own column outside the
@@ -760,9 +1045,9 @@ public final class ModelPickerSheet {
         starBox.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                boolean on = UiSettings.toggleFavourite(act, e.fileName);
+                boolean on = UiSettings.toggleFavourite(act, favKey(e));
                 Core.nativeDiag("favourite " + (on ? "added: " : "removed: ")
-                    + e.fileName);
+                    + favKey(e));
                 rebuild(st);
             }
         });
@@ -773,11 +1058,30 @@ public final class ModelPickerSheet {
             public void onClick(View v) {
                 if (st.dialog != null) st.dialog.dismiss();
                 if (st.cb == null) return;
-                if (onPhone) st.cb.onPick(e);
-                else st.cb.onDownload(e);
+                if (e.isRemote()) {
+                    // Record the active provider and model first,
+                    // so the chat load and the next launch restore
+                    // restore this pick, then take the same
+                    // selection callback the local path uses.
+                    ProviderStore.setActive(act, e.providerId,
+                        e.remoteModelId);
+                    st.cb.onPick(e);
+                } else if (onPhone) {
+                    st.cb.onPick(e);
+                } else {
+                    st.cb.onDownload(e);
+                }
             }
         });
         return row;
+    }
+
+    /** The entry id of the stored active remote selection, or "". */
+    private static String activeRemoteId(Activity act) {
+        String id = ProviderStore.activeId(act);
+        String model = ProviderStore.activeModel(act);
+        if (id.isEmpty() || model.isEmpty()) return "";
+        return "remote:" + id + ":" + model;
     }
 
     /**
@@ -911,6 +1215,10 @@ public final class ModelPickerSheet {
     }
 
     private static boolean downloaded(Activity act, ModelEntry e) {
+        // A remote model has no file to download: it counts as
+        // available, so its row picks instead of downloading and
+        // its subtitle carries no size or download note.
+        if (e.isRemote()) return true;
         if (e.fileName == null) return false;
         File f = new File(act.getFilesDir(), e.fileName);
         return f.exists() && f.length() == e.bytes;

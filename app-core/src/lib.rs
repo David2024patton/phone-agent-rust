@@ -32,6 +32,7 @@ mod core_jni;
 mod download_jni;
 mod json_help;
 mod poster;
+mod provider_jni;
 mod state;
 mod step_mirror;
 mod threads;
