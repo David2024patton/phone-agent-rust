@@ -9,6 +9,8 @@ public final class ModelEntry {
     public final String id;
     public final String title;
     public final String blurb;
+    /** Plain typing-speed line for the card, from the Rust catalog. */
+    public final String speedLine;
     public final String url;
     public final String fileName;
     public final long bytes;
@@ -17,12 +19,13 @@ public final class ModelEntry {
     public final String fit;
     public final boolean recommended;
 
-    ModelEntry(String id, String title, String blurb, String url,
-               String fileName, long bytes, String sizeText,
+    ModelEntry(String id, String title, String blurb, String speedLine,
+               String url, String fileName, long bytes, String sizeText,
                String fit, boolean recommended) {
         this.id = id;
         this.title = title;
         this.blurb = blurb;
+        this.speedLine = speedLine;
         this.url = url;
         this.fileName = fileName;
         this.bytes = bytes;

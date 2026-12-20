@@ -1,8 +1,9 @@
 //! Building the model chooser JSON for `Core.nativeChooserJson`.
 //!
 //! One object per catalog entry, in catalog order, with the keys
-//! the Java shell reads: `id`, `title`, `blurb`, `url`,
-//! `fileName`, `bytes`, `sizeText`, `fit`, and `recommended`.
+//! the Java shell reads: `id`, `title`, `blurb`, `speedLine`,
+//! `url`, `fileName`, `bytes`, `sizeText`, `fit`, and
+//! `recommended`.
 //! The fit verdict comes from pa-model-store's `classify` and
 //! the recommended flag from its `recommended`, so the rules
 //! live in exactly one place.
@@ -31,6 +32,7 @@ pub fn chooser_json(total_ram_bytes: u64, settings: &Settings) -> String {
                 "id": e.id,
                 "title": e.title,
                 "blurb": e.blurb,
+                "speedLine": e.speed_line,
                 "url": e.url,
                 "fileName": e.file_name,
                 "bytes": e.bytes,
@@ -61,6 +63,9 @@ mod tests {
         assert_eq!(out[2]["fileName"], "model-q4_k_m.gguf");
         assert_eq!(out[2]["bytes"], 2_708_804_288u64);
         assert_eq!(out[2]["sizeText"], "2.71 GB");
+        assert_eq!(out[0]["speedLine"], "Fastest typing on this phone");
+        assert_eq!(out[1]["speedLine"], "Slower, thinks a bit more");
+        assert_eq!(out[2]["speedLine"], "Slowest, best answers");
         assert_eq!(
             out[0]["url"],
             "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf"
@@ -68,14 +73,17 @@ mod tests {
     }
 
     #[test]
-    fn chooser_on_8gb_marks_all_comfort_and_powerful_recommended() {
+    fn chooser_on_8gb_marks_all_comfort_and_light_recommended() {
+        // Fit is the safety line: all three fit Comfort on 8 GB.
+        // The badge is speed-first: only Light clears the speed
+        // fraction of 8 GB, so Light is the recommended pick.
         let out = parse(&chooser_json(8_000_000_000, &Settings::default()));
         for entry in &out {
             assert_eq!(entry["fit"], "comfort");
         }
-        assert_eq!(out[0]["recommended"], false);
+        assert_eq!(out[0]["recommended"], true);
         assert_eq!(out[1]["recommended"], false);
-        assert_eq!(out[2]["recommended"], true);
+        assert_eq!(out[2]["recommended"], false);
     }
 
     #[test]

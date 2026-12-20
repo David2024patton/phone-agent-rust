@@ -41,6 +41,20 @@ pub struct Settings {
     /// of total memory the model runs but crowds the phone; past
     /// that it does not get offered. Java: `AppConfig.FIT_TIGHT`.
     pub fit_tight: f64,
+    /// Speed-first recommendation rule for the model chooser:
+    /// the biggest model badged Recommended is the largest
+    /// comfortable model whose file is at most this fraction of
+    /// the phone's total memory. This rule is about typing
+    /// speed, not memory fit: on a phone processor, typing slows
+    /// down as the model grows, long before memory runs out
+    /// (David's finding, 2026-12-20: the Balanced 2B typed too
+    /// slow on his 8 GB phone even though it used only about a
+    /// sixth of its memory). The fit fractions above stay the
+    /// safety line for what gets offered at all; this one only
+    /// moves the badge. If no comfortable model is this small a
+    /// share of memory (a small phone), the smallest comfortable
+    /// model is still the pick.
+    pub recommend_speed_fraction: f64,
 
     /// Model download: total attempts before giving up.
     /// Java: the `attempt <= 30` loop bound in `DownloadService`.
@@ -129,6 +143,7 @@ impl Default for Settings {
             queue_cap: 100,
             fit_comfort: 0.55,
             fit_tight: 0.75,
+            recommend_speed_fraction: 0.10,
 
             download_max_attempts: 30,
             download_retry_sleep_ms: 5000,
@@ -180,6 +195,16 @@ mod tests {
         assert_eq!(s.queue_cap, 100);
         assert_eq!(s.fit_comfort, 0.55);
         assert_eq!(s.fit_tight, 0.75);
+    }
+
+    #[test]
+    fn recommend_speed_fraction_default() {
+        // Speed-first badge rule (David, 2026-12-20): on an 8 GB
+        // phone the speed line is 0.10 * 8e9 = 800,000,000 bytes,
+        // which the Light file (532,517,120) clears and the
+        // Balanced file (1,280,835,840) does not.
+        let s = Settings::default();
+        assert_eq!(s.recommend_speed_fraction, 0.10);
     }
 
     #[test]

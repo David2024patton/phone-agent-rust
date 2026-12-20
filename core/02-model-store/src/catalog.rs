@@ -11,6 +11,10 @@ pub struct Entry {
     pub title: &'static str,
     /// One-line description shown on the chooser card.
     pub blurb: &'static str,
+    /// Plain typing-speed line shown on the chooser card, in
+    /// the phone's terms: how fast this tier answers on the
+    /// phone's own processor, relative to the other tiers.
+    pub speed_line: &'static str,
     /// Download URL of the GGUF file.
     pub url: &'static str,
     /// File name the model is stored under on the phone.
@@ -41,6 +45,7 @@ pub fn catalog() -> [Entry; 3] {
             id: "light",
             title: "Lightweight",
             blurb: "For quick responses and simple tasks.",
+            speed_line: "Fastest typing on this phone",
             url: "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
             file_name: "model-0.8b-q4_k_m.gguf",
             bytes: 532_517_120,
@@ -49,6 +54,7 @@ pub fn catalog() -> [Entry; 3] {
             id: "balanced",
             title: "Balanced",
             blurb: "For a balance of speed and accuracy.",
+            speed_line: "Slower, thinks a bit more",
             url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
             file_name: "model-2b-q4_k_m.gguf",
             bytes: 1_280_835_840,
@@ -57,6 +63,7 @@ pub fn catalog() -> [Entry; 3] {
             id: "powerful",
             title: "Powerful",
             blurb: "Heavier model for the best accuracy.",
+            speed_line: "Slowest, best answers",
             url: "https://huggingface.co/tpnlabs/Qwen3.5-4B-SOMPOA-heresy-v2-TPN-GGUF/resolve/main/Qwen3.5-4B-SOMPOA-heresy-v2-Q4_K_M.gguf",
             file_name: "model-q4_k_m.gguf",
             bytes: 2_708_804_288,
@@ -82,6 +89,7 @@ mod tests {
         assert_eq!(c[0].id, "light");
         assert_eq!(c[0].title, "Lightweight");
         assert_eq!(c[0].blurb, "For quick responses and simple tasks.");
+        assert_eq!(c[0].speed_line, "Fastest typing on this phone");
         assert_eq!(
             c[0].url,
             "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf"
@@ -92,6 +100,7 @@ mod tests {
         assert_eq!(c[1].id, "balanced");
         assert_eq!(c[1].title, "Balanced");
         assert_eq!(c[1].blurb, "For a balance of speed and accuracy.");
+        assert_eq!(c[1].speed_line, "Slower, thinks a bit more");
         assert_eq!(
             c[1].url,
             "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf"
@@ -102,6 +111,7 @@ mod tests {
         assert_eq!(c[2].id, "powerful");
         assert_eq!(c[2].title, "Powerful");
         assert_eq!(c[2].blurb, "Heavier model for the best accuracy.");
+        assert_eq!(c[2].speed_line, "Slowest, best answers");
         assert_eq!(
             c[2].url,
             "https://huggingface.co/tpnlabs/Qwen3.5-4B-SOMPOA-heresy-v2-TPN-GGUF/resolve/main/Qwen3.5-4B-SOMPOA-heresy-v2-Q4_K_M.gguf"

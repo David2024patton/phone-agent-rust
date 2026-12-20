@@ -9,8 +9,9 @@ import android.widget.TextView;
 /**
  * One model tier card for the onboarding model pick: a drawn icon
  * in a white rounded tile, the tier name with a Recommended pill
- * badge when the core recommends it, the one-line description, and
- * the size with the device fit verdict. While a download runs, the
+ * badge when the core recommends it, the one-line description, the
+ * plain typing-speed line, and the size with the device fit
+ * verdict. While a download runs, the
  * card carries the progress percent itself and takes the accent
  * outline. The fit verdicts and the recommended flag come from
  * the Rust core through ModelEntry; this class only renders them
@@ -87,6 +88,10 @@ public class TierCard {
         TextView blurb = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         blurb.setText(entry.blurb);
         col.addView(blurb);
+
+        TextView speed = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_TEXT, false);
+        speed.setText(entry.speedLine);
+        col.addView(speed);
 
         TextView sizeFit = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
             entry.recommended ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_MUTED, false);

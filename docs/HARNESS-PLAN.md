@@ -1156,6 +1156,26 @@ guide carries them as an autopsy report, not as a citation.
   line stays honest ("Use the app without one for now"). The
   provider step arrives with Phase 1, when the provider system
   is real.
+- **The model recommendation is speed-first** (David's
+  finding, 2026-12-20): David downloaded Balanced (the 2B) on
+  his TCL (8 GB) and it typed too slow. The old rule badged
+  the biggest model that fits in memory; fit is not speed.
+  From 0.9.1 the badge follows typing speed: the pick is the
+  largest comfortable model whose file is at most the named
+  setting `recommend_speed_fraction` (0.10) of total memory,
+  so on an 8 GB phone Lightweight carries the Recommended
+  badge, Balanced is the middle choice, and Powerful the
+  heavy one; the badge climbs to a bigger model only on a
+  much stronger phone. The fit fractions (FIT_COMFORT 0.55,
+  FIT_TIGHT 0.75) do not move: they are the safety line for
+  what gets offered at all. Each tier card also carries a
+  plain speed line ("Fastest typing on this phone", "Slower,
+  thinks a bit more", "Slowest, best answers"). Standing
+  note: the on-phone model is the offline floor, the brain
+  that works with no signal at all. Real typing speed arrives
+  with the provider doors (Phase 1) and the server door
+  (Phase 14), where the heavy models run on hardware that can
+  run them fast.
 
 ### Open (David's calls, with the trade in one line each)
 

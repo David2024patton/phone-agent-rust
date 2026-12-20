@@ -50,6 +50,7 @@ public final class ModelCatalog {
                     o.optString("id", ""),
                     o.optString("title", ""),
                     o.optString("blurb", ""),
+                    o.optString("speedLine", ""),
                     o.optString("url", ""),
                     o.optString("fileName", ""),
                     o.optLong("bytes", 0),

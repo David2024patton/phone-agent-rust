@@ -32,18 +32,36 @@ pub fn classify(entry_bytes: u64, ram_bytes: u64, settings: &Settings) -> Fit {
     }
 }
 
-/// The recommended pick for a phone: the Java chooser iterates the
-/// whole catalog and keeps the LAST entry that fits Comfort, so
-/// this is the biggest comfortable model, or None when even the
-/// smallest model does not fit comfortably.
+/// The recommended pick for a phone, speed-first.
+///
+/// The fit verdicts above are the safety line and do not move:
+/// a model past `fit_tight` is never offered, and the pick is
+/// always a Comfort model. The badge answers a different
+/// question: which offered model types fast enough to be the
+/// pleasant default? Typing speed on a phone processor falls
+/// off as the model grows, long before memory runs out, so the
+/// pick is the largest Comfort model whose file is at most
+/// `recommend_speed_fraction` of total RAM. On an 8 GB phone
+/// that is Lightweight; the badge only climbs to a bigger
+/// model on a much stronger phone. If no Comfort model is
+/// that small a share (a small phone), the smallest Comfort
+/// model is still the pick. None when nothing fits Comfort.
 pub fn recommended(ram_bytes: u64, settings: &Settings) -> Option<Entry> {
+    let ram = ram_bytes as f64;
+    let mut smallest_comfort: Option<Entry> = None;
     let mut pick = None;
     for entry in catalog() {
-        if classify(entry.bytes, ram_bytes, settings) == Fit::Comfort {
+        if classify(entry.bytes, ram_bytes, settings) != Fit::Comfort {
+            continue;
+        }
+        if smallest_comfort.is_none() {
+            smallest_comfort = Some(entry);
+        }
+        if (entry.bytes as f64) <= ram * settings.recommend_speed_fraction {
             pick = Some(entry);
         }
     }
-    pick
+    pick.or(smallest_comfort)
 }
 
 #[cfg(test)]
@@ -78,19 +96,37 @@ mod tests {
     }
 
     #[test]
-    fn recommended_on_8gb_is_powerful() {
-        // 2708804288 <= 0.55 * 8e9 = 4.4e9, so the biggest model
-        // fits comfortably and wins as the last Comfort entry.
+    fn recommended_on_8gb_is_light() {
+        // All three fit Comfort on 8 GB, but the speed line is
+        // 0.10 * 8e9 = 800,000,000 bytes: only the Light file
+        // (532,517,120) clears it, so the badge stays on the
+        // fastest model. David's finding, 2026-12-20: Balanced
+        // typed too slow on his 8 GB TCL.
         let pick = recommended(8_000_000_000, &settings());
-        assert_eq!(pick.map(|e| e.id), Some("powerful"));
+        assert_eq!(pick.map(|e| e.id), Some("light"));
     }
 
     #[test]
-    fn recommended_on_4gb_is_balanced() {
-        // Comfort line is 0.55 * 4e9 = 2.2e9: Balanced fits,
-        // Powerful (2708804288) does not.
+    fn recommended_on_4gb_is_light() {
+        // Comfort line is 0.55 * 4e9 = 2.2e9: Light and Balanced
+        // fit, Powerful (2,708,804,288) does not. The speed line
+        // is 0.10 * 4e9 = 400,000,000, which even the Light file
+        // misses, so the fallback pick is the smallest Comfort
+        // model: Light.
         let pick = recommended(4_000_000_000, &settings());
+        assert_eq!(pick.map(|e| e.id), Some("light"));
+    }
+
+    #[test]
+    fn recommended_climbs_only_on_much_stronger_phones() {
+        // 16 GB: speed line 1.6e9 clears Balanced (1,280,835,840)
+        // but not Powerful (2,708,804,288), so Balanced wins.
+        let pick = recommended(16_000_000_000, &settings());
         assert_eq!(pick.map(|e| e.id), Some("balanced"));
+        // 32 GB: speed line 3.2e9 clears even Powerful, so the
+        // biggest model finally earns the badge.
+        let pick = recommended(32_000_000_000, &settings());
+        assert_eq!(pick.map(|e| e.id), Some("powerful"));
     }
 
     #[test]
