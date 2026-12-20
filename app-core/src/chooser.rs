@@ -1,9 +1,14 @@
 //! Building the model chooser JSON for `Core.nativeChooserJson`.
 //!
-//! One object per catalog entry, in catalog order, with the keys
-//! the Java shell reads: `id`, `title`, `blurb`, `speedLine`,
-//! `url`, `fileName`, `bytes`, `sizeText`, `fit`, and
-//! `recommended`.
+//! The top level is an object with two keys. `models` holds one
+//! object per catalog entry, in catalog order, with the keys the
+//! Java shell reads: `id`, `title`, `blurb`, `speedLine`, `url`,
+//! `fileName`, `bytes`, `sizeText`, `fit`, and `recommended`.
+//! `chipClasses` carries the SoC-to-chip-class mapping from
+//! pa-config (`Settings::chip_class_by_soc`) so the shell can
+//! phrase the "Suggested for your phone" subtitle's chip fact
+//! from the phone's real `Build.SOC_MODEL` without hard-coding
+//! the mapping in the view.
 //! The fit verdict comes from pa-model-store's `classify` and
 //! the recommended flag from its `recommended`, so the rules
 //! live in exactly one place.
@@ -21,7 +26,7 @@ fn fit_text(fit: Fit) -> &'static str {
     }
 }
 
-/// The chooser JSON array as a string, for a phone with
+/// The chooser JSON object as a string, for a phone with
 /// `total_ram_bytes` of total RAM.
 pub fn chooser_json(total_ram_bytes: u64, settings: &Settings) -> String {
     let recommended_name = recommended(total_ram_bytes, settings).map(|e| e.file_name);
@@ -42,7 +47,16 @@ pub fn chooser_json(total_ram_bytes: u64, settings: &Settings) -> String {
             })
         })
         .collect();
-    Value::Array(entries).to_string()
+    let chip_classes: serde_json::Map<String, Value> = settings
+        .chip_class_by_soc
+        .iter()
+        .map(|(soc, class)| (soc.clone(), Value::String(class.clone())))
+        .collect();
+    json!({
+        "models": entries,
+        "chipClasses": chip_classes,
+    })
+    .to_string()
 }
 
 #[cfg(test)]
@@ -50,7 +64,21 @@ mod tests {
     use super::*;
 
     fn parse(text: &str) -> Vec<Value> {
-        serde_json::from_str(text).expect("chooser output is valid JSON")
+        let root: Value = serde_json::from_str(text).expect("chooser output is valid JSON");
+        root["models"]
+            .as_array()
+            .expect("chooser output carries a models array")
+            .clone()
+    }
+
+    #[test]
+    fn chooser_carries_the_chip_class_map_from_config() {
+        let root: Value = serde_json::from_str(&chooser_json(8_000_000_000, &Settings::default()))
+            .expect("chooser output is valid JSON");
+        assert_eq!(root["chipClasses"]["SM8650"], "flagship chip");
+        assert_eq!(root["chipClasses"]["SM6225"], "entry-level chip");
+        // Unlisted SoCs are absent, never guessed.
+        assert!(root["chipClasses"].get("ranchu").is_none());
     }
 
     #[test]

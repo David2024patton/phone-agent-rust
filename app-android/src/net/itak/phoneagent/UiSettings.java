@@ -49,6 +49,11 @@ public final class UiSettings {
     public static final String KEY_FAVS = "favourites";
     public static final String KEY_RECENTS = "recents";
     public static final String KEY_HOME_MODE = "home_mode";
+    public static final String KEY_LAST_OPENED_THREAD = "last_opened_thread";
+    public static final String KEY_WORKSPACE_NAME = "workspace_name";
+
+    /** The one workspace this build knows, until a workspace store lands. */
+    public static final String DEFAULT_WORKSPACE_NAME = "App workspace";
 
     public static final int RECENTS_CAP = 10;
 
@@ -131,5 +136,27 @@ public final class UiSettings {
 
     public static void setHomeMode(Context ctx, int mode) {
         prefs(ctx).edit().putInt(KEY_HOME_MODE, mode).apply();
+    }
+
+    /** The thread last opened from home, or "" when none was. */
+    public static String lastOpenedThread(Context ctx) {
+        String id = prefs(ctx).getString(KEY_LAST_OPENED_THREAD, "");
+        return id == null ? "" : id;
+    }
+
+    public static void setLastOpenedThread(Context ctx, String id) {
+        prefs(ctx).edit()
+            .putString(KEY_LAST_OPENED_THREAD, id == null ? "" : id).apply();
+    }
+
+    /** The primary workspace name, shown on the home surface and in Tools. */
+    public static String workspaceName(Context ctx) {
+        String name = prefs(ctx).getString(KEY_WORKSPACE_NAME, DEFAULT_WORKSPACE_NAME);
+        return name == null || name.isEmpty() ? DEFAULT_WORKSPACE_NAME : name;
+    }
+
+    public static void setWorkspaceName(Context ctx, String name) {
+        prefs(ctx).edit()
+            .putString(KEY_WORKSPACE_NAME, name == null ? "" : name).apply();
     }
 }

@@ -6,7 +6,10 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+
+import net.itak.phoneagent.runui.RunPreview;
 
 /**
  * Full-screen placeholder for a later-phase feature. The manifest
@@ -68,13 +71,34 @@ public class SlotActivity extends Activity {
         top.addView(titleView);
         root.addView(top);
 
+        // The note and any preview live in a scrolling column
+        // under the fixed header, so a long preview never pushes
+        // the back control off screen.
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        slp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        scroll.setLayoutParams(slp);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(content);
+        root.addView(scroll);
+
         View note = SlotNote.build(this, phase, body);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        nlp.topMargin = UiTheme.dp(this, UiTheme.GAP);
-        note.setLayoutParams(nlp);
-        root.addView(note);
+        content.addView(note);
+
+        // Run owning phases (5, 6, 7) also show the run shape
+        // preview under the note. It is a design preview only;
+        // RunPreview labels it as one on screen.
+        if (RunPreview.isRunPhase(phase)) {
+            View preview = RunPreview.build(this);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            plp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+            preview.setLayoutParams(plp);
+            content.addView(preview);
+        }
 
         setContentView(root);
     }

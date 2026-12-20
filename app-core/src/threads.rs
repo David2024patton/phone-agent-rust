@@ -7,9 +7,15 @@
 //!
 //! ```json
 //! {"id": "...", "title": "...", "createdMs": 0, "updatedMs": 0,
-//!  "modelFile": "...",
+//!  "modelFile": "...", "archived": false,
 //!  "messages": [{"role": "user", "text": "...", "tsMs": 0}]}
 //! ```
+//!
+//! `archived` is part of the record from the archive feature on:
+//! summaries carry it so the Java face can split the main lists
+//! from the archived list without loading message bodies. A
+//! thread file written before the flag existed has no `archived`
+//! key and reads as not archived.
 //!
 //! `list` hands back summaries only (no message bodies beyond
 //! the last text), sorted newest first. A corrupt or unreadable
@@ -73,6 +79,7 @@ fn summary(thread: &Value) -> Value {
         "createdMs": thread.get("createdMs").and_then(Value::as_i64).unwrap_or(0),
         "updatedMs": thread.get("updatedMs").and_then(Value::as_i64).unwrap_or(0),
         "modelFile": thread.get("modelFile").and_then(Value::as_str).unwrap_or(""),
+        "archived": thread.get("archived").and_then(Value::as_bool).unwrap_or(false),
         "messageCount": messages.len(),
         "lastText": last_text,
     })
@@ -297,6 +304,50 @@ mod tests {
         assert_eq!(items[2]["createdMs"], 1000);
         assert_eq!(items[2]["updatedMs"], 100);
         assert_eq!(items[2]["modelFile"], "model.gguf");
+    }
+
+    fn thread_json_archived(id: &str, updated_ms: i64, archived: bool) -> String {
+        json!({
+            "id": id,
+            "title": format!("Chat {id}"),
+            "createdMs": 1000,
+            "updatedMs": updated_ms,
+            "modelFile": "model.gguf",
+            "archived": archived,
+            "messages": [],
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn archived_flag_round_trips_and_summarizes() {
+        let root = unique_temp_dir("archived");
+        assert!(save(&root, &thread_json_archived("arc", 700, true)));
+        assert!(save(&root, &thread_json_archived("live", 800, false)));
+        // The full record keeps the flag for load.
+        assert_eq!(parse(&load(&root, "arc"))["archived"], true);
+        assert_eq!(parse(&load(&root, "live"))["archived"], false);
+        // And the summaries carry it, so the Java face can split
+        // the main lists from the archived list.
+        let out = parse(&list(&root));
+        let items = out.as_array().expect("list returns an array");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["id"], "live");
+        assert_eq!(items[0]["archived"], false);
+        assert_eq!(items[1]["id"], "arc");
+        assert_eq!(items[1]["archived"], true);
+    }
+
+    #[test]
+    fn missing_archived_key_reads_as_not_archived() {
+        // Thread files written before the flag existed carry no
+        // "archived" key at all; they are live chats.
+        let root = unique_temp_dir("legacyarchived");
+        assert!(save(&root, &thread_json("legacy", 100, &["hey"])));
+        let out = parse(&list(&root));
+        let items = out.as_array().expect("list returns an array");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["archived"], false);
     }
 
     #[test]

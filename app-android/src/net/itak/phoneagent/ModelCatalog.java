@@ -9,7 +9,10 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Loads the model catalog the Rust core offers this phone. The
@@ -55,6 +58,34 @@ public final class ModelCatalog {
     /** The build device name (Build.DEVICE), the reference's first device fact. */
     public static String deviceBuildName() {
         return android.os.Build.DEVICE;
+    }
+
+    /**
+     * The SoC-to-chip-class mapping from core/01-config, carried
+     * to the shell in the chooser JSON (the same data path as the
+     * catalog itself) and filled in by load(). Keys are the exact
+     * Build.SOC_MODEL strings; values are plain-words class
+     * phrases like "entry-level chip".
+     */
+    private static final Map<String, String> CHIP_CLASSES = new HashMap<>();
+
+    /** This phone's SoC name (Build.SOC_MODEL), or null before API 31. */
+    public static String socModel() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return null;
+        return android.os.Build.SOC_MODEL;
+    }
+
+    /**
+     * The chip class phrase for this phone's SoC, from the config
+     * mapping. Empty when the SoC is not in the mapping: the
+     * subtitle omits the chip fact rather than guessing a class.
+     */
+    public static String chipClass(Context ctx) {
+        if (CHIP_CLASSES.isEmpty()) load(ctx);
+        String soc = socModel();
+        if (soc == null) return "";
+        String cls = CHIP_CLASSES.get(soc);
+        return cls == null ? "" : cls;
     }
 
     /**
@@ -108,7 +139,26 @@ public final class ModelCatalog {
         return n;
     }
 
+    /**
+     * The full model list every consumer shares: the Rust catalog
+     * plus the user's own imported models (UserModels), so an
+     * imported model appears in the chooser, the chat model
+     * picker, and the selection-by-file-name load path exactly
+     * like a catalog model.
+     */
     public static List<ModelEntry> load(Context ctx) {
+        List<ModelEntry> models = loadCatalog(ctx);
+        for (ModelEntry e : UserModels.entries(ctx)) {
+            boolean dup = false;
+            for (ModelEntry m : models) {
+                if (m.fileName.equals(e.fileName)) { dup = true; break; }
+            }
+            if (!dup) models.add(e);
+        }
+        return models;
+    }
+
+    private static List<ModelEntry> loadCatalog(Context ctx) {
         List<ModelEntry> models = new ArrayList<>();
         try {
             String json = Core.nativeChooserJson(totalRamBytes(ctx));
@@ -122,6 +172,15 @@ public final class ModelCatalog {
                 arr = obj.optJSONArray("models");
                 if (arr == null) arr = obj.optJSONArray("entries");
                 if (arr == null) arr = obj.optJSONArray("chooser");
+                JSONObject chips = obj.optJSONObject("chipClasses");
+                if (chips != null) {
+                    CHIP_CLASSES.clear();
+                    Iterator<String> keys = chips.keys();
+                    while (keys.hasNext()) {
+                        String soc = keys.next();
+                        CHIP_CLASSES.put(soc, chips.optString(soc, ""));
+                    }
+                }
             }
             if (arr == null) return models;
             for (int i = 0; i < arr.length(); i++) {

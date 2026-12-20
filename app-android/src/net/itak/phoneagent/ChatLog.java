@@ -3,6 +3,10 @@ package net.itak.phoneagent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.TypefaceSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -143,6 +147,112 @@ public class ChatLog {
     /** Sets a bubble's text; find and copy read the live text. */
     public void setBubbleText(TextView v, String text) {
         if (v != null) v.setText(text);
+    }
+
+    // ---- Rich reply rendering (finished replies only) -----------
+
+    /**
+     * Renders a finished assistant reply in place of its plain
+     * streaming view. ReplySegments splits the text; inline code
+     * spans become monospace chips on the surface color inside
+     * the flowing text, and fenced blocks become CodeBlockView
+     * cards. A reply with no code keeps its single plain view, so
+     * the common case changes nothing. A malformed reply (an
+     * unclosed fence) parses back to one plain text segment and
+     * also keeps the single plain view, full text intact.
+     *
+     * Streaming pieces never come through here: they stay plain
+     * text on the streaming view and are re-rendered rich only
+     * when the reply completes, or when a stored thread is
+     * restored through this same call.
+     */
+    public void renderReply(TextView streaming, String finalText) {
+        if (streaming == null) return;
+        String text = finalText == null ? "" : finalText;
+        List<ReplySegments.Segment> segments = ReplySegments.parse(text);
+        if (!ReplySegments.hasCode(segments)) {
+            setBubbleText(streaming, text);
+            return;
+        }
+        int bubbleIdx = bubbles.indexOf(streaming);
+        int viewIdx = messages.indexOfChild(streaming);
+        if (bubbleIdx < 0 || viewIdx < 0) {
+            setBubbleText(streaming, text);
+            return;
+        }
+        messages.removeViewAt(viewIdx);
+        bubbles.remove(bubbleIdx);
+        bubbleIsUser.remove(bubbleIdx);
+        highlighted = -1;
+
+        int insertView = viewIdx;
+        int insertBubble = bubbleIdx;
+        int gap = UiTheme.dp(ctx, 4);
+        int i = 0;
+        while (i < segments.size()) {
+            ReplySegments.Segment seg = segments.get(i);
+            if (seg.kind == ReplySegments.Kind.CODE_BLOCK) {
+                CodeBlockView card = new CodeBlockView(ctx, seg.language, seg.text);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, gap, 0, gap);
+                card.view().setLayoutParams(lp);
+                messages.addView(card.view(), insertView);
+                insertView++;
+                bubbles.add(insertBubble, card.codeView());
+                bubbleIsUser.add(insertBubble, false);
+                insertBubble++;
+                i++;
+            } else {
+                List<ReplySegments.Segment> run = new ArrayList<>();
+                StringBuilder runText = new StringBuilder();
+                while (i < segments.size()
+                        && segments.get(i).kind != ReplySegments.Kind.CODE_BLOCK) {
+                    run.add(segments.get(i));
+                    runText.append(segments.get(i).text);
+                    i++;
+                }
+                if (runText.toString().trim().isEmpty()) continue;
+                TextView tv = richTextView(run);
+                messages.addView(tv, insertView);
+                insertView++;
+                bubbles.add(insertBubble, tv);
+                bubbleIsUser.add(insertBubble, false);
+                insertBubble++;
+            }
+        }
+        scrollToBottom();
+    }
+
+    /**
+     * One plain text view for a run of text and inline code
+     * segments: text flows normally, each inline code span is
+     * monospace on a surface color chip background.
+     */
+    private TextView richTextView(List<ReplySegments.Segment> run) {
+        TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        for (ReplySegments.Segment seg : run) {
+            int start = sb.length();
+            sb.append(seg.text);
+            if (seg.kind == ReplySegments.Kind.INLINE_CODE) {
+                sb.setSpan(new TypefaceSpan("monospace"), start, sb.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new BackgroundColorSpan(UiTheme.COLOR_SURFACE),
+                    start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        t.setText(sb);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.LEFT;
+        int gap = UiTheme.dp(ctx, 4);
+        lp.setMargins(0, gap, 0, gap);
+        t.setLayoutParams(lp);
+        return t;
     }
 
     // ---- Meta row -------------------------------------------------

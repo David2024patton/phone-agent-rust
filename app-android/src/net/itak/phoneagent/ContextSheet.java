@@ -24,10 +24,13 @@ import java.util.Locale;
  * token count of its own. The window is LocalProvider.CTX_TOKENS,
  * the one loaded value. Tool definitions, System Prompt, and Meta
  * Context are a true 0 today because ChatRunner sends only the
- * user text to the engine. Only the Usage tab's contents are
- * verified against a reference capture; the Context and Recovery
- * tabs carry honest labeled slot content until the provider
- * phases land, and Limits carries our real limit numbers.
+ * user text to the engine. Tab contents follow captures 41 to 49:
+ * the Context tab's memory fields are labeled Phase 9 slots, the
+ * Recovery tab's agent-run controls are labeled Phase 5 slots
+ * (slot rows, never working-looking switches or steppers), and
+ * Limits carries our real limit numbers next to labeled slots
+ * for the reference's editable task limits. Session Tokens are
+ * fed by the counters ChatEngine accumulates per session.
  */
 public final class ContextSheet {
     private ContextSheet() {}
@@ -70,12 +73,31 @@ public final class ContextSheet {
         return String.valueOf(tokens);
     }
 
+    // Footer labels per tab, from captures 41, 43, and 45: the
+    // Usage tab closes, Context and Limits say "Save changes",
+    // and Recovery says "Done". The slot tabs save nothing yet,
+    // so their footer simply dismisses the sheet.
+    private static final String[] FOOTER_LABELS = {
+        "Close", "Save changes", "Save changes", "Done",
+    };
+
+    // The reference's built-in resume prompt, verbatim from
+    // capture 43's UI dump.
+    private static final String RESUME_PROMPT =
+        "Resume the interrupted task from saved progress. Completed "
+        + "tool results are authoritative. Inspect uncertain outcomes "
+        + "before further actions; do not repeat completed operations.";
+
     public static void show(final Activity act) {
         final int window = LocalProvider.CTX_TOKENS;
         final long msgChars = messageChars(act, null);
-        final long userChars = messageChars(act, ChatRunner.ROLE_USER);
         final int used = estimateTokens(msgChars);
         final int free = Math.max(0, window - used);
+        final ChatEngine engine = App.get(act).engine();
+        final long inChars = engine.sessionInputChars();
+        final long outChars = engine.sessionOutputChars();
+        final int requests = engine.sessionRequests();
+        final long activeMs = engine.sessionActiveMs();
 
         LinearLayout content = new LinearLayout(act);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -109,9 +131,9 @@ public final class ContextSheet {
         content.addView(scroll);
 
         final Dialog[] box = new Dialog[1];
-        TextView closeBtn = UiTheme.text(act, UiTheme.TEXT_BODY,
+        final TextView closeBtn = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_BADGE_TEXT, true);
-        closeBtn.setText("Close");
+        closeBtn.setText(FOOTER_LABELS[TAB_USAGE]);
         closeBtn.setGravity(Gravity.CENTER);
         closeBtn.setBackground(UiTheme.pill(act, UiTheme.COLOR_BADGE_BG));
         int cv = UiTheme.dp(act, 14);
@@ -132,7 +154,9 @@ public final class ContextSheet {
         final Runnable[] rebuild = new Runnable[1];
         rebuild[0] = () -> {
             buildTabs(act, tabRow, selected, rebuild[0]);
-            selectTab(act, body, selected[0], window, used, free, userChars);
+            closeBtn.setText(FOOTER_LABELS[selected[0]]);
+            selectTab(act, body, selected[0], window, used, free,
+                inChars, outChars, requests, activeMs);
         };
         rebuild[0].run();
 
@@ -204,57 +228,179 @@ public final class ContextSheet {
 
     private static void selectTab(Activity act, LinearLayout body, int tab,
                                   int window, int used, int free,
-                                  long userChars) {
+                                  long inChars, long outChars, int requests,
+                                  long activeMs) {
         body.removeAllViews();
         switch (tab) {
             case TAB_CONTEXT:
-                body.addView(slotCard(act, "Context",
-                    "What the model receives, section by section, arrives "
-                    + "with the provider phases. Today the local engine "
-                    + "receives only your message text: no tool "
-                    + "definitions, no system prompt, and no meta context "
-                    + "are sent, which is why those rows read 0 on the "
-                    + "Usage tab."));
+                buildContext(act, body);
                 break;
             case TAB_LIMITS:
-                buildLimits(act, body, window);
+                buildLimits(act, body, window, inChars, outChars, activeMs);
                 break;
             case TAB_RECOVERY:
-                body.addView(slotCard(act, "Recovery",
-                    "Recovery arrives with the provider phases. There is "
-                    + "no context recovery record in this build yet: if "
-                    + "a chat is closed, its stored messages stay on this "
-                    + "phone and the context is rebuilt from them."));
+                buildRecovery(act, body);
                 break;
             case TAB_USAGE:
             default:
-                buildUsage(act, body, window, used, free, userChars);
+                buildUsage(act, body, window, used, free,
+                    inChars, outChars, requests);
                 break;
         }
     }
 
-    private static View slotCard(Activity act, String heading, String text) {
-        LinearLayout card = UiTheme.rowCard(act);
-        TextView h = UiTheme.text(act, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_TEXT, true);
-        h.setText(heading);
-        card.addView(h);
-        TextView t = UiTheme.text(act, UiTheme.TEXT_NOTE,
-            UiTheme.COLOR_MUTED, false);
-        t.setText(text);
+    private static LinearLayout.LayoutParams gapLp(Activity act) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-        t.setLayoutParams(lp);
-        card.addView(t);
-        return card;
+        return lp;
+    }
+
+    private static TextView headerText(Activity act, String text) {
+        TextView t = UiTheme.text(act, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_TEXT, false);
+        t.setText(text);
+        return t;
+    }
+
+    private static TextView noteText(Activity act, String text) {
+        TextView t = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        t.setText(text);
+        t.setLayoutParams(gapLp(act));
+        return t;
+    }
+
+    /**
+     * A reference text field rendered as a labeled slot: the
+     * field's label inside an outlined box, with the phase badge
+     * under it. It is not an editable field and saves nothing.
+     */
+    private static View fieldSlot(Activity act, String label, String phase) {
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(UiTheme.roundedEdge(act, UiTheme.COLOR_BG,
+            UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, false));
+        int p = UiTheme.dp(act, UiTheme.PAD_CARD);
+        box.setPadding(p, p, p, p);
+        TextView l = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, false);
+        l.setText(label);
+        box.addView(l);
+        TextView badge = UiTheme.badge(act, "Arrives with " + phase);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = UiTheme.dp(act, UiTheme.GAP);
+        badge.setLayoutParams(blp);
+        box.addView(badge);
+        return box;
+    }
+
+    /**
+     * A reference toggle or stepper rendered as a slot row: title
+     * and description on the left, the phase badge on the right
+     * where the control would sit. No switch or stepper is drawn,
+     * so nothing looks like it changes a setting.
+     */
+    private static View slotRow(Activity act, String title, String desc,
+                                String phase) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView t = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        t.setText(title);
+        col.addView(t);
+        if (desc != null) {
+            TextView d = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            d.setText(desc);
+            col.addView(d);
+        }
+        row.addView(col);
+        row.addView(UiTheme.badge(act, "Arrives with " + phase));
+        return row;
+    }
+
+    // ---- Context tab (capture 41, Phase 9 slots) -------------------
+
+    private static void buildContext(Activity act, LinearLayout body) {
+        body.addView(headerText(act,
+            "Keep the instructions that matter and choose what the "
+            + "agent remembers."));
+        View pins = fieldSlot(act, "Pinned instructions", "Phase 9");
+        pins.setLayoutParams(gapLp(act));
+        body.addView(pins);
+        View summary = fieldSlot(act, "Saved summary", "Phase 9");
+        summary.setLayoutParams(gapLp(act));
+        body.addView(summary);
+        View remove = slotRow(act, "Remove older context",
+            "Keep the latest user turn, summary and pins. Chat history "
+            + "stays visible.", "Phase 9");
+        remove.setLayoutParams(gapLp(act));
+        body.addView(remove);
+        body.addView(noteText(act,
+            "Pinned instructions, the saved summary, and removing older "
+            + "context are memory features. They arrive with Phase 9; "
+            + "nothing on this tab saves yet."));
+    }
+
+    // ---- Recovery tab (capture 43, Phase 5 slots) ------------------
+
+    private static void buildRecovery(Activity act, LinearLayout body) {
+        body.addView(slotRow(act, "Auto-continue",
+            "Resume saved progress after a server or connection "
+            + "interruption.", "Phase 5"));
+        body.addView(noteText(act,
+            "Uses the same prompt as Resume task. Queued messages wait "
+            + "until this chat finishes successfully. Stops and task "
+            + "limits need your attention."));
+
+        LinearLayout card = UiTheme.rowCard(act);
+        card.setLayoutParams(gapLp(act));
+        TextView h = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        h.setText("Resume prompt");
+        card.addView(h);
+        TextView builtIn = UiTheme.text(act, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_BADGE_TEXT, false);
+        builtIn.setText("Built-in");
+        card.addView(builtIn);
+        TextView prompt = UiTheme.text(act, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_TEXT, false);
+        prompt.setText(RESUME_PROMPT);
+        card.addView(prompt);
+        TextView badge = UiTheme.badge(act, "Arrives with Phase 5");
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = UiTheme.dp(act, UiTheme.GAP);
+        badge.setLayoutParams(blp);
+        card.addView(badge);
+        body.addView(card);
+
+        View retry = slotRow(act, "Retry limit per task", null, "Phase 5");
+        retry.setLayoutParams(gapLp(act));
+        body.addView(retry);
+        body.addView(noteText(act,
+            "Automatic Continues used: 0. A new task resets the count."));
+        body.addView(noteText(act,
+            "Auto-continue, the resume prompt, and the retry limit are "
+            + "agent-run features. They arrive with Phase 5; nothing on "
+            + "this tab saves yet."));
     }
 
     // ---- Usage tab -------------------------------------------------
 
     private static void buildUsage(Activity act, LinearLayout body, int window,
-                                   int used, int free, long userChars) {
+                                   int used, int free, long inChars,
+                                   long outChars, int requests) {
         // Ring card: percent ring left, summary right.
         LinearLayout ringCard = UiTheme.rowCard(act);
         ringCard.setOrientation(LinearLayout.HORIZONTAL);
@@ -343,7 +489,8 @@ public final class ContextSheet {
             UiTheme.COLOR_MUTED, false);
         note.setText("Estimated from text length, about 4 characters per "
             + "token. The local engine does not report its own count, so "
-            + "the session figures below are the same estimate.");
+            + "the Session Tokens cards below are the same estimate, "
+            + "except Requests, which is a count of completed turns.");
         LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -352,7 +499,12 @@ public final class ContextSheet {
         fillCard.addView(note);
         body.addView(fillCard);
 
-        // Session Tokens: estimates from the same text, value over label.
+        // Session Tokens (capture 48): a two-column grid, value
+        // over label. Fresh input and Output are estimates from
+        // the ChatEngine session counters; Requests is their real
+        // completed-turn count. No "Ways to free space" section:
+        // its only captured content is the skills catalog, which
+        // is Phase 10 material with no honest local equivalent.
         TextView sessionHeading = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_TEXT, true);
         sessionHeading.setText("Session Tokens");
@@ -363,29 +515,57 @@ public final class ContextSheet {
         sessionHeading.setLayoutParams(shLp);
         body.addView(sessionHeading);
 
-        LinearLayout cards = new LinearLayout(act);
-        cards.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams cardsLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        cardsLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-        cards.setLayoutParams(cardsLp);
-        cards.addView(valueCard(act,
-            String.valueOf(estimateTokens(userChars)),
+        LinearLayout row1 = new LinearLayout(act);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.setLayoutParams(gapLp(act));
+        row1.addView(valueCard(act,
+            String.valueOf(estimateTokens(inChars)),
             "Fresh input tokens", true));
-        cards.addView(valueCard(act, "0", "Cached tokens (hits)", false));
-        body.addView(cards);
+        row1.addView(valueCard(act, "0", "Cached tokens (hits)", false));
+        body.addView(row1);
 
-        TextView cacheNote = UiTheme.text(act, UiTheme.TEXT_SMALL,
+        LinearLayout row2 = new LinearLayout(act);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.setLayoutParams(gapLp(act));
+        row2.addView(valueCard(act,
+            String.valueOf(estimateTokens(outChars)),
+            "Output tokens", true));
+        row2.addView(valueCard(act, String.valueOf(requests),
+            "Requests", false));
+        body.addView(row2);
+
+        LinearLayout row3 = new LinearLayout(act);
+        row3.setOrientation(LinearLayout.HORIZONTAL);
+        row3.setLayoutParams(gapLp(act));
+        row3.addView(valueCard(act, "Not reported",
+            "Cache hit rate", true));
+        row3.addView(new View(act), new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        body.addView(row3);
+
+        body.addView(noteText(act,
+            "The local engine has no prompt cache reporting, so no "
+            + "cached token hits are recorded and no cache hit rate "
+            + "is shown."));
+
+        // Estimated cost: the model runs on this phone, so there
+        // is no per-token cost to estimate.
+        LinearLayout costCard = UiTheme.rowCard(act);
+        costCard.setLayoutParams(gapLp(act));
+        TextView costLabel = UiTheme.text(act, UiTheme.TEXT_NOTE,
             UiTheme.COLOR_MUTED, false);
-        cacheNote.setText("The local engine has no prompt cache reporting, "
-            + "so no cached token hits are recorded.");
-        LinearLayout.LayoutParams cnLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        cnLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-        cacheNote.setLayoutParams(cnLp);
-        body.addView(cacheNote);
+        costLabel.setText("Estimated cost");
+        costCard.addView(costLabel);
+        TextView costValue = UiTheme.text(act, UiTheme.TEXT_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        costValue.setText("$0.0000");
+        costCard.addView(costValue);
+        TextView costNote = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        costNote.setText("The model runs on this phone, so there is no "
+            + "per-token cost.");
+        costCard.addView(costNote);
+        body.addView(costCard);
     }
 
     private static View stackedBar(Activity act, int[] values, int[] colors,
@@ -474,25 +654,51 @@ public final class ContextSheet {
     // ---- Limits tab --------------------------------------------------
 
     private static void buildLimits(Activity act, LinearLayout body,
-                                    int window) {
+                                    int window, long inChars, long outChars,
+                                    long activeMs) {
+        body.addView(headerText(act,
+            "Optional limits for the whole task, including subagents. "
+            + "Leave blank for unlimited."));
+
+        // Our real limits, in the reference's field shape.
         LinearLayout cards = new LinearLayout(act);
         cards.setOrientation(LinearLayout.HORIZONTAL);
+        cards.setLayoutParams(gapLp(act));
         cards.addView(valueCard(act, compact(window),
             "Context window (" + window + " tokens)", true));
         cards.addView(valueCard(act, String.valueOf(Core.nativeMaxTokens()),
             "Longest reply (tokens)", false));
         body.addView(cards);
-        TextView note = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
-        note.setText("These are the real limits the local engine is loaded "
+        body.addView(noteText(act,
+            "These are the real limits the local engine is loaded "
             + "with: the context window from the core settings and the "
-            + "longest single reply the engine will generate.");
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-        note.setLayoutParams(lp);
-        body.addView(note);
+            + "longest single reply the engine will generate."));
+
+        // The reference's editable task limits have no enforcing
+        // engine behind them locally, so they are labeled slots.
+        String[] slotLabels = {
+            "Total tokens", "Estimated cost \u00b7 USD",
+            "Active time \u00b7 minutes",
+        };
+        for (String label : slotLabels) {
+            View slot = fieldSlot(act, label, "Phase 5");
+            slot.setLayoutParams(gapLp(act));
+            body.addView(slot);
+        }
+
+        body.addView(noteText(act,
+            "Pauses before the next request or action. In-flight work "
+            + "may exceed a limit. Raise a reached limit before "
+            + "resuming. The model runs on this phone, so the cost "
+            + "below is always $0.0000."));
+        // The reference code shows the Used line only once the
+        // task has used tokens or time (TaskControls.kt).
+        int usedTokens = estimateTokens(inChars) + estimateTokens(outChars);
+        if (usedTokens > 0 || activeMs > 0) {
+            body.addView(noteText(act,
+                "Used: " + usedTokens + " tokens \u00b7 $0.0000 \u00b7 "
+                + (activeMs / 60000L) + " min"));
+        }
     }
 
     private static String percent1(int value, int window) {

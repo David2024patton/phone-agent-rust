@@ -478,3 +478,95 @@ UiSettings.java (rung names and blurbs) and UiTheme.java (colors).
 
 47 drift entries: A1-A7 (7, plus sheet), B1-B4 (4, permissions),
 C1-C23 (23, model picker), D1-D6 (6, thinking popup), E1-E7 (7, quick menu).
+
+---
+
+## Addendum 2026-12-20: source code cross-check (lane SHEETS)
+
+Entries A8 to A10 come from reading the AndroidHarness source
+code directly (`~/workspace/phone-agent-rust/source/androidharness`),
+not from captures. The captures did not show these states, so
+the entries above missed them. Format follows the entries above:
+capture or code source, reference, we ship, fix, class.
+
+### A8. Plus menu: a Live Mode row exists in code that no capture showed
+
+- Code: `ui/chat/components/MessageComposer.kt`,
+  `ComposerLeadingButton`: when `onLiveMode` is not null (the
+  Live Mode experiment is switched on), the plus menu carries a
+  row after Auto send and before Schedule message: title
+  "Live Mode", subtitle "Experimental" (strings
+  `live_title` and `live_experimental` in
+  `res/values/live_mode_strings.xml`), with a four bar Live
+  glyph (`LiveGlyph` in the same file). A divider sits above it.
+- Reference: the row is conditional, so its absence from the
+  captures is consistent with the experiment being off on the
+  capture device. It is still part of the menu's full shape.
+- Ours: `PlusSheet.java` has no Live Mode row at any setting.
+  Live Mode exists only as the Settings slot row (Phase 13).
+- Fix: when the plus sheet gains its Live Mode state, add the
+  row in the reference's place (after Auto send, before
+  Schedule message, divider above), titled "Live Mode" with
+  subtitle "Experimental", opening the Phase 13 surface. Until
+  the experiment has a switch, the row stays absent, which
+  matches the reference with the experiment off.
+- Class: (b) slot visual language only. Live Mode is Phase 13.
+
+### A9. Schedule message: five disabling reasons in code, and no row at all in Chat
+
+- Code: `ui/chat/ChatScreen.kt` (the `scheduleUnavailableReason`
+  when block at the composer call) plus
+  `ui/chat/components/MessageComposer.kt` (the Schedule menu
+  item is disabled whenever the reason is not null, and shows
+  the reason as its subtitle). The reasons, in order: composer
+  blank ("Write a message first"), a concept is attached
+  ("Remove the concept attachment to schedule a..."), response
+  context is attached ("Remove the response context to
+  schedule a..."), any skill, attachment, file attachment or
+  import is present ("Schedule a text message without
+  attachments"), and no workspace is chosen ("Choose a
+  workspace first"). String names in `res/values/ui_strings.xml`:
+  `ui_write_a_message_first`,
+  `ui_remove_the_concept_attachment_to_schedule_a`,
+  `ui_remove_the_response_context_to_schedule_a`,
+  `ui_schedule_a_text_message_without_attachments`,
+  `ui_choose_a_workspace_first` (wording above is shortened
+  where the string itself was not read in full).
+  Separately: `onSchedule` is passed as null for Chat
+  conversations (`if (state.conversation.isChat) null else`),
+  so the Schedule row does not exist in the plus menu in Chat
+  mode at all.
+- Reference: entry A6 above verified only the blank composer
+  state from capture 17. The other four states and the Chat
+  mode absence are code only.
+- Ours: `PlusSheet.java` implements exactly one state: empty
+  composer shows the disabled row with "Write a message first";
+  any text enables the row and opens the Phase 6 slot. The row
+  shows in our single chat surface, which mixes Chat and Code.
+- Fix: when the schedule feature and its neighbours land, the
+  row needs all five reason states, and it should not render
+  in a plain Chat conversation. For the current slot, the
+  "Write a message first" state stays correct as far as it
+  goes; the slot text should not claim scheduling works from
+  every chat.
+- Class: (b) slot visual language only. Scheduling is Phase 6
+  in the app's slot labels.
+
+### A10. Auto send: tapping it dismisses the plus menu in the reference
+
+- Code: `ui/chat/components/MessageComposer.kt`, the Auto send
+  `DropdownMenuItem`: `onClick = { expanded = false;
+  onToggleAutoSend() }`. The menu closes, then the setting
+  flips. Its right side state text is colored with the primary
+  color when ON and the muted variant color when OFF.
+- Reference: no capture shows the moment of the tap, so the
+  entries above recorded only the row's static shape, which
+  matches.
+- Ours: `PlusSheet.java` toggles `UiSettings.autoSend` in
+  place, updates the ON / OFF text, and keeps the sheet open.
+  The state text is always the bold muted style.
+- Fix: dismiss the sheet on tap, then flip the setting, and
+  tint the ON state with the accent color. Small change to a
+  live row, do it with the next plus sheet pass.
+- Class: (a) real rendering change to a live row. The Auto send
+  switch is real today.

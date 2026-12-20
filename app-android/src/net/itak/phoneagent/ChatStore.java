@@ -48,23 +48,52 @@ public final class ChatStore {
         public String modelFile;
         public String lastText;
         public int messageCount;
+        public boolean archived;
         public final List<Msg> messages = new ArrayList<>();
     }
 
-    /** Summaries of every stored thread, newest first. */
+    /** Summaries of every live (not archived) thread, newest first. */
     public static List<ThreadData> list(Context ctx) {
+        return listFiltered(false);
+    }
+
+    /** Summaries of every archived thread, newest first. */
+    public static List<ThreadData> listArchived(Context ctx) {
+        return listFiltered(true);
+    }
+
+    private static List<ThreadData> listFiltered(boolean archived) {
         List<ThreadData> out = new ArrayList<>();
         try {
             String json = Core.nativeListThreads();
             if (json == null || json.trim().isEmpty()) return out;
             JSONArray arr = new JSONArray(json.trim());
             for (int i = 0; i < arr.length(); i++) {
-                out.add(parseSummary(arr.getJSONObject(i)));
+                ThreadData t = parseSummary(arr.getJSONObject(i));
+                if (t.archived == archived) out.add(t);
             }
         } catch (Exception e) {
             Core.nativeDiag("threads: list failed: " + e);
         }
         return out;
+    }
+
+    /**
+     * Flip one thread's archived flag, end to end: the full
+     * record is loaded so its messages survive, the flag is set,
+     * and the record is saved back through the Rust store, whose
+     * summary then carries the flag. False when the thread is
+     * missing, with the reason logged.
+     */
+    public static boolean setArchived(Context ctx, String id, boolean archived) {
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag("threads: setArchived found no thread " + id);
+            return false;
+        }
+        full.archived = archived;
+        save(ctx, full);
+        return true;
     }
 
     /** The full thread with its messages, or null when missing. */
@@ -103,6 +132,7 @@ public final class ChatStore {
             o.put("createdMs", t.createdMs);
             o.put("updatedMs", t.updatedMs);
             o.put("modelFile", t.modelFile == null ? "" : t.modelFile);
+            o.put("archived", t.archived);
             JSONArray msgs = new JSONArray();
             for (Msg m : t.messages) {
                 JSONObject mo = new JSONObject();
@@ -169,6 +199,7 @@ public final class ChatStore {
         t.createdMs = o.optLong("createdMs", 0);
         t.updatedMs = o.optLong("updatedMs", 0);
         t.modelFile = o.optString("modelFile", "");
+        t.archived = o.optBoolean("archived", false);
         t.lastText = o.optString("lastText", "");
         t.messageCount = o.optInt("messageCount", 0);
         return t;

@@ -9,6 +9,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -21,21 +22,46 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * AlphaAide home, the app launcher: header, Code|Chat switch, the
- * big New chat button, search, the Chats|Projects lists, a Tools
- * card, and the Providers and Settings doors. Row building lives
- * in HomeRows. The launch duties live here: core setup, the crash
+ * AlphaAide home, the app launcher. The content is the 07
+ * workspace surface (HomeSurface); over it slides the drawer,
+ * about 360 dp wide with rounded right corners and a tappable
+ * scrim, holding the header, Code|Chat switch, the big New chat
+ * button, search, the Chats|Projects lists, a Tools card, and
+ * the Providers and Settings doors. Row building lives in
+ * HomeRows. The launch duties live here: core setup, the crash
  * handler, the app_start pulse, the heartbeat, the launch update
  * pop-up, the notifications request, and the onboarding gate.
  * Colors and sizes come from UiTheme; choices go through UiSettings.
  */
 public class HomeActivity extends Activity {
+    /**
+     * Draft text for a new chat, carried on the launch intent
+     * when a suggestion card is tapped: the text belongs in the
+     * new chat's composer, not auto-sent. MainActivity does not
+     * read this extra yet; it is the named handoff point for it.
+     */
+    public static final String EXTRA_DRAFT_TEXT = "draft_text";
+
     private static final int REQ_ONBOARDING = 7;
     private static final int HEADER_ICON = 36;
     private static final int PRIMARY_H = 56;
+    // The harness New chat button corner: a 20 dp rounded
+    // rectangle at 56 dp tall, not a full pill.
+    private static final int PRIMARY_RADIUS = 20;
+    // Scrim strip left visible beside the drawer at full width,
+    // the Material modal drawer behavior the harness uses.
+    private static final int SCRIM_STRIP_DP = 56;
     private static final int ROW_ICON = 20;
+    private static final int COLLAPSE_ICON = 22;
 
-    private LinearLayout root;
+    private FrameLayout root;
+    private LinearLayout surfaceView;
+    private LinearLayout drawer;
+    private View scrim;
+    private EditText searchBox;
+    private int drawerWidthPx;
+    private boolean drawerOpen = false;
+    private boolean showingArchived = false;
     private LinearLayout modeSeg;
     private LinearLayout body;
     private LinearLayout toolsHolder;
@@ -190,6 +216,7 @@ public class HomeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (body != null) rebuildBody();
+        HomeSurface.refreshLock(this);
     }
 
     private LinearLayout.LayoutParams wrapLp(int topGap) {
@@ -200,28 +227,99 @@ public class HomeActivity extends Activity {
     }
 
     private void buildUi() {
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        root = new FrameLayout(this);
         root.setBackgroundColor(UiTheme.COLOR_BG);
+        surfaceView = HomeSurface.build(this, surfaceHost);
+        root.addView(surfaceView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT));
+        scrim = new View(this);
+        scrim.setBackgroundColor(UiTheme.COLOR_SCRIM);
+        scrim.setVisibility(View.GONE);
+        scrim.setOnClickListener(v -> closeDrawer());
+        root.addView(scrim, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(buildDrawer(), new FrameLayout.LayoutParams(
+            drawerWidthPx, FrameLayout.LayoutParams.MATCH_PARENT,
+            Gravity.LEFT));
+        drawer.setTranslationX(-drawerWidthPx);
+        drawer.setVisibility(View.INVISIBLE);
+    }
+
+    // The drawer column: the old full-screen home column, now
+    // inside a panel about 360 dp wide (never wider than the
+    // screen) with rounded right corners, sliding over the
+    // workspace surface.
+    private LinearLayout buildDrawer() {
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        drawerWidthPx = Math.min(UiTheme.dp(this, UiTheme.DRAWER_W),
+            screenW - UiTheme.dp(this, SCRIM_STRIP_DP));
+        drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        drawer.setBackground(UiTheme.rightRounded(this, UiTheme.COLOR_BG,
+            UiTheme.DRAWER_RADIUS));
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            drawer.setElevation(UiTheme.dp(this, 8));
+        }
+        drawer.setClickable(true);
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
-        root.setPadding(pad, pad, pad, pad);
-        root.addView(buildHeader());
+        drawer.setPadding(pad, pad, pad, pad);
+        drawer.addView(buildHeader());
         modeSeg = new LinearLayout(this);
         modeSeg.setOrientation(LinearLayout.HORIZONTAL);
-        root.addView(modeSeg, wrapLp(UiTheme.GAP));
+        drawer.addView(modeSeg, wrapLp(UiTheme.GAP));
         buildModeSeg();
-        root.addView(buildPrimary(), wrapLp(UiTheme.GAP));
-        root.addView(buildSearch(), wrapLp(UiTheme.GAP));
+        drawer.addView(buildPrimary(), wrapLp(UiTheme.GAP));
+        drawer.addView(buildSearch(), wrapLp(UiTheme.GAP));
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        root.addView(body, new LinearLayout.LayoutParams(
+        drawer.addView(body, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         rebuildBody();
         toolsHolder = new LinearLayout(this);
         toolsHolder.setOrientation(LinearLayout.VERTICAL);
-        root.addView(toolsHolder, wrapLp(UiTheme.GAP));
+        drawer.addView(toolsHolder, wrapLp(UiTheme.GAP));
         rebuildTools();
-        root.addView(buildDoors(), wrapLp(UiTheme.GAP));
+        drawer.addView(buildDoors(), wrapLp(UiTheme.GAP));
+        return drawer;
+    }
+
+    private void openDrawer() {
+        if (drawerOpen) return;
+        drawerOpen = true;
+        drawer.setVisibility(View.VISIBLE);
+        scrim.setVisibility(View.VISIBLE);
+        scrim.setAlpha(0f);
+        scrim.animate().alpha(1f).setDuration(UiTheme.DRAWER_ANIM_MS).start();
+        drawer.animate().translationX(0f)
+            .setDuration(UiTheme.DRAWER_ANIM_MS).start();
+    }
+
+    private void closeDrawer() {
+        if (!drawerOpen) return;
+        drawerOpen = false;
+        // The harness collapses the drawer search when the drawer
+        // closes, so the next open starts fresh.
+        if (searchBox != null && searchBox.getText().length() > 0) {
+            searchBox.setText("");
+        }
+        scrim.animate().alpha(0f).setDuration(UiTheme.DRAWER_ANIM_MS)
+            .withEndAction(() -> {
+                scrim.setVisibility(View.GONE);
+                drawer.setVisibility(View.INVISIBLE);
+            }).start();
+        drawer.animate().translationX(-drawerWidthPx)
+            .setDuration(UiTheme.DRAWER_ANIM_MS).start();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (drawerOpen) {
+            closeDrawer();
+            return;
+        }
+        super.onBackPressed();
     }
 
     // The Tools card expands in place; rebuilding swaps the card
@@ -247,7 +345,7 @@ public class HomeActivity extends Activity {
                     SlotActivity.open(this, "Workspaces for this chat", "Phase 5",
                         "Workspaces group chats around a folder of work. They arrive "
                             + "with the agent loop in Phase 5. Today the one workspace is "
-                            + HomeRows.WORKSPACE_NAME + ".");
+                            + UiSettings.workspaceName(this) + ".");
                 }
             }));
     }
@@ -271,6 +369,16 @@ public class HomeActivity extends Activity {
         nlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
         name.setLayoutParams(nlp);
         header.addView(name);
+        // The header's only right-side control collapses the
+        // drawer. Settings lives on the bottom door, not here.
+        LinearLayout collapse = new LinearLayout(this);
+        collapse.setGravity(Gravity.CENTER);
+        int cs = UiTheme.dp(this, UiTheme.ICON_BTN);
+        collapse.setLayoutParams(new LinearLayout.LayoutParams(cs, cs));
+        collapse.addView(new CollapseIconView(this, COLLAPSE_ICON,
+            UiTheme.COLOR_TEXT));
+        collapse.setOnClickListener(v -> closeDrawer());
+        header.addView(collapse);
         return header;
     }
 
@@ -287,6 +395,9 @@ public class HomeActivity extends Activity {
 
     private void setMode(int newMode) {
         mode = newMode;
+        // Switching section leaves the archived view, like the
+        // harness sidebar does.
+        showingArchived = false;
         UiSettings.setHomeMode(this, newMode);
         primaryLabel.setText(newMode == UiSettings.MODE_CODE ? "New Code chat" : "New chat");
         buildModeSeg();
@@ -297,7 +408,7 @@ public class HomeActivity extends Activity {
         LinearLayout btn = new LinearLayout(this);
         btn.setOrientation(LinearLayout.HORIZONTAL);
         btn.setGravity(Gravity.CENTER);
-        btn.setBackground(UiTheme.pill(this, UiTheme.COLOR_PRIMARY));
+        btn.setBackground(UiTheme.rounded(this, UiTheme.COLOR_PRIMARY, PRIMARY_RADIUS));
         btn.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(this, PRIMARY_H)));
         btn.addView(UiTheme.iconView(this, R.drawable.ic_plan, ROW_ICON, UiTheme.COLOR_ON_ACCENT));
@@ -329,7 +440,7 @@ public class HomeActivity extends Activity {
         int p = UiTheme.dp(this, 12);
         bar.setPadding(p, 0, p, 0);
         bar.addView(UiTheme.iconView(this, R.drawable.ic_search, ROW_ICON, UiTheme.COLOR_MUTED));
-        EditText searchBox = new EditText(this);
+        searchBox = new EditText(this);
         searchBox.setHint("Search chats and messages");
         searchBox.setSingleLine(true);
         searchBox.setTextColor(UiTheme.COLOR_TEXT);
@@ -352,20 +463,33 @@ public class HomeActivity extends Activity {
         return bar;
     }
 
-    private void openArchivedSlot() {
-        SlotActivity.open(this, "Archived chats",
-            "Phase 4", "The archive view is a Phase 4 follow-up. Today, long-press "
-                + "a chat in the list to delete it for good.");
+    // The archived view swaps only the list area, the way the
+    // harness sidebar does: the toggle row above stays, the
+    // archive affordance becomes the way back, and an Archived
+    // chats section header sits over the archived rows, whose
+    // overflow offers Unarchive and Delete.
+    private void toggleArchived() {
+        showingArchived = !showingArchived;
+        rebuildBody();
+    }
+
+    private void addArchivedBody() {
+        body.addView(HomeRows.sectionHeader(this, "Archived chats"),
+            wrapLp(UiTheme.GAP));
+        body.addView(listScroll(
+            HomeRows.archivedList(this, query, chatListener())));
     }
 
     private HomeRows.ChatListener chatListener() {
         return new HomeRows.ChatListener() {
             @Override public void onOpen(ChatStore.ThreadData t) {
+                UiSettings.setLastOpenedThread(HomeActivity.this, t.id);
                 Intent i = new Intent(HomeActivity.this, MainActivity.class);
                 i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
                 startActivity(i);
             }
             @Override public void onDeleted(ChatStore.ThreadData t) { rebuildBody(); }
+            @Override public void onArchived(ChatStore.ThreadData t) { rebuildBody(); }
         };
     }
 
@@ -383,12 +507,17 @@ public class HomeActivity extends Activity {
         body.removeAllViews();
         if (mode == UiSettings.MODE_CHAT) {
             // Chat mode: the toggle row is replaced by the single
-            // labeled Archived pill chip, then the flat chat list.
+            // labeled Archived pill chip, which toggles the
+            // archived view in the list area under it.
             LinearLayout chipRow = new LinearLayout(this);
             chipRow.setOrientation(LinearLayout.HORIZONTAL);
-            chipRow.addView(HomeRows.archivedChip(this, v -> openArchivedSlot()));
+            chipRow.addView(HomeRows.archivedChip(this, v -> toggleArchived()));
             body.addView(chipRow, wrapLp(UiTheme.GAP));
-            body.addView(listScroll(HomeRows.chatList(this, query, chatListener())));
+            if (showingArchived) {
+                addArchivedBody();
+            } else {
+                body.addView(listScroll(HomeRows.chatList(this, query, chatListener())));
+            }
             return;
         }
         // Code mode: Chats/Projects toggle with the bare archive
@@ -407,12 +536,17 @@ public class HomeActivity extends Activity {
         }));
         row.addView(seg, new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout archive = HomeRows.bareArchiveButton(this, v -> openArchivedSlot());
+        LinearLayout archive = HomeRows.bareArchiveButton(this, showingArchived,
+            v -> toggleArchived());
         LinearLayout.LayoutParams alp = (LinearLayout.LayoutParams) archive.getLayoutParams();
         alp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
         archive.setLayoutParams(alp);
         row.addView(archive);
         body.addView(row, wrapLp(UiTheme.GAP));
+        if (showingArchived) {
+            addArchivedBody();
+            return;
+        }
         if (listTab == 1) {
             TextView none = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
             none.setText("No projects yet.");
@@ -421,6 +555,101 @@ public class HomeActivity extends Activity {
         }
         body.addView(listScroll(HomeRows.groupedChatList(this, query, chatListener())));
     }
+
+    // ---- Workspace surface host --------------------------------
+
+    private ModelEntry currentModelEntry() {
+        ModelEntry saved = ModelCatalog.currentEntry(this, models);
+        if (saved != null) return saved;
+        for (ModelEntry e : models) {
+            if (ModelCatalog.isDownloaded(this, e)) return e;
+        }
+        return null;
+    }
+
+    private void refreshSurface() {
+        if (root == null || surfaceView == null) return;
+        root.removeView(surfaceView);
+        surfaceView = HomeSurface.build(this, surfaceHost);
+        root.addView(surfaceView, 0, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private final ModelPickerSheet.Callback homePickerCallback =
+        new ModelPickerSheet.Callback() {
+            @Override public void onPick(ModelEntry e) {
+                UiSettings.pushRecent(HomeActivity.this, e.fileName);
+                // The same preference file and key the chat
+                // screen writes, so the pick lands in one place.
+                getSharedPreferences("MainActivity", MODE_PRIVATE).edit()
+                    .putString("model_file", e.fileName).apply();
+                refreshSurface();
+            }
+            @Override public void onDownload(ModelEntry e) {
+                launchOnboarding(true);
+            }
+        };
+
+    private void openHomePicker() {
+        ModelEntry current = currentModelEntry();
+        ModelPickerSheet.show(this, models,
+            current == null ? "" : current.fileName, homePickerCallback);
+    }
+
+    private final ThinkingPopup.Host homeThinkingHost = new ThinkingPopup.Host() {
+        @Override public void onSwitchModel() { openHomePicker(); }
+    };
+
+    private final QuickMenu.Host homeQuickHost = new QuickMenu.Host() {
+        @Override public void onFindInChat() { openDrawer(); }
+        @Override public void onOpenPermissions() {
+            PermissionsSheet.show(HomeActivity.this,
+                () -> HomeSurface.refreshLock(HomeActivity.this));
+        }
+        @Override public void onOpenThinking() {
+            ThinkingPopup.show(HomeActivity.this, homeThinkingHost);
+        }
+        @Override public void onOpenPicker() { openHomePicker(); }
+    };
+
+    private final HomeSurface.Host surfaceHost = new HomeSurface.Host() {
+        @Override public void onOpenDrawer() { openDrawer(); }
+        @Override public void onOpenModelPicker() { openHomePicker(); }
+        @Override public void onOpenThinking() {
+            ThinkingPopup.show(HomeActivity.this, homeThinkingHost);
+        }
+        @Override public void onOpenOverflow() {
+            QuickMenu.show(HomeActivity.this, homeQuickHost);
+        }
+        @Override public void onSuggestion(String text) {
+            // A new chat with the text as a composer draft,
+            // carried on the intent under EXTRA_DRAFT_TEXT.
+            Intent i = new Intent(HomeActivity.this, MainActivity.class);
+            i.putExtra(EXTRA_DRAFT_TEXT, text);
+            startActivity(i);
+        }
+        @Override public void onComposerSend(String text) {
+            // A new chat carrying the typed message as its first
+            // user message, opened on that thread.
+            ModelEntry current = currentModelEntry();
+            ChatStore.ThreadData t = ChatStore.create(
+                current == null ? "" : current.fileName);
+            t.title = ChatStore.titleFor(text);
+            t.messages.add(new ChatStore.Msg(ChatRunner.ROLE_USER, text,
+                System.currentTimeMillis()));
+            ChatStore.save(HomeActivity.this, t);
+            UiSettings.setLastOpenedThread(HomeActivity.this, t.id);
+            Intent i = new Intent(HomeActivity.this, MainActivity.class);
+            i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
+            startActivity(i);
+        }
+        @Override public String modelShortName() {
+            ModelEntry current = currentModelEntry();
+            return current == null ? "No model" : current.title;
+        }
+        @Override public boolean hasModel() { return hasAnyModel(); }
+    };
 
     private LinearLayout buildDoors() {
         LinearLayout row = new LinearLayout(this);

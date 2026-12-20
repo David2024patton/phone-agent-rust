@@ -34,6 +34,10 @@ public final class UiTheme {
     public static final int COLOR_BADGE_TEXT = 0xFF9CC2FF;
     public static final int COLOR_SEG_SELECTED = 0xFF404A5E;
     public static final int COLOR_PRIMARY = 0xFF2A4A7F;
+    // Drawer scrim over the home surface, and the muted blue of
+    // the scalloped blob tiles (Tools card, workspace groups).
+    public static final int COLOR_SCRIM = 0x66000000;
+    public static final int COLOR_TILE_BLOB = 0xFF31435F;
     // Warning callouts and the solid blue icon tiles.
     public static final int COLOR_WARNING = 0xFFF59E0B;
     public static final int COLOR_WARNING_BG = 0xFF3A2B10;
@@ -71,6 +75,12 @@ public final class UiTheme {
     public static final int MENU_BTN = 40;
     public static final int RADIUS_SHEET = 28;
     public static final int ICON_BTN = 44;
+    // Home drawer: width, rounded right corners, slide timing.
+    // The radius matches the harness drawer sheet shape
+    // (Material DrawerDefaults: 16 dp end corners).
+    public static final int DRAWER_W = 360;
+    public static final int DRAWER_RADIUS = 16;
+    public static final int DRAWER_ANIM_MS = 240;
     public static final int ICON_TILE = 40;
     public static final int ICON_GLYPH = 22;
     public static final int ROW_PAD_V = 12;
@@ -103,6 +113,15 @@ public final class UiTheme {
 
     public static GradientDrawable pill(Context ctx, int color) {
         return rounded(ctx, color, 999);
+    }
+
+    /** A surface rounded on its right corners only: the drawer ground. */
+    public static GradientDrawable rightRounded(Context ctx, int color, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        float r = dp(ctx, radiusDp);
+        d.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
+        return d;
     }
 
     /** Vertical gradient ground for the onboarding pages. */

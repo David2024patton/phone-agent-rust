@@ -57,10 +57,12 @@ echo "== aapt2 link"
 echo "== javac"
 javac -source 8 -target 8 -cp "$PLATFORM" -d "$OUT/classes" \
     "$APP"/src/net/itak/phoneagent/*.java \
+    "$APP"/src/net/itak/phoneagent/runui/*.java \
     "$OUT"/gen/net/itak/phoneagent/R.java
 
 echo "== d8"
-"$BT/d8" --lib "$PLATFORM" --output "$OUT" "$OUT"/classes/net/itak/phoneagent/*.class
+"$BT/d8" --lib "$PLATFORM" --output "$OUT" "$OUT"/classes/net/itak/phoneagent/*.class \
+    "$OUT"/classes/net/itak/phoneagent/runui/*.class
 
 echo "== package libs and dex"
 cd "$OUT"

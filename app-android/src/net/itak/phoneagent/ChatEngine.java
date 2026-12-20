@@ -30,6 +30,40 @@ public class ChatEngine {
     private volatile boolean busy = false;
     private volatile boolean loading = false;
 
+    // Session counters for the Context & limits sheet: cumulative
+    // input and reply characters and a count of completed turns,
+    // accumulated here because this layer sees every turn. The
+    // sheet turns characters into token estimates; the engine
+    // itself reports no token counts.
+    private long sessionInputChars = 0;
+    private long sessionOutputChars = 0;
+    private long sessionActiveMs = 0;
+    private int sessionRequests = 0;
+
+    public synchronized long sessionInputChars() {
+        return sessionInputChars;
+    }
+
+    public synchronized long sessionOutputChars() {
+        return sessionOutputChars;
+    }
+
+    public synchronized long sessionActiveMs() {
+        return sessionActiveMs;
+    }
+
+    public synchronized int sessionRequests() {
+        return sessionRequests;
+    }
+
+    private synchronized void recordTurn(int inputChars, int outputChars,
+                                         long durationMs) {
+        sessionInputChars += inputChars;
+        sessionOutputChars += outputChars;
+        sessionActiveMs += durationMs;
+        sessionRequests++;
+    }
+
     public boolean isReady() {
         return provider != null && provider.isReady();
     }
@@ -122,6 +156,7 @@ public class ChatEngine {
                 public void onDone(boolean ok) {
                     long durationMs =
                         (System.nanoTime() - startNs) / 1_000_000L;
+                    recordTurn(userText.length(), full.length(), durationMs);
                     Core.nativeDiag("generate result ok=" + ok
                         + ", thought=" + Core.nativeLastGenerateThought());
                     Core.nativePulse(ok ? "generate_ok" : "generate_error");
@@ -133,8 +168,9 @@ public class ChatEngine {
             Core.nativeDiag("generate ERROR: " + t);
             Core.nativePulse("generate_error");
             busy = false;
-            safeDone(l, false,
-                (System.nanoTime() - startNs) / 1_000_000L, full.toString());
+            long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+            recordTurn(userText.length(), full.length(), durationMs);
+            safeDone(l, false, durationMs, full.toString());
         }
     }
 

@@ -160,7 +160,10 @@ public class MainActivity extends Activity {
                 busy = false;
                 stopThinkAnim();
                 if (currentReply != null) {
-                    chatLog.setBubbleText(currentReply, finalText);
+                    // Finished reply: swap the plain streaming
+                    // view for the rich rendering (code chips and
+                    // code block cards) in the same spot.
+                    chatLog.renderReply(currentReply, finalText);
                 }
                 long secs = Math.round(durationMs / 1000.0);
                 String finish = timeText(System.currentTimeMillis());
@@ -552,7 +555,9 @@ public class MainActivity extends Activity {
                 chatLog.addUser(m.text);
             } else {
                 TextView v = chatLog.addAssistant();
-                chatLog.setBubbleText(v, m.text);
+                // Restored replies get the same rich rendering
+                // a reply gets when it completes live.
+                chatLog.renderReply(v, m.text);
                 String title = modelTitleFor(thread.modelFile);
                 String time = timeText(m.tsMs);
                 ChatLog.MetaInfo info = new ChatLog.MetaInfo();

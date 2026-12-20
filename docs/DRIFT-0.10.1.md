@@ -1,5 +1,9 @@
 # Drift list: v0.10.1 against the AndroidHarness captures
 
+Superseded in part by docs/DRIFT-0.10.2.md, which records
+what completion stage one closed from this file's open
+lists and what remains open, with owners.
+
 Source of truth: the 39 emulator captures and uiautomator XML
 dumps in the harness-captures set (AndroidHarness v4.1). Each
 lane compared one screen group against the actual v0.10.0 code

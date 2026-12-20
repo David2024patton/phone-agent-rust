@@ -543,3 +543,42 @@ disclaimer. Only the Usage tab's contents are verified by this
 capture pair; the Context, Limits, and Recovery tab contents and
 the second-row Session Tokens labels are explicitly unverified
 and need their own captures (entries 4 and 16).
+
+---
+
+## Addendum 2026-12-20: source code cross-check (lane CONTEXT & LIMITS)
+
+Entry 24 comes from reading the AndroidHarness source code
+directly (`~/workspace/phone-agent-rust/source/androidharness`),
+not from captures. Format follows the entries above.
+
+## Entry 24: In code, the context ring and its popover exist only in Code, and long press opens the popover directly
+
+- Code: `ui/chat/components/ContextWindowButton.kt`:
+  `rememberContextRing` returns null when
+  `state.conversation.isChat` is true, so Chat conversations
+  have a plain plus button with no ring and no Context and
+  Usage menu item. In Code, `ContextRingPlusButton` wires a
+  tap to the plus menu and a long press straight to
+  `ContextWindowPopover`: a 280 dp dropdown with the used and
+  limit line, a thin progress bar, remaining tokens, the
+  estimate note, cached token hits and the overall cache hit
+  rate, and two buttons, "Context/limits" (opens the tabbed
+  sheet this lane specified) and "Compact".
+- Reference: the captures behind entries 1 to 23 show the
+  tabbed sheet and the plus sheet, but no capture shows the
+  long press popover, and no entry records that the ring is
+  Code only.
+- We ship: `PlusSheet.java` always shows the Context and Usage
+  row with the ring icon in our single chat surface, and
+  `ContextSheet` opens from that row's tap. There is no long
+  press route on the plus button and no popover surface.
+- Fix: no change while Chat and Code share one surface: our
+  row is the honest merged form. When the Code and Chat
+  surfaces split, the ring and the Context and Usage row
+  belong to Code only, and the plus button needs the long
+  press popover with the cached tokens and hit rate lines and
+  the Compact button, ahead of the tabbed sheet.
+- Class: slot visual language for a later split (the Code and
+  Chat separation), not a defect in the current merged
+  surface. Recorded so the split does not lose it.

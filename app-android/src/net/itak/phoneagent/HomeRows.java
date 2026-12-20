@@ -23,15 +23,15 @@ import java.util.Locale;
  * the expandable Tools card, and the bottom door buttons. Kept out
  * of HomeActivity so that file stays the launcher and lifecycle
  * only. All colors and sizes come from UiTheme; the workspace name
- * and count below are the one workspace this app knows today and
- * move to a real workspace store when one lands.
+ * comes from UiSettings and the count below is the one workspace
+ * this app knows today; both move to a real workspace store when
+ * one lands.
  */
 public final class HomeRows {
     private HomeRows() {}
 
     private static final int SEG_ICON = 18;
     private static final int ROW_ICON = 20;
-    private static final int TILE_RADIUS = 10;
     private static final int TILE_GLYPH = 22;
     private static final int DOOR_H = 48;
     private static final int ARCHIVE_CHIP_H = 48;
@@ -42,8 +42,15 @@ public final class HomeRows {
     private static final int TREE_LINE_INSET = 17;
     private static final int ROW_PAD_H = 16;
     private static final int ROW_PAD_V = 12;
+    // Chat row corners, from the harness SidebarChatRow: 16 dp
+    // resting, 28 dp for the selected (open) chat.
+    private static final int ROW_RADIUS = 16;
+    private static final int ROW_RADIUS_SELECTED = 28;
     private static final int OVERFLOW_BTN = 40;
     private static final int TOOL_ROW_H = 56;
+    // Expanded Tools tiles are rounded rectangles in the harness
+    // SidebarToolTile (16 dp corners at 56 dp tall), not pills.
+    private static final int TOOL_RADIUS = 16;
     private static final int TOOL_TILE = 32;
     private static final int TOOL_TILE_GLYPH = 18;
     private static final int TOOL_ROW_PAD_V = 10;
@@ -52,9 +59,9 @@ public final class HomeRows {
     private static final long DAY_MS = 24L * HOUR_MS;
     private static final long WEEK_MS = 7L * DAY_MS;
 
-    // The single workspace the app works in today. Named here so a
-    // real workspace store can replace these two values in one place.
-    public static final String WORKSPACE_NAME = "App workspace";
+    // The single workspace the app works in today. The count is
+    // named here so a real workspace store can replace it in one
+    // place; the name itself lives in UiSettings.
     public static final int WORKSPACE_COUNT = 1;
 
     // Expanded Tools row keys, passed to the ToolListener.
@@ -69,16 +76,22 @@ public final class HomeRows {
     public interface ChatListener {
         void onOpen(ChatStore.ThreadData thread);
         void onDeleted(ChatStore.ThreadData thread);
+        void onArchived(ChatStore.ThreadData thread);
     }
 
     public interface ToolListener {
         void onTool(String toolKey);
     }
 
-    /** The collapsed Tools subtitle and the Workspaces row subtitle. */
-    public static String workspaceSummary() {
+    /**
+     * The collapsed Tools subtitle and the Workspaces row subtitle.
+     * This is the one binding point for that line: today it reports
+     * the workspace summary, and when a files-changed count source
+     * exists it is read here and nowhere else (drift 03 entry 16).
+     */
+    public static String workspaceSummary(Context ctx) {
         return WORKSPACE_COUNT + (WORKSPACE_COUNT == 1 ? " workspace" : " workspaces")
-            + " \u00B7 Primary: " + WORKSPACE_NAME;
+            + " \u00B7 Primary: " + UiSettings.workspaceName(ctx);
     }
 
     public static LinearLayout segContainer(Context ctx) {
@@ -139,15 +152,27 @@ public final class HomeRows {
     }
 
     // Code mode keeps the archive affordance as a bare icon beside
-    // the toggle: no circle, no fill, no label.
-    public static LinearLayout bareArchiveButton(Context ctx, View.OnClickListener onClick) {
+    // the toggle: no circle, no fill, no label. While the archived
+    // view is showing it becomes the back affordance, the way the
+    // harness swaps its archive icon for a back arrow.
+    public static LinearLayout bareArchiveButton(Context ctx, boolean showingArchived,
+                                                 View.OnClickListener onClick) {
         LinearLayout btn = new LinearLayout(ctx);
         btn.setGravity(Gravity.CENTER);
         int s = UiTheme.dp(ctx, UiTheme.ICON_BTN);
         btn.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-        btn.addView(UiTheme.iconView(ctx, R.drawable.ic_archive, ROW_ICON, UiTheme.COLOR_TEXT));
+        btn.addView(UiTheme.iconView(ctx,
+            showingArchived ? R.drawable.ic_undo : R.drawable.ic_archive,
+            ROW_ICON, showingArchived ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_TEXT));
         btn.setOnClickListener(onClick);
         return btn;
+    }
+
+    /** A list section header in the sidebar shape: small, bold, muted. */
+    public static TextView sectionHeader(Context ctx, String label) {
+        TextView t = UiTheme.text(ctx, UiTheme.TEXT_NOTE, UiTheme.COLOR_MUTED, true);
+        t.setText(label);
+        return t;
     }
 
     private static boolean matches(Context ctx, ChatStore.ThreadData t, String q) {
@@ -175,6 +200,15 @@ public final class HomeRows {
         return out;
     }
 
+    private static List<ChatStore.ThreadData> matchedArchived(Context ctx, String query) {
+        String q = query == null ? "" : query.trim();
+        List<ChatStore.ThreadData> out = new ArrayList<>();
+        for (ChatStore.ThreadData t : ChatStore.listArchived(ctx)) {
+            if (matches(ctx, t, q)) out.add(t);
+        }
+        return out;
+    }
+
     private static TextView emptyLine(Context ctx, String query) {
         String q = query == null ? "" : query.trim();
         TextView empty = UiTheme.text(ctx, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
@@ -194,16 +228,40 @@ public final class HomeRows {
         return lp;
     }
 
-    /** The flat chat list used in Chat mode. */
+    /** The flat chat list used in Chat mode, under a Recent chats header. */
     public static LinearLayout chatList(final Activity act, String query,
                                         final ChatListener listener) {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
         List<ChatStore.ThreadData> threads = matched(act, query);
+        if (!threads.isEmpty()) col.addView(sectionHeader(act, "Recent chats"));
         for (int i = 0; i < threads.size(); i++) {
-            col.addView(chatRow(act, threads.get(i), listener), rowLp(act, i == 0));
+            col.addView(chatRow(act, threads.get(i), listener, false, true),
+                rowLp(act, i == 0));
         }
         if (threads.isEmpty()) col.addView(emptyLine(act, query));
+        return col;
+    }
+
+    /**
+     * The archived chats list: the same pill rows in archived
+     * mode, where the overflow offers Unarchive instead of
+     * Archive. An empty archive gets its own plain line.
+     */
+    public static LinearLayout archivedList(final Activity act, String query,
+                                              final ChatListener listener) {
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        List<ChatStore.ThreadData> threads = matchedArchived(act, query);
+        for (int i = 0; i < threads.size(); i++) {
+            col.addView(chatRow(act, threads.get(i), listener, true, true),
+                rowLp(act, i == 0));
+        }
+        if (threads.isEmpty()) {
+            TextView empty = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
+            empty.setText("No archived chats yet.");
+            col.addView(empty);
+        }
         return col;
     }
 
@@ -222,9 +280,7 @@ public final class HomeRows {
             col.addView(emptyLine(act, query));
             return col;
         }
-        TextView header = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
-        header.setText("Recent Code chats");
-        col.addView(header);
+        col.addView(sectionHeader(act, "Recent Code chats"));
         LinearLayout rowsHost = new LinearLayout(act);
         rowsHost.setOrientation(LinearLayout.VERTICAL);
         fillGroupRows(act, rowsHost, threads, listener);
@@ -262,7 +318,8 @@ public final class HomeRows {
         rows.setLayoutParams(new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         for (int i = 0; i < threads.size(); i++) {
-            rows.addView(chatRow(act, threads.get(i), listener), rowLp(act, i == 0));
+            rows.addView(chatRow(act, threads.get(i), listener, false, false),
+                rowLp(act, i == 0));
         }
         tree.addView(rows);
         host.addView(tree);
@@ -279,7 +336,8 @@ public final class HomeRows {
         row.addView(chev);
         LinearLayout tile = new LinearLayout(act);
         tile.setGravity(Gravity.CENTER);
-        tile.setBackground(UiTheme.rounded(act, UiTheme.COLOR_BADGE_BG, TILE_RADIUS));
+        tile.setBackground(new BlobDrawable(UiTheme.COLOR_TILE_BLOB,
+            R.drawable.ic_folder));
         int s = UiTheme.dp(act, GROUP_TILE);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(s, s);
         tlp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
@@ -288,7 +346,7 @@ public final class HomeRows {
             GROUP_TILE_GLYPH, UiTheme.COLOR_TEXT));
         row.addView(tile);
         TextView name = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
-        name.setText(WORKSPACE_NAME);
+        name.setText(UiSettings.workspaceName(act));
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         nlp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
@@ -304,16 +362,28 @@ public final class HomeRows {
         return row;
     }
 
-    // A full pill row: bold title, relative time under it, and a
-    // horizontal overflow button at the right edge. Tap opens the
-    // chat; long-press and the overflow Delete item both confirm
-    // before deleting.
+    // A chat row in the harness SidebarChatRow shape: rounded
+    // rectangle (16 dp corners, 28 dp for the selected chat),
+    // bold title, and a second line composed the way theirs is:
+    // the workspace name when the list shows it, the Archived
+    // marker in the archived view, and the relative time, joined
+    // with middle dots. The row for the chat last opened from
+    // home carries the selected slate fill. Tap opens the chat;
+    // long-press and the overflow Delete item both confirm
+    // before deleting. In archived mode the overflow offers
+    // Unarchive instead of Archive.
     private static LinearLayout chatRow(Activity act, final ChatStore.ThreadData t,
-                                        final ChatListener listener) {
+                                        final ChatListener listener,
+                                        final boolean archivedMode,
+                                        final boolean showWorkspace) {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(UiTheme.pill(act, UiTheme.COLOR_SURFACE));
+        boolean selected = t.id != null
+            && t.id.equals(UiSettings.lastOpenedThread(act));
+        row.setBackground(UiTheme.rounded(act,
+            selected ? UiTheme.COLOR_SEG_SELECTED : UiTheme.COLOR_SURFACE,
+            selected ? ROW_RADIUS_SELECTED : ROW_RADIUS));
         int padH = UiTheme.dp(act, ROW_PAD_H);
         int padV = UiTheme.dp(act, ROW_PAD_V);
         row.setPadding(padH, padV, padH, padV);
@@ -327,7 +397,7 @@ public final class HomeRows {
         title.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(title);
         TextView time = UiTheme.text(act, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        time.setText(relativeLabel(t.updatedMs));
+        time.setText(secondLine(act, t, archivedMode, showWorkspace));
         col.addView(time);
         row.addView(col);
         LinearLayout overflow = new LinearLayout(act);
@@ -336,7 +406,7 @@ public final class HomeRows {
         overflow.setLayoutParams(new LinearLayout.LayoutParams(ob, ob));
         overflow.addView(UiTheme.iconView(act, R.drawable.ic_dots_h,
             ROW_ICON, UiTheme.COLOR_MUTED));
-        overflow.setOnClickListener(v -> showRowMenu(act, t, listener));
+        overflow.setOnClickListener(v -> showRowMenu(act, t, listener, archivedMode));
         row.addView(overflow);
         row.setOnClickListener(v -> listener.onOpen(t));
         row.setOnLongClickListener(v -> {
@@ -347,12 +417,20 @@ public final class HomeRows {
     }
 
     private static void showRowMenu(final Activity act, final ChatStore.ThreadData t,
-                                    final ChatListener listener) {
+                                    final ChatListener listener,
+                                    final boolean archivedMode) {
+        String archiveLabel = archivedMode ? "Unarchive" : "Archive";
         new AlertDialog.Builder(act)
             .setTitle(t.title == null ? "" : t.title)
-            .setItems(new String[]{"Open", "Delete chat"}, (d, which) -> {
+            .setItems(new String[]{"Open", archiveLabel, "Delete chat"}, (d, which) -> {
                 if (which == 0) {
                     listener.onOpen(t);
+                } else if (which == 1) {
+                    if (ChatStore.setArchived(act, t.id, !archivedMode)) {
+                        Core.nativeDiag("thread " + (archivedMode ? "unarchived: " : "archived: ")
+                            + t.id);
+                        listener.onArchived(t);
+                    }
                 } else {
                     confirmDelete(act, t, listener);
                 }
@@ -374,24 +452,51 @@ public final class HomeRows {
             .show();
     }
 
-    // Relative time in the reference shape: 5m ago, 2h ago, 3d ago.
+    // The row second line, composed like the harness
+    // SidebarChatRow: workspace name (in the lists that show it),
+    // then the Archived marker in the archived view, then the
+    // relative time, joined with middle dots, empty parts left out.
+    private static String secondLine(Context ctx, ChatStore.ThreadData t,
+                                     boolean archivedMode, boolean showWorkspace) {
+        StringBuilder sb = new StringBuilder();
+        if (showWorkspace) sb.append(UiSettings.workspaceName(ctx));
+        if (archivedMode) {
+            if (sb.length() > 0) sb.append(" \u00B7 ");
+            sb.append("Archived");
+        }
+        String rel = relativeLabel(t.updatedMs);
+        if (!rel.isEmpty()) {
+            if (sb.length() > 0) sb.append(" \u00B7 ");
+            sb.append(rel);
+        }
+        return sb.toString();
+    }
+
+    // Relative time in the reference shape, matching the
+    // harness formatRelativeTime: just now, 5m ago, 2h ago,
+    // Yesterday, 3d ago, then a date.
     private static String relativeLabel(long ms) {
+        if (ms <= 0) return "";
         long diff = System.currentTimeMillis() - ms;
         if (diff < MIN_MS) return "just now";
         if (diff < HOUR_MS) return (diff / MIN_MS) + "m ago";
         if (diff < DAY_MS) return (diff / HOUR_MS) + "h ago";
+        if (diff < 2 * DAY_MS) return "Yesterday";
         if (diff < WEEK_MS) return (diff / DAY_MS) + "d ago";
         Calendar then = Calendar.getInstance();
         then.setTimeInMillis(ms);
         return new SimpleDateFormat("MMM d", Locale.US).format(then.getTime());
     }
 
-    // A rounded tile with a light glyph on the muted navy tile
-    // color, shared by the Tools card header and its expanded rows.
+    // A scalloped blob tile in the muted blue with a light glyph
+    // tinted to contrast it, shared by the Tools card header and
+    // its expanded rows. The tile shape is the shared BlobDrawable
+    // the settings lane built, seeded by the icon so each tile
+    // keeps one stable shape.
     private static LinearLayout iconTile(Context ctx, int iconRes, int tileDp, int glyphDp) {
         LinearLayout tile = new LinearLayout(ctx);
         tile.setGravity(Gravity.CENTER);
-        tile.setBackground(UiTheme.rounded(ctx, UiTheme.COLOR_BADGE_BG, TILE_RADIUS));
+        tile.setBackground(new BlobDrawable(UiTheme.COLOR_TILE_BLOB, iconRes));
         int s = UiTheme.dp(ctx, tileDp);
         tile.setLayoutParams(new LinearLayout.LayoutParams(s, s));
         tile.addView(UiTheme.iconView(ctx, iconRes, glyphDp, UiTheme.COLOR_TEXT));
@@ -424,7 +529,7 @@ public final class HomeRows {
         t.setText("Tools");
         col.addView(t);
         TextView b = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        b.setText(workspaceSummary());
+        b.setText(workspaceSummary(ctx));
         col.addView(b);
         header.addView(col);
         ImageView chev = UiTheme.iconView(ctx, expanded
@@ -468,7 +573,7 @@ public final class HomeRows {
         LinearLayout pill = new LinearLayout(ctx);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_SURFACE));
+        pill.setBackground(UiTheme.rounded(ctx, UiTheme.COLOR_SURFACE, TOOL_RADIUS));
         int h = UiTheme.dp(ctx, 12);
         pill.setPadding(h, 0, h, 0);
         pill.setLayoutParams(new LinearLayout.LayoutParams(
@@ -503,7 +608,7 @@ public final class HomeRows {
         LinearLayout pill = new LinearLayout(ctx);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_SURFACE));
+        pill.setBackground(UiTheme.rounded(ctx, UiTheme.COLOR_SURFACE, TOOL_RADIUS));
         int h = UiTheme.dp(ctx, 12);
         int v = UiTheme.dp(ctx, TOOL_ROW_PAD_V);
         pill.setPadding(h, v, h, v);
@@ -520,7 +625,7 @@ public final class HomeRows {
         t.setText("Workspaces for this chat");
         col.addView(t);
         TextView b = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        b.setText(workspaceSummary());
+        b.setText(workspaceSummary(ctx));
         col.addView(b);
         pill.addView(col);
         pill.setOnClickListener(onClick);

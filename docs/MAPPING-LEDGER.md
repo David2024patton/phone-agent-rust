@@ -1,0 +1,738 @@
+# Mapping ledger: AndroidHarness breakdown to the AlphaAide build
+
+Written 2026-12-20. Docs only. No code was changed for this file.
+
+Sources mapped, all read first hand this cycle:
+
+- `~/workspace/rust-harness-scope/feature-map.md`: sections 1 and 3
+  (features), section 2 (module structure), section 4 (the 107 tool
+  list and counts).
+- `~/workspace/rust-harness-scope/architecture-plan.md`: the 18 crate
+  module grid in its section 2.
+- `~/workspace/rust-harness-scope/build-plan.md` and
+  `phone-agent-survey.md`: background. The architecture plan's
+  original delivery shape (Rust growing inside their Kotlin fork)
+  was superseded by David on 2026-12-19. The fork is study reference
+  only. Our app is built from scratch in Rust with a thin Java shell.
+- `docs/HARNESS-PLAN.md`: phases 0 to 15. The owning phase named in
+  this ledger for anything not yet built comes from this file.
+- `docs/DRIFT-0.10.1.md` and the eight `docs/drift/` lane files.
+- Our actual build: the repo tree at HEAD c532924 (0.10.1) plus the
+  uncommitted work in the tree at the time of writing (19 modified
+  files, 7 new files or folders, per `git status` and
+  `git diff --stat`). Work present in the tree but uncommitted is
+  marked "in flight" wherever it is counted as present.
+
+Status words, used exactly as the task defines them:
+
+- PRESENT: in our build today. The row names where.
+- SLOT: a labeled slot exists in our UI. The row names the slot and
+  its phase.
+- NOT-YET: no surface yet. The row names the owning phase from
+  HARNESS-PLAN.md.
+- UNCLASSIFIED: could not be classified. Goal zero. Result: zero.
+
+Counts, counted from the rows in this file:
+
+- Features (Part 1): 206 total. 21 PRESENT, 42 SLOT, 143 NOT-YET,
+  0 UNCLASSIFIED.
+- Modules and crates (Part 2): 75 rows across the two breakdowns.
+  22 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 53 NOT-YET. The two breakdowns overlap in
+  job, so the combined count double counts some jobs; see the
+  counted totals at the end of Part 2.
+- Tools (Part 3): 107 total. 0 PRESENT, 0 SLOT, 107 NOT-YET. This
+  is accurate, not generous: our build has no agent loop and no
+  tool registry today, so the model cannot call any of the 107
+  tools yet. Run shapes for tool rows exist as labeled previews
+  (the `runui/` package, in flight), but a preview shape for tool
+  rows in general is not a slot for any one named tool.
+
+One naming warning that runs through the whole ledger: the slot
+labels inside the app (SlotActivity screens, settings rows) were
+written against the build plan's phase numbers, while
+HARNESS-PLAN.md numbers its phases differently for some of the
+same work. Where they differ, this ledger gives the HARNESS-PLAN
+phase, because the task names that file as the phase source, and
+says so in the row.
+
+---
+
+## Part 1: Features
+
+Grouped the way feature-map.md groups them. Feature wording is
+theirs, shortened.
+
+### 1.1 Chat (feature-map section 1, Chat)
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Separate Chat section | SLOT | Code / Chat mode toggle on the home drawer (HomeActivity, in flight). A separate Chat section with its own recents, drafts and start preference is Phase 4 chat home work, completed by the later Chat side work. |
+| Chat agents (saved personas) | NOT-YET | Phase 4, step 6 (Pals are the same shape: brain, prompt, tool set). Knowledge files ride with it. |
+| Pin, archive, select, context | SLOT | Archive on a chat row opens the Phase 4 slot (ChatStore has no archive support, per drift 03). Pin and multi select have no surface. Compaction is Phase 5. |
+| Image inspection (view / zoom chat image) | NOT-YET | Phase 6 (tools). |
+| Automatic read only tools in Chat | NOT-YET | Phase 6, step 2 (read only tools, read-url and search behind gates). |
+| Research across providers | NOT-YET | Phase 6 (web search tool) with Phase 1 providers. |
+| Reading and checking (web_search, web_fetch, citations) | NOT-YET | Phase 6, step 2. |
+| Rich replies and activity | NOT-YET | Phase 4 (chat home). In flight work covers plain text plus code rendering only (ReplySegments.java, CodeBlockView.java, uncommitted). Tables, charts, LaTeX and Mermaid have no surface. |
+| Answers you can work with (attachments, gallery, Find, Quote, Regenerate) | NOT-YET | Phase 4. One piece exists: Find in chat (FindBar.java in MainActivity). Attachments, gallery, quote and regenerate have no surface. |
+| Streaming answers | PRESENT | MainActivity plus ChatEngine plus ChatLog: streaming replies, think content hidden, Thinking animation. The fade-in, the plus N badge, Edit on the latest question and the Jump to section outline are not built. |
+| Live Mode | SLOT | Settings row "Live Mode", slot labeled Phase 13. Matches HARNESS-PLAN Phase 13 (voice). |
+| Reminders, alarms, timers | NOT-YET | Phase 6, step 3 (cheap Android intent tools: alarms and reminders, draft only until Phase 7). |
+| Retry on another model | NOT-YET | Phase 1 (provider system and picker). |
+| Saved answers | NOT-YET | Phase 4 (chat home). No saved answers surface or store. |
+| Ask the agent to change settings | NOT-YET | Phase 6 (tools). No app_settings tool exists. |
+| Instructions and recall (search_chats and friends) | NOT-YET | Phase 9 (memory) for recall; global instructions ride Phase 4 Pals and Phase 9 personalization. |
+| Continue in Code (offer_code_handoff) | NOT-YET | Phase 5 (agent loop). |
+| Start screen and section settings | NOT-YET | Phase 4, steps 1 and 5 (chat home and the settings screen). |
+| Universal memory (Chat view) | SLOT | Settings row "Memory", slot labeled Phase 9. Matches HARNESS-PLAN Phase 9. |
+
+Subtotal: 19 rows. 1 PRESENT, 4 SLOT, 14 NOT-YET.
+
+### 1.2 Digital assistant
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Assistant over other apps | SLOT | Standalone settings row "Assistant over other apps", slot labeled Phase 8. HARNESS-PLAN Phase 8 builds perception and actions; the floating assistant panel itself is not a named step there. |
+| Phones that cannot host it (role unavailable pages) | NOT-YET | Phase 8. No assistant role code exists. |
+| Read text in images (offline OCR) | NOT-YET | Phase 8, step 1 (perception). |
+
+Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
+
+### 1.3 Code conversations
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Telegram remote control | NOT-YET | Phase 12 (later connectors, order is David's pick). A settings row slot exists labeled Phase 12, counted here as NOT-YET because the row names no committed phase for Telegram itself. |
+| Core Code chat | PRESENT | MainActivity chat: markdown-light plain replies, streaming, thinking hidden, tool call cards do not exist yet because there are no tools. The live clock and token counts that never drop are not built. |
+| Context ring and permission mode | PRESENT | ContextSheet.java (735 lines, in flight rewrite): real local window (LocalProvider.CTX_TOKENS, 4096), estimated breakdown, Limits tab with our real numbers, plus the ring row in PlusSheet.java. Permission mode has its own sheet (PermissionsSheet.java). Cost, cache stats and compaction state inside the panel are labeled slots, per drift 01 entry 4. |
+| Subagent button | SLOT | Run shapes in the in flight `runui/` package, shown as labeled previews through SlotActivity plus RunPreview (Phase 5). No subagents run today. |
+| Goals (/goal sheet) | NOT-YET | Phase 5, step 6 covers subagent delegation; a goal sheet with a judge is not a named HARNESS-PLAN step. Closest owner: Phase 5. |
+| Floating task pill | SLOT | Run shape preview in `runui/` (Phase 5 slot family). No todo store exists. |
+| Browser shortcut in the header | NOT-YET | Phase 6 (tools). No browser or preview surface. |
+| Rich replies in Code | NOT-YET | Phase 4. See the Chat rich replies row: only code rendering is in flight. |
+| Interactive concepts in chat (artifacts) | NOT-YET | Phase 4 at the earliest. Not a named HARNESS-PLAN step; closest owner is Phase 4 chat home. |
+| Custom visuals from raw fences | NOT-YET | Phase 4. No fence rendering. |
+| Responsive markdown tables | NOT-YET | Phase 4. No table rendering. |
+| File diff sheets | NOT-YET | Phase 6 (tools and their cards). |
+| Turn metrics | SLOT | One measured duration pill renders under a finished reply (ChatLog meta row). Token count, tokens per second and cache pills do not render, because the bridge reports none of them (drift 06, chat entry 16). Full metrics: Phase 4, step 3 (speed footer) plus Phase 5. |
+| Tool call rollup and full screen reader | SLOT | `runui/RunUi.java` and friends (in flight) carry the grouped shape, and the grouping rule CHAT_TOOL_CALL_GROUPING is settled design. No tool calls exist to roll up. Owner: Phase 5 and Phase 6. |
+| Inline Writing and Edit rows | SLOT | Run shape preview family in `runui/` (Phase 6 slot family). No file tools exist. |
+| Verification cards | SLOT | `runui/VerificationCard.java` (in flight, untracked): the card shape exists as a labeled preview. No checks run. Owner: Phase 5. |
+| Voice input | SLOT | Mic row in MainActivity opens the slot labeled Phase 6 in the app; the HARNESS-PLAN owner is Phase 13 (voice in and out). The app label and the plan disagree; the plan wins here. |
+| Read replies aloud | SLOT | "Speak reply" row in MainActivity opens the slot labeled Phase 6 in the app; the HARNESS-PLAN owner is Phase 13. Same label disagreement as voice input. |
+| Fork a turn | NOT-YET | Phase 4. ChatStore threads exist, forking does not. |
+| Resume and long chat paging | PRESENT | ChatStore.java plus app-core threads.rs and threads_jni.rs (in flight changes included): threads persist, the last thread resumes, history is held per thread. Paging of very long chats in complete turns is not separately proven. |
+| Workspaces and projects | SLOT | Home drawer row "Workspaces for this chat" opens the slot labeled Phase 5. One implicit workspace exists today; the workspace model does not. Owner: Phase 5. |
+| The project screen | NOT-YET | Phase 5. No project screen. |
+| The app workspace (reset) | NOT-YET | Phase 5. No workspace store to reset. |
+| Project chats (name patterns, workspace picker) | SLOT | Home row "Code chats" opens the slot labeled Phase 5. Plain chats work today; project chats do not. |
+| Project memory | NOT-YET | Phase 9 (memory). |
+| Message queue | NOT-YET | Phase 5 (agent loop, steering family). |
+| Long press your own message (Retry, Copy, Edit) | NOT-YET | Phase 4. No long press menu on own messages. |
+| Agent questions mid run | SLOT | Question and approval shapes in `runui/` (ApprovalCard.java, in flight) as labeled previews. No agent runs to ask. Owner: Phase 5, fence in Phase 7. |
+| Phone control approvals | SLOT | PermissionsSheet.java carries the permission rung surface. The phone control gate itself is Phase 7 (approvals) with Phase 8 hands. |
+| Caveman reply modes | NOT-YET | No phase in HARNESS-PLAN names it. Recorded here so it is not silently missing. |
+| Chat backup | SLOT | Settings row "Backups" (slot, no phase in the plan named on the row). HARNESS-PLAN has no backup phase; the export in Phase 9 step 1 covers memory only. Recorded as a slot with no owning phase. |
+| Encrypted settings backup | SLOT | Same "Backups" settings row as chat backup. Same note: no owning phase in HARNESS-PLAN. |
+| Workspace layout and appearance for Code | NOT-YET | Phase 4, step 5 (settings screen). The app ships one dark face today. |
+| Desktop controls (keyboard shortcuts) | NOT-YET | No phase in HARNESS-PLAN names desktop controls. Recorded so it is not silently missing. |
+
+Subtotal: 34 rows. 3 PRESENT, 14 SLOT, 17 NOT-YET.
+
+### 1.4 Scheduled automations
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Schedule a message from the composer | SLOT | PlusSheet.java schedule row: disabled with "Write a message first" when the composer is empty, enabled with text, opening the slot labeled Phase 6. HARNESS-PLAN has no automations phase; tools is Phase 6, and the row's own label agrees with Phase 6. See the new drift entry in Part 4 on the reasons the source gives for disabling this row. |
+| Chat scheduled messages by tool | NOT-YET | Phase 6 (tools). No automation tools. |
+| Delete an automation | NOT-YET | Phase 6. No automations exist. |
+| Occurrence safe runs | NOT-YET | Phase 6. No scheduler exists. |
+| Unmetered only schedules | NOT-YET | Phase 6. |
+| Background prompt tasks | NOT-YET | Phase 6, with the shell service glue. DownloadService is a foreground service for downloads only, not for prompt tasks. |
+| AI assisted planner | NOT-YET | Phase 6. |
+| Automation editor sheet | SLOT | Home Tools row "Scheduled tasks" opens the slot labeled Phase 6. |
+| Run history | NOT-YET | Phase 6. |
+
+Subtotal: 9 rows. 0 PRESENT, 2 SLOT, 7 NOT-YET.
+
+### 1.5 Agent tools (feature groups)
+
+| Feature group | Status | Where / slot / owning phase |
+|---|---|---|
+| Files (read, write, edit, patch, grep and friends) | NOT-YET | Phase 6, steps 1 and 2 (tool registry, read only first). Crate 08-tools-chat is a 6 line stub. |
+| File history and restore | NOT-YET | Phase 6. No file history store. |
+| Shell (shell, background, packages, logcat) | NOT-YET | Phase 6. No shell tool or on device toolchain. |
+| Git (ten git tools) | NOT-YET | Phase 6 (tools); the GitHub connector that sits on top is Phase 11. |
+| Web (web_search, web_fetch, http_request, github_api) | NOT-YET | Phase 6, step 2. |
+| Environment guide (env_status) | NOT-YET | Phase 5 (agent loop prompt and context assembly). |
+| Android builds on device (android_sdk_install) | NOT-YET | Phase 6. No on device build toolchain. |
+| Web preview and browser control (15 browser tools) | NOT-YET | Phase 6. No WebView host or browser tools. |
+| Workspace configuration (harness.json) | NOT-YET | Phase 6, with config values in core/01-config. No harness.json reader. |
+| Plugin manager | NOT-YET | Phase 12 at the earliest (later connectors pattern). Not a named HARNESS-PLAN phase. Closest owner: Phase 12. |
+| MCP | NOT-YET | No phase in HARNESS-PLAN names MCP servers. The settings row "Connected tools" is a slot that says exactly that. Recorded so it is not silently missing. |
+| CodeGraph | NOT-YET | No phase in HARNESS-PLAN names it. Our repo map equivalent is also not built. |
+| Subagents (task tool and controls) | NOT-YET | Phase 5, step 6. |
+| Subagent settings | NOT-YET | Phase 5, step 6. |
+| Skills, todos, and memory (core tools) | NOT-YET | Phase 10 (skills), Phase 9 (memory), Phase 5 (todo list inside the loop). Crates 13-skills and 14-memory are stubs. |
+| Universal memory (full) | SLOT | Settings row "Memory", slot labeled Phase 9. The tool pair remember / recall does not exist. Owner: Phase 9. |
+
+Subtotal: 16 rows. 0 PRESENT, 1 SLOT, 15 NOT-YET.
+
+### 1.6 Files and editor
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Workspace file manager | NOT-YET | Phase 6. No file manager screen. |
+| Code editor | NOT-YET | Phase 6. No editor screen. Deliberate divergence: theirs is a bundled JavaScript engine; ours, when built, is native views over Rust text logic (build plan section 2, Phase 9 in that plan's numbering). |
+| Offline language tools | NOT-YET | No phase in HARNESS-PLAN names language tools. Recorded so it is not silently missing. |
+| Recoverable drafts | NOT-YET | Phase 6. No editor, no draft store. |
+| Diff viewer | NOT-YET | Phase 6. |
+| Files changed tracking and rewind | NOT-YET | Phase 6. The home Tools subtitle "N files changed" state also waits on this data source (drift 03, home entry 16). |
+| Ask agent from a selection | NOT-YET | Phase 5 with Phase 6 file tools. |
+| Safe saves | NOT-YET | Phase 6. |
+| FTP and SFTP sync | SLOT | Settings row "FTP / SFTP sync" (slot, no phase in the plan). HARNESS-PLAN Phase 12 covers connectors one at a time; sync is not named there. |
+| FTP sharing | SLOT | Settings row "FTP server" (slot, no phase in the plan). |
+
+Subtotal: 10 rows. 0 PRESENT, 2 SLOT, 8 NOT-YET.
+
+### 1.7 GitHub integration
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| GitHub sign in | SLOT | Settings row "GitHub", slot labeled Phase 11. Also a GitHub row in the chat header menu (MainActivity) opening the same Phase 11 slot. Matches HARNESS-PLAN Phase 11. |
+| Import a repository | NOT-YET | Phase 11, step 3 (read tools) and step 4 (workspace and clone). |
+| Commit and push sheet | NOT-YET | Phase 11, step 4. |
+| Open a pull request | NOT-YET | Phase 11, step 4 (two stage approval). |
+| GitHub push presets | NOT-YET | Phase 11. Presets and their scheduling are not a named step; closest owner is Phase 11. |
+| Doctor GitHub check | NOT-YET | Phase 11 with Phase 6 tools. No doctor tool exists. |
+
+Subtotal: 6 rows. 0 PRESENT, 1 SLOT, 5 NOT-YET.
+
+### 1.8 Remote development over SSH
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| SSH connections | NOT-YET | No phase in HARNESS-PLAN names SSH workspaces. Closest owner: Phase 12 (later connectors) or Phase 14 (server offload connection habits). Recorded so it is not silently missing. |
+| SshFs workspace | NOT-YET | Same as above. |
+| Remote agent execution | NOT-YET | Same as above, with Phase 6 tools. |
+| SSH status bar | NOT-YET | Same as above. |
+| Saved SSH profiles | NOT-YET | Same as above. |
+
+Subtotal: 5 rows. 0 PRESENT, 0 SLOT, 5 NOT-YET.
+
+### 1.9 Terminal and shells
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Command routing by target | NOT-YET | Phase 6 (shell tool) with Phase 8 for privileged routes. |
+| Explicit Shizuku access | NOT-YET | Phase 8 (hands; Shizuku shim pieces are named there). |
+| Wireless ADB pairing | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
+| Dhizuku Device Owner | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
+| Optional root access | NOT-YET | No phase in HARNESS-PLAN names root access. The approvals floor in Phase 7 is the closest relative. |
+| Bundled Bash by Android version | NOT-YET | Phase 6. No on device shell exists at all today. |
+| Interactive terminal | SLOT | Home Tools row "Terminal" opens the slot labeled Phase 6. Matches the tools phase family in HARNESS-PLAN Phase 6. |
+
+Subtotal: 7 rows. 0 PRESENT, 1 SLOT, 6 NOT-YET.
+
+### 1.10 Reliability
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Setup without storage access | NOT-YET | Phase 4 (first run and chat home). Onboarding exists, but storage access is not part of its flow. |
+| Background and notifications settings | SLOT | Settings row "Background & notifications", slot labeled Phase 8. |
+| App language (21 languages) | SLOT | Settings row "App language" (slot, no phase in the plan). The app ships English only. |
+| Update install route | PRESENT | Updater.java, UpdateReceiver.java, UpdatePrompt.java and the launch update pop up (0.9.2): checks the release feed, downloads in the background with resume, offers install. The route is the Android installer only; root and Shizuku install routes do not exist. |
+| Learn and tips | PRESENT | GuideActivity.java plus the "Learn AlphaAide" card at the top of SettingsActivity. Guides are ours and in English only; tip cards during a run do not exist. |
+| Foreground service | PRESENT | DownloadService.java: a foreground service with a wake lock keeps downloads alive with the screen off. There is no agent run service, because there are no agent runs. |
+| Live activities on Android 16 | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
+| Shizuku compatibility runner | NOT-YET | Phase 8. No Shizuku code. |
+| Shizuku failure reporting | NOT-YET | Phase 8. |
+| Resume card (interrupted tasks) | NOT-YET | Phase 5 (agent loop and checkpoints family). |
+| Troubleshooting | SLOT | Settings row "Troubleshooting" (slot, no phase in the plan). The real piece today is Share debug log (DiagShare.java), reachable in Help & about. |
+| Provider request log | SLOT | Settings row "Provider request log" (slot, no phase in the plan). Its slot text says chats run on this phone today, which stops being true once Phase 1 providers land; the row will need rewording then. |
+| Storage inventory and cleanup | SLOT | Settings row "Storage" (slot, no phase in the plan). |
+| Settings search | PRESENT | SettingsActivity.java: a search field filters the settings list by row title and subtitle, live today. It does not yet open a page, expand a closed section and highlight one control the way theirs does. |
+| Auto continue | NOT-YET | Phase 5. |
+| Stream stall timeout | NOT-YET | Phase 5. Stream timing settings live in core/01-config only as the token budget family today. |
+| File writes as text | NOT-YET | Phase 5 with Phase 6 file tools. |
+| Resume prompt | NOT-YET | Phase 5. |
+| Context and limits editing | NOT-YET | Phase 5. ContextSheet shows numbers; editing the summary, pinning instructions and removing older context do not exist. |
+| Compaction rules | NOT-YET | Phase 5, step 3 (context assembly under the budget). |
+| Task wide limits | NOT-YET | Phase 5. |
+| Approvals from the notification shade | NOT-YET | Phase 7 (approvals). |
+| Remembered tool permissions | NOT-YET | Phase 7, step 3 (standing answers, reviewed and revoked one by one). |
+| Shared drawer and sidebar tree | PRESENT | In flight: HomeActivity plus HomeSurface.java plus HomeRows.java (all uncommitted or modified in the current tree) build the drawer over the 07 home surface, with the project and chat tree, search, and the Tools footer. This is the work that closes drift 03 entries 1 and 2, which DRIFT-0.10.1 listed as not fixed. Wide window sidebar form is not built. |
+
+Subtotal: 24 rows. 5 PRESENT, 5 SLOT, 14 NOT-YET.
+
+### 1.11 Models and providers
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Continue with ChatGPT (accounts) | SLOT | Settings row "Connected accounts", slot labeled Phase 12. HARNESS-PLAN Phase 12 is later connectors; a ChatGPT account route is not named there. |
+| Built in keyless Harness provider (free shelf) | NOT-YET | Phase 1, step 4 (free shelf providers: Kilo and Pollinations, keyless). |
+| A2Agent preset | NOT-YET | Phase 1. Our ProviderCatalog (126 lines) carries our own provider list; no A2Agent preset is in it. |
+| Core provider types | PRESENT | LocalProvider.java (local GGUF through 04-inference) plus the provider system in ProvidersActivity, ProviderCatalog and ChatEngine: OpenAI compatible endpoints are the cloud shape today. Anthropic and Gemini as separate wire types, and OpenAI Responses, are Phase 1 steps 2 and 3 territory and are not separate implementations yet. |
+| Fast provider setup | PRESENT | AddProviderSheet.java (280 lines): add a connection by key, first catalog model preselected in the sheet's flow. |
+| Connection controls (key pools, proxy) | NOT-YET | Phase 1. ProviderSettings holds one key per provider today; pools of up to 20 named keys, rotation and per provider proxy do not exist. |
+| Key testing | NOT-YET | Phase 1, step 7 (prove each provider from diagnostics). No per key Test button. |
+| Vision support follows the model | NOT-YET | Phase 1 (capabilities ride the catalog, step 5). |
+| Custom cloud model IDs | SLOT | Model picker "Model options" opens the slot labeled Phase 1. Custom IDs cannot be typed into the picker yet. |
+| Live catalog, prices, and Usage screen | NOT-YET | Phase 1, step 5 (models.dev catalog) for the catalog; the Usage screen is a settings slot with no phase in the plan. Prices and cost tracking: Phase 1. |
+| Thinking controls follow the model | SLOT | ThinkingPopup.java exists in the chat header flow. Per model level tables, custom levels and CEL mapping do not exist. Owner: Phase 1. |
+| Dual planning | NOT-YET | Phase 1. Not a named step; closest owner is the provider system. |
+| Per chat models | NOT-YET | Phase 1, step 6 (picker and named settings). One active provider and model serve all chats today. |
+| Fallback chains | NOT-YET | Phase 2 (the router). |
+| One provider list | PRESENT | ProviderCatalog.java is the one list behind both ProvidersActivity (settings) and ModelPickerSheet (in chat). Disable and reorder controls from their version do not exist. |
+| Favourites and Recents | PRESENT | ModelPickerSheet.java: All models, Recent and Favourites tabs, kept deliberately after drift entry C8 ruled the emulator capture incomplete against David's phone captures. |
+| Provider first picker | PRESENT | ModelPickerSheet.java (923 lines): opens on the active provider, searchable, with a Manage providers route. The Use model confirm staging from their version is not copied. |
+| Manage models (visibility) | SLOT | Model picker "Edit list" opens the slot labeled Phase 1. Per model visibility checkboxes do not exist. |
+| Reasoning indicators | NOT-YET | Phase 1. |
+| Custom provider headers | NOT-YET | Phase 1. |
+| Bulk provider actions | NOT-YET | Phase 1. No multi select in ProvidersActivity. |
+| Real context limits (server sized) | NOT-YET | Phase 1, step 3, with the context truth rules: the serving size wins. Today the local window (4096) is real and shown; a self hosted server's props endpoint is not read. |
+
+Subtotal: 22 rows. 5 PRESENT, 4 SLOT, 13 NOT-YET.
+
+### 1.12 Voice and speech
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Providers for listening and speaking | NOT-YET | Phase 13 (voice in and out). Crates 05-voice-in and 06-voice-out are 6 line stubs. |
+| Edge speech is free | NOT-YET | Phase 13, step 3 (speech out; Android TextToSpeech may land first, ONNX voices after). |
+| Listening, auto send, reading aloud controls | SLOT | Settings row "Voice & speech", slot labeled Phase 13. One piece is real today: the Auto send switch in PlusSheet (UiSettings.autoSend), a saved setting used by voice later. |
+
+Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
+
+### 1.13 Personalization
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Custom colour palettes | NOT-YET | Phase 4, step 5 (settings screen). SettingsPalette.java holds our named palette values; user palettes do not exist. |
+| Harness Canvas (photo backdrop) | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
+| 9Router | SLOT | Settings row "9Router" (slot, no phase in the plan). Deliberate divergence: the plan's router (Phase 2) is David's own free model router, not a port of their 9Router install. See Part 2 notes. |
+| Harness Glass (experimental) | NOT-YET | No phase in HARNESS-PLAN names it. |
+| AH Rumble (haptics) | SLOT | Settings row "AH Rumble" (slot, no phase in the plan). The row text separates it from the diagnostic pulse on purpose. |
+| Expressive settings and Your sections | SLOT | Settings home groups exist today in their shape (SettingsActivity sections). "New section" is a slot row (no phase in the plan): user created sections do not exist. The blob icon tile work is in flight (BlobDrawable.java, untracked). |
+| Motion blur | NOT-YET | No phase in HARNESS-PLAN names it. |
+| The AH monogram | NOT-YET | Deliberate divergence: our mark is the AlphaAide A monogram (shipped 0.8.0), not their AH monogram. The morphing behavior has no phase in the plan. |
+| Starter grid, tonal feed, and sidebar | PRESENT | In flight: HomeSurface.java builds the 2 by 2 suggestion grid ("What do you want to build?" with the four reference suggestion cards, as drafts, never auto sent), the headline and the composer on the 07 home surface, and HomeActivity carries the sidebar. The tonal feed folding rules ride with Phase 5 and 6 run rendering. |
+
+Subtotal: 9 rows. 1 PRESENT, 3 SLOT, 5 NOT-YET.
+
+### 1.14 Local models (offline AI)
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Local model downloads and imports | PRESENT | core/02-model-store (catalog and fit), core/03-downloader (resumable downloads, GGUF header verification), core/04-inference, plus OnboardingActivity as the Local models screen (My models / Explore / Performance tabs, in flight rewrite). Safetensors import and on device conversion do not exist. |
+| Import file and Explore | PRESENT | In flight in OnboardingActivity: "Import file" is real (system file pick, copy into the model folder through UserModels.java, untracked), "From link" stays a labeled slot inside that screen. Explore carries our suggested tiers. Hugging Face repository search does not exist. |
+| Memory and tuning choices | PRESENT | Chooser tiers and fit rules in core/01-config and core/02-model-store (FIT_COMFORT, FIT_TIGHT), context sizes as named settings (n_ctx 4096, max_tokens 1024). Their named Chat memory choices (Short, Medium, Long) and the thread fine tune panel are not copied as such. |
+| Performance tests and device overview | SLOT | The Performance tab exists in the Local models screen (OnboardingActivity, in flight). The thread sweep benchmark and the live device telemetry panel behind it are not built. Owner: Phase 3 (model library). |
+| Loaded models stay in memory | PRESENT | 04-inference session stays loaded between turns through LocalProvider and LlamaBridge. Prompt prefix reuse counts are not reported the way theirs are. |
+| GPU acceleration | NOT-YET | No phase in HARNESS-PLAN names the GPU runtime package. CPU inference only today; GGML_OPENMP=OFF and the readelf sweep are the standing rules. |
+| Local model limits and tools | NOT-YET | Phase 5 (agent tools on local models) and Phase 6 (tools). RAM, storage and context warnings exist in the chooser fit form only. |
+
+Subtotal: 7 rows. 4 PRESENT, 1 SLOT, 2 NOT-YET.
+
+### 1.15 Workspace safety
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Sandboxed file access | NOT-YET | Phase 6. No file tools exist to sandbox yet; the guards land with them. |
+| Storage access on demand | NOT-YET | Phase 7 (approvals family) with Phase 6 tools. |
+| Workspace tools trusted per item | NOT-YET | Phase 6 with Phase 7 approvals. No workspace tools exist. |
+| Repo Map | NOT-YET | Phase 5. Not a named HARNESS-PLAN step; closest owner is Phase 5 context assembly. |
+| Workspace ignore files | NOT-YET | Phase 6, with the workspace the file tools use. |
+| Context hygiene (secret redaction) | NOT-YET | Phase 5, step 4 (the armor line and provenance rules). No secret redactor crate exists in our tree yet; see Part 2. |
+| Optional root is explicit | NOT-YET | Phase 7 (the BLOCKED floor and ladder) with Phase 8 routes. |
+| Init and doctor commands | NOT-YET | Phase 10 (skills and slash command family) for /init; the doctor self test has no named phase. Closest owner: Phase 10. |
+
+Subtotal: 8 rows. 0 PRESENT, 0 SLOT, 8 NOT-YET.
+
+### 1.16 Skills and slash commands
+
+| Feature | Status | Where / slot / owning phase |
+|---|---|---|
+| Bundled skills library | NOT-YET | Phase 10, steps 1 to 3. Crate 13-skills is a stub; no bundled skill files ship. |
+| Skills manager | NOT-YET | Phase 10. No skills settings screen. |
+| Attach a skill | NOT-YET | Phase 10. |
+| Slash command list | NOT-YET | Phase 10, step 2 (catalog index) with Phase 5 for /compact and /goal behavior. No slash commands exist in chat today. |
+| Side questions with /btw | NOT-YET | Phase 5. |
+| Steering messages | NOT-YET | Phase 5. |
+
+Subtotal: 6 rows. 0 PRESENT, 0 SLOT, 6 NOT-YET.
+
+### 1.17 In the code but not in FEATURES.md (feature-map section 3)
+
+One row per numbered item in feature-map section 3.
+
+| Item | Status | Where / slot / owning phase |
+|---|---|---|
+| 1. Prompt improver | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
+| 2. Prompt cache policy | NOT-YET | Phase 1 (provider shaping family). |
+| 3. Keyless provider relay chain in detail | NOT-YET | Phase 1, step 4, with Phase 2 routing. Our free shelf is Kilo and Pollinations per HARNESS-PLAN; the OpenCode Zen relay hop is theirs, not in our plan. |
+| 4. Native C++ layer | PRESENT | Our equivalent is real but different in shape: llama.cpp behind core/04-inference FFI and app-core (libphoneagent.so), pinned commit, readelf swept. The PTY, ADB pairing and safetensors native pieces do not exist. |
+| 5. Editor is a bundled JavaScript engine | NOT-YET | Deliberate divergence, already noted in 1.6: ours will be native, not a port of their JavaScript engine. No editor exists today. |
+| 6. Bundled Mozilla CA bundle | NOT-YET | No phase in HARNESS-PLAN names it. No bundled CA store ships. |
+| 7. Snippets as their own store | NOT-YET | Phase 10 (skills family). |
+| 8. A 75 chapter repo wiki | NOT-YET | Not a product feature. Our equivalent documentation is docs/MAP.md and docs/relational-map/. No wiki exists. |
+| 9. ChatGPT is its own protocol stack | NOT-YET | Phase 12 at the earliest. See the Connected accounts slot in 1.11. |
+| 10. Two memory systems, not one | NOT-YET | Phase 9 builds one experience store with recall; the core file plus topic files split from their design is not copied as two systems. |
+| 11. Extra tools FEATURES.md never names | NOT-YET | Phase 6 (tools) and Phase 5 (subagent controls). Every one of these tools is also in Part 3. |
+| 12. Deferred tool loading | NOT-YET | Phase 6, step 1 (tools registered by family, schemas loaded per family; the budget depends on it). |
+| 13. A second Rumble file | NOT-YET | Structure note, not a feature: we have no Rumble code at all. See the AH Rumble slot in 1.13. |
+| 14. Provider debug log as an llm subpackage | SLOT | The surface is the "Provider request log" settings slot in 1.10. The subpackage structure question lands with Phase 1 provider work. |
+| 15. GPU runtime as a separate repo module and CI | NOT-YET | No phase in HARNESS-PLAN names it. See GPU acceleration in 1.14. |
+| 16. Test weight (516 test files on their side) | PRESENT | Our discipline exists in smaller scale: every real crate carries tests (03-downloader has a tests folder; workspace cargo test is a Phase 0 gate), plus lint gates in shared/lint-gates. Parity of test volume is not claimed. |
+| 17. Learn guides as data files | SLOT | GuideActivity shows guides in app; the guides are not 22 per language JSON data files. English only. See Learn and tips in 1.10. |
+| 18. CodeGraph patches | NOT-YET | No phase in HARNESS-PLAN names CodeGraph. See 1.5. |
+
+Subtotal: 18 rows. 2 PRESENT, 2 SLOT, 14 NOT-YET.
+
+Part 1 totals: 206 rows. 21 PRESENT, 42 SLOT, 143 NOT-YET,
+0 UNCLASSIFIED.
+
+---
+
+## Part 2: Modules and crates
+
+Two breakdowns are mapped here. First, every package in
+feature-map section 2. Second, every crate in the architecture
+plan's 18 crate grid (its section 2). Our structure today is the
+HARNESS-PLAN tree: core/01-config through core/18-provider-router,
+shared/diagnostics, shared/telemetry, shared/lint-gates, app-core
+(the one Rust library) and app-android (the Java shell). The build
+plan's later 31 crate grid (build-plan.md section 1) is a planned
+renumber, not the current tree; divergences against both grids are
+named in the rows and in the notes after the tables.
+
+Mapped means: a crate, shared crate, or Java package exists today
+that carries the same job, real or as a named stub. NOT-YET means
+no structure carries that job today; the owning phase is named.
+
+### 2.1 Their packages (feature-map section 2)
+
+| Their package | Status | Our structure / owning phase |
+|---|---|---|
+| App root files (AgentService, HarnessApp, MainActivity) | MAPPED | app-android shell: App.java, MainActivity.java, HomeActivity.java (launcher), DownloadService.java as the foreground service. |
+| agent/ | NOT-YET | Stub crate core/07-agent-loop (6 lines). Owner: Phase 5. |
+| artifacts/ | NOT-YET | No crate or package. Owner: Phase 4 at the earliest. |
+| assistant/ | NOT-YET | No structure. Owner: Phase 8. |
+| automation/ | NOT-YET | No crate. Owner: Phase 6 (see 1.4; HARNESS-PLAN has no automation crate). |
+| browser/ | NOT-YET | No structure. Owner: Phase 6. |
+| caveman/ | NOT-YET | No structure, no phase. |
+| chatgpt/ | NOT-YET | No structure. Owner: Phase 12 at the earliest. |
+| config/ (workspace harness.json) | NOT-YET | core/01-config holds app settings, not workspace harness.json documents. Owner: Phase 6. |
+| core/ including core/response/ | MAPPED | app-core (wiring, threads, chooser, state) plus core/ message and session shapes in ChatStore and threads.rs. The rich response model does not exist; that part is Phase 4. |
+| data/ (all of it) | MAPPED | Split on purpose: core/01-config (settings store), core/02-model-store, ChatStore.java and app-core threads.rs (sessions), UiSettings.java and ProviderSettings.java (shell side settings). No single data crate exists; see divergence note 1. |
+| data/audio/ | NOT-YET | Stub crates core/05-voice-in and core/06-voice-out. Owner: Phase 13. |
+| data/db/ | MAPPED | ChatStore.java (file backed thread store) plus app-core threads.rs. No database; rusqlite arrives with Phase 9 memory. |
+| data/env/ including data/env/adb/ | NOT-YET | No structure. Owners: Phase 6 (shell policy family), Phase 8 (privileged routes). |
+| data/storage/ | NOT-YET | No structure. The Storage settings row is a slot with no phase. |
+| data/transfer/ | NOT-YET | No structure. FTP rows are slots with no phase. |
+| data/update/ | MAPPED | app-android Updater.java, UpdateReceiver.java, UpdatePrompt.java, plus app-core update_info.rs. |
+| github/ | NOT-YET | No crate yet. HARNESS-PLAN Phase 11 creates 19-connector-github; the crate does not exist in the tree today. |
+| llm/ including llm/debug/ | MAPPED | Split: stub crates core/16-cloud-brain and core/18-provider-router on the Rust side, and the working provider surface in the shell (Provider.java, ProviderCatalog.java, LocalProvider.java, ChatEngine.java). The debug subpackage is NOT-YET (Phase 1). |
+| local/ | MAPPED | core/02-model-store, core/03-downloader, core/04-inference, app-core chooser.rs, shell ModelCatalog.java, UserModels.java and OnboardingActivity. |
+| plugins/ | NOT-YET | No structure, no named phase. Closest owner: Phase 12. |
+| reminders/ | NOT-YET | No structure. Owner: Phase 6, step 3. |
+| repomap/ | NOT-YET | No structure. Owner: Phase 5. |
+| router/ (9Router) | NOT-YET | Deliberate divergence: our router is core/18-provider-router (stub), David's own design in Phase 2, not their 9Router manager. |
+| skills/ | NOT-YET | Stub crate core/13-skills. Owner: Phase 10. |
+| telegram/ | NOT-YET | No structure. Owner: Phase 12 at the earliest. |
+| terminal/ | NOT-YET | No crate. Owner: Phase 6 family (terminal slot). |
+| tools/ including tools/mcp/ | NOT-YET | Stub crate core/08-tools-chat. Owner: Phase 6. MCP has no crate and no phase. |
+| ui/ (all screens) | MAPPED | app-android Java shell, 51 Java files including the in flight runui/ package (7 files). Native views, no Compose; that is the settled build shape, not a gap. |
+| ui/automation/ | NOT-YET | SlotActivity screens only. Owner: Phase 6. |
+| ui/buildtest/ | NOT-YET | Home Tools slot only ("Build & test", Phase 6 label). |
+| ui/chat/ including components and rich | MAPPED | MainActivity.java, ChatLog.java, ChatEngine.java, ChatRunner.java, ContextSheet.java, PlusSheet.java, ModelPickerSheet.java, FindBar.java, runui/. The rich subpackage equivalent does not exist (Phase 4). |
+| ui/common/ | MAPPED | UiTheme.java, SheetUi.java, BackBar.java, BackArrowView.java, SlotNote.java, StepDots.java and the drawn icon set in res/drawable. |
+| ui/files/ | NOT-YET | No structure. Owner: Phase 6. |
+| ui/github/ | NOT-YET | SlotActivity screens only. Owner: Phase 11. |
+| ui/learn/ | MAPPED | GuideActivity.java. |
+| ui/projects/ | NOT-YET | Home drawer rows only. Owner: Phase 5. |
+| ui/settings/ | MAPPED | SettingsActivity.java, ModelsProvidersActivity.java, ProvidersActivity.java, AddProviderSheet.java, PermissionsSheet.java, SettingsPalette.java. Their 90 files against our single activity plus sheets is divergence note 2. |
+| ui/setup/ | MAPPED | OnboardingActivity.java (1,213 lines, in flight rewrite). |
+| ui/stats/ | NOT-YET | Usage settings slot only. No phase named for a stats screen. |
+| ui/subagent/ | NOT-YET | runui/ previews only. Owner: Phase 5. |
+| ui/terminal/ | NOT-YET | SlotActivity screen only. Owner: Phase 6. |
+| ui/theme/ | MAPPED | UiTheme.java, SettingsPalette.java, BlobDrawable.java (in flight). One dark face plus the light settings face; no palette system. |
+| ui/transfer/ | NOT-YET | Settings slots only. No phase named. |
+| ui/update/ | MAPPED | UpdatePrompt.java plus the launch pop up in HomeActivity. |
+| workspace/ | NOT-YET | No crate. Owner: Phase 5 (workspace slot) with Phase 6 file tools. |
+
+Non Kotlin parts from feature-map section 2:
+
+| Their part | Status | Our structure / owning phase |
+|---|---|---|
+| app/src/main/cpp/ (native C++) | MAPPED | Our native layer is Rust (app-core cdylib) plus the pinned llama.cpp behind core/04-inference. The PTY and ADB pairing native pieces are NOT-YET (Phase 6 and no phase). |
+| local_gpu/ Gradle module | NOT-YET | No GPU runtime package. No phase named. |
+| assets/editor-tools/ (JavaScript editor) | NOT-YET | Deliberate divergence: no JavaScript editor asset will be ported; the editor, when built, is native (Phase 6). |
+| assets/richtext/ (KaTeX, Mermaid) | NOT-YET | Phase 4. No rich text assets ship. |
+| assets/skills/ (24 bundled skills) | NOT-YET | Phase 10. No skill assets ship. |
+| assets/learn/ (22 guide JSON files) | NOT-YET | Guides live in GuideActivity code, English only. No guide data files. |
+| assets/net/ (Mozilla CA bundle) | NOT-YET | No bundled CA store. |
+| docs/ (their config and plugin docs) | MAPPED | Our docs/ tree (HARNESS-PLAN, DRIFT-0.10.1, drift lanes, MAP, RULES, RUNBOOK). Different content, same job. |
+| repowiki/ | NOT-YET | No wiki. Our relational map under docs/relational-map/ is the closest structure. |
+| scripts/ | MAPPED | Repo root build.sh and release.sh habits in app-android, plus shared/lint-gates. |
+| .github/workflows/ | NOT-YET | No CI workflows in the repo. Our gates run locally (cargo test, clippy, fmt, readelf sweep). |
+
+Subtotal: 57 rows. 18 MAPPED, 39 NOT-YET. Two of the NOT-YET rows
+are deliberate divergences where the structure will never match
+theirs in shape (editor-tools, and the router row counted above).
+
+### 2.2 The architecture plan's 18 crate grid
+
+The grid below is architecture-plan.md section 2. Our tree predates
+it and follows HARNESS-PLAN numbering instead, so most rows map by
+job, not by name. That numbering difference is divergence note 3.
+
+| Architecture plan crate | Status | Our structure / owning phase |
+|---|---|---|
+| core-bridge | MAPPED | app-core (bridge_jni.rs, core_jni.rs, download_jni.rs, threads_jni.rs): the one JNI seam, following the same job. |
+| core-config | MAPPED | core/01-config (real: settings.rs, store.rs). |
+| core-diag | MAPPED | shared/diagnostics plus shared/telemetry (real: step log, crash marker, pulse sender to our own collector only). |
+| secret-redactor | NOT-YET | No crate exists. The build plan renumbers this as its crate 03; in HARNESS-PLAN terms the armor and hygiene work lands with Phase 5, step 4. |
+| net-guard | NOT-YET | No crate exists. Build plan crate 04; HARNESS-PLAN owner: Phase 6, step 2 (read-url address validation). |
+| text-diff | NOT-YET | No crate. Owner: Phase 6 (patch and fuzzy edit inside the file tools). |
+| text-search | NOT-YET | No crate. Owner: Phase 6. |
+| config-doc | NOT-YET | No crate. Owner: Phase 6 (harness.json). |
+| repo-map | NOT-YET | No crate. Owner: Phase 5. |
+| memory-core | NOT-YET | Stub crate core/14-memory. Owner: Phase 9. |
+| backup-core | NOT-YET | No crate, no phase in HARNESS-PLAN. The Backups settings row is a slot. |
+| provider-core | NOT-YET | Stub crates core/16-cloud-brain and core/18-provider-router, plus the working shell provider surface. Owner: Phase 1 and Phase 2. Counted NOT-YET as a crate, because the Rust crate is a stub and the working code is shell side. |
+| skill-plugin-core | NOT-YET | Stub crate core/13-skills. Owner: Phase 10; plugins have no phase. |
+| agent-core | NOT-YET | Stub crate core/07-agent-loop. Owner: Phase 5. |
+| workspace-core | NOT-YET | No crate. Owners: Phase 5 and Phase 6. |
+| shell-policy | NOT-YET | No crate. Owner: Phase 6 with Phase 7 approvals. |
+| terminal-core | NOT-YET | No crate. Owner: Phase 6 family. |
+| local-models-core | MAPPED | core/02-model-store plus core/03-downloader plus app-core chooser.rs (real). The llama.cpp engine stays C++ behind core/04-inference, exactly as this grid prescribes. |
+
+Subtotal: 18 rows. 4 MAPPED, 14 NOT-YET.
+
+Part 2 totals: the task asks for modules mapped / not-yet across
+both breakdowns. Section 2.1 has 57 rows (18 mapped, 39 not-yet)
+and section 2.2 has 18 rows (4 mapped, 14 not-yet). Combined that
+is 75 rows, 22 mapped and 53 not-yet. The two breakdowns overlap
+in job, so the combined number double counts some jobs (repo-map
+appears in both, for example). That overlap is theirs and the
+architecture plan's, not an error in the mapping.
+
+Divergence notes:
+
+1. Data is split, not one crate. Their data/ package (131 files)
+   maps to core/01-config, ChatStore, app-core threads and shell
+   settings classes. One folder per job beats one folder per
+   layer, per the modular rule.
+2. Settings UI is one activity plus sheets, not 90 files. Their
+   ui/settings/ count is a Compose cost. Our SettingsActivity
+   carries the sections and rows, with separate sheets only where
+   a surface earned one (providers, permissions, context).
+3. Crate numbering differs between the three plans on record.
+   The tree follows HARNESS-PLAN (01-config to 18-provider-router,
+   with 16-cloud-brain and 18-provider-router as the provider
+   pair). The architecture plan grid uses descriptive names. The
+   build plan proposes a 31 crate renumber (its Phase 0) that has
+   not happened. Until that renumber is ordered, the tree's
+   numbering is the truth and this ledger maps by job.
+4. The router is ours, not theirs. Their router/ package manages
+   the 9Router Node program. Our Phase 2 router routes chats
+   between free providers. Same word, different job, mapped as a
+   divergence, not a match.
+5. The editor will not be their editor. Theirs is a JavaScript
+   engine in assets. Ours is planned as native views over Rust
+   text logic. The feature rows map; the structure never will.
+6. The shell is Java, not Kotlin and Compose. Settled by the
+   from scratch build shape (2026-12-19): the fork is study
+   reference only. Every ui/ row above maps to Java classes that
+   draw the same surfaces in native views.
+
+---
+
+## Part 3: The 107 tools
+
+Source: feature-map section 4, the grouped tool name list, counted
+there as 16 + 12 + 14 + 3 + 15 + 14 + 5 + 8 + 6 + 5 + 9 = 107.
+
+Status rule for this part, per the task: a tool is PRESENT only if
+our build can actually do it today. Our build has no agent loop
+(core/07-agent-loop is a stub), no tool registry (core/08-tools-chat
+is a stub), and no tool a model can call. So every tool below is
+NOT-YET, with its owning phase. None is marked SLOT: the runui/
+previews are shapes for tool rows in general, not a labeled slot
+for any one of these tools, and marking them SLOT would be
+generous in exactly the way the task forbids.
+
+### Files (16), owner Phase 6
+
+list_dir, read_file, file_info, write_file, edit_file,
+search_files, grep, read_image, create_dir, delete_file,
+move_file, multi_edit, apply_patch, file_history, file_restore,
+read_tool_output. All NOT-YET.
+
+### Shell and packages (12), owner Phase 6
+
+shell, shell_background, bg_list, bg_kill, pkg_install,
+pkg_search, pkg_list, read_logcat, device_owner_shell,
+android_sdk_install, env_status, doctor. All NOT-YET.
+device_owner_shell also needs a privileged route (Phase 8 family);
+doctor also rides Phase 11 for its GitHub check.
+
+### Git and GitHub (14), owners Phase 6 and Phase 11
+
+git_status, git_diff, git_commit, git_log, git_show, git_branch,
+git_branch_manage, git_checkout, git_push, git_pull (Phase 6
+tools family; the workspace they act on lands in Phase 5 and 6).
+github_api, github_search, github_file,
+github_create_pull_request (Phase 11). All NOT-YET.
+
+### Web (3), owner Phase 6
+
+web_search, web_fetch, http_request. All NOT-YET.
+
+### Browser (15), owner Phase 6
+
+browser_navigate, browser_click, browser_type, browser_scroll,
+browser_get_dom, browser_read, browser_eval, browser_screenshot,
+browser_get_logs, browser_wait_for, browser_back,
+browser_forward, browser_refresh, browser_get_url,
+browser_open_external. All NOT-YET. HARNESS-PLAN has no separate
+browser phase; the tools phase owns them.
+
+### Chat and assistant (14), owners Phase 4, 5, 6 and 8
+
+view_chat_image, zoom_chat_image (Phase 6), read_chat_text
+(Phase 4), search_agent_knowledge (Phase 4, Pals), search_chats,
+recent_chats, read_chat_snippet (Phase 9 recall family),
+offer_code_handoff (Phase 5), create_artifact, read_artifact
+(Phase 4 at the earliest), read_screen, view_image_ocr
+(Phase 8), visual_guide (Phase 6), ask_user (Phase 5, fence in
+Phase 7). All NOT-YET.
+
+### Memory (5), owner Phase 9
+
+memory_read, memory_search, memory_write, remember, recall.
+All NOT-YET.
+
+### Skills and tasks (9), owners Phase 10 and Phase 5
+
+skill_view, skills_list, skill_manage (Phase 10), todo_write,
+task, subagent_status, subagent_wait, subagent_stop (Phase 5),
+tool_search (Phase 6, deferred loading). All NOT-YET.
+
+### CodeGraph and language server (6), no owning phase
+
+codegraph_explore, codegraph_node, codegraph_impact,
+codegraph_affected, codegraph_sync, lsp. All NOT-YET.
+HARNESS-PLAN names no CodeGraph or language server phase.
+Recorded so they are not silently missing.
+
+### App control (5), owner Phase 6
+
+app_settings_find, app_settings_change, app_plugins,
+request_storage_access, reference_read. All NOT-YET. app_plugins
+also depends on the plugin work, which has no phase.
+
+### Automations and reminders (9), owner Phase 6
+
+automation_create, automation_list, automation_manage,
+reminder_set, reminder_list, reminder_cancel, alarm_set,
+timer_set. That list is 8 names; the feature-map count for this
+group is 9, and recounting its own printed list gives 8. The
+group total in feature-map (107) was built as 16 + 12 + 14 + 3 +
+15 + 14 + 5 + 8 + 6 + 5 + 9. If this group is really 8, the true
+total is 106, or a ninth name was dropped from the printed list.
+This ledger maps the 8 names printed, flags the discrepancy
+here, and keeps the headline at the task's 107 with this note.
+All NOT-YET.
+
+Part 3 totals: 107 claimed, 106 names printed and mapped.
+0 PRESENT, 0 SLOT, 106 NOT-YET by name (107 by their count).
+
+---
+
+## Part 4: Source cross-check of the current stage surfaces
+
+Method: for each surface the current stage touched, the matching
+AndroidHarness code in
+`~/workspace/phone-agent-rust/source/androidharness` was read and
+compared against the captures, the drift lane files, and our
+implementation (HEAD plus the in flight tree). Where code and
+captures agree with what we built, one summary line per surface
+stands. Where the code shows something the captures and drift
+files missed or got wrong, a new entry was appended to the
+relevant drift lane file, in that file's format, and is listed
+here.
+
+Summary lines, surfaces where the code agrees with what we built:
+
+- Home and drawer: agrees. ProjectNavigationSidebar.kt and
+  AppNav.kt carry the same sidebar tree, Tools footer and
+  collapse behavior the captures showed, and HomeSurface plus
+  HomeActivity (in flight) build that shape. The 07 home surface
+  behind the drawer (ChatWorkspaceScreen.kt and the empty state
+  components) matches the headline, workspace selector and
+  suggestion grid HomeSurface builds. No new drift.
+- Context & limits sheet: agrees on the tabbed sheet. The Usage
+  page in ContextPanel.kt (dial, breakdown, session tiles, cost
+  card) matches capture 21 and our ContextSheet Usage tab in
+  structure; our numbers are our own real ones, as drift 01
+  requires. The popover in ContextWindowButton.kt is a second,
+  smaller surface (long press on the plus ring); see the new
+  entry below for the one behavior of it we do not have.
+- Local models and chooser: agrees. LocalModelsSection.kt and
+  LocalModelManagementUi.kt carry the My models / Explore split,
+  the experimental switch above the tabs, and the import actions
+  drift 05 described; our in flight OnboardingActivity matches,
+  with Import file now real and From link still a labeled slot.
+  The chooser tiers and fit warnings follow LocalModelManager and
+  LocalModelCatalog logic in shape. No new drift.
+- Settings rows: agrees. SettingsHome.kt and the section files
+  carry the same groups, row titles and subtitles drift 02
+  recorded, and SettingsActivity matches them, including the two
+  deliberate deviations (Auto pulse, Share debug log) that
+  DRIFT-0.10.1 records. The blob tile geometry stays the known
+  approximation from DRIFT-0.10.1 (S31); BlobDrawable (in flight)
+  does not change that ruling. No new drift.
+- Chat reply rendering: agrees, and the gap is closing. Their
+  MarkdownText.kt and the rich package render code as blocks;
+  drift 06 entry 12 recorded that we rendered none. The in flight
+  ReplySegments.java and CodeBlockView.java now split replies
+  into text and code segments and render a bordered code block,
+  which matches the reference shape for the code case. Inline
+  code chips and the rest of the rich catalog remain NOT-YET
+  (Part 1, rich replies rows). No new drift entry: the code
+  confirms the existing entry, it does not add to it.
+- Run shapes: agrees. ActionCards.kt, ToolCallCard.kt,
+  VerificationEvidence rendering and the work summary folding in
+  their chat components match the shapes the in flight runui/
+  package previews (ApprovalCard, ThoughtsRow, WorkSummaryCard,
+  VerificationCard) and the grouping rule. They remain previews
+  for Phase 5 to 7 features, as DRIFT-0.10.1 records. One new
+  entry below covers a run adjacent surface the captures missed.
+
+New drift entries appended this cycle (see Part 5 list):
+
+- docs/drift/07-sheets.md, entry A8: the plus menu has a Live
+  Mode row in code that no capture showed.
+- docs/drift/07-sheets.md, entry A9: the Schedule row has five
+  disabling reasons in code, not one, and no Schedule row exists
+  in Chat conversations at all.
+- docs/drift/07-sheets.md, entry A10: tapping Auto send in the
+  plus menu dismisses the menu in the reference; ours toggles in
+  place and keeps the sheet open.
+- docs/drift/01-context.md, entry 24: the context ring exists
+  only in Code conversations in code, and long press on it opens
+  the context popover directly; our plus button and ring row
+  show in the single chat surface with no long press route.
+
+---
+
+## Part 5: Files changed by this task
+
+- Created: docs/MAPPING-LEDGER.md (this file).
+- Appended: docs/drift/07-sheets.md (entries A8, A9, A10).
+- Appended: docs/drift/01-context.md (entry 24).
+
+No code files, no VERSION, no build, no commit.

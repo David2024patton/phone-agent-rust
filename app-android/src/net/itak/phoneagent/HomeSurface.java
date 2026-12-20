@@ -1,0 +1,337 @@
+package net.itak.phoneagent;
+
+import android.app.Activity;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * The 07 workspace surface: the home screen that sits behind the
+ * drawer. Top bar (hamburger, model chip, thinking pill, and the
+ * folder, GitHub, and overflow slots in the same shapes the chat
+ * screen uses), the workspace selector row, the large AlphaAide
+ * badge tile, the headline and subtitle, the 2 by 2 suggestion
+ * grid, and the bottom composer. Every action hands back to the
+ * Host, which HomeActivity implements; this file only builds and
+ * wires views. The reference's donation banner and Discord link
+ * are the other product's content and are not built here.
+ */
+public final class HomeSurface {
+    private HomeSurface() {}
+
+    public interface Host {
+        void onOpenDrawer();
+        void onOpenModelPicker();
+        void onOpenThinking();
+        void onOpenOverflow();
+        /** A suggestion card tap: the text is a draft, never auto-sent. */
+        void onSuggestion(String text);
+        /** Composer send: the typed text starts a new chat. */
+        void onComposerSend(String text);
+        /** The current model's short display name, or "No model". */
+        String modelShortName();
+        boolean hasModel();
+    }
+
+    private static final int TOP_BAR_H = 48;
+    private static final int THINKING_ICON = 16;
+    private static final int BADGE_TILE = 96;
+    private static final int BADGE_GLYPH = 44;
+    private static final int SUGGESTION_PAD = 14;
+    private static final int SECTION_GAP = 22;
+
+    // The four suggestion cards, in the reference's order and words.
+    private static final String[] SUGGESTIONS = {
+        "Create a Python hello world and run it",
+        "Explore my workspace and summarize it",
+        "Build a simple HTML landing page",
+        "Set up a new project with a README",
+    };
+
+    private static ImageView lockIcon;
+    private static View lockBtn;
+
+    /** Rebuild the permission lock face after the sheet changes the rung. */
+    public static void refreshLock(Activity act) {
+        if (lockBtn == null || lockIcon == null) return;
+        int rung = UiSettings.rung(act);
+        lockBtn.setBackground(UiTheme.pill(act, UiTheme.COLOR_EDGE));
+        if (rung == UiSettings.RUNG_FULL_ACCESS) {
+            lockIcon.setImageResource(R.drawable.ic_lock_open);
+            lockIcon.setColorFilter(UiTheme.COLOR_WARNING);
+        } else if (rung == UiSettings.RUNG_FULL_AUTO) {
+            lockIcon.setImageResource(R.drawable.ic_bolt);
+            lockIcon.setColorFilter(UiTheme.COLOR_ACCENT);
+        } else {
+            lockIcon.setImageResource(R.drawable.ic_lock);
+            lockIcon.setColorFilter(UiTheme.COLOR_MUTED);
+        }
+    }
+
+    public static LinearLayout build(final Activity act, final Host host) {
+        LinearLayout root = new LinearLayout(act);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(UiTheme.COLOR_BG);
+        int pad = UiTheme.dp(act, UiTheme.PAD_ROOT);
+        root.setPadding(pad, pad, pad, pad);
+        root.addView(topBar(act, host));
+        root.addView(selectorRow(act, host), gapLp(act, SECTION_GAP));
+        root.addView(badge(act), gapLp(act, SECTION_GAP));
+        TextView headline = UiTheme.text(act, UiTheme.TEXT_HEADLINE,
+            UiTheme.COLOR_TEXT, true);
+        headline.setText("What do you want to build?");
+        headline.setGravity(Gravity.CENTER);
+        root.addView(headline, gapLp(act, UiTheme.GAP));
+        TextView subtitle = UiTheme.text(act, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_MUTED, false);
+        subtitle.setText("Start with an idea or create a new project.");
+        subtitle.setGravity(Gravity.CENTER);
+        root.addView(subtitle, gapLp(act, 6));
+        root.addView(suggestionGrid(act, host), gapLp(act, SECTION_GAP));
+        View spacer = new View(act);
+        root.addView(spacer, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(composer(act, host), gapLp(act, UiTheme.GAP));
+        refreshLock(act);
+        return root;
+    }
+
+    private static LinearLayout.LayoutParams gapLp(Activity act, int gapDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiTheme.dp(act, gapDp);
+        return lp;
+    }
+
+    private static View iconButton(Activity act, int resId, int tint,
+                                   View.OnClickListener click) {
+        LinearLayout box = new LinearLayout(act);
+        box.setGravity(Gravity.CENTER);
+        box.setBackground(UiTheme.pill(act, UiTheme.COLOR_SURFACE));
+        int s = UiTheme.dp(act, UiTheme.ICON_BTN);
+        box.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        box.addView(UiTheme.iconView(act, resId, UiTheme.ICON_GLYPH, tint));
+        if (click != null) box.setOnClickListener(click);
+        return box;
+    }
+
+    private static View headerButton(Activity act, int resId,
+                                     View.OnClickListener click) {
+        View b = iconButton(act, resId, UiTheme.COLOR_TEXT, click);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
+        lp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private static LinearLayout topBar(final Activity act, final Host host) {
+        LinearLayout bar = new LinearLayout(act);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(act, TOP_BAR_H)));
+        bar.addView(iconButton(act, R.drawable.ic_menu, UiTheme.COLOR_TEXT,
+            v -> host.onOpenDrawer()));
+
+        // Model chip: the current model's short name plus a
+        // chevron, one tap target for the model picker.
+        LinearLayout chip = new LinearLayout(act);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(UiTheme.pill(act, UiTheme.COLOR_SURFACE));
+        int ch = UiTheme.dp(act, 12);
+        int cv = UiTheme.dp(act, 8);
+        chip.setPadding(ch, cv, ch, cv);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        clp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        chip.setLayoutParams(clp);
+        TextView name = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
+        name.setText(host.modelShortName());
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        chip.addView(name, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        chip.addView(UiTheme.iconView(act, R.drawable.ic_chev_down,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+        chip.setOnClickListener(v -> host.onOpenModelPicker());
+        bar.addView(chip);
+
+        // Thinking pill, in the chat screen's shape.
+        LinearLayout pill = new LinearLayout(act);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER);
+        pill.setBackground(UiTheme.pill(act, UiTheme.COLOR_ACCENT));
+        int ph = UiTheme.dp(act, 12);
+        int pv = UiTheme.dp(act, 6);
+        pill.setPadding(ph, pv, ph, pv);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        plp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        pill.setLayoutParams(plp);
+        pill.addView(UiTheme.iconView(act, R.drawable.ic_brain,
+            THINKING_ICON, UiTheme.COLOR_ON_ACCENT));
+        TextView pillText = UiTheme.text(act, UiTheme.TEXT_CHIP,
+            UiTheme.COLOR_ON_ACCENT, true);
+        pillText.setText("On");
+        LinearLayout.LayoutParams ptlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        ptlp.leftMargin = UiTheme.dp(act, 4);
+        pillText.setLayoutParams(ptlp);
+        pill.addView(pillText);
+        pill.setOnClickListener(v -> host.onOpenThinking());
+        bar.addView(pill);
+
+        bar.addView(headerButton(act, R.drawable.ic_folder, v ->
+            SlotActivity.open(act, "Chat files", "Phase 5",
+                "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
+        bar.addView(headerButton(act, R.drawable.ic_github, v ->
+            SlotActivity.open(act, "GitHub", "Phase 11",
+                "The GitHub connector arrives in Phase 11. This button is its home, and it does nothing until then.")));
+        bar.addView(headerButton(act, R.drawable.ic_dots_v,
+            v -> host.onOpenOverflow()));
+        return bar;
+    }
+
+    private static LinearLayout selectorRow(final Activity act, final Host host) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        TextView name = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
+        name.setText(UiSettings.workspaceName(act));
+        row.addView(name);
+        ImageView chev = UiTheme.iconView(act, R.drawable.ic_chev_down,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+            UiTheme.dp(act, UiTheme.ICON_GLYPH), UiTheme.dp(act, UiTheme.ICON_GLYPH));
+        clp.leftMargin = UiTheme.dp(act, 4);
+        chev.setLayoutParams(clp);
+        row.addView(chev);
+        // Workspace switching lives in the drawer's Tools card.
+        row.setOnClickListener(v -> host.onOpenDrawer());
+        return row;
+    }
+
+    private static LinearLayout badge(Activity act) {
+        LinearLayout wrap = new LinearLayout(act);
+        wrap.setGravity(Gravity.CENTER);
+        LinearLayout tile = new LinearLayout(act);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(new BlobDrawable(UiTheme.COLOR_TILE_BLOB,
+            BADGE_TILE));
+        int s = UiTheme.dp(act, BADGE_TILE);
+        tile.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        TextView glyph = UiTheme.text(act, BADGE_GLYPH, UiTheme.COLOR_TEXT, true);
+        glyph.setText("A");
+        tile.addView(glyph);
+        wrap.addView(tile);
+        return wrap;
+    }
+
+    private static LinearLayout suggestionGrid(final Activity act, final Host host) {
+        LinearLayout grid = new LinearLayout(act);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = new LinearLayout(act);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            if (r > 0) {
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = UiTheme.dp(act, UiTheme.GAP);
+                row.setLayoutParams(rlp);
+            }
+            for (int c = 0; c < 2; c++) {
+                final String text = SUGGESTIONS[r * 2 + c];
+                LinearLayout card = new LinearLayout(act);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setBackground(UiTheme.rounded(act, UiTheme.COLOR_SURFACE,
+                    UiTheme.RADIUS_CARD));
+                int p = UiTheme.dp(act, SUGGESTION_PAD);
+                card.setPadding(p, p, p, p);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                if (c > 0) clp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+                card.setLayoutParams(clp);
+                TextView t = UiTheme.text(act, UiTheme.TEXT_NOTE,
+                    UiTheme.COLOR_TEXT, false);
+                t.setText(text);
+                card.addView(t);
+                card.setOnClickListener(v -> host.onSuggestion(text));
+                row.addView(card);
+            }
+            grid.addView(row);
+        }
+        return grid;
+    }
+
+    // The bottom composer, in the chat screen's shape: plus sheet,
+    // permission lock, text field, the Phase 13 mic slot, and send.
+    private static LinearLayout composer(final Activity act, final Host host) {
+        LinearLayout bar = new LinearLayout(act);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(UiTheme.rounded(act, UiTheme.COLOR_SURFACE,
+            UiTheme.RADIUS_INPUT));
+        int barPad = UiTheme.dp(act, 6);
+        bar.setPadding(barPad, barPad, barPad, barPad);
+
+        final EditText input = new EditText(act);
+        input.setHint("Message\u2026");
+        input.setTextColor(UiTheme.COLOR_TEXT);
+        input.setHintTextColor(UiTheme.COLOR_MUTED);
+        input.setTextSize(UiTheme.TEXT_BODY);
+        input.setBackground(null);
+        input.setPadding(UiTheme.dp(act, 8), 0, 0, 0);
+
+        View plusBtn = iconButton(act, R.drawable.ic_plus, UiTheme.COLOR_ON_ACCENT,
+            v -> PlusSheet.show(act, host.hasModel(), input.getText().toString()));
+        // The plus button on the surface carries the accent fill,
+        // like the chat screen's composer.
+        plusBtn.setBackground(UiTheme.pill(act, UiTheme.COLOR_ACCENT));
+        bar.addView(plusBtn);
+
+        lockBtn = new LinearLayout(act);
+        ((LinearLayout) lockBtn).setGravity(Gravity.CENTER);
+        int lockSize = UiTheme.dp(act, UiTheme.ICON_BTN);
+        LinearLayout.LayoutParams lockLp = new LinearLayout.LayoutParams(
+            lockSize, lockSize);
+        lockLp.leftMargin = UiTheme.dp(act, 4);
+        lockBtn.setLayoutParams(lockLp);
+        lockIcon = new ImageView(act);
+        int glyph = UiTheme.dp(act, UiTheme.ICON_GLYPH);
+        lockIcon.setLayoutParams(new LinearLayout.LayoutParams(glyph, glyph));
+        ((LinearLayout) lockBtn).addView(lockIcon);
+        lockBtn.setOnClickListener(v ->
+            PermissionsSheet.show(act, () -> refreshLock(act)));
+        bar.addView(lockBtn);
+
+        bar.addView(input, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        bar.addView(iconButton(act, R.drawable.ic_mic, UiTheme.COLOR_MUTED,
+            v -> SlotActivity.open(act, "Voice input", "Phase 13",
+                "Voice input and speech arrive in Phase 13. The Auto send switch in the + sheet is already saved and waiting for it.")));
+
+        View sendBtn = iconButton(act, R.drawable.ic_arrow_up,
+            UiTheme.COLOR_ON_ACCENT, v -> {
+                String text = input.getText().toString().trim();
+                if (text.isEmpty()) return;
+                input.setText("");
+                host.onComposerSend(text);
+            });
+        sendBtn.setBackground(UiTheme.pill(act, UiTheme.COLOR_ACCENT));
+        LinearLayout.LayoutParams slp =
+            (LinearLayout.LayoutParams) sendBtn.getLayoutParams();
+        slp.leftMargin = UiTheme.dp(act, 4);
+        sendBtn.setLayoutParams(slp);
+        bar.addView(sendBtn);
+        return bar;
+    }
+}

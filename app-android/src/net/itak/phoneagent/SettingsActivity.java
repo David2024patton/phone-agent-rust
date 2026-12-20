@@ -640,7 +640,8 @@ public class SettingsActivity extends Activity {
 
         LinearLayout tile = new LinearLayout(this);
         tile.setGravity(Gravity.CENTER);
-        tile.setBackground(SettingsPalette.blob(this, tileColor));
+        tile.setBackground(SettingsPalette.blob(tileColor,
+            row.title.hashCode()));
         int tileSize = UiTheme.dp(this, UiTheme.ICON_TILE);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
             tileSize, tileSize);

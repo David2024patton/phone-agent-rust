@@ -55,6 +55,15 @@ pub struct Settings {
     /// share of memory (a small phone), the smallest comfortable
     /// model is still the pick.
     pub recommend_speed_fraction: f64,
+    /// Chip class by SoC name, for the Local models "Suggested for
+    /// your phone" subtitle. Keys are the exact strings Android
+    /// reports as `Build.SOC_MODEL` (API 31+); values are the
+    /// plain-words class phrase the subtitle prints, for example
+    /// "entry-level chip". A SoC with no entry here gets no chip
+    /// fact in the subtitle at all: the class is never guessed
+    /// from a marketing model name. The chooser JSON carries this
+    /// mapping to the shell (see app-core's chooser module).
+    pub chip_class_by_soc: Vec<(String, String)>,
 
     /// Model download: total attempts before giving up.
     /// Java: the `attempt <= 30` loop bound in `DownloadService`.
@@ -144,6 +153,29 @@ impl Default for Settings {
             fit_comfort: 0.55,
             fit_tight: 0.75,
             recommend_speed_fraction: 0.10,
+            chip_class_by_soc: vec![
+                // Flagship tier SoCs.
+                ("SM8750".to_owned(), "flagship chip".to_owned()),
+                ("SM8650".to_owned(), "flagship chip".to_owned()),
+                ("SM8550".to_owned(), "flagship chip".to_owned()),
+                ("SM8475".to_owned(), "flagship chip".to_owned()),
+                ("MT6989".to_owned(), "flagship chip".to_owned()),
+                ("MT6985".to_owned(), "flagship chip".to_owned()),
+                ("S5E9945".to_owned(), "flagship chip".to_owned()),
+                // Mid-range SoCs.
+                ("SM7550".to_owned(), "mid-range chip".to_owned()),
+                ("SM7435".to_owned(), "mid-range chip".to_owned()),
+                ("SM7325".to_owned(), "mid-range chip".to_owned()),
+                ("SM6375".to_owned(), "mid-range chip".to_owned()),
+                ("MT6897".to_owned(), "mid-range chip".to_owned()),
+                ("MT6878".to_owned(), "mid-range chip".to_owned()),
+                ("S5E8835".to_owned(), "mid-range chip".to_owned()),
+                // Entry-level SoCs.
+                ("SM6225".to_owned(), "entry-level chip".to_owned()),
+                ("SM4450".to_owned(), "entry-level chip".to_owned()),
+                ("SM4350".to_owned(), "entry-level chip".to_owned()),
+                ("MT6789".to_owned(), "entry-level chip".to_owned()),
+            ],
 
             download_max_attempts: 30,
             download_retry_sleep_ms: 5000,
@@ -205,6 +237,26 @@ mod tests {
         // Balanced file (1,280,835,840) does not.
         let s = Settings::default();
         assert_eq!(s.recommend_speed_fraction, 0.10);
+    }
+
+    #[test]
+    fn chip_class_map_names_real_socs_and_classes() {
+        let s = Settings::default();
+        let class_of = |soc: &str| {
+            s.chip_class_by_soc
+                .iter()
+                .find(|(k, _)| k == soc)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(class_of("SM8650"), Some("flagship chip"));
+        assert_eq!(class_of("SM7325"), Some("mid-range chip"));
+        assert_eq!(class_of("SM6225"), Some("entry-level chip"));
+        // An unlisted SoC has no class: the subtitle omits the
+        // fact rather than guessing one.
+        assert_eq!(class_of("ranchu"), None);
+        for (_, class) in &s.chip_class_by_soc {
+            assert!(class.ends_with(" chip"), "class phrase: {class}");
+        }
     }
 
     #[test]

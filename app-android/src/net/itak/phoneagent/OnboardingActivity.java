@@ -5,20 +5,29 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -45,8 +54,10 @@ import java.util.Locale;
  * banner with real free RAM and free storage, a Storage card, and
  * on Explore the Suggested section with our three real tiers.
  * Surfaces we do not ship yet (Performance content, Safetensors,
- * Hugging Face browse, From link) are labeled slots, never fake
- * catalogs.
+ * Hugging Face browse) are labeled slots, never fake catalogs.
+ * Explore also carries the two real imports: "Import file" (a
+ * file pick) and "From link" (a pasted GGUF link, downloaded at
+ * an unknown length through DownloadService).
  *
  * Downloads run through DownloadService with the same intent
  * extras MainActivity uses; this activity only polls the service's
@@ -70,6 +81,10 @@ public class OnboardingActivity extends Activity {
     private static final int FORMAT_SAFETENSORS = 1;
 
     private static final int REQ_NOTIFICATIONS = 41;
+    private static final int REQ_IMPORT_FILE = 42;
+    /** File name a pasted link gets when its path names no file. */
+    private static final String LINK_DEFAULT_FILE_NAME = "linked-model.gguf";
+    private static final int COPY_BUFFER_BYTES = 1 << 16;
     private static final int CHECK_CIRCLE_DP = 64;
     private static final int CHECK_GLYPH_DP = 32;
     private static final int ROW_CIRCLE_DP = 40;
@@ -90,6 +105,10 @@ public class OnboardingActivity extends Activity {
     private ModelEntry downloadingEntry;
     private ModelEntry failedEntry;
     private boolean downloading = false;
+    private boolean linkDownloading = false;
+    private boolean linkSawDownloading = false;
+    private boolean linkSettled = false;
+    private String linkFileName;
     private boolean sawDownloading = false;
     private boolean advanced = false;
     private boolean notifAsked = false;
@@ -598,9 +617,340 @@ public class OnboardingActivity extends Activity {
         File part = new File(getFilesDir(), e.fileName + ".part");
         boolean removed = f.delete();
         if (part.exists()) removed = part.delete() || removed;
+        if (UserModels.isUserModel(e)) {
+            UserModels.remove(this, e.fileName);
+            models.remove(e);
+        }
         diag("chooser: deleted model " + e.id + " removed=" + removed);
         refreshOwnedStates();
         if (pickOnly) refreshPickOnly();
+    }
+
+    // ----- import file (Explore, pick-only) -----------------------
+
+    /** The system file pick behind the "Import file" button. */
+    private void launchImportPicker() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        // GGUF has no registered MIME type, so the pick offers all
+        // files and the validation after the copy does the gating.
+        pick.setType("*/*");
+        try {
+            startActivityForResult(pick, REQ_IMPORT_FILE);
+            diag("local models import: file pick launched");
+        } catch (Exception e) {
+            diag("local models import: no file picker available: " + e);
+            slotDialog("Import file",
+                "This phone has no file picker to offer, so a model "
+                    + "file cannot be picked here.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_IMPORT_FILE) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            diag("local models import: pick cancelled");
+            return;
+        }
+        copyImportedModel(data.getData());
+    }
+
+    /** The picked file's display name, or null when the provider hides it. */
+    private String pickedDisplayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) return c.getString(idx);
+            }
+        } catch (Exception e) {
+            diag("local models import: display name read failed: " + e);
+        }
+        return null;
+    }
+
+    /** Keep only file-name-safe characters; the result names the copy on disk. */
+    private static String sanitizeFileName(String name) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char ch = name.charAt(i);
+            boolean safe = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+                || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '_';
+            sb.append(safe ? ch : '_');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Copy the picked GGUF into the model folder on a worker
+     * thread (the file can be gigabytes), validate the copy, and
+     * register it through UserModels so it joins the shared model
+     * list. Any failure removes the copy and says why in a dialog:
+     * a refusal states its reason, per the repo's diagnostics rule.
+     */
+    private void copyImportedModel(final Uri uri) {
+        Toast.makeText(this, "Importing model file...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String failure = null;
+            String finalName = null;
+            File tmp = null;
+            try {
+                String display = pickedDisplayName(uri);
+                if (display == null || display.trim().isEmpty()) {
+                    failure = "the picked file has no name to import under";
+                } else {
+                    String name = sanitizeFileName(display.trim());
+                    if (!name.toLowerCase(Locale.US).endsWith(".gguf")) {
+                        failure = "the picked file is not a .gguf model file";
+                    } else {
+                        while (new File(getFilesDir(), name).exists()) {
+                            name = "imported-" + name;
+                        }
+                        finalName = name;
+                        tmp = new File(getFilesDir(), name + ".importing");
+                        try (InputStream in = getContentResolver().openInputStream(uri);
+                             OutputStream out = new FileOutputStream(tmp)) {
+                            if (in == null) throw new Exception("the file could not be opened");
+                            byte[] buf = new byte[COPY_BUFFER_BYTES];
+                            int n;
+                            while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                        }
+                        String problem = UserModels.validateGguf(tmp);
+                        if (!problem.isEmpty()) {
+                            failure = "the picked file failed the GGUF check: " + problem;
+                        } else if (!tmp.renameTo(new File(getFilesDir(), name))) {
+                            failure = "the copied file could not be moved into place";
+                        } else {
+                            tmp = null;
+                            UserModels.register(this, name,
+                                new File(getFilesDir(), name).length());
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                failure = "the copy failed: " + e.getMessage();
+            }
+            if (tmp != null && tmp.exists()) tmp.delete();
+            final String failText = failure;
+            final String okName = finalName;
+            runOnUiThread(() -> {
+                if (failText != null) {
+                    diag("local models import FAILED: " + failText);
+                    slotDialog("Import file", "The model was not imported: "
+                        + failText + ".");
+                    return;
+                }
+                diag("local models import done: " + okName);
+                models.clear();
+                models.addAll(ModelCatalog.load(this));
+                tab = TAB_MY_MODELS;
+                refreshPickOnly();
+                Toast.makeText(this, "Imported " + okName + ". It is under My models.",
+                    Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
+    // ----- import from link (Explore, pick-only) ------------------
+
+    /**
+     * The dialog behind the "From link" button: one field for a
+     * pasted GGUF link and a Download action. A link carries no
+     * byte count, so the download starts in DownloadService's
+     * unknown-length mode (the BYTES_UNKNOWN sentinel); the
+     * service validates and registers the finished file through
+     * UserModels, and this screen only watches the same static
+     * state the catalog downloads report through.
+     */
+    private void showLinkDialog() {
+        if (downloading || linkDownloading
+                || "downloading".equals(DownloadService.state)) {
+            slotDialog("From link",
+                "A model download is already running. Wait for it to "
+                    + "finish, then try the link again.");
+            return;
+        }
+        EditText input = new EditText(this);
+        input.setHint("Paste a GGUF link");
+        input.setSingleLine(true);
+        new AlertDialog.Builder(this)
+            .setTitle("From link")
+            .setMessage("Paste a direct link to a .gguf model file. "
+                + "The size is not known up front; the file is checked "
+                + "as a GGUF when the download finishes.")
+            .setView(input)
+            .setPositiveButton("Download",
+                (d, w) -> startLinkDownload(input.getText().toString()))
+            .setNegativeButton("Cancel", null)
+            .show();
+        diag("local models link: dialog opened");
+    }
+
+    /** Why a pasted link cannot be used, or an empty string when it can. */
+    private String linkProblem(String link) {
+        if (link.isEmpty()) return "no link was pasted";
+        try {
+            URL u = new URL(link);
+            String proto = u.getProtocol();
+            if (!"http".equals(proto) && !"https".equals(proto)) {
+                return "the link must start with http:// or https://";
+            }
+            if (u.getHost() == null || u.getHost().isEmpty()) {
+                return "the link has no server name in it";
+            }
+            return "";
+        } catch (Exception e) {
+            return "that link does not read as a web address";
+        }
+    }
+
+    /**
+     * The on-disk name for a linked model: the link path's last
+     * segment, sanitized like an imported file's name, with a
+     * .gguf ending (appended when the segment has none, since the
+     * content check after the download is what gates the file).
+     * A link whose path names no file gets LINK_DEFAULT_FILE_NAME.
+     */
+    private String linkFileNameFor(String link) {
+        String segment = "";
+        try {
+            String path = new URL(link).getPath();
+            if (path != null) segment = path.substring(path.lastIndexOf('/') + 1);
+        } catch (Exception e) {
+            diag("local models link: path read failed: " + e);
+        }
+        String name = sanitizeFileName(segment.trim());
+        if (name.isEmpty() || ".".equals(name)) name = LINK_DEFAULT_FILE_NAME;
+        if (!name.toLowerCase(Locale.US).endsWith(".gguf")) name = name + ".gguf";
+        return name;
+    }
+
+    private void startLinkDownload(String raw) {
+        String link = raw == null ? "" : raw.trim();
+        String problem = linkProblem(link);
+        if (!problem.isEmpty()) {
+            diag("local models link FAILED: " + problem);
+            slotDialog("From link", "The model was not imported: " + problem + ".");
+            return;
+        }
+        String name = linkFileNameFor(link);
+        // Same collision rule as the file import: never overwrite
+        // a model already on the phone, and never take the file
+        // name of a model already in the list (a link that names
+        // a catalog file imports as its own user model instead).
+        // A leftover .part file does not collide, so retrying the
+        // same link resumes it.
+        while (new File(getFilesDir(), name).exists() || modelNameTaken(name)) {
+            name = "imported-" + name;
+        }
+        linkFileName = name;
+        linkDownloading = true;
+        linkSawDownloading = false;
+        linkSettled = false;
+        if (statusLine != null) {
+            statusLine.setText("Downloading from link: 0 MB so far. The size is "
+                + "not known up front. You can turn the screen off, it keeps going.");
+        }
+        diag("local models link download requested, file=" + name);
+        Intent svc = new Intent(this, DownloadService.class);
+        svc.putExtra("url", link);
+        svc.putExtra("fileName", name);
+        svc.putExtra("bytes", DownloadService.BYTES_UNKNOWN);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+        else startService(svc);
+        pollLinkDownload();
+    }
+
+    private boolean modelNameTaken(String name) {
+        for (ModelEntry e : models) if (name.equals(e.fileName)) return true;
+        return false;
+    }
+
+    /**
+     * The service's statics name this link run: the unknown mode
+     * flag plus the file name this screen started. A fast finish
+     * can land before the first poll sees the downloading state,
+     * so a terminal state counts as this run's when both match,
+     * and a stale terminal state from an earlier download (a
+     * different file name) does not.
+     */
+    private boolean linkRunIsOurs() {
+        return DownloadService.bytesUnknown && linkFileName != null
+            && linkFileName.equals(DownloadService.activeFileName);
+    }
+
+    // If a link download is already running (the user backed out
+    // and came back in), reattach its progress to the status line.
+    private void attachRunningLinkDownload() {
+        if (linkDownloading) return;
+        if (!"downloading".equals(DownloadService.state)) return;
+        if (!DownloadService.bytesUnknown) return;
+        if (DownloadService.activeFileName == null
+                || DownloadService.activeFileName.isEmpty()) return;
+        linkFileName = DownloadService.activeFileName;
+        linkDownloading = true;
+        linkSawDownloading = true;
+        linkSettled = false;
+        pollLinkDownload();
+    }
+
+    private void pollLinkDownload() {
+        poller.postDelayed(() -> {
+            if (linkSettled || !linkDownloading) return;
+            long done = DownloadService.doneBytes;
+            long total = DownloadService.totalBytes;
+            switch (DownloadService.state) {
+                case "downloading":
+                    linkSawDownloading = true;
+                    if (statusLine != null) {
+                        if (total > 0) {
+                            statusLine.setText("Downloading from link: "
+                                + (done / 1_000_000) + " of " + (total / 1_000_000)
+                                + " MB. You can turn the screen off, it keeps going.");
+                        } else {
+                            statusLine.setText("Downloading from link: "
+                                + (done / 1_000_000) + " MB so far. The size is not "
+                                + "known up front. You can turn the screen off, "
+                                + "it keeps going.");
+                        }
+                    }
+                    pollLinkDownload();
+                    break;
+                case "done":
+                    if (!linkSawDownloading && !linkRunIsOurs()) {
+                        pollLinkDownload();
+                        return;
+                    }
+                    linkSettled = true;
+                    linkDownloading = false;
+                    diag("local models link: download done " + linkFileName);
+                    models.clear();
+                    models.addAll(ModelCatalog.load(this));
+                    tab = TAB_MY_MODELS;
+                    refreshPickOnly();
+                    Toast.makeText(this, "Imported " + linkFileName
+                        + ". It is under My models.", Toast.LENGTH_LONG).show();
+                    break;
+                case "failed":
+                    if (!linkSawDownloading && !linkRunIsOurs()) {
+                        pollLinkDownload();
+                        return;
+                    }
+                    linkSettled = true;
+                    linkDownloading = false;
+                    diag("local models link: download FAILED: " + DownloadService.detail);
+                    if (statusLine != null) {
+                        statusLine.setText("Download stopped: " + DownloadService.detail);
+                    }
+                    slotDialog("From link", "The model was not imported: "
+                        + DownloadService.detail + ".");
+                    break;
+                default:
+                    pollLinkDownload();
+            }
+        }, 600);
     }
 
     private void startDownloadFor(ModelEntry e) {
@@ -716,7 +1066,10 @@ public class OnboardingActivity extends Activity {
         else buildPerformanceTab(page);
         pageHost.removeAllViews();
         pageHost.addView(page);
-        if (tab == TAB_EXPLORE) attachRunningDownload();
+        if (tab == TAB_EXPLORE) {
+            attachRunningDownload();
+            attachRunningLinkDownload();
+        }
     }
 
     private void buildTabs() {
@@ -947,9 +1300,13 @@ public class OnboardingActivity extends Activity {
             return;
         }
 
-        // Import row: both are labeled slots in this build. A copied
-        // or linked file that the catalog and the chat picker cannot
-        // see would be a fake door, so neither pretends to work.
+        // Import row: both actions are real. "Import file" is a
+        // system file pick that copies, validates, and registers
+        // the GGUF through UserModels. "From link" downloads a
+        // pasted GGUF link at an unknown length through
+        // DownloadService, which validates and registers the
+        // finished file the same way. Either way the model reaches
+        // the chooser and the chat model picker.
         LinearLayout importRow = new LinearLayout(this);
         importRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams importLp = new LinearLayout.LayoutParams(
@@ -960,21 +1317,14 @@ public class OnboardingActivity extends Activity {
         Button fromLink = UiTheme.secondaryButton(this, "From link");
         fromLink.setLayoutParams(new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        fromLink.setOnClickListener(v -> slotDialog("From link",
-            "Downloading a model from a pasted link is a labeled slot in "
-                + "this build. The three curated models below are the "
-                + "downloads that really work today."));
+        fromLink.setOnClickListener(v -> showLinkDialog());
         importRow.addView(fromLink);
         Button importFile = UiTheme.secondaryButton(this, "Import file");
         LinearLayout.LayoutParams fileLp = new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         fileLp.setMargins(UiTheme.dp(this, 8), 0, 0, 0);
         importFile.setLayoutParams(fileLp);
-        importFile.setOnClickListener(v -> slotDialog("Import file",
-            "Importing your own model file is a labeled slot in this "
-                + "build. An imported file would not appear in the "
-                + "catalog or the chat model picker yet, so this does "
-                + "not pretend to import one."));
+        importFile.setOnClickListener(v -> launchImportPicker());
         importRow.addView(importFile);
         page.addView(importRow);
 
@@ -1011,21 +1361,26 @@ public class OnboardingActivity extends Activity {
         chips.addView(hf);
         page.addView(chips);
 
-        // Suggested section: heading plus the device subtitle built
-        // from real facts (build device name, total memory at one
-        // decimal). No chip class: no real source for one exists,
-        // so it is omitted rather than guessed.
+        // Suggested section: heading plus the device subtitle in
+        // the reference's three-fact pattern: the build device
+        // name (Build.DEVICE, not the marketing model), total
+        // memory at one decimal, and the chip class from the
+        // core/01-config SoC mapping carried by ModelCatalog.
+        // An unmapped SoC omits the third fact, never guesses it.
         TextView heading = UiTheme.text(this, UiTheme.TEXT_TITLE, UiTheme.COLOR_TEXT, true);
         heading.setText("Suggested for your phone");
         heading.setPadding(0, UiTheme.dp(this, 16), 0, 0);
         page.addView(heading);
         double totalGb = ModelCatalog.totalRamBytes(this) / 1_000_000_000.0;
+        String chip = ModelCatalog.chipClass(this);
         TextView deviceLine = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         deviceLine.setText(ModelCatalog.deviceBuildName() + " \u00B7 "
-            + String.format(Locale.US, "%.1f", totalGb) + " GB memory");
+            + String.format(Locale.US, "%.1f", totalGb) + " GB memory"
+            + (chip.isEmpty() ? "" : " \u00B7 " + chip));
         page.addView(deviceLine);
         diag("local models suggested: device " + ModelCatalog.deviceBuildName()
-            + ", total ram gb=" + totalGb);
+            + ", total ram gb=" + totalGb + ", soc=" + ModelCatalog.socModel()
+            + ", chip class=" + (chip.isEmpty() ? "(none)" : chip));
 
         buildTierCards(page);
 

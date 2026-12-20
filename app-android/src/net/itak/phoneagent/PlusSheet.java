@@ -61,10 +61,12 @@ public final class PlusSheet {
         content.addView(divider(act));
 
         // Auto send: a saved switch, live today, used by voice in
-        // Phase 13. The state text updates in place.
+        // Phase 13. The state text is accent when ON, muted when
+        // OFF (entry A10).
+        boolean autoOn = UiSettings.autoSend(act);
         final TextView autoState = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, true);
-        autoState.setText(UiSettings.autoSend(act) ? "ON" : "OFF");
+            autoOn ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_MUTED, true);
+        autoState.setText(autoOn ? "ON" : "OFF");
         LinearLayout autoRow = rowLayout(act);
         autoRow.addView(UiTheme.iconView(act, R.drawable.ic_plane,
             UiTheme.ICON_GLYPH, UiTheme.COLOR_TEXT));
@@ -82,22 +84,57 @@ public final class PlusSheet {
         autoCol.addView(autoSub);
         autoRow.addView(autoCol);
         autoRow.addView(autoState);
+        // A tap dismisses the sheet first, then flips the
+        // setting, matching the reference row (entry A10). The
+        // stored setting itself does not change.
         autoRow.setOnClickListener(v -> {
+            dismiss(box);
             boolean on = !UiSettings.autoSend(act);
             UiSettings.setAutoSend(act, on);
             Core.nativeDiag("auto send set to " + on);
-            autoState.setText(on ? "ON" : "OFF");
         });
         content.addView(autoRow);
 
         content.addView(divider(act));
 
-        // Schedule message: the whole row container is disabled
-        // until scheduling is built (entry A6).
-        View schedule = row(act, R.drawable.ic_clock, UiTheme.COLOR_MUTED,
-            "Schedule message", "Write a message first", null, null, true);
-        schedule.setEnabled(false);
-        content.addView(schedule);
+        // Live Mode: in the reference the row sits after Auto
+        // send, divider above, titled "Live Mode" with subtitle
+        // "Experimental" and the four bar Live glyph (entry A8).
+        // Ours is the Phase 13 slot, same as the Settings row:
+        // it opens the labeled slot note, not a working toggle.
+        // The ic_wave glyph is the sheet's four bar wave mark,
+        // the same icon the Settings Live Mode row uses.
+        content.addView(row(act, R.drawable.ic_wave,
+            UiTheme.COLOR_TEXT, "Live Mode", "Experimental", null, v -> {
+                dismiss(box);
+                SlotActivity.open(act, "Live Mode", "Phase 13",
+                    "Live Mode is hands-free voice on a fast model. It arrives with voice in Phase 13.");
+            }, false));
+
+        content.addView(divider(act));
+
+        // Schedule message follows the composer state exactly
+        // (entry A6, captures 17 and 50). Empty composer: the
+        // whole row container is disabled, with the subtitle
+        // "Write a message first". Text present: the row is
+        // enabled at full brightness with no subtitle at all,
+        // and tapping it opens the labeled slot for the feature.
+        boolean hasText = composerText != null
+            && !composerText.trim().isEmpty();
+        if (hasText) {
+            content.addView(row(act, R.drawable.ic_clock,
+                UiTheme.COLOR_TEXT, "Schedule message", null, null, v -> {
+                    dismiss(box);
+                    SlotActivity.open(act, "Schedule message", "Phase 6",
+                        "Scheduling a message to send later arrives with the tool set in Phase 6.");
+                }, false));
+        } else {
+            View schedule = row(act, R.drawable.ic_clock,
+                UiTheme.COLOR_MUTED, "Schedule message",
+                "Write a message first", null, null, true);
+            schedule.setEnabled(false);
+            content.addView(schedule);
+        }
 
         box[0] = SheetUi.leftCard(act, content);
     }

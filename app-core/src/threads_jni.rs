@@ -5,7 +5,9 @@
 //! Every export is a thin wire like the ones in
 //! `crate::core_jni`: gather the arguments, call
 //! `crate::threads` (the store that owns the behavior), and
-//! hand the result back. The threads root is the global state's
+//! hand the result back. Record fields the store owns, such as
+//! the `archived` flag, ride inside the JSON both ways, so they
+//! need no export of their own. The threads root is the global state's
 //! files dir joined with "threads". Before setup there is no
 //! state, so list answers "[]", load answers "", and save and
 //! delete answer false: a missing setup is a plain empty
