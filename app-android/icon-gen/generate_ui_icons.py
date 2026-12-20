@@ -393,6 +393,15 @@ def draw_g_router(d):
         gdot(d, cx, cy, 0.048)
 
 
+def draw_g_widgets(d):
+    # Four rounded squares in a 2x2 grid (Material widgets);
+    # the top right square is filled so one reads distinct.
+    grrect(d, (0.21, 0.21, 0.47, 0.47), rad=0.05)
+    grrect(d, (0.53, 0.21, 0.79, 0.47), rad=0.05, fill=WHITE)
+    grrect(d, (0.21, 0.53, 0.47, 0.79), rad=0.05)
+    grrect(d, (0.53, 0.53, 0.79, 0.79), rad=0.05)
+
+
 def draw_g_hand(d):
     # Abstract raised hand: palm with four finger bumps and a thumb.
     for i, fx in enumerate((0.36, 0.455, 0.55, 0.645)):
@@ -495,6 +504,16 @@ def draw_g_person(d):
     garc(d, (0.23, 0.50, 0.77, 0.94), 180, 360)
 
 
+def draw_g_phone(d):
+    # Smartphone outline in the set's outline style: rounded
+    # rect, speaker slit, home dot (same proportions as the
+    # tile family's draw_device, without the chip).
+    grrect(d, (0.35, 0.16, 0.65, 0.84), rad=0.06)
+    gline(d, [(0.46 * GM, 0.245 * GM), (0.54 * GM, 0.245 * GM)],
+          width=gw(0.04))
+    gdot(d, 0.50, 0.755, 0.03)
+
+
 def draw_g_chip(d):
     grrect(d, (0.31, 0.31, 0.69, 0.69), rad=0.03)
     grrect(d, (0.435, 0.435, 0.565, 0.565), rad=0.02, width=gw(0.045))
@@ -514,6 +533,14 @@ def draw_g_plan(d):
           closed=True, width=gw(0.045))
     gline(d, [(0.65 * GM, 0.895 * GM), (0.79 * GM, 0.625 * GM)],
           width=gw(0.04))
+
+
+def draw_g_compose(d):
+    # Edit square: rounded square outline, filled pencil laid
+    # diagonally across the top right corner (Material compose).
+    grrect(d, (0.19, 0.27, 0.69, 0.79), rad=0.04)
+    gpoly(d, [(0.36, 0.70), (0.509, 0.629), (0.789, 0.349),
+              (0.711, 0.271), (0.431, 0.551)], closed=True, fill=WHITE)
 
 
 def draw_g_branch(d):
@@ -590,6 +617,9 @@ GLYPHS = {
     "ic_person": draw_g_person,
     "ic_chip": draw_g_chip,
     "ic_plan": draw_g_plan,
+    "ic_compose": draw_g_compose,
+    "ic_widgets": draw_g_widgets,
+    "ic_phone": draw_g_phone,
     "ic_branch": draw_g_branch,
     "ic_context": draw_g_context,
     "ic_wave": draw_g_wave,

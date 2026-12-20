@@ -13,8 +13,12 @@ import android.widget.TextView;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The row builders for the home screen: segmented control halves,
@@ -77,6 +81,34 @@ public final class HomeRows {
         void onOpen(ChatStore.ThreadData thread);
         void onDeleted(ChatStore.ThreadData thread);
         void onArchived(ChatStore.ThreadData thread);
+        /** A row action changed the list in place (pin, rename,
+         *  or a selection change): the caller rebuilds the list. */
+        void onChanged();
+    }
+
+    // Multi-select state for the chat lists, held here because
+    // the lists are rebuilt from scratch on every change: the
+    // set of selected thread ids. Selection mode is on exactly
+    // while the set is non-empty, the way the reference sidebar
+    // derives it. Entering selection always starts from a row
+    // menu, so the set is never empty in selection mode.
+    private static final Set<String> SELECTED = new HashSet<>();
+
+    private static final int SELECT_BOX = 26;
+    private static final int SELECT_CHECK = 14;
+    private static final int PIN_GLYPH = 13;
+
+    private static boolean selecting() { return !SELECTED.isEmpty(); }
+
+    /** Ends selection mode without acting on the selection, for
+     *  when the caller leaves the list the selection came from
+     *  (archived view toggle, section switch): a selection is
+     *  only ever acted on in the list where it was made. */
+    public static void clearSelection() { SELECTED.clear(); }
+
+    private static void toggleSelected(String id) {
+        if (id == null) return;
+        if (!SELECTED.remove(id)) SELECTED.add(id);
     }
 
     public interface ToolListener {
@@ -209,6 +241,103 @@ public final class HomeRows {
         return out;
     }
 
+    // Pinned chats first, then the rest, each side ordered by
+    // updatedMs desc, the reference SidebarChats grouping: a
+    // pinned chat appears once, in the pinned group, and an
+    // archived chat never reaches this split (the archived list
+    // is built separately and keeps its own shape).
+    private static List<ChatStore.ThreadData> pinnedFirst(
+            List<ChatStore.ThreadData> threads, boolean pinnedWanted) {
+        List<ChatStore.ThreadData> out = new ArrayList<>();
+        for (ChatStore.ThreadData t : threads) {
+            if (t.pinned == pinnedWanted) out.add(t);
+        }
+        Collections.sort(out, new Comparator<ChatStore.ThreadData>() {
+            @Override public int compare(ChatStore.ThreadData a,
+                                         ChatStore.ThreadData b) {
+                return Long.compare(b.updatedMs, a.updatedMs);
+            }
+        });
+        return out;
+    }
+
+    /**
+     * The selection header shown above a chat list while
+     * selection mode is on: the count, Archive (Unarchive in the
+     * archived list), Delete, and Done. Archive and Delete act on
+     * every selected thread, then selection mode ends.
+     */
+    private static LinearLayout selectionHeader(final Activity act,
+                                                final ChatListener listener,
+                                                final boolean archivedMode) {
+        LinearLayout bar = new LinearLayout(act);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(UiTheme.rounded(act, UiTheme.COLOR_SEG_SELECTED,
+            ROW_RADIUS));
+        int padH = UiTheme.dp(act, ROW_PAD_H);
+        int padV = UiTheme.dp(act, ROW_PAD_V);
+        bar.setPadding(padH, padV, padH, padV);
+        TextView count = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        count.setText(SELECTED.size() + " selected");
+        bar.addView(count, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(selectionAction(act,
+            archivedMode ? "Unarchive" : "Archive",
+            v -> batchArchive(act, listener, archivedMode)));
+        bar.addView(selectionAction(act, "Delete",
+            v -> confirmBatchDelete(act, listener)));
+        bar.addView(selectionAction(act, "Done", v -> {
+            SELECTED.clear();
+            listener.onChanged();
+        }));
+        return bar;
+    }
+
+    private static TextView selectionAction(Activity act, String label,
+                                            View.OnClickListener onClick) {
+        TextView t = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        t.setText(label);
+        int h = UiTheme.dp(act, UiTheme.GAP);
+        int v = UiTheme.dp(act, 6);
+        t.setPadding(h, v, h, v);
+        t.setOnClickListener(onClick);
+        return t;
+    }
+
+    private static void batchArchive(Activity act, ChatListener listener,
+                                     boolean archivedMode) {
+        List<String> ids = new ArrayList<>(SELECTED);
+        int done = 0;
+        for (String id : ids) {
+            if (ChatStore.setArchived(act, id, !archivedMode)) done++;
+        }
+        Core.nativeDiag("threads batch " + (archivedMode ? "unarchived: "
+            : "archived: ") + done + " of " + ids.size());
+        SELECTED.clear();
+        listener.onChanged();
+    }
+
+    private static void confirmBatchDelete(final Activity act,
+                                           final ChatListener listener) {
+        final List<String> ids = new ArrayList<>(SELECTED);
+        new AlertDialog.Builder(act)
+            .setTitle("Delete " + ids.size()
+                + (ids.size() == 1 ? " chat?" : " chats?"))
+            .setMessage("This deletes " + ids.size()
+                + (ids.size() == 1 ? " chat" : " chats") + " for good.")
+            .setPositiveButton("Delete", (d, w) -> {
+                for (String id : ids) ChatStore.delete(act, id);
+                Core.nativeDiag("threads batch deleted: " + ids.size());
+                SELECTED.clear();
+                listener.onChanged();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
     private static TextView emptyLine(Context ctx, String query) {
         String q = query == null ? "" : query.trim();
         TextView empty = UiTheme.text(ctx, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
@@ -228,16 +357,38 @@ public final class HomeRows {
         return lp;
     }
 
-    /** The flat chat list used in Chat mode, under a Recent chats header. */
+    /**
+     * The flat chat list used in Chat mode: pinned chats grouped
+     * at the top under a Pinned header, the rest under Recent
+     * chats, each group ordered newest first. While selection
+     * mode is on, the selection header sits above both groups.
+     */
     public static LinearLayout chatList(final Activity act, String query,
                                         final ChatListener listener) {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
         List<ChatStore.ThreadData> threads = matched(act, query);
-        if (!threads.isEmpty()) col.addView(sectionHeader(act, "Recent chats"));
-        for (int i = 0; i < threads.size(); i++) {
-            col.addView(chatRow(act, threads.get(i), listener, false, true),
-                rowLp(act, i == 0));
+        if (selecting()) {
+            col.addView(selectionHeader(act, listener, false));
+        }
+        boolean firstRow = true;
+        List<ChatStore.ThreadData> pinned = pinnedFirst(threads, true);
+        List<ChatStore.ThreadData> rest = pinnedFirst(threads, false);
+        if (!pinned.isEmpty()) {
+            col.addView(sectionHeader(act, "Pinned"));
+            for (ChatStore.ThreadData t : pinned) {
+                col.addView(chatRow(act, t, listener, false, true),
+                    rowLp(act, firstRow));
+                firstRow = false;
+            }
+        }
+        if (!rest.isEmpty()) {
+            col.addView(sectionHeader(act, "Recent chats"));
+            for (ChatStore.ThreadData t : rest) {
+                col.addView(chatRow(act, t, listener, false, true),
+                    rowLp(act, firstRow));
+                firstRow = false;
+            }
         }
         if (threads.isEmpty()) col.addView(emptyLine(act, query));
         return col;
@@ -253,9 +404,12 @@ public final class HomeRows {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
         List<ChatStore.ThreadData> threads = matchedArchived(act, query);
+        if (selecting()) {
+            col.addView(selectionHeader(act, listener, true));
+        }
         for (int i = 0; i < threads.size(); i++) {
             col.addView(chatRow(act, threads.get(i), listener, true, true),
-                rowLp(act, i == 0));
+                rowLp(act, i == 0 && !selecting()));
         }
         if (threads.isEmpty()) {
             TextView empty = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
@@ -276,15 +430,33 @@ public final class HomeRows {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
         List<ChatStore.ThreadData> threads = matched(act, query);
+        if (selecting()) {
+            col.addView(selectionHeader(act, listener, false));
+        }
         if (threads.isEmpty()) {
             col.addView(emptyLine(act, query));
             return col;
         }
+        // Pinned chats sit flat under their own header, above the
+        // workspace group, the same grouping as Chat mode; the
+        // group below holds only the unpinned chats.
+        List<ChatStore.ThreadData> pinned = pinnedFirst(threads, true);
+        List<ChatStore.ThreadData> rest = pinnedFirst(threads, false);
+        boolean firstRow = true;
+        if (!pinned.isEmpty()) {
+            col.addView(sectionHeader(act, "Pinned"));
+            for (ChatStore.ThreadData t : pinned) {
+                col.addView(chatRow(act, t, listener, false, true),
+                    rowLp(act, firstRow));
+                firstRow = false;
+            }
+        }
+        if (rest.isEmpty()) return col;
         col.addView(sectionHeader(act, "Recent Code chats"));
         LinearLayout rowsHost = new LinearLayout(act);
         rowsHost.setOrientation(LinearLayout.VERTICAL);
-        fillGroupRows(act, rowsHost, threads, listener);
-        LinearLayout group = groupRow(act, threads.size(), rowsHost);
+        fillGroupRows(act, rowsHost, rest, listener);
+        LinearLayout group = groupRow(act, rest.size(), rowsHost);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         glp.topMargin = UiTheme.dp(act, UiTheme.GAP);
@@ -337,12 +509,12 @@ public final class HomeRows {
         LinearLayout tile = new LinearLayout(act);
         tile.setGravity(Gravity.CENTER);
         tile.setBackground(new BlobDrawable(UiTheme.COLOR_TILE_BLOB,
-            R.drawable.ic_folder));
+            R.drawable.ic_phone));
         int s = UiTheme.dp(act, GROUP_TILE);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(s, s);
         tlp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
         tile.setLayoutParams(tlp);
-        tile.addView(UiTheme.iconView(act, R.drawable.ic_folder,
+        tile.addView(UiTheme.iconView(act, R.drawable.ic_phone,
             GROUP_TILE_GLYPH, UiTheme.COLOR_TEXT));
         row.addView(tile);
         TextView name = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
@@ -367,26 +539,37 @@ public final class HomeRows {
     // bold title, and a second line composed the way theirs is:
     // the workspace name when the list shows it, the Archived
     // marker in the archived view, and the relative time, joined
-    // with middle dots. The row for the chat last opened from
-    // home carries the selected slate fill. Tap opens the chat;
-    // long-press and the overflow Delete item both confirm
-    // before deleting. In archived mode the overflow offers
-    // Unarchive instead of Archive.
+    // with middle dots. A pinned chat carries the small pin glyph
+    // at the end of the row, as theirs does, and a chat with its
+    // own model override names that model on a quiet third line.
+    // The row for the chat last opened from home carries the
+    // selected slate fill. Tap opens the chat; the overflow
+    // button and long-press both open the row menu (Select,
+    // Rename, Pin, Chat details, Archive, Delete, in the
+    // reference menu's order after Open). In archived mode the
+    // menu offers Unarchive instead of Archive. While selection
+    // mode is on, the overflow is gone, a check box leads the
+    // row, and a tap toggles the row's selection instead of
+    // opening the chat, so a chat is never opened out of the
+    // list mid-selection.
     private static LinearLayout chatRow(Activity act, final ChatStore.ThreadData t,
                                         final ChatListener listener,
                                         final boolean archivedMode,
                                         final boolean showWorkspace) {
+        final boolean inSelection = selecting();
+        final boolean checked = SELECTED.contains(t.id);
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        boolean selected = t.id != null
-            && t.id.equals(UiSettings.lastOpenedThread(act));
+        boolean selected = checked || (t.id != null
+            && t.id.equals(UiSettings.lastOpenedThread(act)));
         row.setBackground(UiTheme.rounded(act,
             selected ? UiTheme.COLOR_SEG_SELECTED : UiTheme.COLOR_SURFACE,
             selected ? ROW_RADIUS_SELECTED : ROW_RADIUS));
         int padH = UiTheme.dp(act, ROW_PAD_H);
         int padV = UiTheme.dp(act, ROW_PAD_V);
         row.setPadding(padH, padV, padH, padV);
+        if (inSelection) row.addView(selectBox(act, checked));
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setLayoutParams(new LinearLayout.LayoutParams(
@@ -399,39 +582,115 @@ public final class HomeRows {
         TextView time = UiTheme.text(act, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         time.setText(secondLine(act, t, archivedMode, showWorkspace));
         col.addView(time);
+        String modelName = ChatDetailsSheet.rowModelName(act, t);
+        if (!modelName.isEmpty()) {
+            TextView model = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            model.setText(modelName);
+            model.setMaxLines(1);
+            model.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(model);
+        }
         row.addView(col);
-        LinearLayout overflow = new LinearLayout(act);
-        overflow.setGravity(Gravity.CENTER);
-        int ob = UiTheme.dp(act, OVERFLOW_BTN);
-        overflow.setLayoutParams(new LinearLayout.LayoutParams(ob, ob));
-        overflow.addView(UiTheme.iconView(act, R.drawable.ic_dots_h,
-            ROW_ICON, UiTheme.COLOR_MUTED));
-        overflow.setOnClickListener(v -> showRowMenu(act, t, listener, archivedMode));
-        row.addView(overflow);
-        row.setOnClickListener(v -> listener.onOpen(t));
+        if (t.pinned && !inSelection) {
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                UiTheme.dp(act, PIN_GLYPH), UiTheme.dp(act, PIN_GLYPH));
+            plp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
+            row.addView(UiTheme.iconView(act, R.drawable.ic_pin,
+                PIN_GLYPH, UiTheme.COLOR_MUTED), plp);
+        }
+        if (!inSelection) {
+            LinearLayout overflow = new LinearLayout(act);
+            overflow.setGravity(Gravity.CENTER);
+            int ob = UiTheme.dp(act, OVERFLOW_BTN);
+            overflow.setLayoutParams(new LinearLayout.LayoutParams(ob, ob));
+            overflow.addView(UiTheme.iconView(act, R.drawable.ic_dots_h,
+                ROW_ICON, UiTheme.COLOR_MUTED));
+            overflow.setOnClickListener(v -> showRowMenu(act, t, listener, archivedMode));
+            row.addView(overflow);
+        }
+        row.setOnClickListener(v -> {
+            if (inSelection) {
+                toggleSelected(t.id);
+                listener.onChanged();
+            } else {
+                listener.onOpen(t);
+            }
+        });
         row.setOnLongClickListener(v -> {
-            confirmDelete(act, t, listener);
+            if (inSelection) {
+                toggleSelected(t.id);
+                listener.onChanged();
+            } else {
+                showRowMenu(act, t, listener, archivedMode);
+            }
             return true;
         });
         return row;
     }
 
+    // The selection check box: a small rounded square, filled
+    // with the accent and carrying the check glyph when the row
+    // is selected, an outlined empty square when it is not.
+    private static LinearLayout selectBox(Activity act, boolean checked) {
+        LinearLayout box = new LinearLayout(act);
+        box.setGravity(Gravity.CENTER);
+        int s = UiTheme.dp(act, SELECT_BOX);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(s, s);
+        blp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
+        box.setLayoutParams(blp);
+        if (checked) {
+            box.setBackground(UiTheme.rounded(act, UiTheme.COLOR_ACCENT,
+                UiTheme.RADIUS_CARD));
+            box.addView(UiTheme.iconView(act, R.drawable.ic_check,
+                SELECT_CHECK, UiTheme.COLOR_ON_ACCENT));
+        } else {
+            box.setBackground(UiTheme.roundedEdge(act, UiTheme.COLOR_SURFACE,
+                UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, false));
+        }
+        return box;
+    }
+
+    // Row menu action slots, in menu order.
+    private static final int MENU_OPEN = 0;
+    private static final int MENU_SELECT = 1;
+    private static final int MENU_RENAME = 2;
+    private static final int MENU_PIN = 3;
+    private static final int MENU_DETAILS = 4;
+    private static final int MENU_ARCHIVE = 5;
+    private static final int MENU_DELETE = 6;
+
     private static void showRowMenu(final Activity act, final ChatStore.ThreadData t,
                                     final ChatListener listener,
                                     final boolean archivedMode) {
         String archiveLabel = archivedMode ? "Unarchive" : "Archive";
+        String pinLabel = t.pinned ? "Unpin" : "Pin";
         new AlertDialog.Builder(act)
             .setTitle(t.title == null ? "" : t.title)
-            .setItems(new String[]{"Open", archiveLabel, "Delete chat"}, (d, which) -> {
-                if (which == 0) {
+            .setItems(new String[]{"Open", "Select", "Rename", pinLabel,
+                "Chat details", archiveLabel, "Delete chat"}, (d, which) -> {
+                if (which == MENU_OPEN) {
                     listener.onOpen(t);
-                } else if (which == 1) {
+                } else if (which == MENU_SELECT) {
+                    SELECTED.add(t.id);
+                    Core.nativeDiag("thread selection started: " + t.id);
+                    listener.onChanged();
+                } else if (which == MENU_RENAME) {
+                    ChatRenameDialog.show(act, t, () -> listener.onChanged());
+                } else if (which == MENU_PIN) {
+                    ChatStore.setPinned(act, t.id, !t.pinned);
+                    Core.nativeDiag("thread " + (t.pinned ? "unpinned: " : "pinned: ")
+                        + t.id);
+                    listener.onChanged();
+                } else if (which == MENU_DETAILS) {
+                    ChatDetailsSheet.show(act, t);
+                } else if (which == MENU_ARCHIVE) {
                     if (ChatStore.setArchived(act, t.id, !archivedMode)) {
                         Core.nativeDiag("thread " + (archivedMode ? "unarchived: " : "archived: ")
                             + t.id);
                         listener.onArchived(t);
                     }
-                } else {
+                } else if (which == MENU_DELETE) {
                     confirmDelete(act, t, listener);
                 }
             })
@@ -518,7 +777,7 @@ public final class HomeRows {
         LinearLayout header = new LinearLayout(ctx);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(iconTile(ctx, R.drawable.ic_nodes, UiTheme.ICON_TILE, TILE_GLYPH));
+        header.addView(iconTile(ctx, R.drawable.ic_widgets, UiTheme.ICON_TILE, TILE_GLYPH));
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(

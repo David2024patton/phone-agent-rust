@@ -226,6 +226,13 @@ pub struct Settings {
     /// that route work off the device. Java: the provider
     /// settings surface reads the class names from here.
     pub never_offload_classes: Vec<String>,
+    /// Pals (Phase 4): the master switch for the Pal presets
+    /// feature, with `pals_enabled = false` in the settings file
+    /// as its named opt-out. When off, the Pals core exports
+    /// answer an empty state and refuse saves, and the shell
+    /// shows no Pals. Java: read through `Core.nativePalsData`
+    /// by the Pals store face.
+    pub pals_enabled: bool,
 }
 
 impl Default for Settings {
@@ -312,6 +319,7 @@ impl Default for Settings {
             catalog_window_sanity_max: 10_000_000,
             catalog_snapshot_date: "2026-12-20".to_owned(),
             never_offload_classes: vec!["private".to_owned()],
+            pals_enabled: true,
         }
     }
 }
@@ -432,6 +440,14 @@ mod tests {
         assert_eq!(s.catalog_fetch_timeout_ms, 15_000);
         assert_eq!(s.catalog_window_sanity_max, 10_000_000);
         assert_eq!(s.catalog_snapshot_date, "2026-12-20");
+    }
+
+    #[test]
+    fn pals_switch_defaults_on() {
+        // Phase 4: Pals ship on; the named opt-out is
+        // pals_enabled = false in the settings file.
+        let s = Settings::default();
+        assert!(s.pals_enabled);
     }
 
     #[test]

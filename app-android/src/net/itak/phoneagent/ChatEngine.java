@@ -48,6 +48,12 @@ public class ChatEngine {
     /** One-shot routing override: the next execute routes even
      *  when the active selection is pinned. Consumed by execute. */
     private volatile boolean forceRouteOnce = false;
+    /** True while the open thread carries a per-chat model
+     *  override: the turn's effective pick is an explicit pick
+     *  for that chat, so the router treats it as pinned for the
+     *  turn. Set by the run layer, which owns the thread, before
+     *  each execute. */
+    private volatile boolean perChatPinned = false;
 
     // The last non-routed remote turn's reported usage and the
     // catalog identity of the provider that served it, for the
@@ -99,6 +105,12 @@ public class ChatEngine {
     /** Arms (or clears) the one-shot routing override. */
     public void setForceRouteOnce(boolean on) {
         forceRouteOnce = on;
+    }
+
+    /** Marks whether the open thread's per-chat override pins
+     *  this turn against routing. */
+    public void setPerChatPinned(boolean pinned) {
+        perChatPinned = pinned;
     }
 
     /** Reads and clears the one-shot routing override. */
@@ -299,7 +311,8 @@ public class ChatEngine {
         }
         boolean forcedOnce = consumeForceRouteOnce();
         boolean routed = appCtx != null && current != null
-            && Router.shouldRoute(appCtx, current, forcedOnce);
+            && Router.shouldRoute(appCtx, current, forcedOnce,
+                perChatPinned);
         if (routed) {
             busy = true;
             Core.nativeDiag("generate start (routed), chars="

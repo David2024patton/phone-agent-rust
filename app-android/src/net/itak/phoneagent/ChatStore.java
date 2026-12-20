@@ -49,6 +49,10 @@ public final class ChatStore {
         public String lastText;
         public int messageCount;
         public boolean archived;
+        public boolean pinned;
+        public String providerId;
+        public String modelId;
+        public String systemPrompt;
         public final List<Msg> messages = new ArrayList<>();
     }
 
@@ -96,6 +100,76 @@ public final class ChatStore {
         return true;
     }
 
+    /**
+     * Flip one thread's pinned flag, end to end like
+     * setArchived: load the full record, set, save back. False
+     * when the thread is missing, with the reason logged.
+     */
+    public static boolean setPinned(Context ctx, String id, boolean on) {
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag("threads: setPinned found no thread " + id);
+            return false;
+        }
+        full.pinned = on;
+        save(ctx, full);
+        return true;
+    }
+
+    /**
+     * Rename one thread, end to end like setArchived. An empty
+     * or all-whitespace title is refused: the refusal is logged
+     * in plain words and false comes back, so a chat can never
+     * end up with a blank name in the list.
+     */
+    public static boolean rename(Context ctx, String id, String title) {
+        if (title == null || title.trim().isEmpty()) {
+            Core.nativeDiag("threads: rename refused an empty title for " + id);
+            return false;
+        }
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag("threads: rename found no thread " + id);
+            return false;
+        }
+        full.title = title;
+        save(ctx, full);
+        return true;
+    }
+
+    /**
+     * Set one thread's model override, end to end like
+     * setArchived. Both ids empty clears the override, so the
+     * thread falls back to the app default model.
+     */
+    public static boolean setModelScope(
+            Context ctx, String id, String providerId, String modelId) {
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag("threads: setModelScope found no thread " + id);
+            return false;
+        }
+        full.providerId = providerId == null ? "" : providerId;
+        full.modelId = modelId == null ? "" : modelId;
+        save(ctx, full);
+        return true;
+    }
+
+    /**
+     * Set one thread's system prompt, end to end like
+     * setArchived. An empty prompt clears it.
+     */
+    public static boolean setSystemPrompt(Context ctx, String id, String prompt) {
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag("threads: setSystemPrompt found no thread " + id);
+            return false;
+        }
+        full.systemPrompt = prompt == null ? "" : prompt;
+        save(ctx, full);
+        return true;
+    }
+
     /** The full thread with its messages, or null when missing. */
     public static ThreadData load(Context ctx, String id) {
         try {
@@ -103,6 +177,7 @@ public final class ChatStore {
             if (json == null || json.trim().isEmpty()) return null;
             JSONObject o = new JSONObject(json.trim());
             ThreadData t = parseSummary(o);
+            t.systemPrompt = o.optString("systemPrompt", "");
             JSONArray msgs = o.optJSONArray("messages");
             if (msgs != null) {
                 for (int i = 0; i < msgs.length(); i++) {
@@ -133,6 +208,10 @@ public final class ChatStore {
             o.put("updatedMs", t.updatedMs);
             o.put("modelFile", t.modelFile == null ? "" : t.modelFile);
             o.put("archived", t.archived);
+            o.put("pinned", t.pinned);
+            o.put("providerId", t.providerId == null ? "" : t.providerId);
+            o.put("modelId", t.modelId == null ? "" : t.modelId);
+            o.put("systemPrompt", t.systemPrompt == null ? "" : t.systemPrompt);
             JSONArray msgs = new JSONArray();
             for (Msg m : t.messages) {
                 JSONObject mo = new JSONObject();
@@ -171,6 +250,9 @@ public final class ChatStore {
         t.createdMs = now;
         t.updatedMs = now;
         t.modelFile = modelFile == null ? "" : modelFile;
+        t.providerId = "";
+        t.modelId = "";
+        t.systemPrompt = "";
         t.lastText = "";
         t.messageCount = 0;
         return t;
@@ -200,6 +282,9 @@ public final class ChatStore {
         t.updatedMs = o.optLong("updatedMs", 0);
         t.modelFile = o.optString("modelFile", "");
         t.archived = o.optBoolean("archived", false);
+        t.pinned = o.optBoolean("pinned", false);
+        t.providerId = o.optString("providerId", "");
+        t.modelId = o.optString("modelId", "");
         t.lastText = o.optString("lastText", "");
         t.messageCount = o.optInt("messageCount", 0);
         return t;

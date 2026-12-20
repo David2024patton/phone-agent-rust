@@ -302,6 +302,24 @@ public class Router {
      */
     public static boolean shouldRoute(Context ctx, ModelEntry current,
                                       boolean forceRouteOnce) {
+        return shouldRoute(ctx, current, forceRouteOnce, false);
+    }
+
+    /**
+     * The same gate with the per-chat pinned rule: a turn whose
+     * effective pick comes from the open thread's own override
+     * is an explicit pick for that chat, so it is pinned for
+     * that turn and never routes, exactly as a pinned global
+     * pick never routes. When perChatPinned is false the gate
+     * is the plain one above, untouched.
+     */
+    public static boolean shouldRoute(Context ctx, ModelEntry current,
+                                      boolean forceRouteOnce,
+                                      boolean perChatPinned) {
+        if (perChatPinned) {
+            diag("router: per-chat pick is pinned, not routing");
+            return false;
+        }
         if (ctx == null || current == null || !current.isRemote()) {
             return false;
         }

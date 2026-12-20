@@ -67,6 +67,31 @@ impl SessionSlot {
     }
 }
 
+/// The per-thread system prompt override slot. The Java local
+/// provider sets it before every generate from the open
+/// thread's stored system prompt (a Pal's prompt, Phase 4);
+/// an empty string means no override, and the generate falls
+/// back to the configured `system_prompt`. It is a plain
+/// string behind a mutex, set and read only from JNI calls.
+pub struct SystemPromptSlot(Mutex<String>);
+
+/// The global system prompt override slot: empty until a
+/// thread with a system prompt generates.
+pub static SYSTEM_PROMPT: SystemPromptSlot = SystemPromptSlot(Mutex::new(String::new()));
+
+impl SystemPromptSlot {
+    /// Replace the override. A poisoned lock still takes the
+    /// write; a dead generate must not wedge every later call.
+    pub fn set(&self, text: String) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = text;
+    }
+
+    /// The current override, cloned out of the lock.
+    pub fn get(&self) -> String {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
 /// The model catalog slot, beside the session slot. `None`
 /// until a fetched cache installs a catalog; the read path
 /// lazy-loads the bundled snapshot on first use, so a

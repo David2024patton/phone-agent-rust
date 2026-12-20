@@ -398,6 +398,7 @@ public class HomeActivity extends Activity {
     }
 
     private void setMode(int newMode) {
+        HomeRows.clearSelection();
         mode = newMode;
         // Switching section leaves the archived view, like the
         // harness sidebar does.
@@ -415,7 +416,7 @@ public class HomeActivity extends Activity {
         btn.setBackground(UiTheme.rounded(this, UiTheme.COLOR_PRIMARY, PRIMARY_RADIUS));
         btn.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(this, PRIMARY_H)));
-        btn.addView(UiTheme.iconView(this, R.drawable.ic_plan, ROW_ICON, UiTheme.COLOR_ON_ACCENT));
+        btn.addView(UiTheme.iconView(this, R.drawable.ic_compose, ROW_ICON, UiTheme.COLOR_ON_ACCENT));
         primaryLabel = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_ON_ACCENT, true);
         primaryLabel.setText(mode == UiSettings.MODE_CODE ? "New Code chat" : "New chat");
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
@@ -473,6 +474,7 @@ public class HomeActivity extends Activity {
     // chats section header sits over the archived rows, whose
     // overflow offers Unarchive and Delete.
     private void toggleArchived() {
+        HomeRows.clearSelection();
         showingArchived = !showingArchived;
         rebuildBody();
     }
@@ -494,6 +496,7 @@ public class HomeActivity extends Activity {
             }
             @Override public void onDeleted(ChatStore.ThreadData t) { rebuildBody(); }
             @Override public void onArchived(ChatStore.ThreadData t) { rebuildBody(); }
+            @Override public void onChanged() { rebuildBody(); }
         };
     }
 
@@ -516,6 +519,15 @@ public class HomeActivity extends Activity {
             LinearLayout chipRow = new LinearLayout(this);
             chipRow.setOrientation(LinearLayout.HORIZONTAL);
             chipRow.addView(HomeRows.archivedChip(this, v -> toggleArchived()));
+            View savedChip = HomeSurface.savedRow(this);
+            if (savedChip != null) {
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+                slp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+                savedChip.setLayoutParams(slp);
+                chipRow.addView(savedChip);
+            }
             body.addView(chipRow, wrapLp(UiTheme.GAP));
             if (showingArchived) {
                 addArchivedBody();
@@ -639,6 +651,15 @@ public class HomeActivity extends Activity {
             ModelEntry current = currentModelEntry();
             ChatStore.ThreadData t = ChatStore.create(
                 current == null ? "" : current.fileName);
+            // The active Pal lands on a thread born here too,
+            // the same guarded apply ChatRunner does on its
+            // create site; a Pals failure changes nothing.
+            try {
+                Pals.applyActive(HomeActivity.this, t);
+            } catch (Throwable e) {
+                Core.nativeDiag("pals: apply on home new chat skipped: "
+                    + e.getClass().getSimpleName());
+            }
             t.title = ChatStore.titleFor(text);
             t.messages.add(new ChatStore.Msg(ChatRunner.ROLE_USER, text,
                 System.currentTimeMillis()));

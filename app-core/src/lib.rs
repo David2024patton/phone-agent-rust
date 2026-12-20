@@ -26,6 +26,12 @@
 //! - `chooser` builds the model chooser JSON.
 //! - `update_info` parses the self-update feed JSON.
 //! - `json_help` holds small shared JNI string helpers.
+//! - `threads` and `threads_jni` hold the chat thread store
+//!   and its `Core` JNI exports.
+//! - `saved` and `saved_jni` hold the saved-answers store
+//!   and its `Core` JNI exports.
+//! - `pals_jni` holds the Pals `Core` JNI exports; the Pal
+//!   logic and built-in data live in pa-pals.
 
 mod bridge_jni;
 mod catalog_jni;
@@ -33,9 +39,12 @@ mod chooser;
 mod core_jni;
 mod download_jni;
 mod json_help;
+mod pals_jni;
 mod poster;
 mod provider_jni;
 mod router_jni;
+mod saved;
+mod saved_jni;
 mod state;
 mod step_mirror;
 mod threads;

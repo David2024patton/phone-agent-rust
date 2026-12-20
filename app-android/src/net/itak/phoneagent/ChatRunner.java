@@ -81,10 +81,18 @@ public class ChatRunner {
      * message as a {role, text} pair, with the failure marker
      * stripped from assistant texts so a past failure is not fed
      * back to the provider as if it were part of the reply.
+     * A thread carrying a system prompt (a Pal's prompt,
+     * Phase 4) leads with it as a {"system", prompt} pair:
+     * remote providers send it as the system message, and the
+     * local provider lifts it into the session's system slot.
      */
     private List<String[]> buildHistory() {
         List<String[]> history = new ArrayList<String[]>();
         if (thread == null) return history;
+        if (thread.systemPrompt != null
+                && !thread.systemPrompt.isEmpty()) {
+            history.add(new String[]{"system", thread.systemPrompt});
+        }
         for (ChatStore.Msg m : thread.messages) {
             String t = m.text == null ? "" : m.text;
             if (ROLE_ASSISTANT.equals(m.role)
@@ -177,6 +185,16 @@ public class ChatRunner {
         if (thread == null) {
             thread = ChatStore.create(
                 selected != null ? selected.fileName : "");
+            // A brand-new thread inherits the active Pal's brain
+            // and prompt before its first save. Guarded: a
+            // missing or failed Pals state changes nothing, and
+            // the thread is created exactly as before.
+            try {
+                Pals.applyActive(ctx, thread);
+            } catch (Throwable t) {
+                Core.nativeDiag("pals: apply on new thread skipped: "
+                    + t.getClass().getSimpleName());
+            }
         }
         if (ChatStore.DEFAULT_TITLE.equals(thread.title)) {
             thread.title = ChatStore.titleFor(text);
@@ -192,6 +210,12 @@ public class ChatRunner {
         ui.onReplyStart();
         ui.onPhase(PHASE_THINKING);
 
+        // The turn's effective pick is the thread override when
+        // one is set (ModelScope is the one resolution path, and
+        // the screen keeps the engine loaded with that pick);
+        // an override pick is explicit for this chat, so the
+        // engine pins the turn against routing.
+        engine.setPerChatPinned(ModelScope.hasOverride(thread));
         engine.execute(text, history, newTurnListener());
         return true;
     }
@@ -250,6 +274,7 @@ public class ChatRunner {
         ui.onReplyStart();
         ui.onPhase(PHASE_THINKING);
 
+        engine.setPerChatPinned(ModelScope.hasOverride(thread));
         engine.execute(lastUserText, history, newTurnListener());
         return true;
     }

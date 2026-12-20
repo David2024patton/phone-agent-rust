@@ -9,6 +9,7 @@ import android.text.style.BackgroundColorSpan;
 import android.text.style.TypefaceSpan;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -26,7 +27,8 @@ import java.util.Locale;
  * message views; MainActivity owns what goes in them.
  *
  * It also owns the meta row under an assistant reply (copy,
- * speak, details, plus time and model lines) and the second
+ * speak, details, the Save toggle, plus time and model lines)
+ * and the second
  * pill row under it, and find-in-chat search over the live
  * message texts, with one highlighted match.
  */
@@ -44,6 +46,18 @@ public class ChatLog {
         public String modelLine;
         public String detail;
         public String copyText;
+        /**
+         * Save identity for this reply, set by MainActivity:
+         * the owning thread's id and its current title, plus
+         * this message's tsMs within the thread (the answeredMs
+         * a SavedStore record is keyed by). Left unset (null id
+         * or 0 ms) the meta row renders no Save action: a save
+         * with no thread or no message time could never be
+         * found again, so the row says so through diag instead.
+         */
+        public String saveThreadId;
+        public String saveThreadTitle;
+        public long saveAnsweredMs;
         /**
          * Optional second row pill text, left aligned. Set only
          * when the value is a number we truly have for this reply
@@ -268,6 +282,58 @@ public class ChatLog {
         return box;
     }
 
+    /**
+     * The Save toggle in the meta row: the drawn bookmark
+     * glyph (ic_book), in the same action row as copy, speak,
+     * and details, the way the harness puts its save button
+     * beside copy and speak in the reply action row. State is
+     * read from SavedStore for this reply's (thread, tsMs)
+     * identity at render; tapping saves this reply's text
+     * under the thread's current title, or removes the record
+     * when it is already saved, and the glyph updates in place
+     * (accent tint while saved, muted while not). Only
+     * assistant replies carry a meta row, so user messages
+     * never get the action.
+     */
+    private View saveButton(final MetaInfo info) {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setGravity(Gravity.CENTER);
+        int s = UiTheme.dp(ctx, UiTheme.ICON_BTN);
+        box.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        final boolean[] saved = {
+            SavedStore.isSaved(ctx, info.saveThreadId, info.saveAnsweredMs)};
+        final ImageView icon = UiTheme.iconView(ctx, R.drawable.ic_book,
+            UiTheme.ICON_GLYPH,
+            saved[0] ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_MUTED);
+        box.addView(icon);
+        box.setContentDescription(saved[0]
+            ? "Remove saved answer" : "Save answer");
+        box.setOnClickListener(v -> {
+            if (saved[0]) {
+                SavedStore.remove(ctx, SavedStore.idFor(
+                    info.saveThreadId, info.saveAnsweredMs));
+                Core.nativeDiag("saved: answer removed "
+                    + SavedStore.idFor(info.saveThreadId, info.saveAnsweredMs));
+            } else {
+                SavedStore.saveAnswer(ctx, info.saveThreadId,
+                    info.saveThreadTitle == null ? "" : info.saveThreadTitle,
+                    info.copyText == null ? "" : info.copyText,
+                    info.saveAnsweredMs);
+                Core.nativeDiag("saved: answer saved "
+                    + SavedStore.idFor(info.saveThreadId, info.saveAnsweredMs));
+            }
+            saved[0] = SavedStore.isSaved(ctx, info.saveThreadId,
+                info.saveAnsweredMs);
+            icon.setColorFilter(saved[0]
+                ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_MUTED);
+            box.setContentDescription(saved[0]
+                ? "Remove saved answer" : "Save answer");
+            Toast.makeText(ctx, saved[0] ? "Saved" : "Removed",
+                Toast.LENGTH_SHORT).show();
+        });
+        return box;
+    }
+
     /** Adds the meta row under the most recent bubble. */
     public void addMeta(final MetaInfo info) {
         if (info == null) return;
@@ -298,6 +364,13 @@ public class ChatLog {
                 metaListener.onDetails(info.detail == null ? "" : info.detail);
             }
         }));
+        if (info.saveThreadId != null && !info.saveThreadId.isEmpty()
+                && info.saveAnsweredMs > 0) {
+            row.addView(saveButton(info));
+        } else {
+            Core.nativeDiag("meta row: reply has no save identity"
+                + " (thread or message time missing), Save action skipped");
+        }
 
         LinearLayout right = new LinearLayout(ctx);
         right.setOrientation(LinearLayout.VERTICAL);

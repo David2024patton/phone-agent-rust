@@ -1,6 +1,7 @@
 package net.itak.phoneagent;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -42,6 +43,12 @@ public final class HomeSurface {
     private static final int BADGE_GLYPH = 44;
     private static final int SUGGESTION_PAD = 14;
     private static final int SECTION_GAP = 22;
+    // The drawer Saved chip, mirroring the Archived chip in
+    // HomeRows (48 dp tall pill, 16 dp side padding, 20 dp
+    // glyph) so the two collection chips sit as a pair.
+    private static final int SAVED_CHIP_H = 48;
+    private static final int SAVED_CHIP_PAD_H = 16;
+    private static final int SAVED_ICON = 20;
 
     // The four suggestion cards, in the reference's order and words.
     private static final String[] SUGGESTIONS = {
@@ -50,6 +57,58 @@ public final class HomeSurface {
         "Build a simple HTML landing page",
         "Set up a new project with a README",
     };
+
+    /**
+     * The drawer's Saved collection row, in the harness
+     * SidebarCollectionButtons shape: a bookmark chip labeled
+     * Saved carrying the live count of saved answers, sitting
+     * in the drawer's collection area beside the Archived
+     * chip. Like the harness, the row only exists while
+     * something is saved, so it returns null at zero and the
+     * caller adds it only when non-null. The drawer itself is
+     * built by HomeActivity, which owns the slot; this builder
+     * lives here so the surface module owns the row. The
+     * count is read from SavedStore at build time, and the
+     * drawer body rebuilds on resume and on list changes, so
+     * the count stays live. Tapping opens SavedActivity.
+     */
+    public static View savedRow(final Activity act) {
+        int count = SavedStore.list(act).size();
+        if (count == 0) return null;
+        LinearLayout chip = new LinearLayout(act);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(UiTheme.pill(act, UiTheme.COLOR_SEG_SELECTED));
+        int h = UiTheme.dp(act, SAVED_CHIP_PAD_H);
+        chip.setPadding(h, 0, h, 0);
+        chip.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            UiTheme.dp(act, SAVED_CHIP_H)));
+        chip.addView(UiTheme.iconView(act, R.drawable.ic_book,
+            SAVED_ICON, UiTheme.COLOR_TEXT));
+        TextView label = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        label.setText("Saved");
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        llp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        label.setLayoutParams(llp);
+        chip.addView(label);
+        TextView countView = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, false);
+        countView.setText(String.valueOf(count));
+        LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp2.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        countView.setLayoutParams(clp2);
+        chip.addView(countView);
+        chip.setContentDescription("Saved answers, " + count);
+        chip.setOnClickListener(v ->
+            act.startActivity(new Intent(act, SavedActivity.class)));
+        return chip;
+    }
 
     private static ImageView lockIcon;
     private static View lockBtn;

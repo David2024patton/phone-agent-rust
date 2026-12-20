@@ -1098,6 +1098,24 @@ guide carries them as an autopsy report, not as a citation.
   may carry a list-price estimate marked "est." when the
   service reported usage. Pollinations is not in
   models.dev, so openai-fast stays window-unknown.
+- Phase 4 close-out landed in 0.14.0: per-chat models (the
+  picker's All chats / This chat scope writes the thread's
+  providerId and modelId in the Rust thread store; a per-chat
+  pick is that chat's pinned pick to the router), chat row
+  actions (pin with a Pinned group, rename, chat details,
+  multi-select with bulk archive and delete), saved answers
+  (a Rust saved-answers store behind the meta row's Save
+  toggle and the drawer's Saved surface), and Pals from
+  step 6 (pa-pals: a Pal is a brain choice, a system prompt,
+  a tool set, and an approval strictness, saved as named
+  config, built-ins shipped as data; the prompt reaches the
+  model on the remote, routed, and local paths; strictness
+  is stored and its effective rung computed in the core,
+  with a Pal's Full access taking effect only when the
+  ladder itself is at Full access; tool sets are stored
+  data only until Phase 6). The drawn icon set gained
+  ic_compose, ic_widgets, and ic_phone, closing the last
+  DRIFT-0.10.2 icon gaps.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

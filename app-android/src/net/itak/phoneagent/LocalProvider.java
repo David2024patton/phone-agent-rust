@@ -20,6 +20,15 @@ public class LocalProvider implements Provider {
     private LlamaBridge bridge;
     private volatile boolean ready = false;
 
+    /**
+     * The system prompt carried by the most recent list-based
+     * generate (the open thread's stored prompt, a Pal's
+     * prompt in Phase 4). The single-message generate consumes
+     * it, so it applies to exactly one turn and never leaks
+     * into another thread's turn.
+     */
+    private String pendingSystem = "";
+
     public LocalProvider(ModelEntry entry, String modelPath, String diagPath) {
         this.entry = entry;
         this.modelPath = modelPath;
@@ -63,6 +72,33 @@ public class LocalProvider implements Provider {
         }).start();
     }
 
+    /**
+     * List-based generate: the local session takes one user
+     * message per turn, so this reduces the history to its
+     * last user message exactly like the interface default,
+     * except that a "system" entry is first lifted out and
+     * held for the single-message generate to apply through
+     * the bridge's per-thread system prompt override.
+     */
+    @Override
+    public void generate(final java.util.List<String[]> messages,
+                         final GenListener l) {
+        String lastUser = "";
+        String system = "";
+        if (messages != null) {
+            for (String[] m : messages) {
+                if (m == null || m.length < 2 || m[1] == null) continue;
+                if ("user".equals(m[0])) {
+                    lastUser = m[1];
+                } else if ("system".equals(m[0])) {
+                    system = m[1];
+                }
+            }
+        }
+        pendingSystem = system;
+        generate(lastUser, l);
+    }
+
     @Override
     public void generate(final String userText, final GenListener l) {
         if (!isReady()) {
@@ -71,9 +107,12 @@ public class LocalProvider implements Provider {
             return;
         }
         final LlamaBridge b = bridge;
+        final String system = pendingSystem;
+        pendingSystem = "";
         new Thread(() -> {
             boolean ok = false;
             try {
+                b.nativeSetSystemPrompt(system);
                 b.setTokenListener(piece -> {
                     if (l != null) l.onPiece(piece);
                 });

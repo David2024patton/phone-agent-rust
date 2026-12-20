@@ -37,8 +37,8 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 206 total. 27 PRESENT, 41 SLOT, 136 NOT-YET,
-  2 PARTIAL, 0 UNCLASSIFIED.
+- Features (Part 1): 206 total. 29 PRESENT, 39 SLOT, 132 NOT-YET,
+  6 PARTIAL, 0 UNCLASSIFIED.
 - Modules and crates (Part 2): 75 rows across the two breakdowns.
   24 mapped to a structure that exists today (real or stub crate,
   or a Java package), 51 NOT-YET. The two breakdowns overlap in
@@ -74,6 +74,15 @@ provider-core crate row in Part 2 names the catalog client
 inside core/16-cloud-brain. Feature counts do not move: no row
 changed status word. The full record is docs/DRIFT-0.13.0.md.
 
+Update, 0.14.0 (2026-12-20): Phase 4 close-out landed. Chat
+agents (Pals) and Saved answers are PRESENT; Separate Chat
+section, Pin/archive/select, Instructions and recall, and
+Start screen and section settings are PARTIAL in the halves
+their notes name. Per-chat models ride the Pin row's family
+and the picker: a thread can carry its own provider and
+model, treated as that chat's pinned pick by the router. The
+full record is docs/DRIFT-0.14.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -93,9 +102,9 @@ theirs, shortened.
 
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
-| Separate Chat section | SLOT | Code / Chat mode toggle on the home drawer (HomeActivity, in flight). A separate Chat section with its own recents, drafts and start preference is Phase 4 chat home work, completed by the later Chat side work. |
-| Chat agents (saved personas) | NOT-YET | Phase 4, step 6 (Pals are the same shape: brain, prompt, tool set). Knowledge files ride with it. |
-| Pin, archive, select, context | SLOT | Archive on a chat row opens the Phase 4 slot (ChatStore has no archive support, per drift 03). Pin and multi select have no surface. Compaction is Phase 5. |
+| Separate Chat section | PARTIAL | The Chat section is real: Code / Chat toggle on the home drawer, its own recents list with pin groups, archive, multi-select, saved answers, and per-chat models (0.10.2 to 0.14.0). Drafts and a start preference have no surface; no HARNESS-PLAN Phase 4 step names them. |
+| Chat agents (saved personas) | PRESENT | Pals landed in 0.14.0 (Phase 4, step 6): core/15-pals holds the records and built-in data, PalsActivity and PalEditActivity are the surfaces, and a Pal is a brain choice, a system prompt, a tool set, and an approval strictness, saved as named config. Knowledge files are not part of step 6's spec and are not built. |
+| Pin, archive, select, context | PARTIAL | Pin, archive, and multi-select are present: archive since 0.10.2 (Rust thread store flag), pin with a Pinned group and rename and chat details since 0.14.0, multi-select with bulk archive and delete since 0.14.0. The context half of this row is compaction, which is Phase 5. |
 | Image inspection (view / zoom chat image) | NOT-YET | Phase 6 (tools). |
 | Automatic read only tools in Chat | NOT-YET | Phase 6, step 2 (read only tools, read-url and search behind gates). |
 | Research across providers | NOT-YET | Phase 6 (web search tool). The provider half of this row is real now: Phase 1 providers landed in 0.11.0. The research tool itself is still Phase 6. |
@@ -106,14 +115,14 @@ theirs, shortened.
 | Live Mode | SLOT | Settings row "Live Mode", slot labeled Phase 13. Matches HARNESS-PLAN Phase 13 (voice). |
 | Reminders, alarms, timers | NOT-YET | Phase 6, step 3 (cheap Android intent tools: alarms and reminders, draft only until Phase 7). |
 | Retry on another model | PRESENT | Phase 2 landed in 0.12.0: the router (core/18-provider-router) retries an ordinary rate limit on the same door, then switches to another free shelf candidate, then the on-device model, for free shelf selections that were not explicitly pinned. |
-| Saved answers | NOT-YET | Phase 4 (chat home). No saved answers surface or store. |
+| Saved answers | PRESENT | Landed in 0.14.0: the meta row Save toggle files an answer into the Rust saved-answers store (app-core saved.rs, SavedStore.java); the drawer's Saved chip opens SavedActivity with search, open-in-chat, and remove. Records carry a title snapshot and survive the chat's deletion. |
 | Ask the agent to change settings | NOT-YET | Phase 6 (tools). No app_settings tool exists. |
-| Instructions and recall (search_chats and friends) | NOT-YET | Phase 9 (memory) for recall; global instructions ride Phase 4 Pals and Phase 9 personalization. |
+| Instructions and recall (search_chats and friends) | PARTIAL | The instructions half is present since 0.14.0: a Pal's system prompt is stored on the thread and reaches the model on every path (remote system message, routed turns, the local session's system slot). Recall (search_chats and friends) stays Phase 9 (memory). |
 | Continue in Code (offer_code_handoff) | NOT-YET | Phase 5 (agent loop). |
-| Start screen and section settings | NOT-YET | Phase 4, steps 1 and 5 (chat home and the settings screen). |
+| Start screen and section settings | PARTIAL | Steps 1 and 5 are largely real: the model chip tops the chat with the picker behind it, and the settings screen is sectioned, searchable, and explained in plain words (0.10.1 on, Pals row added 0.14.0). Not built: the device-credential gate for dangerous values, changed-from-default markers, and per-setting reset from step 5. |
 | Universal memory (Chat view) | SLOT | Settings row "Memory", slot labeled Phase 9. Matches HARNESS-PLAN Phase 9. |
 
-Subtotal: 19 rows. 2 PRESENT, 4 SLOT, 13 NOT-YET.
+Subtotal: 19 rows. 4 PRESENT, 2 SLOT, 9 NOT-YET, 4 PARTIAL.
 
 ### 1.2 Digital assistant
 

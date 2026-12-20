@@ -1,5 +1,46 @@
 # CHANGELOG
 
+## 0.14.0 (build 22) - 2026-12-20
+- Phase 4 close-out: the chat home's working depth.
+- Per-chat models: the picker opened from a chat gains a
+  real All chats / This chat scope. A pick for this chat is
+  stored on the thread (providerId / modelId in the Rust
+  thread store), the header names the chat's own model, the
+  chat row shows it, and the router treats a per-chat pick
+  as that chat's pinned pick, never silently switched. A
+  "Use the global model" row clears the override. One
+  resolver (ModelScope) serves the picker, the header, and
+  the engine.
+- Chat row actions: Pin (pinned chats group at the top
+  under a Pinned label, the reference's shape), Rename
+  (empty titles refused in plain words), Chat details
+  (created, message count, model scope, pinned, archived),
+  and multi-select with Archive and Delete acting on the
+  selection after one confirmation naming the count.
+- Saved answers: the meta row's Save toggle files an answer
+  into the new Rust saved-answers store; the drawer's Saved
+  chip (visible while anything is saved) opens the Saved
+  surface with search, open-in-chat, and remove. Saved
+  answers carry a title snapshot and survive the chat's
+  deletion.
+- Pals (Phase 4 step 6): a Pal is a brain choice, a system
+  prompt, a tool set, and an approval strictness, saved as
+  named config in the new pa-pals crate; built-ins (Aide,
+  Coder, Researcher) ship as data. Switching the active Pal
+  lands its brain and prompt on new chats, and the prompt
+  reaches the model on every path (remote system message,
+  routed turns, and the local session's system slot through
+  a per-thread override in the bridge). Strictness is a
+  floor: the effective rung is computed in the core and
+  shown; a Pal's Full access takes effect only when the
+  ladder itself is at Full access. Tool sets are stored
+  data only until Phase 6; every Pal carries "none" and
+  the editor says so. The pals_enabled switch (default on)
+  gates the feature.
+- Icons: the drawn set gains ic_compose, ic_widgets, and
+  ic_phone; the New chat button, the Tools tile, and the
+  workspace tile drop their stand-in glyphs.
+
 ## 0.13.0 (build 21) - 2026-12-20
 - Phase 3: the models.dev live catalog is wired. A Rust
   catalog client in core/16-cloud-brain parses the feed

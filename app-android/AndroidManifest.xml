@@ -69,5 +69,17 @@
             android:name=".SlotActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SavedActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".PalsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".PalEditActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>

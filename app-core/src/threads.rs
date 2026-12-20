@@ -17,6 +17,14 @@
 //! thread file written before the flag existed has no `archived`
 //! key and reads as not archived.
 //!
+//! The same rule covers the fields added with the organization
+//! pass: `pinned` (bool, default false), `providerId` and
+//! `modelId` (strings, default empty; a per-thread model
+//! override, empty meaning the app default). Summaries carry
+//! all three with those defaults when the keys are absent; the
+//! full record round-trips them untouched through save/load,
+//! as it does any other field.
+//!
 //! `list` hands back summaries only (no message bodies beyond
 //! the last text), sorted newest first. A corrupt or unreadable
 //! thread file is skipped by `list`, never fatal, and the skip
@@ -80,6 +88,9 @@ fn summary(thread: &Value) -> Value {
         "updatedMs": thread.get("updatedMs").and_then(Value::as_i64).unwrap_or(0),
         "modelFile": thread.get("modelFile").and_then(Value::as_str).unwrap_or(""),
         "archived": thread.get("archived").and_then(Value::as_bool).unwrap_or(false),
+        "pinned": thread.get("pinned").and_then(Value::as_bool).unwrap_or(false),
+        "providerId": thread.get("providerId").and_then(Value::as_str).unwrap_or(""),
+        "modelId": thread.get("modelId").and_then(Value::as_str).unwrap_or(""),
         "messageCount": messages.len(),
         "lastText": last_text,
     })
@@ -336,6 +347,65 @@ mod tests {
         assert_eq!(items[0]["archived"], false);
         assert_eq!(items[1]["id"], "arc");
         assert_eq!(items[1]["archived"], true);
+    }
+
+    fn thread_json_scoped(
+        id: &str,
+        updated_ms: i64,
+        pinned: bool,
+        provider_id: &str,
+        model_id: &str,
+    ) -> String {
+        json!({
+            "id": id,
+            "title": format!("Chat {id}"),
+            "createdMs": 1000,
+            "updatedMs": updated_ms,
+            "modelFile": "model.gguf",
+            "pinned": pinned,
+            "providerId": provider_id,
+            "modelId": model_id,
+            "messages": [],
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn scoped_fields_round_trip_and_summarize() {
+        let root = unique_temp_dir("scoped");
+        assert!(save(
+            &root,
+            &thread_json_scoped("scoped", 700, true, "prov-a", "model-a")
+        ));
+        // The full record keeps the new fields for load.
+        let loaded = parse(&load(&root, "scoped"));
+        assert_eq!(loaded["pinned"], true);
+        assert_eq!(loaded["providerId"], "prov-a");
+        assert_eq!(loaded["modelId"], "model-a");
+        // And the summary carries them, so the Java face can
+        // sort pinned threads and show the model override
+        // without loading message bodies.
+        let out = parse(&list(&root));
+        let items = out.as_array().expect("list returns an array");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["pinned"], true);
+        assert_eq!(items[0]["providerId"], "prov-a");
+        assert_eq!(items[0]["modelId"], "model-a");
+    }
+
+    #[test]
+    fn missing_scoped_keys_summarize_the_defaults() {
+        // Thread files written before the organization pass
+        // carry none of the new keys; they summarize as not
+        // pinned with no model override.
+        let root = unique_temp_dir("legacyscoped");
+        assert!(save(&root, &thread_json("legacy", 100, &["hey"])));
+        let out = parse(&list(&root));
+        let items = out.as_array().expect("list returns an array");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["pinned"], false);
+        assert_eq!(items[0]["providerId"], "");
+        assert_eq!(items[0]["modelId"], "");
     }
 
     #[test]

@@ -1,5 +1,7 @@
-//! The four `LlamaBridge` JNI exports, replacing the C++ bridge
-//! (`app-android/jni/bridge.cpp`) call for call.
+//! The `LlamaBridge` JNI exports, replacing the C++ bridge
+//! (`app-android/jni/bridge.cpp`) call for call. One export is
+//! newer than the C bridge: `nativeSetSystemPrompt`, the
+//! per-thread system prompt override (Phase 4 Pals).
 //!
 //! Behavior matches the C bridge: the step markers land through
 //! the same `set_step` path, generated pieces cross to Java as
@@ -127,7 +129,14 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(
     let Ok(user_bytes) = env.convert_byte_array(&user_utf8) else {
         return JNI_FALSE;
     };
-    let settings = state::settings_or_default();
+    let mut settings = state::settings_or_default();
+    // A per-thread system prompt (a Pal's prompt, Phase 4)
+    // overrides the configured one for this call only; the
+    // stored settings are never rewritten.
+    let prompt_override = state::SYSTEM_PROMPT.get();
+    if !prompt_override.is_empty() {
+        settings.system_prompt = prompt_override;
+    }
     let mut slot = state::SESSION.lock();
     let Some(session) = slot.as_mut() else {
         return JNI_FALSE;
@@ -161,6 +170,22 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(
     } else {
         JNI_FALSE
     }
+}
+
+/// `nativeSetSystemPrompt(String prompt)`: store the open
+/// thread's system prompt as the override the next
+/// `nativeGenerate` call applies over the configured
+/// `system_prompt`. An empty string clears the override. The
+/// Java local provider sets it on every turn, so a prompt
+/// from one thread can never leak into another thread's turn.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeSetSystemPrompt(
+    mut env: JNIEnv,
+    _obj: JObject,
+    prompt: JString,
+) {
+    let text = jstring_to_string(&mut env, &prompt);
+    state::SYSTEM_PROMPT.set(text);
 }
 
 /// `nativeFree()`: drop the session, freeing the llama context

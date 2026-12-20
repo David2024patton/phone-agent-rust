@@ -120,32 +120,89 @@ public class MainActivity extends Activity {
     private final ModelPickerSheet.Callback pickerCallback =
         new ModelPickerSheet.Callback() {
             @Override public void onPick(ModelEntry e) {
-                // Recents and the saved selection key on the file
-                // name for a local model. A remote pick has no file
-                // name: its recent keys on the entry id, and the
-                // saved local selection stays untouched, so it
-                // still names the last local model for the failure
-                // fallback and the local restore.
-                UiSettings.pushRecent(MainActivity.this,
-                    e.isRemote() ? e.id : e.fileName);
-                if (!e.isRemote()) saveSelection(e.fileName);
-                selected = e;
-                if (runner != null) runner.setSelected(e);
-                refreshHeader();
-                if (engine.current() == null
-                        || !e.id.equals(engine.current().id)) {
-                    loadStarted = true;
-                    setStatus(e.isRemote()
-                        ? "Loading " + e.title + " from "
-                            + e.providerName + "..."
-                        : "Model on phone (" + e.title + "). Loading it...");
-                    startEngineLoad();
-                }
+                applyPick(e, false);
+            }
+            @Override public void onPickForChat(ModelEntry e) {
+                applyPick(e, true);
+            }
+            @Override public void onUseGlobalModel() {
+                revertToGlobalSelection();
             }
             @Override public void onDownload(ModelEntry e) {
                 launchOnboarding(true);
             }
         };
+
+    /**
+     * Settles one picker pick on this screen. A global pick
+     * (perChat false) runs the global writes exactly as before:
+     * recents, and the saved local selection for a local model
+     * (a remote pick leaves that alone, so it still names the
+     * last local model for the failure fallback and the local
+     * restore). A per-chat pick runs none of those writes: the
+     * sheet already stored the thread override, and the global
+     * selection stays untouched.
+     *
+     * Either way the screen then settles on the effective pick
+     * for the open chat, resolved through ModelScope: the thread
+     * override when one is set, else the pick just made. The
+     * engine loads when the effective pick is not what it holds.
+     */
+    private void applyPick(ModelEntry e, boolean perChat) {
+        UiSettings.pushRecent(MainActivity.this,
+            e.isRemote() ? e.id : e.fileName);
+        if (!perChat && !e.isRemote()) saveSelection(e.fileName);
+        ModelEntry effective = e;
+        if (runner != null && runner.thread() != null) {
+            ModelEntry resolved = ModelScope.resolve(this,
+                runner.thread(), e, models);
+            if (resolved != null) effective = resolved;
+        }
+        selected = effective;
+        if (runner != null) runner.setSelected(effective);
+        refreshHeader();
+        if (engine.current() == null
+                || !effective.id.equals(engine.current().id)) {
+            loadStarted = true;
+            setStatus(loadStatusFor(effective));
+            startEngineLoad();
+        }
+    }
+
+    /** The loading status line for an entry, remote or local. */
+    private String loadStatusFor(ModelEntry e) {
+        return e.isRemote()
+            ? "Loading " + e.title + " from " + e.providerName + "..."
+            : "Model on phone (" + e.title + "). Loading it...";
+    }
+
+    /**
+     * The "Use the global model" settle: the sheet has already
+     * cleared the thread override, so this chat reverts to the
+     * global active selection (ModelScope.globalEntry) and loads
+     * it when the engine holds something else. When the global
+     * selection cannot be built synchronously (a remote
+     * selection whose model must be fetched), the existing
+     * restore flows run instead, exactly as at launch.
+     */
+    private void revertToGlobalSelection() {
+        ModelEntry g = ModelScope.globalEntry(this, models);
+        if (g == null) {
+            if (!tryRemoteRestore()) enterLocalFromState();
+            return;
+        }
+        selected = g;
+        if (runner != null) runner.setSelected(g);
+        refreshHeader();
+        dlBtn.setVisibility(View.GONE);
+        chooseBtn.setVisibility(View.GONE);
+        if (engine.current() == null
+                || !g.id.equals(engine.current().id)) {
+            loadStarted = true;
+            setStatus(loadStatusFor(g));
+            startEngineLoad();
+        }
+    }
 
     private final ChatRunner.RunnerUi runnerUi = new ChatRunner.RunnerUi() {
         @Override public void onUserMessage(String text) {
@@ -210,6 +267,18 @@ public class MainActivity extends Activity {
                     "Took " + secs + "s", finalText, selected);
                 info.pillLine = "Took " + secs + "s";
                 info.copyText = finalText;
+                ChatStore.ThreadData doneThread = runner.thread();
+                if (doneThread != null) {
+                    info.saveThreadId = doneThread.id;
+                    info.saveThreadTitle = doneThread.title;
+                    for (int i = doneThread.messages.size() - 1; i >= 0; i--) {
+                        ChatStore.Msg m = doneThread.messages.get(i);
+                        if (ChatRunner.ROLE_ASSISTANT.equals(m.role)) {
+                            info.saveAnsweredMs = m.tsMs;
+                            break;
+                        }
+                    }
+                }
                 chatLog.addMeta(info);
                 setStatus(READY_TEXT);
                 refreshSendEnabled();
@@ -337,14 +406,19 @@ public class MainActivity extends Activity {
         runner = new ChatRunner(this, engine, thread, selected, runnerUi);
         if (thread != null) renderThread(thread);
 
-        // A stored remote selection restores first when its
-        // provider record still exists. Otherwise the local entry
-        // state decides, exactly as before: a complete model on
-        // the phone, or a partial one to resume, means the app
-        // goes straight to work, and anything else is a first
-        // run handed to the onboarding flow.
-        if (!tryRemoteRestore()) {
-            enterLocalFromState();
+        // A reopened thread's per-chat override restores first:
+        // it is the effective pick for this chat, ahead of the
+        // global selection. Otherwise a stored remote selection
+        // restores when its provider record still exists, and
+        // otherwise the local entry state decides, exactly as
+        // before: a complete model on the phone, or a partial
+        // one to resume, means the app goes straight to work,
+        // and anything else is a first run handed to the
+        // onboarding flow.
+        if (!tryOverrideRestore(thread)) {
+            if (!tryRemoteRestore()) {
+                enterLocalFromState();
+            }
         }
 
         dlBtn.setOnClickListener(v -> startDownload());
@@ -446,6 +520,10 @@ public class MainActivity extends Activity {
     }
 
     private void refreshHeader() {
+        // selected is always the effective pick for the open
+        // chat (the thread override when one is set, resolved
+        // through ModelScope at restore and at pick time), so
+        // the chip names the model this chat actually runs.
         if (modelName == null) return;
         if (selected == null) {
             modelName.setText("No model");
@@ -460,9 +538,21 @@ public class MainActivity extends Activity {
     }
 
     private void openPicker() {
-        ModelPickerSheet.show(this, models,
-            selected == null ? "" : selected.fileName, selected,
-            pickerCallback);
+        // With an open thread the picker gets it, so its scope
+        // chip is live and This chat picks can land on the
+        // thread. A fresh chat has no thread yet, so the picker
+        // opens in its threadless form and every pick is global.
+        ChatStore.ThreadData thread = runner != null
+            ? runner.thread() : null;
+        if (thread != null) {
+            ModelPickerSheet.show(this, models,
+                selected == null ? "" : selected.fileName, selected,
+                thread, pickerCallback);
+        } else {
+            ModelPickerSheet.show(this, models,
+                selected == null ? "" : selected.fileName, selected,
+                pickerCallback);
+        }
     }
 
     // ---- Composer ------------------------------------------------------
@@ -640,6 +730,9 @@ public class MainActivity extends Activity {
                 info.modelLine = title;
                 info.detail = replyDetail(title, time, null, m.text);
                 info.copyText = m.text;
+                info.saveThreadId = thread.id;
+                info.saveThreadTitle = thread.title;
+                info.saveAnsweredMs = m.tsMs;
                 chatLog.addMeta(info);
             }
         }
@@ -687,6 +780,38 @@ public class MainActivity extends Activity {
             dlBtn.setVisibility(View.GONE);
             launchOnboarding(false);
         }
+    }
+
+    /**
+     * Restores a reopened thread's per-chat model override.
+     * Returns true when an override entry is loading and the
+     * caller must not run the global restore flows. False when
+     * the thread has no override, and false with a diagnostic
+     * when the override names something that is gone (a deleted
+     * provider, a local model that left the catalog), so the
+     * global flows take over instead of the chat losing its
+     * model.
+     */
+    private boolean tryOverrideRestore(ChatStore.ThreadData thread) {
+        if (thread == null || !ModelScope.hasOverride(thread)) {
+            return false;
+        }
+        ModelEntry e = ModelScope.entryFor(this, thread, models);
+        if (e == null) {
+            diag("per-chat model override could not be restored"
+                + " for thread " + thread.id
+                + ", using the global model");
+            return false;
+        }
+        selected = e;
+        if (runner != null) runner.setSelected(e);
+        refreshHeader();
+        dlBtn.setVisibility(View.GONE);
+        chooseBtn.setVisibility(View.GONE);
+        loadStarted = true;
+        setStatus(loadStatusFor(e));
+        startEngineLoad();
+        return true;
     }
 
     /**

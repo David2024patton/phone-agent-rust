@@ -32,10 +32,21 @@ import java.util.Set;
  * never drift apart.
  *
  * The entry point matters, as in the reference captures: opened
- * from chat, the header carries the "All chats" scope chip and
- * the footer reads "For all chats"; opened from Providers, there
- * is no chip and the footer reads "For this selection". The
- * existing show() entry is the chat one, the only caller today.
+ * from chat, the header carries the scope chip and the footer
+ * names the scope it is setting; opened from Providers, there
+ * is no chip and the footer reads "For this selection".
+ *
+ * Scope is real when the chat entry hands over an open thread:
+ * the chip toggles between "All chats" and "This chat", starting
+ * on "This chat" when the thread already carries a model
+ * override. An All chats pick writes the global active selection
+ * exactly as before; a This chat pick writes only the thread
+ * override through ChatStore.setModelScope, in the (providerId,
+ * modelId) form ModelScope defines, and leaves the global
+ * selection untouched. While the thread has an override, a plain
+ * "Use the global model" row clears it. Without a thread (the
+ * home entry) the chip stays the decorative All chats label it
+ * has always been, and every pick is a global one.
  *
  * Recent and Favourites stay: they are real working features of
  * this app (recents and favourites are stored in UiSettings),
@@ -53,6 +64,17 @@ public final class ModelPickerSheet {
     public interface Callback {
         void onPick(ModelEntry e);
         void onDownload(ModelEntry e);
+        /** A pick made under the This chat scope: the sheet has
+         *  already written the thread override, and the global
+         *  selection was not touched, so the host must not run
+         *  its global-selection writes for this pick. Default is
+         *  a no-op; only the chat screen, the one host that hands
+         *  over a thread, overrides it. */
+        default void onPickForChat(ModelEntry e) {}
+        /** The "Use the global model" row was tapped and the
+         *  sheet has already cleared the thread override: the
+         *  host reverts this chat to the global selection. */
+        default void onUseGlobalModel() {}
     }
 
     private static final int TAB_ALL = 0;
@@ -96,6 +118,26 @@ public final class ModelPickerSheet {
         Callback cb;
         Dialog dialog;
         boolean fromProviders;
+        /** The open thread, chat entry only; null makes every
+         *  pick a global one and the chip decorative. */
+        ChatStore.ThreadData thread;
+        /** True while the scope chip reads "This chat". Starts
+         *  true when the thread already has an override. */
+        boolean thisChat;
+        /** True while the thread carries an override; drives
+         *  the "Use the global model" row. */
+        boolean hasOverride;
+        /** The entry the global selection names, and the entry
+         *  the thread override names (null when it is gone):
+         *  the footer and the current check follow whichever
+         *  the current scope sets. */
+        ModelEntry globalEntry;
+        ModelEntry overrideEntry;
+        TextView scopeLabel;
+        TextView footerScope;
+        TextView footerName;
+        TextView footerSub;
+        TextView footerBtnText;
         LinearLayout tabsBox;
         LinearLayout listBox;
         TextView countView;
@@ -134,6 +176,18 @@ public final class ModelPickerSheet {
     }
 
     /**
+     * Chat entry point with the open thread: the scope chip is
+     * live, starting on "This chat" when the thread already has
+     * a model override, and This chat picks write the thread
+     * override instead of the global selection.
+     */
+    public static void show(Activity act, List<ModelEntry> models,
+                            String currentFile, ModelEntry currentEntry,
+                            ChatStore.ThreadData thread, Callback cb) {
+        show(act, models, currentFile, cb, false, currentEntry, thread);
+    }
+
+    /**
      * Full entry point. fromProviders is the Providers entry: no
      * scope chip, the provider row names all providers, and the
      * footer reads "For this selection".
@@ -148,6 +202,15 @@ public final class ModelPickerSheet {
                             String currentFile, Callback cb,
                             boolean fromProviders,
                             ModelEntry currentEntry) {
+        show(act, models, currentFile, cb, fromProviders,
+            currentEntry, null);
+    }
+
+    private static void show(Activity act, List<ModelEntry> models,
+                            String currentFile, Callback cb,
+                            boolean fromProviders,
+                            ModelEntry currentEntry,
+                            ChatStore.ThreadData thread) {
         final State st = new State();
         st.act = act;
         st.models = models;
@@ -155,6 +218,28 @@ public final class ModelPickerSheet {
         st.currentEntry = currentEntry;
         st.cb = cb;
         st.fromProviders = fromProviders;
+        st.thread = fromProviders ? null : thread;
+        st.hasOverride = ModelScope.hasOverride(st.thread);
+        st.thisChat = st.hasOverride;
+        if (st.thread != null) {
+            st.overrideEntry = st.hasOverride
+                ? ModelScope.entryFor(act, st.thread, models) : null;
+            st.globalEntry = ModelScope.globalEntry(act, models);
+            if (!st.hasOverride && currentEntry != null) {
+                // No override: the caller's current entry is the
+                // global one (it may have been restored through
+                // a fetch the stores cannot replay synchronously).
+                st.globalEntry = currentEntry;
+            }
+            if (st.thisChat && st.overrideEntry != null) {
+                // The sheet opens on the override: it is the
+                // current model for this scope, so the check
+                // mark and the footer name it.
+                st.currentEntry = st.overrideEntry;
+                st.currentFile = st.overrideEntry.isRemote()
+                    ? "" : st.overrideEntry.fileName;
+            }
+        }
         st.thinkingOnly = UiSettings.thinkingOnly(act);
         for (ProviderStore.Record rec : ProviderStore.list(act)) {
             if (rec.enabled) st.providers.add(rec);
@@ -290,16 +375,31 @@ public final class ModelPickerSheet {
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         if (!st.fromProviders) {
-            // Decorative only: this build has the one all-chats
-            // scope, so the chip names it and takes no tap. Plain
-            // accent text with a chevron, no pill background.
+            // The scope chip: with an open thread it is a real
+            // toggle between "All chats" and "This chat"; with
+            // no thread it stays the decorative All chats label
+            // it has always been and takes no tap. Plain accent
+            // text with a chevron, no pill background.
             LinearLayout scope = new LinearLayout(act);
             scope.setOrientation(LinearLayout.HORIZONTAL);
             scope.setGravity(Gravity.CENTER_VERTICAL);
-            TextView scopeText = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            st.scopeLabel = UiTheme.text(act, UiTheme.TEXT_SMALL,
                 UiTheme.COLOR_BADGE_TEXT, false);
-            scopeText.setText("All chats");
-            scope.addView(scopeText);
+            st.scopeLabel.setText(st.thisChat
+                ? "This chat" : "All chats");
+            scope.addView(st.scopeLabel);
+            if (st.thread != null) {
+                scope.setContentDescription("Model scope");
+                scope.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        st.thisChat = !st.thisChat;
+                        Core.nativeDiag("picker scope: "
+                            + (st.thisChat ? "this chat" : "all chats"));
+                        applyScope(st);
+                    }
+                });
+            }
             LinearLayout.LayoutParams chevLp =
                 new LinearLayout.LayoutParams(
                     UiTheme.dp(act, CHEV_SIZE),
@@ -580,6 +680,100 @@ public final class ModelPickerSheet {
         }
     }
 
+    /**
+     * Settles a scope change: the chip label, the display
+     * current (the check mark and the footer follow the scope
+     * being set), the footer wording, and the rows all re-render
+     * from the new scope.
+     */
+    private static void applyScope(State st) {
+        if (st.scopeLabel != null) {
+            st.scopeLabel.setText(st.thisChat
+                ? "This chat" : "All chats");
+        }
+        ModelEntry display = st.thisChat
+            ? (st.overrideEntry != null
+                ? st.overrideEntry : st.globalEntry)
+            : (st.globalEntry != null
+                ? st.globalEntry : st.overrideEntry);
+        if (display != null) {
+            st.currentEntry = display;
+            st.currentFile = display.isRemote() ? "" : display.fileName;
+        }
+        refreshFooter(st);
+        rebuild(st);
+    }
+
+    /** The footer scope line: the scope being set and the model
+     *  that scope currently names. The Providers entry keeps its
+     *  plain line, exactly as before. */
+    private static String footerScopeText(State st, ModelEntry current) {
+        if (st.fromProviders) return "For this selection";
+        String scope = st.thisChat ? "For this chat" : "For all chats";
+        return scope + ": "
+            + (current == null ? "No model" : current.title);
+    }
+
+    /** Rewrites the footer texts from the current scope. The
+     *  footer views are built once, so a scope toggle updates
+     *  them through the stored references. */
+    private static void refreshFooter(State st) {
+        if (st.footerScope == null) return;
+        ModelEntry current = st.currentEntry != null
+            ? st.currentEntry : currentEntry(st);
+        st.footerScope.setText(footerScopeText(st, current));
+        if (st.footerName != null) {
+            st.footerName.setText(current == null
+                ? "No model" : current.title);
+        }
+        if (st.footerSub != null) {
+            st.footerSub.setText(current == null
+                ? ModelCatalog.PROVIDER_NAME : current.providerName);
+        }
+        if (st.footerBtnText != null) {
+            st.footerBtnText.setText(current == null
+                ? "No model selected" : "Current model");
+        }
+    }
+
+    /**
+     * Writes a This chat pick as the thread override, in the
+     * (providerId, modelId) form ModelScope defines, and keeps
+     * the in-memory thread and sheet state in step. The global
+     * active selection is not touched.
+     */
+    private static void writeOverride(State st, ModelEntry e) {
+        String providerId = ModelScope.providerIdFor(e);
+        String modelId = ModelScope.modelIdFor(e);
+        ChatStore.setModelScope(st.act, st.thread.id,
+            providerId, modelId);
+        st.thread.providerId = providerId;
+        st.thread.modelId = modelId;
+        st.hasOverride = true;
+        st.overrideEntry = e;
+        Core.nativeDiag("picker per-chat model set: "
+            + providerId + "/" + modelId);
+    }
+
+    /**
+     * The "Use the global model" row tap: the override is
+     * cleared through ChatStore (both ids empty), the sheet
+     * closes, and the host reverts this chat to the global
+     * selection through the callback.
+     */
+    private static void clearOverride(final State st) {
+        ChatStore.setModelScope(st.act, st.thread.id, "", "");
+        st.thread.providerId = "";
+        st.thread.modelId = "";
+        st.hasOverride = false;
+        st.overrideEntry = null;
+        st.thisChat = false;
+        Core.nativeDiag("picker per-chat model cleared for thread "
+            + st.thread.id);
+        if (st.dialog != null) st.dialog.dismiss();
+        if (st.cb != null) st.cb.onUseGlobalModel();
+    }
+
     // Footer: divider, the entry-dependent scope label, the
     // current model name with its provider name and the details
     // info button, and the disabled state-display button.
@@ -597,26 +791,25 @@ public final class ModelPickerSheet {
 
         final ModelEntry current = st.currentEntry != null
             ? st.currentEntry : currentEntry(st);
-        TextView scope = UiTheme.text(act, UiTheme.TEXT_CHIP,
+        st.footerScope = UiTheme.text(act, UiTheme.TEXT_CHIP,
             UiTheme.COLOR_MUTED, false);
-        scope.setText(st.fromProviders
-            ? "For this selection" : "For all chats");
-        col.addView(scope, gapTop(act));
+        st.footerScope.setText(footerScopeText(st, current));
+        col.addView(st.footerScope, gapTop(act));
 
         LinearLayout nameRow = new LinearLayout(act);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         nameRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout nameCol = new LinearLayout(act);
         nameCol.setOrientation(LinearLayout.VERTICAL);
-        TextView name = UiTheme.text(act, UiTheme.TEXT_BODY,
+        st.footerName = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_TEXT, true);
-        name.setText(current == null ? "No model" : current.title);
-        nameCol.addView(name);
-        TextView sub = UiTheme.text(act, UiTheme.TEXT_SMALL,
+        st.footerName.setText(current == null ? "No model" : current.title);
+        nameCol.addView(st.footerName);
+        st.footerSub = UiTheme.text(act, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        sub.setText(current == null
+        st.footerSub.setText(current == null
             ? ModelCatalog.PROVIDER_NAME : current.providerName);
-        nameCol.addView(sub);
+        nameCol.addView(st.footerSub);
         nameRow.addView(nameCol, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         nameRow.addView(infoButton(st, current));
@@ -635,11 +828,11 @@ public final class ModelPickerSheet {
             UiTheme.dp(act, FOOTER_BTN_H));
         btnLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
         btn.setLayoutParams(btnLp);
-        TextView btnText = UiTheme.text(act, UiTheme.TEXT_BODY,
+        st.footerBtnText = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_MUTED, false);
-        btnText.setText(current == null
+        st.footerBtnText.setText(current == null
             ? "No model selected" : "Current model");
-        btn.addView(btnText);
+        btn.addView(st.footerBtnText);
         if (current != null) {
             LinearLayout.LayoutParams chkLp =
                 new LinearLayout.LayoutParams(
@@ -684,6 +877,11 @@ public final class ModelPickerSheet {
         box.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                // Read the scope's current at tap time, so the
+                // details follow a scope toggle made after the
+                // footer was built.
+                final ModelEntry current = st.currentEntry != null
+                    ? st.currentEntry : currentEntry(st);
                 if (current == null) {
                     Core.nativeDiag("picker details: no model selected");
                     Toast.makeText(act, "No model selected yet.",
@@ -724,6 +922,29 @@ public final class ModelPickerSheet {
         st.countView.setText(total + " models \u00B7 "
             + (st.showAll ? "Show less" : "Show all"));
         st.listBox.removeAllViews();
+        if (st.hasOverride && st.thread != null) {
+            // The reset row: plain text, shown only while the
+            // open thread carries an override, clearing it back
+            // to the global model.
+            TextView useGlobal = UiTheme.text(st.act,
+                UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, false);
+            useGlobal.setText("Use the global model");
+            useGlobal.setContentDescription("Use the global model");
+            LinearLayout.LayoutParams ugLp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            ugLp.topMargin = UiTheme.dp(st.act, ROW_GAP);
+            ugLp.bottomMargin = UiTheme.dp(st.act, ROW_GAP);
+            useGlobal.setLayoutParams(ugLp);
+            useGlobal.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    clearOverride(st);
+                }
+            });
+            st.listBox.addView(useGlobal);
+        }
         if (visible.isEmpty() && st.tab != TAB_ALL) {
             TextView empty = UiTheme.text(st.act, UiTheme.TEXT_SMALL,
                 UiTheme.COLOR_MUTED, false);
@@ -823,6 +1044,14 @@ public final class ModelPickerSheet {
         ModelEntry e = ModelCatalog.remoteEntry(act, rec, hit.modelId);
         if (st.dialog != null) st.dialog.dismiss();
         if (st.cb == null) return;
+        if (st.thisChat && st.thread != null) {
+            // A catalog pick under This chat is a per-chat pick
+            // like any other row: the override is written and
+            // the global selection stays untouched.
+            writeOverride(st, e);
+            st.cb.onPickForChat(e);
+            return;
+        }
         ProviderStore.setActivePinned(act, e.providerId,
             e.remoteModelId);
         st.cb.onPick(e);
@@ -1175,7 +1404,15 @@ public final class ModelPickerSheet {
             public void onClick(View v) {
                 if (st.dialog != null) st.dialog.dismiss();
                 if (st.cb == null) return;
-                if (e.isRemote()) {
+                if (st.thisChat && st.thread != null
+                        && (e.isRemote() || onPhone)) {
+                    // This chat scope: the pick lands on the
+                    // thread override only. The global active
+                    // selection and the saved local selection
+                    // both stay exactly as they were.
+                    writeOverride(st, e);
+                    st.cb.onPickForChat(e);
+                } else if (e.isRemote()) {
                     // Record the active provider and model first,
                     // so the chat load and the next launch restore
                     // restore this pick, then take the same

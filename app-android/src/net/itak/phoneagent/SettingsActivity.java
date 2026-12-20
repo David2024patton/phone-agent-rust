@@ -354,6 +354,11 @@ public class SettingsActivity extends Activity {
                 "Standing instructions for the assistant, image "
                     + "handling and startup behavior land with "
                     + "memory in Phase 9.")));
+        assistant.rows.add(new RowData(R.drawable.ic_person,
+            "Pals",
+            "Named presets: brain, prompt and strictness for new chats",
+            () -> startActivity(new Intent(this,
+                PalsActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_code,
             "Coding",
             "Agent, tools, workspace and device settings for coding",

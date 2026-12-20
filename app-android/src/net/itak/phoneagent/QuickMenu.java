@@ -82,6 +82,13 @@ public final class QuickMenu {
                 if (host != null) host.onFindInChat();
             }));
 
+        content.addView(row(act, R.drawable.ic_person, UiTheme.COLOR_TEXT,
+            "Pals", null, false, v -> {
+                dismiss(box);
+                act.startActivity(new android.content.Intent(act,
+                    PalsActivity.class));
+            }));
+
         content.addView(row(act, R.drawable.ic_chart_search,
             UiTheme.COLOR_TEXT,
             ContextSheet.TITLE, null, false, v -> {

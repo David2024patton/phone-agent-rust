@@ -66,6 +66,18 @@ public final class Core {
     public static native String nativeLoadThread(String id);
     public static native boolean nativeSaveThread(String json);
     public static native boolean nativeDeleteThread(String id);
+    /** Saved answers store (see SavedStore): all records as a
+     *  JSON array, upsert one record, delete one record. */
+    public static native String nativeListSaved();
+    public static native boolean nativeSaveSaved(String json);
+    public static native boolean nativeDeleteSaved(String id);
+    /** Pals state (see Pals): the full state JSON (built-ins,
+     *  user Pals, active id, and each Pal's effective
+     *  strictness computed in the core from the ladder rung
+     *  passed here), and saving the user Pals plus the active
+     *  id from that same shape. */
+    public static native String nativePalsData(int ladderRung);
+    public static native boolean nativeSavePalsData(String json);
     public static native String nativeResolveSelection(String savedFileName);
     public static native String nativeDownload(String url, String fileName,
         long expectedBytes, ProgressCallback cb);
