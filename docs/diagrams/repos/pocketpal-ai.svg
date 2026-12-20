@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 449" width="960" height="449">
+<rect x="0" y="0" width="960" height="449" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">POCKETPAL AI: THE MODULE MAP</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">React Native app, the fullest local-model app of the set: 886 TypeScript files in src, tests left</text>
+<text x="480" y="74" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">out. A store, a service, a folder for every job.</text>
+<rect x="6" y="93" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="127.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">FACE</text>
+<rect x="138.0" y="93" width="266.0" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="271.0" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">screens/</text>
+<text x="271.0" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">chat, models, pals, settings</text>
+<rect x="412.0" y="93" width="266.0" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="545.0" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">components/</text>
+<text x="545.0" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">one folder per piece</text>
+<rect x="686.0" y="93" width="266.0" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="819.0" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">theme/ + locales/</text>
+<text x="819.0" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">look and language</text>
+<rect x="6" y="163" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="197.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">BRAIN</text>
+<rect x="138.0" y="163" width="266.0" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="271.0" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/agent</text>
+<text x="271.0" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">pal agent runs</text>
+<rect x="412.0" y="163" width="266.0" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="545.0" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/completionEngines</text>
+<text x="545.0" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the engine switchboard</text>
+<rect x="686.0" y="163" width="266.0" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="819.0" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">hooks/</text>
+<text x="819.0" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">screen logic hooks</text>
+<rect x="6" y="233" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="267.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">ENGINES</text>
+<rect x="138.0" y="233" width="197.5" height="58" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="236.75" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/llamaServer</text>
+<text x="236.75" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">llama.cpp server client</text>
+<rect x="343.5" y="233" width="197.5" height="58" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="442.25" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.0" font-weight="700" text-anchor="middle" fill="#1f2937">api/servers + openai.ts</text>
+<text x="442.25" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">remote server doors</text>
+<rect x="549.0" y="233" width="197.5" height="58" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="647.75" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/hf.ts</text>
+<text x="647.75" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">Hugging Face catalog</text>
+<rect x="754.5" y="233" width="197.5" height="58" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="853.25" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.0" font-weight="700" text-anchor="middle" fill="#1f2937">services/localApiServer</text>
+<text x="853.25" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the phone as a server</text>
+<rect x="6" y="303" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="337.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">STATE</text>
+<rect x="138.0" y="303" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="236.75" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">store/</text>
+<text x="236.75" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">16 MobX stores, one per</text>
+<text x="236.75" y="355.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">domain</text>
+<rect x="343.5" y="303" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="442.25" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">repositories/</text>
+<text x="442.25" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the data access layer</text>
+<rect x="549.0" y="303" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="647.75" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">database/</text>
+<text x="647.75" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the local database</text>
+<rect x="754.5" y="303" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="853.25" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/downloads</text>
+<text x="853.25" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">model downloads</text>
+<rect x="6" y="373" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="407.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">EXTRAS</text>
+<rect x="138.0" y="373" width="197.5" height="58" rx="7" fill="#fdeee6" stroke="#b05f2e" stroke-width="1.5"/>
+<text x="236.75" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/asr · tts · voice</text>
+<text x="236.75" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">speech in and out</text>
+<rect x="343.5" y="373" width="197.5" height="58" rx="7" fill="#fdeee6" stroke="#b05f2e" stroke-width="1.5"/>
+<text x="442.25" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/memory</text>
+<text x="442.25" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">pal memory</text>
+<rect x="549.0" y="373" width="197.5" height="58" rx="7" fill="#fdeee6" stroke="#b05f2e" stroke-width="1.5"/>
+<text x="647.75" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/palshub + talents</text>
+<text x="647.75" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the pal catalog</text>
+<rect x="754.5" y="373" width="197.5" height="58" rx="7" fill="#fdeee6" stroke="#b05f2e" stroke-width="1.5"/>
+<text x="853.25" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">__automation__/</text>
+<text x="853.25" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">test automation bridge</text>
+</svg>

@@ -1,139 +1,84 @@
 package net.itak.phoneagent;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * AlphaAide chat home: dark chat screen with a model chip, a
- * bubble message list, a rounded composer, and a small round
- * overflow button carrying the utility actions (share debug log,
- * check for updates, auto pulse). The app name shows once, in the
- * system app bar; there is no second heading inside the page.
+ * The chat screen for one thread. This activity only renders: the
+ * header (model name, thinking pill, folder, GitHub, quick menu),
+ * the status and download rows, the message list, and the
+ * composer. The App owns the ChatEngine (execution), the
+ * ChatRunner owns the thread state and persistence, and the
+ * provider layer under the engine owns the model.
+ *
+ * Opened with EXTRA_THREAD_ID it reopens a stored thread and
+ * renders its messages; without it, it is a fresh chat and the
+ * runner creates the thread on first send. The live model session
+ * starts fresh either way.
  *
  * The first-run model pick and privacy step live in
  * OnboardingActivity, launched from here when no model is chosen
  * and none is downloaded yet.
- *
- * This activity is only UI and Android platform calls. All logic
- * (settings, pulses, the model catalog, downloads, updates) lives
- * in the Rust core behind Core. All colors and sizes come from
- * UiTheme; the message bubbles come from ChatLog.
  */
 public class MainActivity extends Activity {
+    public static final String EXTRA_THREAD_ID = "thread_id";
+
+    private static final int REQ_ONBOARDING = 7;
+    private static final int THINKING_ICON_DP = 16;
+    private static final String READY_TEXT =
+        "Ready. The brain is on this phone now. Say hello.";
+
     private TextView status;
-    private TextView chip;
+    private TextView modelName;
     private ChatLog chatLog;
     private TextView currentReply;
     private EditText input;
-    private Button sendBtn;
+    private View sendBtn;
+    private View lockBtn;
+    private ImageView lockIcon;
     private Button dlBtn;
     private ProgressBar progress;
-    private LlamaBridge bridge;
+    private Button chooseBtn;
+    private FindBar findBar;
+
+    private ChatEngine engine;
+    private ChatRunner runner;
     private boolean modelReady = false;
     private boolean busy = false;
-    private Updater updater;
-    private Button installUpdateBtn;
-    private File pendingUpdateApk;
-    // Launch update pop-up state: shown at most once per launch,
-    // and held back while the onboarding flow is in front.
-    private boolean updatePromptShown = false;
     private boolean onboardingShowing = false;
-    private String pendingPromptName;
-    private String pendingPromptNotes;
+    private boolean loadStarted = false;
     private ModelEntry selected;
     private final List<ModelEntry> models = new ArrayList<>();
-    private Button chooseBtn;
-    private static final int REQ_ONBOARDING = 7;
+
     private volatile boolean animating = false;
     private boolean animRunning = false;
     private int animDots = 0;
 
-    private void runUpdateCheck() {
-        updater = new Updater(this, new Updater.Callback() {
-            @Override public void onStatus(String msg) { setStatus(msg); }
-            @Override public void onUpToDate() {
-                diag("update check: up to date");
-            }
-            @Override public void onUpdateReady(File apk, String versionName) {
-                diag("update ready: " + versionName + " at " + apk.getAbsolutePath());
-                pendingUpdateApk = apk;
-                installUpdateBtn.setText("Install update " + versionName);
-                installUpdateBtn.setVisibility(View.VISIBLE);
-                setStatus("Update " + versionName + " downloaded. Tap Install update.");
-            }
-        });
-        updater.check();
-    }
+    private final android.os.Handler poller =
+        new android.os.Handler(android.os.Looper.getMainLooper());
 
-    // The launch check: info only, no download. An available
-    // update announces itself in a pop-up (UpdatePrompt); "Update
-    // now" there runs runUpdateCheck(), the same full flow as the
-    // menu item. Up to date and failures stay silent here: both
-    // land in the diagnostics log and nowhere else.
-    private void runAutoUpdateCheck() {
-        Updater info = new Updater(this, new Updater.Callback() {
-            @Override public void onStatus(String msg) { }
-            @Override public void onUpdateReady(File apk, String versionName) { }
-            @Override public void onUpToDate() { }
-        });
-        info.fetchInfo(new Updater.InfoCallback() {
-            @Override public void onInfo(boolean available, String versionName, String notes) {
-                if (!available) {
-                    diag("update check: up to date");
-                    return;
-                }
-                diag("update available: " + versionName);
-                pendingPromptName = versionName;
-                pendingPromptNotes = notes;
-                showPendingUpdatePrompt();
-            }
-            @Override public void onInfoError(String error) {
-                diag("update check failed: " + error);
-            }
-        });
-    }
+    // ---- Diagnostics ---------------------------------------------
 
-    // Show the held pop-up once this launch, and only while the
-    // chat home is the screen in front. While onboarding is up,
-    // the prompt waits in the pending fields and
-    // onActivityResult calls this again.
-    private void showPendingUpdatePrompt() {
-        if (updatePromptShown || pendingPromptName == null) return;
-        if (onboardingShowing || isFinishing()) return;
-        updatePromptShown = true;
-        final String name = pendingPromptName;
-        final String notes = pendingPromptNotes == null ? "" : pendingPromptNotes;
-        pendingPromptName = null;
-        pendingPromptNotes = null;
-        UpdatePrompt.show(this, name, notes,
-            () -> {
-                diag("update pop-up: update now for " + name);
-                runUpdateCheck();
-            },
-            () -> diag("update pop-up: later for " + name));
-    }
-
-    // Diagnostics: every step and failure lands in diag.log on the
-    // phone (written by the Rust core). The Share debug log menu
-    // item sends it wherever David picks. The native bridge keeps
-    // last-step.txt current, including a CRASH note if the engine
-    // itself dies.
-    private File diagFile() { return new File(getFilesDir(), "diag.log"); }
     private File stepFile() { return new File(getFilesDir(), "last-step.txt"); }
 
     private void diag(String msg) {
@@ -148,57 +93,103 @@ public class MainActivity extends Activity {
         }
     }
 
-    // The chip names the current model, or its state when there is
-    // no model yet.
-    private void refreshChip() {
-        if (chip == null) return;
-        if (selected == null) {
-            chip.setText("No model");
-        } else if (modelReady) {
-            chip.setText(selected.title + " - on this phone");
-        } else {
-            chip.setText(selected.title);
+    // ---- Hosts for sheets and menus --------------------------------
+
+    private final ThinkingPopup.Host thinkingHost = new ThinkingPopup.Host() {
+        @Override public void onSwitchModel() { openPicker(); }
+    };
+
+    private final QuickMenu.Host quickHost = new QuickMenu.Host() {
+        @Override public void onFindInChat() {
+            if (findBar != null) findBar.show();
         }
-    }
+        @Override public void onOpenPermissions() {
+            PermissionsSheet.show(MainActivity.this,
+                MainActivity.this::refreshLockBtn);
+        }
+        @Override public void onOpenThinking() {
+            ThinkingPopup.show(MainActivity.this, thinkingHost);
+        }
+        @Override public void onOpenPicker() { openPicker(); }
+    };
 
-    // The overflow menu carries the utility actions that used to be
-    // stacked buttons on the face.
-    private void showMenu(View anchor) {
-        PopupMenu menu = new PopupMenu(this, anchor);
-        menu.getMenu().add(0, 1, 0, "Share debug log");
-        menu.getMenu().add(0, 2, 0, "Check for updates");
-        menu.getMenu().add(0, 3, 0,
-            "Auto pulse: " + (Core.nativePulseIsOn() ? "ON" : "OFF"));
-        menu.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 1: shareDebugLog(); return true;
-                case 2:
-                    setStatus("Checking for updates...");
-                    runUpdateCheck();
-                    return true;
-                case 3: togglePulse(); return true;
-                default: return false;
+    private final ModelPickerSheet.Callback pickerCallback =
+        new ModelPickerSheet.Callback() {
+            @Override public void onPick(ModelEntry e) {
+                UiSettings.pushRecent(MainActivity.this, e.fileName);
+                saveSelection(e.fileName);
+                selected = e;
+                if (runner != null) runner.setSelected(e);
+                refreshHeader();
+                if (!e.fileName.equals(engine.currentFile())) {
+                    loadStarted = true;
+                    setStatus("Model on phone (" + e.title + "). Loading it...");
+                    startEngineLoad();
+                }
             }
-        });
-        menu.show();
-    }
+            @Override public void onDownload(ModelEntry e) {
+                launchOnboarding(true);
+            }
+        };
 
-    private void shareDebugLog() {
-        String body = "Last step: " + readFile(stepFile()) + "\n\n" + readFile(diagFile());
-        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(android.content.Intent.EXTRA_SUBJECT, "AlphaAide debug log");
-        send.putExtra(android.content.Intent.EXTRA_TEXT, body);
-        startActivity(android.content.Intent.createChooser(send, "Send debug log"));
-    }
+    private final ChatRunner.RunnerUi runnerUi = new ChatRunner.RunnerUi() {
+        @Override public void onUserMessage(String text) {
+            chatLog.addUser(text);
+        }
+        @Override public void onReplyStart() {
+            busy = true;
+            refreshSendEnabled();
+            currentReply = chatLog.addAssistant();
+        }
+        @Override public void onReplyPiece(final String fullTextSoFar) {
+            runOnUiThread(() -> {
+                if (currentReply != null) {
+                    chatLog.setBubbleText(currentReply, fullTextSoFar);
+                    chatLog.scrollToBottom();
+                }
+            });
+        }
+        @Override public void onReplyDone(final String finalText,
+                                          final boolean ok,
+                                          final long durationMs) {
+            runOnUiThread(() -> {
+                busy = false;
+                stopThinkAnim();
+                if (currentReply != null) {
+                    chatLog.setBubbleText(currentReply, finalText);
+                }
+                long secs = Math.round(durationMs / 1000.0);
+                String finish = timeText(System.currentTimeMillis());
+                String title = selected != null ? selected.title : "Unknown model";
+                ChatLog.MetaInfo info = new ChatLog.MetaInfo();
+                info.timeLine = secs + "s - " + finish;
+                info.modelLine = title;
+                info.detail = title
+                    + "\nFinished " + finish
+                    + "\nTook " + secs + "s"
+                    + "\nContext window: 4,096 tokens"
+                    + "\nTokens used are not reported by the local engine.";
+                info.copyText = finalText;
+                chatLog.addMeta(info);
+                setStatus(READY_TEXT);
+                refreshSendEnabled();
+            });
+        }
+        @Override public void onPhase(final int phase) {
+            runOnUiThread(() -> {
+                if (phase == ChatRunner.PHASE_THINKING) {
+                    startThinkAnim();
+                } else if (phase == ChatRunner.PHASE_ANSWERING) {
+                    stopThinkAnim();
+                    setStatus("Answering...");
+                } else {
+                    stopThinkAnim();
+                }
+            });
+        }
+    };
 
-    private void togglePulse() {
-        boolean on = !Core.nativePulseIsOn();
-        Core.nativePulseSetOn(on);
-        diag("pulse switch set to " + on);
-        if (on) Core.nativePulse("pulse_on");
-        setStatus("Auto pulse: " + (on ? "ON" : "OFF"));
-    }
+    // ---- Lifecycle ---------------------------------------------------
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -216,6 +207,7 @@ public class MainActivity extends Activity {
             diag("previous run: " + lastStep);
         }
 
+        engine = App.get(this).engine();
         models.addAll(ModelCatalog.load(this));
 
         LinearLayout root = new LinearLayout(this);
@@ -224,33 +216,7 @@ public class MainActivity extends Activity {
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
         root.setPadding(pad, pad, pad, pad);
 
-        // Header row: only the overflow button, small and round at
-        // the right edge. The app name itself shows once, in the
-        // system app bar.
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.RIGHT);
-        TextView menuBtn = UiTheme.text(this, UiTheme.TEXT_GLYPH, UiTheme.COLOR_TEXT, true);
-        menuBtn.setText("\u2026");
-        menuBtn.setGravity(Gravity.CENTER);
-        menuBtn.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
-        int menuSize = UiTheme.dp(this, UiTheme.MENU_BTN);
-        menuBtn.setLayoutParams(new LinearLayout.LayoutParams(menuSize, menuSize));
-        menuBtn.setOnClickListener(v -> showMenu(v));
-        header.addView(menuBtn);
-        root.addView(header);
-
-        // Model chip under the title: names the brain or its state.
-        chip = UiTheme.text(this, UiTheme.TEXT_CHIP, UiTheme.COLOR_TEXT, false);
-        chip.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
-        int chipPad = UiTheme.dp(this, 8);
-        chip.setPadding(chipPad * 2, chipPad, chipPad * 2, chipPad);
-        LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        chipLp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
-        chip.setLayoutParams(chipLp);
-        root.addView(chip);
+        root.addView(buildHeader());
 
         status = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
@@ -268,16 +234,6 @@ public class MainActivity extends Activity {
         chooseBtn.setOnClickListener(v -> launchOnboarding(true));
         root.addView(chooseBtn);
 
-        installUpdateBtn = UiTheme.primaryButton(this, "Install update");
-        installUpdateBtn.setVisibility(View.GONE);
-        installUpdateBtn.setOnClickListener(v -> {
-            if (pendingUpdateApk != null && updater != null) {
-                diag("installing update from " + pendingUpdateApk.getAbsolutePath());
-                updater.install(pendingUpdateApk);
-            }
-        });
-        root.addView(installUpdateBtn);
-
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
         progress.setVisibility(View.GONE);
@@ -286,81 +242,289 @@ public class MainActivity extends Activity {
         root.addView(progress);
 
         chatLog = new ChatLog(this);
+        chatLog.setMetaListener(new ChatLog.MetaListener() {
+            @Override public void onSpeak() {
+                SlotActivity.open(MainActivity.this, "Speak reply", "Phase 6",
+                    "Reading a reply aloud arrives with voice output in Phase 6.");
+            }
+            @Override public void onDetails(String detail) {
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Reply details")
+                    .setMessage(detail)
+                    .setPositiveButton("Close", null)
+                    .show();
+            }
+        });
         root.addView(chatLog.view(), new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Composer: rounded field, accent send button.
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        input = new EditText(this);
-        input.setHint("Say something");
-        input.setTextColor(UiTheme.COLOR_TEXT);
-        input.setHintTextColor(UiTheme.COLOR_MUTED);
-        input.setTextSize(UiTheme.TEXT_BODY);
-        input.setBackground(UiTheme.roundedEdge(this, UiTheme.COLOR_SURFACE,
-            UiTheme.COLOR_EDGE, UiTheme.RADIUS_INPUT, false));
-        int inPad = UiTheme.dp(this, 14);
-        input.setPadding(inPad, inPad, inPad, inPad);
-        row.addView(input, new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        sendBtn = UiTheme.primaryButton(this, "Send");
-        sendBtn.setEnabled(false);
-        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        sendLp.setMargins(UiTheme.dp(this, UiTheme.GAP), 0, 0, 0);
-        sendBtn.setLayoutParams(sendLp);
-        row.addView(sendBtn);
-        root.addView(row);
+        findBar = new FindBar(this, chatLog);
+        root.addView(findBar.view());
+
+        root.addView(buildComposer());
 
         setContentView(root);
 
         if (lastStep.startsWith("CRASH")) {
-            setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log item in the menu sends me the details.");
+            setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log item in Settings sends me the details.");
         }
+
+        resolveSelection();
+        refreshHeader();
+        refreshLockBtn();
+        refreshSendEnabled();
+
+        // Reopen the stored thread when one was named; otherwise
+        // this is a fresh chat and the runner creates the thread
+        // on first send.
+        ChatStore.ThreadData thread = null;
+        String threadId = getIntent() != null
+            ? getIntent().getStringExtra(EXTRA_THREAD_ID) : null;
+        if (threadId != null && !threadId.isEmpty()) {
+            thread = ChatStore.load(this, threadId);
+        }
+        runner = new ChatRunner(this, engine, thread, selected, runnerUi);
+        if (thread != null) renderThread(thread);
+
         // A complete model on the phone, or a partial one to
         // resume, means the app goes straight to work. Anything
         // else is a first run: hand over to the onboarding flow.
-        resolveSelection();
-        refreshChip();
         if (hasCompleteModel() || hasPartialModel()) {
             enterFromState(false);
         } else {
             selected = null;
-            refreshChip();
+            if (runner != null) runner.setSelected(null);
+            refreshHeader();
             dlBtn.setVisibility(View.GONE);
             launchOnboarding(false);
         }
 
-        if (android.os.Build.VERSION.SDK_INT >= 33
-            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
-        }
-
         dlBtn.setOnClickListener(v -> startDownload());
-        sendBtn.setOnClickListener(v -> sendMessage());
-
-        diag("auto update check on start");
-        runAutoUpdateCheck();
-
-        Core.nativePulse("app_start");
-        startHeartbeat();
     }
 
-    // A thin alive-pulse on a named interval while the app is open.
-    // Core.nativePulse is a no-op while the switch is off.
-    private boolean heartbeatStarted = false;
-    private void startHeartbeat() {
-        if (heartbeatStarted) return;
-        heartbeatStarted = true;
-        status.postDelayed(new Runnable() {
-            @Override public void run() {
-                Core.nativePulse("pulse");
-                status.postDelayed(this, Core.nativeHeartbeatMs());
+    @Override
+    protected void onDestroy() {
+        // The engine lives in App now; destroying this screen does
+        // not free the loaded model.
+        stopThinkAnim();
+        poller.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    // ---- Header ------------------------------------------------------
+
+    private View iconButton(int resId, int tint, int bgColor,
+                            View.OnClickListener click) {
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER);
+        box.setBackground(UiTheme.pill(this, bgColor));
+        int s = UiTheme.dp(this, UiTheme.ICON_BTN);
+        box.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        box.addView(UiTheme.iconView(this, resId, UiTheme.ICON_GLYPH, tint));
+        if (click != null) box.setOnClickListener(click);
+        return box;
+    }
+
+    private View headerButton(int resId, View.OnClickListener click) {
+        View b = iconButton(resId, UiTheme.COLOR_TEXT,
+            UiTheme.COLOR_SURFACE, click);
+        LinearLayout.LayoutParams lp =
+            (LinearLayout.LayoutParams) b.getLayoutParams();
+        lp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private LinearLayout buildHeader() {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(this, 48)));
+
+        header.addView(iconButton(R.drawable.ic_menu, UiTheme.COLOR_TEXT,
+            UiTheme.COLOR_SURFACE, v -> finish()));
+
+        // Model name plus chevron: one click target for the picker.
+        LinearLayout modelBox = new LinearLayout(this);
+        modelBox.setOrientation(LinearLayout.HORIZONTAL);
+        modelBox.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams mblp = new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        mblp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+        modelBox.setLayoutParams(mblp);
+        modelName = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
+        modelName.setSingleLine(true);
+        modelName.setEllipsize(TextUtils.TruncateAt.END);
+        modelBox.addView(modelName);
+        modelBox.addView(UiTheme.iconView(this, R.drawable.ic_chev_down,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+        modelBox.setOnClickListener(v -> openPicker());
+        header.addView(modelBox);
+
+        // Thinking pill.
+        LinearLayout pillRow = new LinearLayout(this);
+        pillRow.setOrientation(LinearLayout.HORIZONTAL);
+        pillRow.setGravity(Gravity.CENTER);
+        pillRow.setBackground(UiTheme.pill(this, UiTheme.COLOR_ACCENT));
+        int ph = UiTheme.dp(this, 12);
+        int pv = UiTheme.dp(this, 6);
+        pillRow.setPadding(ph, pv, ph, pv);
+        pillRow.addView(UiTheme.iconView(this, R.drawable.ic_brain,
+            THINKING_ICON_DP, UiTheme.COLOR_ON_ACCENT));
+        TextView pillText = UiTheme.text(this, UiTheme.TEXT_CHIP,
+            UiTheme.COLOR_ON_ACCENT, true);
+        pillText.setText("Thinking");
+        LinearLayout.LayoutParams ptlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        ptlp.leftMargin = UiTheme.dp(this, 4);
+        pillText.setLayoutParams(ptlp);
+        pillRow.addView(pillText);
+        pillRow.setOnClickListener(v ->
+            ThinkingPopup.show(MainActivity.this, thinkingHost));
+        header.addView(pillRow);
+
+        header.addView(headerButton(R.drawable.ic_folder, v ->
+            SlotActivity.open(this, "Chat files", "Phase 5",
+                "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
+        header.addView(headerButton(R.drawable.ic_github, v ->
+            SlotActivity.open(this, "GitHub", "Phase 11",
+                "The GitHub connector arrives in Phase 11. This button is its home, and it does nothing until then.")));
+        header.addView(headerButton(R.drawable.ic_dots_v, v ->
+            QuickMenu.show(MainActivity.this, quickHost)));
+
+        return header;
+    }
+
+    private void refreshHeader() {
+        if (modelName == null) return;
+        modelName.setText(selected == null ? "No model" : selected.title);
+    }
+
+    private void openPicker() {
+        ModelPickerSheet.show(this, models,
+            selected == null ? "" : selected.fileName, pickerCallback);
+    }
+
+    // ---- Composer ------------------------------------------------------
+
+    private LinearLayout buildComposer() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(UiTheme.rounded(this, UiTheme.COLOR_SURFACE,
+            UiTheme.RADIUS_INPUT));
+        int barPad = UiTheme.dp(this, 6);
+        bar.setPadding(barPad, barPad, barPad, barPad);
+
+        View plusBtn = iconButton(R.drawable.ic_plus, UiTheme.COLOR_ON_ACCENT,
+            UiTheme.COLOR_ACCENT, v ->
+                PlusSheet.show(MainActivity.this, selected != null,
+                    input.getText().toString()));
+        bar.addView(plusBtn);
+
+        // Lock button: its face follows the permission rung.
+        lockBtn = new LinearLayout(this);
+        ((LinearLayout) lockBtn).setGravity(Gravity.CENTER);
+        int lockSize = UiTheme.dp(this, UiTheme.ICON_BTN);
+        LinearLayout.LayoutParams lockLp = new LinearLayout.LayoutParams(
+            lockSize, lockSize);
+        lockLp.leftMargin = UiTheme.dp(this, 4);
+        lockBtn.setLayoutParams(lockLp);
+        lockIcon = new ImageView(this);
+        int glyph = UiTheme.dp(this, UiTheme.ICON_GLYPH);
+        lockIcon.setLayoutParams(new LinearLayout.LayoutParams(glyph, glyph));
+        ((LinearLayout) lockBtn).addView(lockIcon);
+        lockBtn.setOnClickListener(v ->
+            PermissionsSheet.show(MainActivity.this, this::refreshLockBtn));
+        bar.addView(lockBtn);
+
+        input = new EditText(this);
+        input.setHint("Message...");
+        input.setTextColor(UiTheme.COLOR_TEXT);
+        input.setHintTextColor(UiTheme.COLOR_MUTED);
+        input.setTextSize(UiTheme.TEXT_BODY);
+        input.setBackground(null);
+        input.setPadding(UiTheme.dp(this, 8), 0, 0, 0);
+        bar.addView(input, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        View micBtn = iconButton(R.drawable.ic_mic, UiTheme.COLOR_MUTED,
+            UiTheme.COLOR_SURFACE, v ->
+                SlotActivity.open(this, "Voice input", "Phase 13",
+                    "Voice input and speech arrive in Phase 13. The Auto send switch in the + sheet is already saved and waiting for it."));
+        bar.addView(micBtn);
+
+        sendBtn = iconButton(R.drawable.ic_arrow_up, UiTheme.COLOR_ON_ACCENT,
+            UiTheme.COLOR_ACCENT, v -> sendMessage());
+        sendBtn.setEnabled(false);
+        bar.addView(sendBtn);
+
+        return bar;
+    }
+
+    private void refreshLockBtn() {
+        if (lockBtn == null || lockIcon == null) return;
+        int rung = UiSettings.rung(this);
+        if (rung == UiSettings.RUNG_FULL_ACCESS) {
+            lockBtn.setBackground(UiTheme.pill(this, UiTheme.COLOR_USER_BUBBLE));
+            lockIcon.setImageResource(R.drawable.ic_lock_open);
+            lockIcon.setColorFilter(UiTheme.COLOR_WARNING);
+        } else if (rung == UiSettings.RUNG_FULL_AUTO) {
+            lockBtn.setBackground(UiTheme.pill(this, UiTheme.COLOR_EDGE));
+            lockIcon.setImageResource(R.drawable.ic_bolt);
+            lockIcon.setColorFilter(UiTheme.COLOR_ACCENT);
+        } else {
+            lockBtn.setBackground(UiTheme.pill(this, UiTheme.COLOR_EDGE));
+            lockIcon.setImageResource(R.drawable.ic_lock);
+            lockIcon.setColorFilter(UiTheme.COLOR_MUTED);
+        }
+    }
+
+    private void refreshSendEnabled() {
+        if (sendBtn == null) return;
+        boolean enabled = modelReady && !busy;
+        sendBtn.setEnabled(enabled);
+        sendBtn.setAlpha(enabled ? 1f : 0.5f);
+    }
+
+    // ---- Threads -------------------------------------------------------
+
+    private static String timeText(long ms) {
+        return new SimpleDateFormat("h:mm a", Locale.US).format(new Date(ms));
+    }
+
+    private String modelTitleFor(String fileName) {
+        if (fileName != null) {
+            for (ModelEntry e : models) {
+                if (e.fileName.equals(fileName)) return e.title;
             }
-        }, Core.nativeHeartbeatMs());
+        }
+        return "Unknown model";
     }
+
+    private void renderThread(ChatStore.ThreadData thread) {
+        for (ChatStore.Msg m : thread.messages) {
+            if (m == null) continue;
+            if (ChatRunner.ROLE_USER.equals(m.role)) {
+                chatLog.addUser(m.text);
+            } else {
+                TextView v = chatLog.addAssistant();
+                chatLog.setBubbleText(v, m.text);
+                String title = modelTitleFor(thread.modelFile);
+                String time = timeText(m.tsMs);
+                ChatLog.MetaInfo info = new ChatLog.MetaInfo();
+                info.timeLine = time;
+                info.modelLine = title;
+                info.detail = title + "\nFinished " + time;
+                info.copyText = m.text;
+                chatLog.addMeta(info);
+            }
+        }
+    }
+
+    // ---- Selection and entry state --------------------------------------
 
     private File modelFile() {
         return new File(getFilesDir(),
@@ -385,10 +549,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Entry state resolution. Used on first create and again when
-    // the onboarding flow returns: a complete model loads, a
-    // partial one resumes, and anything else leaves the chat home
-    // in no-model mode with the Choose a model button showing.
+    private void saveSelection(String fileName) {
+        getPreferences(MODE_PRIVATE).edit()
+            .putString("model_file", fileName).apply();
+    }
+
     private boolean hasCompleteModel() {
         if (selected == null) return false;
         File model = modelFile();
@@ -401,15 +566,20 @@ public class MainActivity extends Activity {
         return part.exists() && part.length() > 0;
     }
 
+    // Entry state resolution. Used on first create and again when
+    // the onboarding flow returns: a complete model loads, a
+    // partial one resumes, and anything else leaves the chat in
+    // no-model mode with the Choose a model button showing.
     private void enterFromState(boolean afterOnboarding) {
         resolveSelection();
-        refreshChip();
+        if (runner != null) runner.setSelected(selected);
+        refreshHeader();
         if (hasCompleteModel()) {
             dlBtn.setVisibility(View.GONE);
             chooseBtn.setVisibility(View.GONE);
             setStatus("Model on phone (" + selected.title + "). Loading it...");
             loadStarted = true;
-            loadModel();
+            startEngineLoad();
         } else if (hasPartialModel()) {
             File part = new File(getFilesDir(), selected.fileName + ".part");
             dlBtn.setText("Resume download");
@@ -421,7 +591,8 @@ public class MainActivity extends Activity {
         } else {
             dlBtn.setVisibility(View.GONE);
             selected = null;
-            refreshChip();
+            if (runner != null) runner.setSelected(null);
+            refreshHeader();
             chooseBtn.setVisibility(View.VISIBLE);
             if (afterOnboarding) {
                 setStatus("No model loaded. Everything else still works. Tap Choose a model whenever you are ready.");
@@ -442,7 +613,6 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_ONBOARDING) {
             onboardingShowing = false;
             enterFromState(true);
-            showPendingUpdatePrompt();
         }
     }
 
@@ -450,8 +620,7 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> status.setText(s));
     }
 
-    private final android.os.Handler poller = new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean loadStarted = false;
+    // ---- Download ---------------------------------------------------------
 
     private void startDownload() {
         String fn = modelFile().getName();
@@ -489,7 +658,7 @@ public class MainActivity extends Activity {
                     progress.setVisibility(View.GONE);
                     dlBtn.setVisibility(View.GONE);
                     setStatus("Download done. Loading the model...");
-                    if (!loadStarted) { loadStarted = true; loadModel(); }
+                    if (!loadStarted) { loadStarted = true; startEngineLoad(); }
                     break;
                 case "failed":
                     diag("service reports FAILED: " + DownloadService.detail);
@@ -504,26 +673,19 @@ public class MainActivity extends Activity {
         }, 600);
     }
 
-    private void loadModel() {
-        diag("load start");
-        new Thread(() -> {
-            try {
-                bridge = new LlamaBridge();
-                bridge.nativeSetDiagPath(stepFile().getAbsolutePath());
-                boolean ok = bridge.nativeLoad(modelFile().getAbsolutePath(), 4096, 4);
-                diag("load result ok=" + ok);
-                modelReady = ok;
-                Core.nativePulse(ok ? "load_ok" : "load_error");
-                setStatus(ok ? "Ready. The brain is on this phone now. Say hello."
-                             : "Model failed to load.");
-                runOnUiThread(() -> { refreshChip(); sendBtn.setEnabled(ok); });
-            } catch (Throwable t) {
-                diag("load ERROR: " + t);
-                Core.nativePulse("load_error");
-                setStatus("Load error: " + t.getMessage());
-            }
-        }).start();
+    // ---- Model load through the engine -------------------------------------
+
+    private void startEngineLoad() {
+        if (selected == null) return;
+        engine.loadModel(this, selected, ok -> runOnUiThread(() -> {
+            modelReady = ok;
+            refreshHeader();
+            refreshSendEnabled();
+            setStatus(ok ? READY_TEXT : "Model failed to load.");
+        }));
     }
+
+    // ---- Thinking animation ---------------------------------------------------
 
     // The thinking animation: animated dots in the status line
     // while the model is inside its think block (or has not
@@ -549,56 +711,13 @@ public class MainActivity extends Activity {
 
     private void stopThinkAnim() { animating = false; }
 
-    private void renderReply(StringBuilder visible) {
-        if (currentReply != null) currentReply.setText(visible.toString());
-        chatLog.scrollToBottom();
-    }
+    // ---- Send ---------------------------------------------------------------------
 
     private void sendMessage() {
-        if (!modelReady || busy) return;
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
-        input.setText("");
-        busy = true;
-        sendBtn.setEnabled(false);
-        chatLog.addUser(text);
-        currentReply = chatLog.addAssistant();
-
-        StringBuilder visible = new StringBuilder();
-        java.util.concurrent.atomic.AtomicBoolean firstVisible = new java.util.concurrent.atomic.AtomicBoolean(false);
-        bridge.setTokenListener(piece -> {
-            if (!piece.isEmpty()) {
-                visible.append(piece);
-                if (firstVisible.compareAndSet(false, true)) {
-                    stopThinkAnim();
-                    runOnUiThread(() -> setStatus("Answering..."));
-                }
-                runOnUiThread(() -> renderReply(visible));
-            }
-        });
-        startThinkAnim();
-        new Thread(() -> {
-            diag("generate start, chars=" + text.length());
-            boolean ok = bridge.nativeGenerate(
-                text.getBytes(StandardCharsets.UTF_8), Core.nativeMaxTokens());
-            diag("generate result ok=" + ok + ", thought=" + Core.nativeLastGenerateThought());
-            Core.nativePulse(ok ? "generate_ok" : "generate_error");
-            runOnUiThread(() -> {
-                stopThinkAnim();
-                renderReply(visible);
-                if (!ok && currentReply != null) currentReply.append("\n[generation failed]");
-                setStatus("Ready. The brain is on this phone now. Say hello.");
-                sendBtn.setEnabled(true);
-            });
-            busy = false;
-        }).start();
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (bridge != null) {
-            try { bridge.nativeFree(); } catch (Throwable ignored) {}
+        if (runner != null && runner.send(text)) {
+            input.setText("");
         }
     }
 }

@@ -1,0 +1,38 @@
+package net.itak.phoneagent;
+
+/**
+ * The provider layer: one model source the chat engine can load
+ * and generate from. Implementations run their native work off
+ * the UI thread inside load and generate, so callbacks may arrive
+ * on a background thread; callers that touch views must hop back
+ * to the UI thread themselves.
+ */
+public interface Provider {
+
+    interface LoadCallback {
+        void onLoaded(boolean ok);
+    }
+
+    interface GenListener {
+        void onPiece(String piece);
+        void onDone(boolean ok);
+    }
+
+    /** Stable provider id, e.g. "local". */
+    String id();
+
+    /** Human name of what this provider serves. */
+    String title();
+
+    /** True once a model is loaded and ready to generate. */
+    boolean isReady();
+
+    /** Loads the model off the UI thread; cb fires when done. */
+    void load(LoadCallback cb);
+
+    /** Generates a reply off the UI thread, streaming pieces. */
+    void generate(String userText, GenListener l);
+
+    /** Frees the loaded model session, if any. */
+    void release();
+}

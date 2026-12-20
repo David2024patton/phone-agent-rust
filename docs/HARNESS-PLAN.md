@@ -1187,6 +1187,22 @@ guide carries them as an autopsy report, not as a citation.
   back on a later one). At most one pop-up per launch, and a
   failed check stays silent in the diagnostics log: no pop-up,
   no error box.
+- **The AndroidHarness face is the target, 100 percent**
+  (David's order, 2026-12-20): the AndroidHarness UI is
+  replicated in full, inside and out: the screens and flows
+  on the surface, and the internal shape underneath them,
+  rebuilt in our Rust and Java. David edits it into his own
+  after it stands. 0.10.0 (versionCode 16) is that skeleton
+  standing: HomeActivity is the launcher home, MainActivity
+  is the one-thread chat screen, and Settings, Providers,
+  and Guide are real screens. Wired real in 0.10.0: local
+  chat, conversation persistence with the Chats list, model
+  library with switching and favourites, the permissions
+  rung setting saving, the Auto send setting, Find in chat,
+  settings search, the launch update pop-up, and the
+  telemetry toggles. Everything else is a labeled slot
+  naming the phase that will fill it, never a fake working
+  control.
 
 ### Open (David's calls, with the trade in one line each)
 

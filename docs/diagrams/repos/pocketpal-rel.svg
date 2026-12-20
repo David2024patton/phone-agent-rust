@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700">
+<rect x="0" y="0" width="960" height="700" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">POCKETPAL AI: WHO CALLS WHOM</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">A hub with a lock on it: ModelStore builds the one engine, and every generation takes the single</text>
+<text x="480" y="74" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">lease on it.</text>
+<rect x="14" y="100" width="288" height="64" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="158.0" y="124" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">screens/ + components/</text>
+<text x="158.0" y="145" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">ChatScreen, ModelsScreen, ChatView</text>
+<rect x="336" y="100" width="288" height="64" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="480.0" y="124" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">hooks/useChatSession</text>
+<text x="480.0" y="145" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">drives the chat turn</text>
+<rect x="658" y="100" width="288" height="64" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="802.0" y="124" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">store/ singletons (16)</text>
+<text x="802.0" y="145" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">ChatSessionStore, PalStore, ServerStore...</text>
+<rect x="14" y="192" width="288" height="64" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="158.0" y="216" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/agent: runAgent</text>
+<text x="158.0" y="237" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">store-free; the engine is injected</text>
+<rect x="336" y="192" width="288" height="64" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="480.0" y="216" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">store/ModelStore</text>
+<text x="480.0" y="237" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">THE HUB: owns the one engine slot</text>
+<rect x="658" y="192" width="288" height="64" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="802.0" y="216" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">store/HFStore + api/hf</text>
+<text x="802.0" y="237" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the Hugging Face catalog door</text>
+<rect x="14" y="284" width="288" height="64" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="158.0" y="308" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/completionEngines</text>
+<text x="158.0" y="329" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">two classes, one CompletionEngine interface</text>
+<rect x="336" y="284" width="288" height="64" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="480.0" y="305" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">store/generationLease</text>
+<text x="480.0" y="322.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">one generation at a time, first come first</text>
+<text x="480.0" y="336.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">served</text>
+<rect x="658" y="284" width="288" height="64" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="802.0" y="308" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">repositories/</text>
+<text x="802.0" y="329" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">ChatSessionRepository, PalRepository</text>
+<rect x="14" y="376" width="288" height="64" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="158.0" y="400" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">llama.rn (native)</text>
+<text x="158.0" y="421" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">LocalCompletionEngine, fully in-process</text>
+<rect x="336" y="376" width="288" height="64" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="480.0" y="400" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/openai</text>
+<text x="480.0" y="421" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the OpenAI-style client</text>
+<rect x="658" y="376" width="288" height="64" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="802.0" y="400" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/downloads</text>
+<text x="802.0" y="421" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">DownloadManager over RNFS</text>
+<rect x="14" y="468" width="288" height="64" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="158.0" y="489" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">remote servers (user&#x27;s)</text>
+<text x="158.0" y="506.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">OpenAI-style doors + llama.cpp router</text>
+<text x="158.0" y="520.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">servers</text>
+<rect x="336" y="468" width="288" height="64" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="480.0" y="492" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/localApiServer</text>
+<text x="480.0" y="513" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the phone as a server, TCP 127.0.0.1:8080</text>
+<rect x="658" y="468" width="288" height="64" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="802.0" y="492" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">on-device files (RNFS)</text>
+<text x="802.0" y="513" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">models/ folder: the GGUF files themselves</text>
+<rect x="14" y="560" width="288" height="64" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="158.0" y="584" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">database/ (WatermelonDB)</text>
+<text x="158.0" y="605" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">SQLite: sessions, messages, pals</text>
+<rect x="336" y="560" width="288" height="64" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="480.0" y="584" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/memory</text>
+<text x="480.0" y="605" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">a RAM fit checker, not a memory store</text>
+<rect x="658" y="560" width="288" height="64" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="802.0" y="584" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/llamaServer (client)</text>
+<text x="802.0" y="605" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">client for a REMOTE llama.cpp server</text>
+<line x1="302" y1="132" x2="336" y2="132" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="132" x2="327.6812785923078" y2="135.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="132" x2="327.6812785923078" y2="128.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="289.04" y="114.64" width="59.92" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="128.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">the hook</text>
+<line x1="158" y1="100" x2="158" y2="94" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="94" x2="794" y2="94" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="94" x2="794" y2="100" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="100" x2="790.5650510715291" y2="91.68127859230783" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="100" x2="797.4349489284709" y2="91.68127859230783" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="288.92" y="78.64" width="222.16" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="400" y="92.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">screens import the stores directly</text>
+<line x1="641" y1="94" x2="641" y2="206" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="641" y1="206" x2="624" y2="206" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="206" x2="632.3187214076921" y2="202.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="206" x2="632.3187214076921" y2="209.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="592.32" y="108.64" width="97.36" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="641" y="122.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">modelStore too</text>
+<line x1="480" y1="164" x2="480" y2="192" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="192" x2="476.565051071529" y2="183.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="192" x2="483.434948928471" y2="183.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="491.72" y="168.64" width="128.56" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="556" y="182.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">acquireGeneration()</text>
+<line x1="400" y1="164" x2="400" y2="178" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="400" y1="178" x2="158" y2="178" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="178" x2="158" y2="192" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="192" x2="154.565051071529" y2="183.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="192" x2="161.434948928471" y2="183.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="196.0" y="162.64" width="166.0" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="279" y="176.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">runAgent(engine, talents)</text>
+<line x1="158" y1="256" x2="158" y2="284" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="284" x2="154.565051071529" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="284" x2="161.434948928471" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="85.72" y="262.64" width="128.56" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="150" y="276.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">engine.completion()</text>
+<line x1="400" y1="256" x2="400" y2="270" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="400" y1="270" x2="200" y2="270" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="270" x2="200" y2="284" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="284" x2="196.565051071529" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="284" x2="203.434948928471" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="216.39999999999998" y="252.64" width="197.20000000000002" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="315" y="266.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">constructs both engine classes</text>
+<line x1="520" y1="256" x2="520" y2="284" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="520" y1="284" x2="516.5650510715291" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="520" y1="284" x2="523.4349489284709" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="406.36" y="260.64" width="147.28" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="480" y="274.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">lease wraps the engine</text>
+<line x1="158" y1="348" x2="158" y2="376" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="376" x2="154.565051071529" y2="367.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="376" x2="161.434948928471" y2="367.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="163.24" y="352.64" width="153.52" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="240" y="366.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">LlamaContext.completion</text>
+<line x1="336" y1="230" x2="319" y2="230" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="230" x2="319" y2="408" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="408" x2="302" y2="408" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="302" y1="408" x2="310.3187214076922" y2="404.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="302" y1="408" x2="310.3187214076922" y2="411.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="256.92" y="392.64" width="66.16" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="290" y="406.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">initLlama</text>
+<line x1="302" y1="316" x2="336" y2="316" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="316" x2="327.6812785923078" y2="319.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="316" x2="327.6812785923078" y2="312.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="273.44" y="298.64" width="91.12" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="312.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">OpenAI engine</text>
+<line x1="480" y1="440" x2="480" y2="454" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="454" x2="158" y2="454" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="454" x2="158" y2="468" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="468" x2="154.565051071529" y2="459.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="468" x2="161.434948928471" y2="459.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="236.0" y="438.64" width="166.0" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="452.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">POST /v1/chat/completions</text>
+<line x1="624" y1="224" x2="658" y2="224" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="224" x2="649.6812785923079" y2="227.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="224" x2="649.6812785923079" y2="220.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="589.2" y="206.64" width="103.60000000000001" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="641" y="220.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">fetchModelFiles</text>
+<line x1="624" y1="246" x2="633" y2="246" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="633" y1="246" x2="633" y2="408" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="633" y1="408" x2="658" y2="408" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="408" x2="649.6812785923079" y2="411.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="408" x2="649.6812785923079" y2="404.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="587.44" y="410.64" width="91.12" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="633" y="424.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">startDownload</text>
+<line x1="794" y1="440" x2="794" y2="468" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="468" x2="790.5650510715291" y2="459.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="468" x2="797.4349489284709" y2="459.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="792.6" y="444.64" width="134.8" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="860" y="458.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">writes the GGUF file</text>
+<line x1="658" y1="132" x2="649" y2="132" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="649" y1="132" x2="649" y2="316" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="649" y1="316" x2="658" y2="316" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="316" x2="649.6812785923079" y2="319.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="316" x2="649.6812785923079" y2="312.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="606.56" y="290.64" width="84.88" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="649" y="304.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">repositories</text>
+<line x1="794" y1="348" x2="794" y2="362" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="362" x2="311" y2="362" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="311" y1="362" x2="311" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="311" y1="592" x2="302" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="302" y1="592" x2="310.3187214076922" y2="588.5650510715291" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="302" y1="592" x2="310.3187214076922" y2="595.4349489284709" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="470.12" y="346.64" width="159.76" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="550" y="360.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">WatermelonDB collections</text>
+<line x1="360" y1="468" x2="360" y2="454" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="360" y1="454" x2="319" y2="454" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="454" x2="319" y2="316" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="316" x2="336" y2="316" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="316" x2="327.6812785923078" y2="319.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="316" x2="327.6812785923078" y2="312.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="239.12" y="372.64" width="159.76" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="386.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">lease.engine, local only</text>
+<line x1="624" y1="240" x2="653" y2="240" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="653" y1="240" x2="653" y2="576" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="653" y1="576" x2="658" y2="576" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="576" x2="649.6812785923079" y2="579.4349489284709" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="576" x2="649.6812785923079" y2="572.5650510715291" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="545.04" y="254.64" width="215.92000000000002" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="653" y="268.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">ServerStore + RouterStore call it</text>
+<line x1="624" y1="214" x2="645" y2="214" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="645" y1="214" x2="645" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="645" y1="592" x2="658" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="592" x2="649.6812785923079" y2="595.4349489284709" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="592" x2="649.6812785923079" y2="588.5650510715291" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="571.36" y="542.64" width="147.28" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="645" y="556.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">checkNow: will it fit?</text>
+<text x="480" y="686" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#37485a">Not drawn: services/memory imports modelStore back, a real cycle; and api/llamaServer never starts a server, it only calls one.</text>
+</svg>

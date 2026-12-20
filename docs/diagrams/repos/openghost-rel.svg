@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 770" width="960" height="770">
+<rect x="0" y="0" width="960" height="770" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">OPENGHOST: WHO CALLS WHOM</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">A flat web with two choke points: load order in the page, and one bridge object between the page and</text>
+<text x="480" y="74" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">the main process.</text>
+<text x="14" y="88" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" font-weight="700" text-anchor="start" fill="#5b7186">RENDERER (the page): no imports, files meet as globals on window</text>
+<rect x="14" y="104" width="288" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="158.0" y="128" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">index.html</text>
+<text x="158.0" y="149" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">loads about 145 scripts in order</text>
+<rect x="336" y="104" width="288" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="480.0" y="128" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">script.js</text>
+<text x="480.0" y="149" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">UI wiring only, runs near last</text>
+<rect x="658" y="104" width="288" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="802.0" y="128" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">chat.js</text>
+<text x="802.0" y="149" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">THE agent hub, 6,650 lines</text>
+<rect x="14" y="196" width="288" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="158.0" y="220" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent-prompt.js</text>
+<text x="158.0" y="241" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">builds the prompt</text>
+<rect x="336" y="196" width="288" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="480.0" y="220" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent-plan.js</text>
+<text x="480.0" y="241" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">a pure state machine, calls nobody</text>
+<rect x="658" y="196" width="288" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="802.0" y="220" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent-tools.js</text>
+<text x="802.0" y="241" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">tool schemas, run, needsApproval</text>
+<rect x="14" y="288" width="288" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="158.0" y="312" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.166666666666668" font-weight="700" text-anchor="middle" fill="#1f2937">approval-card.js + ask-card.js</text>
+<text x="158.0" y="333" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">chat.js renders them and awaits the choice</text>
+<rect x="336" y="288" width="288" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="480.0" y="312" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">providers.js</text>
+<text x="480.0" y="333" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">every model call starts here</text>
+<rect x="658" y="288" width="288" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="802.0" y="312" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">deepseek.js</text>
+<text x="802.0" y="333" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the one direct fetch from the page</text>
+<rect x="14" y="380" width="288" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="158.0" y="404" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.178571428571425" font-weight="700" text-anchor="middle" fill="#1f2937">markdown.js + stream-view.js</text>
+<text x="158.0" y="425" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">answer rendering</text>
+<rect x="336" y="380" width="288" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="480.0" y="404" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">diagram.js</text>
+<text x="480.0" y="425" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the drawing engine, 7,848 lines</text>
+<rect x="658" y="380" width="288" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="802.0" y="404" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">memory.js + library.js</text>
+<text x="802.0" y="425" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">both persist through ChatStore</text>
+<rect x="336" y="472" width="288" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="480.0" y="493" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">chat-store.js</text>
+<text x="480.0" y="510.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">19 lines: IPC store, or localStorage off</text>
+<text x="480.0" y="524.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">Electron</text>
+<rect x="336" y="564" width="288" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="480.0" y="585" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">desktop/preload.js</text>
+<text x="480.0" y="602.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">contextBridge: window.openghost, the only</text>
+<text x="480.0" y="616.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">door</text>
+<rect x="330" y="634" width="300" height="17" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.95"/>
+<text x="480" y="647" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#5b7186">MAIN PROCESS (desktop/): one hub in main.js</text>
+<rect x="14" y="656" width="288" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="158.0" y="677" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">desktop/main.js</text>
+<text x="158.0" y="694.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">requires about 20 modules, every ipcMain</text>
+<text x="158.0" y="708.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">channel</text>
+<rect x="336" y="656" width="288" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="480.0" y="677" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">desktop/llm.js</text>
+<text x="480.0" y="694.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the ENGINES map: openai, anthropic,</text>
+<text x="480.0" y="708.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">copilot...</text>
+<rect x="658" y="656" width="288" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="802.0" y="680" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">desktop/tools.js</text>
+<text x="802.0" y="701" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">Tools.runTool does the real work</text>
+<line x1="158" y1="162" x2="158" y2="170" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="170" x2="794" y2="170" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="170" x2="794" y2="162" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="162" x2="797.4349489284709" y2="170.31872140769218" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="162" x2="790.5650510715291" y2="170.31872140769218" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="132.68" y="154.64" width="234.64000000000001" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="250" y="168.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">script order is the dependency order</text>
+<line x1="624" y1="133" x2="658" y2="133" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="133" x2="649.6812785923079" y2="136.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="133" x2="649.6812785923079" y2="129.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="589.2" y="115.64" width="103.60000000000001" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="641" y="129.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">new Chat({...})</text>
+<line x1="336" y1="140" x2="319" y2="140" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="140" x2="319" y2="501" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="501" x2="336" y2="501" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="501" x2="327.6812785923078" y2="504.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="501" x2="327.6812785923078" y2="497.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="245.36" y="252.64" width="147.28" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="266.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">new Library(ChatStore)</text>
+<line x1="680" y1="162" x2="280" y2="196" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="280" y1="196" x2="287.9979102971348" y2="191.87284227597428" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="280" y1="196" x2="288.57975348936174" y2="198.71805630217352" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="730" y1="162" x2="540" y2="196" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="540" y1="196" x2="547.5835817837279" y2="191.15342519612983" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="540" y1="196" x2="548.7937091560176" y2="197.91590168833676" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="162" x2="794" y2="196" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="196" x2="790.5650510715291" y2="187.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="196" x2="797.4349489284709" y2="187.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="745.32" y="169.64" width="97.36" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="794" y="183.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">AgentTools.run</text>
+<line x1="700" y1="162" x2="700" y2="182" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="700" y1="182" x2="7" y2="182" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="7" y1="182" x2="7" y2="317" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="7" y1="317" x2="14" y2="317" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="14" y1="317" x2="5.681278592307828" y2="320.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="14" y1="317" x2="5.681278592307828" y2="313.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="396.44" y="166.64" width="247.12" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="520" y="180.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">chat.js renders ApprovalCard + AskCard</text>
+<line x1="658" y1="145" x2="641" y2="145" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="641" y1="145" x2="641" y2="317" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="641" y1="317" x2="624" y2="317" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="317" x2="632.3187214076921" y2="313.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="317" x2="632.3187214076921" y2="320.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="551.76" y="360.64" width="178.48000000000002" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="641" y="374.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">Providers.stream / complete</text>
+<line x1="624" y1="317" x2="658" y2="317" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="317" x2="649.6812785923079" y2="320.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="317" x2="649.6812785923079" y2="313.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="595.44" y="299.64" width="91.12" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="641" y="313.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">deepseek only</text>
+<line x1="336" y1="330" x2="319" y2="330" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="330" x2="319" y2="593" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="593" x2="336" y2="593" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="593" x2="327.6812785923078" y2="596.4349489284709" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="593" x2="327.6812785923078" y2="589.5650510715291" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="251.6" y="450.64" width="134.8" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="464.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">window.openghost.llm</text>
+<line x1="794" y1="254" x2="794" y2="262" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="262" x2="653" y2="262" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="653" y1="262" x2="653" y2="593" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="653" y1="593" x2="624" y2="593" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="593" x2="632.3187214076921" y2="589.5650510715291" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="593" x2="632.3187214076921" y2="596.4349489284709" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="579.36" y="450.64" width="147.28" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="653" y="464.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">window.openghost.tools</text>
+<line x1="794" y1="438" x2="794" y2="446" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="446" x2="480" y2="446" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="446" x2="480" y2="472" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="472" x2="476.565051071529" y2="463.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="472" x2="483.434948928471" y2="463.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="582.08" y="430.64" width="109.84" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="637" y="444.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">write(KEY, data)</text>
+<line x1="480" y1="530" x2="480" y2="564" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="564" x2="476.565051071529" y2="555.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="564" x2="483.434948928471" y2="555.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="397.0" y="537.64" width="166.0" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="480" y="551.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">store IPC or localStorage</text>
+<line x1="302" y1="409" x2="336" y2="409" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="409" x2="327.6812785923078" y2="412.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="409" x2="327.6812785923078" y2="405.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="276.56" y="391.64" width="84.88" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="405.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">data-diagram</text>
+<line x1="400" y1="622" x2="400" y2="630" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="400" y1="630" x2="158" y2="630" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="630" x2="158" y2="656" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="656" x2="154.565051071529" y2="647.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="656" x2="161.434948928471" y2="647.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="230.32" y="614.64" width="97.36" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="279" y="628.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">ipcMain.handle</text>
+<line x1="480" y1="622" x2="480" y2="656" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="656" x2="476.565051071529" y2="647.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="656" x2="483.434948928471" y2="647.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="560" y1="622" x2="560" y2="630" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="560" y1="630" x2="794" y2="630" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="630" x2="794" y2="656" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="656" x2="790.5650510715291" y2="647.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="656" x2="797.4349489284709" y2="647.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="647.04" y="614.64" width="59.92" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="677" y="628.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">tool:run</text>
+<line x1="302" y1="685" x2="336" y2="685" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="685" x2="327.6812785923078" y2="688.4349489284709" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="685" x2="327.6812785923078" y2="681.5650510715291" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="276.56" y="667.64" width="84.88" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="681.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">LLM.register</text>
+<line x1="158" y1="714" x2="158" y2="722" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="722" x2="794" y2="722" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="722" x2="794" y2="714" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="714" x2="797.4349489284709" y2="722.3187214076921" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="714" x2="790.5650510715291" y2="722.3187214076921" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="434.44" y="706.64" width="91.12" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="480" y="720.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">Tools.runTool</text>
+<text x="480" y="752" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#37485a">Not drawn: script.js never calls Providers, AgentPlan, or Diagram; chat.js is the only file that connects them.</text>
+</svg>

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 519" width="960" height="519">
+<rect x="0" y="0" width="960" height="519" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">CLOSEPAW: THE MODULE MAP</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">Native Kotlin app, one Gradle module, package per job under ai.closepaw. 376 Kotlin files in the app</text>
+<text x="480" y="74" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">source, none over about 970 lines.</text>
+<rect x="6" y="93" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="127.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">FACE</text>
+<rect x="138.0" y="93" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="236.75" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.0" font-weight="700" text-anchor="middle" fill="#1f2937">ui/chat · capsule · overlay</text>
+<text x="236.75" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">chat and floating capsule</text>
+<rect x="343.5" y="93" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="442.25" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.0" font-weight="700" text-anchor="middle" fill="#1f2937">ui/settings · viewer</text>
+<text x="442.25" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">settings and trace viewer</text>
+<rect x="549.0" y="93" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="647.75" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1f2937">ui/onboarding · navigation</text>
+<text x="647.75" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">first run and routing</text>
+<rect x="754.5" y="93" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="853.25" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">app/MainActivity.kt</text>
+<text x="853.25" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">951 lines, the front door</text>
+<rect x="6" y="163" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="197.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">BRAIN</text>
+<rect x="138.0" y="163" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="236.75" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent/AgentTurnRunner</text>
+<text x="236.75" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">one turn, start to finish</text>
+<rect x="343.5" y="163" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="442.25" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent/TurnPlanningPhaseRunner</text>
+<text x="442.25" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">plans the turn</text>
+<rect x="549.0" y="163" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="647.75" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent/TurnExecutionPhaseRunner</text>
+<text x="647.75" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">runs the plan</text>
+<rect x="754.5" y="163" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="853.25" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent/cognition · definition</text>
+<text x="853.25" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">thinking and agent defs</text>
+<rect x="6" y="233" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="267.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">HANDS</text>
+<rect x="138.0" y="233" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="236.75" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">perception/</text>
+<text x="236.75" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">reads the screen</text>
+<rect x="343.5" y="233" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="442.25" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">tool/</text>
+<text x="442.25" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the tool set</text>
+<rect x="549.0" y="233" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="647.75" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">browser/</text>
+<text x="647.75" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">CDP browser over AIDL</text>
+<rect x="754.5" y="233" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="853.25" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">termux/ + platform/</text>
+<text x="853.25" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">shell and device doors</text>
+<rect x="6" y="303" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="337.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">PROVIDERS</text>
+<rect x="138.0" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="236.75" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.0" font-weight="700" text-anchor="middle" fill="#1f2937">llm/LLMClientFactory</text>
+<text x="236.75" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">builds the right client</text>
+<rect x="343.5" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="442.25" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">llm/LFMLLMClient</text>
+<text x="442.25" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">on-device LFM models</text>
+<rect x="549.0" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="647.75" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.0" font-weight="700" text-anchor="middle" fill="#1f2937">llm/Codex* · OpenAI*</text>
+<text x="647.75" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the cloud clients</text>
+<rect x="754.5" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="853.25" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">llm/ModelCatalog</text>
+<text x="853.25" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">catalog and discovery</text>
+<rect x="6" y="373" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="407.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">MEMORY</text>
+<rect x="138.0" y="373" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="236.75" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.0" font-weight="700" text-anchor="middle" fill="#1f2937">session/AgentSession.kt</text>
+<text x="236.75" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">731 lines, the run record</text>
+<rect x="343.5" y="373" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="442.25" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">memory/ · history/</text>
+<text x="442.25" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">recall and past runs</text>
+<rect x="549.0" y="373" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="647.75" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">assets/app_skills/</text>
+<text x="647.75" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">one folder per target app</text>
+<rect x="754.5" y="373" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="853.25" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">trace/ · debug/</text>
+<text x="853.25" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">every step recorded</text>
+<rect x="6" y="443" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="477.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">SIDECARS</text>
+<rect x="138.0" y="443" width="266.0" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="271.0" y="464" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">eval/</text>
+<text x="271.0" y="481.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">Python scoring harness</text>
+<rect x="412.0" y="443" width="266.0" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="545.0" y="464" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">inspection_tool/</text>
+<text x="545.0" y="481.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">Python replay tools</text>
+<rect x="686.0" y="443" width="266.0" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="819.0" y="464" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">doc/</text>
+<text x="819.0" y="481.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">dev, main, release notes</text>
+</svg>

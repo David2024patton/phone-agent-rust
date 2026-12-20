@@ -60,6 +60,12 @@ public final class Core {
     public static native int nativeMaxTokens();
     public static native boolean nativeLastGenerateThought();
     public static native String nativeChooserJson(long totalRamBytes);
+    /** Chat thread store (see ChatStore): summaries JSON, one
+     *  thread's full JSON, save, and delete. */
+    public static native String nativeListThreads();
+    public static native String nativeLoadThread(String id);
+    public static native boolean nativeSaveThread(String json);
+    public static native boolean nativeDeleteThread(String id);
     public static native String nativeResolveSelection(String savedFileName);
     public static native String nativeDownload(String url, String fileName,
         long expectedBytes, ProgressCallback cb);

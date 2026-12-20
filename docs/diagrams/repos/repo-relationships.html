@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@page { size: Letter; margin: 0.7in 0.75in; }
+body { font-family: "Liberation Serif", serif; font-size: 11pt; color: #1f2937; }
+h1 { font-size: 24pt; margin: 0 0 4pt 0; }
+h2 { font-size: 16.5pt; margin: 0 0 2pt 0; }
+section { page-break-before: always; }
+.what { font-style: italic; color: #45586a; margin: 0 0 2pt 0; }
+.source { font-family: "Liberation Sans", sans-serif; font-size: 8.5pt; color: #5b7186; margin: 0 0 10pt 0; }
+.figcap { font-family: "Liberation Sans", sans-serif; font-size: 9pt; color: #5b7186; margin: 3pt 0 10pt 0; }
+.caption { font-size: 10.8pt; line-height: 1.45; text-align: justify; }
+img.diagram { width: 100%; }
+.intro { font-size: 11.5pt; line-height: 1.5; }
+</style></head><body>
+<h1>Repo Relationship Diagrams</h1>
+<p class="intro">The companion to the Repo Diagrams module maps: not what the modules of the
+eight studied repos are, but how they relate. Who calls whom, who depends on whom, and where
+the data flows. Every arrow was traced to a real import, require, dependency line, or call
+site in the repo's own tree: the four local clones were read on disk, and the four GitHub
+repos were read from fresh shallow clones, all on 2026-12-15. Arrows point from caller or
+dependent to callee or dependency, or along the data flow where that is the truer relation,
+and an arrow is labeled when the nature of the link matters: a JNI call, an HTTP door, a
+store read, a build-time-only dependency. Only the load-bearing relationships are drawn;
+a repo whose honest picture is that everything talks to one hub is drawn exactly that way.
+Under each diagram is the plain verdict: the shape of the relationships, the hub or choke
+point if one exists, and what it means for our harness work. A few working words recur:
+GGUF is the model file format the local apps share, MCP is the standard plug shape for
+outside tools, IPC is how an Electron page talks to its main process, and AIDL and CDP are
+bridges an app uses to talk to other apps and to drive a browser.</p>
+
+<section>
+<h2>AnythingLLM Mobile</h2>
+<p class="what">The friendly front door: a phone chat app whose models can live anywhere.</p>
+<p class="source">Source: local clone at ~/workspace/phone-agent-rust/source/anythingllm-mobile, imports and call sites read 2026-12-15.</p>
+<img class="diagram" src="anythingllm-rel.svg">
+<p class="figcap">Figure 1. AnythingLLM Mobile, the relationship diagram.</p>
+<p class="caption">The shape is two hubs, not layers. Every chat turn runs from useChatHandler into the chosen provider, and nearly every provider is a subclass of one base class whose chat method is the single place that pulls tools, vector search, and memories into a prompt; the on-device provider is the one exception, re-implementing the same three calls itself. UIStore is the second hub, imported directly by about seventy files and quietly carrying tool settings and the imported-model registry as well as preferences. The honest take for our harness: a shared provider base is a fine choke point, but a store that everything imports directly is how a utils folder becomes load-bearing; our named doors and crate boundaries exist to keep both hubs visible and small.</p>
+</section>
+<section>
+<h2>PocketPal AI</h2>
+<p class="what">The local-model workshop: the fullest phone GGUF app of the set.</p>
+<p class="source">Source: local clone at ~/workspace/phone-agent-rust/source/pocketpal-ai, imports and call sites read 2026-12-15.</p>
+<img class="diagram" src="pocketpal-rel.svg">
+<p class="figcap">Figure 2. PocketPal AI, the relationship diagram.</p>
+<p class="caption">The shape is a hub with a lock on it. ModelStore is the only place an engine is ever built, it decides local versus remote in one branch, and every generation in the app, chat, structured output, even the local API server the app runs for other apps, must first take the single generation lease on that one engine. Persistence is cleanly split away: sessions and pals flow through repositories into the database, while the model files themselves land on the filesystem through the download manager. The honest take: one engine slot with a lease is the right kind of choke point for a phone, and it is exactly the discipline our own inference door needs; the warning is that the hub also absorbed downloads, catalog lookups, and memory checks, which is how a hub quietly becomes a monolith.</p>
+</section>
+<section>
+<h2>ClosePaw</h2>
+<p class="what">The hands: a Kotlin agent that operates other apps on the phone.</p>
+<p class="source">Source: local clone at ~/workspace/phone-agent-rust/source/closepaw, imports and call sites read 2026-12-15.</p>
+<img class="diagram" src="closepaw-rel.svg">
+<p class="figcap">Figure 3. ClosePaw, the relationship diagram.</p>
+<p class="caption">The shape is a chain with a wiring closet. A turn flows down one narrow path, coordinator to session to agent to turn runner, then splits cleanly in two: planning talks only to a model resolver and the LLM client interface, execution talks only to the tool router, and neither side touches the other&#x27;s packages. Everything is built once in SessionServices, which constructs the bootstrappers, the registry, and the browser manager, and hands every runner the same services bundle. Two honest warnings ride along: the LLM factory pointedly refuses the local model, which is built directly in a bootstrapper instead, and the browser lives in another process entirely, reached over AIDL through Shizuku to Chrome&#x27;s own socket. For our harness, this is the closest shape to our plan, and its lesson is that the split holds only because the wiring is done in exactly one place.</p>
+</section>
+<section>
+<h2>AndroidHarness</h2>
+<p class="what">The full harness: a coding agent that lives on the phone.</p>
+<p class="source">Source: local clone at ~/workspace/phone-agent-rust/source/androidharness, imports and call sites read 2026-12-15.</p>
+<img class="diagram" src="androidharness-rel.svg">
+<p class="figcap">Figure 4. AndroidHarness, the relationship diagram.</p>
+<p class="caption">The shape is a composition root over two hubs. AppContainer builds everything and is the only place the fallback provider exists; RunManager runs the control plane, lifecycle, keys, and every persistence write, but never calls a model or a tool itself; AgentEngine runs the data plane and is the only caller of the provider and the only executor of tools. The provider choke point is real but subtle: the fallback provider holds no providers at all, only functions and a list of configured targets, and it rebuilds the concrete provider from the factory on every attempt. The honest take for our harness: separating who builds, who schedules, and who executes is worth copying outright, and so is fetching MCP tools per run instead of registering them forever; the price they pay is a 2,915-line engine at the center, which our tiny-file rule exists to prevent.</p>
+</section>
+<section>
+<h2>Operit</h2>
+<p class="what">The maximalist: a phone agent with its own engines, terminal, and avatar.</p>
+<p class="source">Source: fresh shallow clone at ~/workspace/repo-relationship-clones/operit, build files, imports, and call sites read 2026-12-15.</p>
+<img class="diagram" src="operit-rel.svg">
+<p class="figcap">Figure 5. Operit, the relationship diagram.</p>
+<p class="caption">The shape is a star at build time and two singletons at run time. The Gradle graph is a pure star, the app module depends on all eight engine and avatar modules and none of them depends on another, but inside the app everything funnels through EnhancedAIService and the AIToolHandler singleton, which thirty-odd call sites share for registration, activation, and execution. The only code doors into the engine modules are the two local providers, which call LlamaSession and MNNLlmSession directly. Two edges run backwards against the build graph: the shower client library executes shell commands by calling an interface the app injects into it, and the QuickJS module hides inside the app&#x27;s own package, invisible to an import search. The honest take: a build-time star is clean, but singleton hubs with thirty call sites are the maximalist version of the same trap as PocketPal&#x27;s hub store, and scope is what feeds them.</p>
+</section>
+<section>
+<h2>OpenGhost</h2>
+<p class="what">The desktop agent: plain JavaScript on Electron, no framework.</p>
+<p class="source">Source: fresh shallow clone at ~/workspace/repo-relationship-clones/openghost, script tags, globals, and IPC channels read 2026-12-15.</p>
+<img class="diagram" src="openghost-rel.svg">
+<p class="figcap">Figure 6. OpenGhost, the relationship diagram.</p>
+<p class="caption">The shape is a flat web with two real choke points, and neither is where the module map suggested. The renderer has no imports at all: index.html loads about a hundred forty-five files in order, and files find each other as globals on window, so load order itself is the dependency graph. Inside that web, chat.js is the true agent hub, the only caller that connects providers, tools, plans, prompts, and approval cards, while agent-plan.js calls nobody at all and script.js, the supposed wiring, never touches the agent loop. Across the Electron split, every renderer-to-main edge passes through one contextBridge object in preload.js, and main.js is the main process&#x27;s own hub, requiring about twenty modules and registering every IPC channel. The honest take: the bridge discipline is genuinely good, one named door between two worlds, and it is the flat renderer that shows why doors need a map; without one, a one-line reorder in index.html breaks the app silently.</p>
+</section>
+<section>
+<h2>Paddler</h2>
+<p class="what">The server fleet: a Rust load balancer and agent system for llama.cpp.</p>
+<p class="source">Source: fresh shallow clone at ~/workspace/repo-relationship-clones/paddler, Cargo dependencies and call sites read 2026-12-15.</p>
+<img class="diagram" src="paddler-rel.svg">
+<p class="figcap">Figure 7. Paddler, the relationship diagram.</p>
+<p class="caption">The shape is a vocabulary hub under an assembler. paddler_messaging depends on almost nothing and is depended on by about thirty-six crates, because every wire message between balancer, agents, and clients is defined there; change it and every runtime edge moves. Above it, the layering runs against the names: the OpenAI and typesafe services depend on the balancer core, not the other way round, the single binary is assembled by paddler_bootstrap, and at runtime the direction inverts again, since agents dial out to the balancer and register, while the balancer only ever relays work back down sockets the agents opened. llama.cpp is not a server here at all, it is linked into the agent in-process, and slots are scheduler sequences, not processes. The honest take for our harness: a shared message vocabulary as its own tiny crate is the strongest structural idea in this whole set, and it maps directly onto our provider contract and router messages.</p>
+</section>
+<section>
+<h2>RustingStrata</h2>
+<p class="what">The pure Rust engine: GGUF inference with no ggml and no C++ build step.</p>
+<p class="source">Source: fresh shallow clone at ~/workspace/repo-relationship-clones/rustingstrata, imports and call sites read 2026-12-15.</p>
+<img class="diagram" src="rustingstrata-rel.svg">
+<p class="figcap">Figure 8. RustingStrata, the relationship diagram.</p>
+<p class="caption">The shape is one hub file with a clean data spine under it. The spine is genuinely tidy: main opens the GGUF, the CPU model loads from it, the GPU forward wraps the CPU model and holds the GPU only through the Backend trait, and the three backends are interchangeable impls of that trait. But main.rs is the CLI, the real HTTP server loop, the CPU/GPU/family dispatcher, and the only caller of the downloads, update, and MCP modules, all in nine thousand lines, while serve.rs, despite its name, contains no server and no model calls at all. The model families hang off a string match on the architecture name in main.rs, sharing one GPU layer borrowed from the DeepSeek folder. The honest take: copy the spine, the trait seam and the load order are exactly our engine design, and treat the hub file as the warning; a hub you cannot split is a monolith wearing a modular folder structure.</p>
+</section>
+</body></html>

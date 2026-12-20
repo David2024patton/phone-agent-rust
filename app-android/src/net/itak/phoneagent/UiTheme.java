@@ -3,7 +3,11 @@ package net.itak.phoneagent;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
@@ -28,6 +32,10 @@ public final class UiTheme {
     public static final int COLOR_GRAD_BOTTOM = 0xFF0E1116;
     public static final int COLOR_BADGE_BG = 0xFF27354D;
     public static final int COLOR_BADGE_TEXT = 0xFF9CC2FF;
+    // Warning callouts and the solid blue icon tiles.
+    public static final int COLOR_WARNING = 0xFFF59E0B;
+    public static final int COLOR_WARNING_BG = 0xFF3A2B10;
+    public static final int COLOR_TILE_BG = 0xFF2563EB;
 
     // Sizes, in dp (text sizes in sp).
     public static final int PAD_ROOT = 16;
@@ -42,6 +50,11 @@ public final class UiTheme {
     public static final int STEP_BAR_H = 4;
     public static final int STEP_BAR_GAP = 8;
     public static final int MENU_BTN = 40;
+    public static final int RADIUS_SHEET = 28;
+    public static final int ICON_BTN = 44;
+    public static final int ICON_TILE = 40;
+    public static final int ICON_GLYPH = 22;
+    public static final int ROW_PAD_V = 12;
     public static final float TEXT_TITLE = 20f;
     public static final float TEXT_BODY = 16f;
     public static final float TEXT_SMALL = 13f;
@@ -104,6 +117,40 @@ public final class UiTheme {
         b.setAllCaps(false);
         b.setBackground(pill(ctx, COLOR_ACCENT));
         return b;
+    }
+
+    /** A generated line icon, tinted, in a square of the given dp. */
+    public static ImageView iconView(Context ctx, int resId, int sizeDp, int tint) {
+        ImageView iv = new ImageView(ctx);
+        iv.setImageResource(resId);
+        iv.setColorFilter(tint);
+        int s = dp(ctx, sizeDp);
+        iv.setLayoutParams(new ViewGroup.LayoutParams(s, s));
+        iv.setPadding(0, 0, 0, 0);
+        return iv;
+    }
+
+    /** One segment of a segmented control: filled pill when selected. */
+    public static TextView segButton(Context ctx, String label, boolean selected) {
+        TextView t = text(ctx, TEXT_SMALL,
+            selected ? COLOR_ON_ACCENT : COLOR_MUTED, selected);
+        t.setText(label);
+        if (selected) t.setBackground(pill(ctx, COLOR_USER_BUBBLE));
+        t.setGravity(Gravity.CENTER);
+        int h = dp(ctx, 14);
+        int v = dp(ctx, 8);
+        t.setPadding(h, v, h, v);
+        return t;
+    }
+
+    /** A vertical card surface for one settings or list row group. */
+    public static LinearLayout rowCard(Context ctx) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(ctx, COLOR_SURFACE, RADIUS_CARD));
+        int p = dp(ctx, PAD_CARD);
+        card.setPadding(p, p, p, p);
+        return card;
     }
 
     public static Button secondaryButton(Context ctx, String label) {
