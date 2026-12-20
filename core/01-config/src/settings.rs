@@ -163,6 +163,38 @@ pub struct Settings {
     /// milliseconds. Java: read through
     /// `Core.nativeProviderConfigJson`.
     pub provider_stream_idle_timeout_ms: u64,
+    /// Provider router: how long a door may take to produce its
+    /// first reply token before the router treats it as slow and
+    /// moves on, in milliseconds. From the Jarvis study: their
+    /// first-token line is 6 seconds. Java: read through the
+    /// router config JSON (`pa_provider_router::config_json`);
+    /// the dashboard router surface shows it as the first-token
+    /// timeout.
+    pub router_first_token_timeout_ms: u64,
+    /// Provider router: how long a slow door, or a door that
+    /// failed mid-stream, is skipped before the router tries it
+    /// again, in milliseconds. From the Jarvis study: their
+    /// backoff is 30 seconds. Java: read through the router
+    /// config JSON; the dashboard router surface shows it as
+    /// the slow-door backoff.
+    pub router_slow_backoff_ms: u64,
+    /// Provider router: bounded retries of the same door on an
+    /// ordinary rate limit before the router switches doors.
+    /// Quota exhaustion never retries; it switches at once.
+    /// Java: read through the router config JSON; the dashboard
+    /// router surface shows it as the rate-limit retry count.
+    pub router_rate_limit_retries: u32,
+    /// Provider router: delay between same-door retries on an
+    /// ordinary rate limit, in milliseconds. Java: read through
+    /// the router config JSON; the dashboard router surface
+    /// shows it as the rate-limit retry delay.
+    pub router_rate_limit_retry_delay_ms: u64,
+    /// Provider router: cap on door switches inside one turn,
+    /// so a bad day on the free shelf cannot bounce a reply
+    /// forever before the local fallback takes over. Java:
+    /// read through the router config JSON; the dashboard
+    /// router surface shows it as the max switches per turn.
+    pub router_max_switches_per_turn: u32,
     /// Data classes that must never leave the phone for a cloud
     /// provider. Named data only this phase: nothing reads this
     /// list yet, and enforcement lands with the later phases
@@ -244,6 +276,11 @@ impl Default for Settings {
             provider_probe_timeout_ms: 20_000,
             provider_probe_max_tokens: 16,
             provider_stream_idle_timeout_ms: 120_000,
+            router_first_token_timeout_ms: 6000,
+            router_slow_backoff_ms: 30_000,
+            router_rate_limit_retries: 2,
+            router_rate_limit_retry_delay_ms: 3000,
+            router_max_switches_per_turn: 4,
             never_offload_classes: vec!["private".to_owned()],
         }
     }
@@ -355,5 +392,15 @@ mod tests {
         assert_eq!(s.provider_probe_max_tokens, 16);
         assert_eq!(s.provider_stream_idle_timeout_ms, 120_000);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
+    }
+
+    #[test]
+    fn router_defaults_match_phase2_spec() {
+        let s = Settings::default();
+        assert_eq!(s.router_first_token_timeout_ms, 6000);
+        assert_eq!(s.router_slow_backoff_ms, 30_000);
+        assert_eq!(s.router_rate_limit_retries, 2);
+        assert_eq!(s.router_rate_limit_retry_delay_ms, 3000);
+        assert_eq!(s.router_max_switches_per_turn, 4);
     }
 }

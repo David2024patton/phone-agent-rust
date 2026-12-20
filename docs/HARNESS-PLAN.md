@@ -1072,6 +1072,16 @@ guide carries them as an autopsy report, not as a citation.
   replies never resent, window fit checked before handover,
   fallback order free then local then surface, silent in chat
   and always logged.
+- Phase 2 landed in 0.12.0: the router is David's design as
+  confirmed 2026-12-15 (seamless switches on the free shelf,
+  always logged, never resend a partial, quota switches at
+  once, ordinary limits retry bounded first, window-respecting
+  picks, ladder shelf -> local -> surface, pinned models never
+  silently switched), with the named settings
+  router_first_token_timeout_ms=6000,
+  router_slow_backoff_ms=30000, router_rate_limit_retries=2,
+  router_rate_limit_retry_delay_ms=3000, and
+  router_max_switches_per_turn=4.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

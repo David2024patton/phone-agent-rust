@@ -48,6 +48,14 @@ pub struct Preset {
     pub default_model: &'static str,
     /// Plain-words rate line for free doors, or "".
     pub rate_line: &'static str,
+    /// Context window, in tokens, of the preset's default
+    /// model when a window is published for it; 0 means
+    /// unknown, and an unknown window is never treated as
+    /// too small by the router.
+    pub default_model_window: u32,
+    /// True when this preset is one of the free doors the
+    /// router walks as the free shelf.
+    pub free_shelf: bool,
 }
 
 /// The shipped catalog, in display order.
@@ -60,6 +68,8 @@ pub const PRESETS: &[Preset] = &[
         key_policy: KeyPolicy::Required,
         default_model: "",
         rate_line: "",
+        default_model_window: 0,
+        free_shelf: false,
     },
     Preset {
         id: "custom",
@@ -69,6 +79,8 @@ pub const PRESETS: &[Preset] = &[
         key_policy: KeyPolicy::Optional,
         default_model: "",
         rate_line: "",
+        default_model_window: 0,
+        free_shelf: false,
     },
     Preset {
         id: "ollama",
@@ -78,6 +90,8 @@ pub const PRESETS: &[Preset] = &[
         key_policy: KeyPolicy::None,
         default_model: "",
         rate_line: "",
+        default_model_window: 0,
+        free_shelf: false,
     },
     Preset {
         id: "lmstudio",
@@ -87,6 +101,8 @@ pub const PRESETS: &[Preset] = &[
         key_policy: KeyPolicy::None,
         default_model: "",
         rate_line: "",
+        default_model_window: 0,
+        free_shelf: false,
     },
     Preset {
         id: "kilo",
@@ -96,6 +112,8 @@ pub const PRESETS: &[Preset] = &[
         key_policy: KeyPolicy::None,
         default_model: "kilo-auto/free",
         rate_line: "Free \u{b7} about 200 requests/hour per IP",
+        default_model_window: 256_000,
+        free_shelf: true,
     },
     Preset {
         id: "pollinations",
@@ -105,6 +123,8 @@ pub const PRESETS: &[Preset] = &[
         key_policy: KeyPolicy::None,
         default_model: "openai-fast",
         rate_line: "Free \u{b7} about 4 requests/minute per IP",
+        default_model_window: 0,
+        free_shelf: true,
     },
 ];
 
@@ -171,6 +191,37 @@ mod tests {
         }
         assert_eq!(by_id("custom").unwrap().key_policy, KeyPolicy::Optional);
         assert_eq!(by_id("nope"), None);
+    }
+
+    #[test]
+    fn free_shelf_marks_only_the_two_free_doors() {
+        let shelf: Vec<&str> = presets()
+            .iter()
+            .filter(|p| p.free_shelf)
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(shelf, ["kilo", "pollinations"]);
+        for id in ["server-door", "custom", "ollama", "lmstudio"] {
+            assert!(!by_id(id).unwrap().free_shelf, "{id}");
+        }
+    }
+
+    #[test]
+    fn default_model_windows_only_where_published() {
+        // The plan names kilo-auto/free as a 256K window.
+        assert_eq!(by_id("kilo").unwrap().default_model_window, 256_000);
+        // Pollinations publishes no window for openai-fast, and
+        // no other preset publishes one either: 0 means unknown,
+        // never an invented number.
+        for id in [
+            "server-door",
+            "custom",
+            "ollama",
+            "lmstudio",
+            "pollinations",
+        ] {
+            assert_eq!(by_id(id).unwrap().default_model_window, 0, "{id}");
+        }
     }
 
     #[test]

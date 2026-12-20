@@ -188,6 +188,13 @@ public class MainActivity extends Activity {
                     && !selected.providerName.isEmpty()
                     ? title + META_SEPARATOR + selected.providerName
                     : title;
+                // After a routed switch, the meta line names the
+                // brain that actually answered, not the one the
+                // turn started with.
+                String servedLine = engine.lastServedLine();
+                if (servedLine != null && !servedLine.isEmpty()) {
+                    info.modelLine = servedLine;
+                }
                 info.detail = replyDetail(title, finish,
                     "Took " + secs + "s", finalText, selected);
                 info.pillLine = "Took " + secs + "s";
@@ -887,7 +894,7 @@ public class MainActivity extends Activity {
         final ModelEntry local = bestLocalEntry();
         String useLabel = local != null
             ? "Use the on-device model" : "Choose a model";
-        new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle("Provider could not answer")
             .setMessage(failure)
             .setPositiveButton(useLabel, (d, w) -> {
@@ -909,8 +916,25 @@ public class MainActivity extends Activity {
                     + "). Loading it...");
                 startEngineLoad();
             })
-            .setNegativeButton("Stay", null)
-            .show();
+            .setNegativeButton("Stay", null);
+        // The free shelf offer appears only when the user picked
+        // the active model themselves, the router is on, and the
+        // shelf has a door to try. Picking it routes the resend
+        // of the failed turn once; when there is nothing to
+        // resend, the force stays set so the next manual send
+        // routes instead.
+        if (ProviderStore.activePinned(this)
+                && RouterSettings.routerEnabled(this)
+                && Router.hasShelf(this)) {
+            builder.setNeutralButton("Try the free shelf", (d, w) -> {
+                engine.setForceRouteOnce(true);
+                boolean resent = runner != null
+                    && runner.resendLastUser();
+                diag("failure offer: try the free shelf picked, "
+                    + "resent=" + resent);
+            });
+        }
+        builder.show();
     }
 
     /**

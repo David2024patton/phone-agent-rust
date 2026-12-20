@@ -38,6 +38,13 @@ public class RemoteProvider implements Provider {
     private final String modelId;
 
     private volatile boolean ready = false;
+    /** The connection a generate is currently reading, so a
+     *  cancel can cut it. Set inside generate before the response
+     *  is read and cleared when that generate ends. */
+    private volatile HttpURLConnection inFlight = null;
+    /** Set by cancel(); a generate that fails with this set
+     *  reports the plain code "cancelled". */
+    private volatile boolean cancelled = false;
     private volatile String lastErrorCode = "";
     private volatile String lastErrorMessage = "";
     private volatile boolean lastThought = false;
@@ -146,12 +153,26 @@ public class RemoteProvider implements Provider {
         generate(messages, l);
     }
 
+    /**
+     * Stops the in-flight generate, if any: sets the cancelled
+     * flag and disconnects the connection it is reading, so the
+     * blocked read fails and the generate settles as cancelled.
+     */
+    public void cancel() {
+        cancelled = true;
+        HttpURLConnection conn = inFlight;
+        if (conn != null) {
+            try { conn.disconnect(); } catch (Throwable ignored) {}
+        }
+    }
+
     @Override
     public void generate(final List<String[]> messages,
                          final GenListener l) {
         new Thread(() -> {
             String key = null;
             boolean done = false;
+            cancelled = false;
             try {
                 if (rec == null || appCtx == null) {
                     lastErrorCode = "no_provider";
@@ -169,6 +190,7 @@ public class RemoteProvider implements Provider {
                     messagesJson, modelId, Core.nativeMaxTokens());
                 HttpURLConnection conn =
                     open("chat/completions", key);
+                inFlight = conn;
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(ProviderPresets.configInt(
                     ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS, 15000));
@@ -206,16 +228,28 @@ public class RemoteProvider implements Provider {
                 }
                 conn.disconnect();
             } catch (IOException e) {
-                storeUnreachable();
-                diagRedacted("remote generate failed: unreachable", key);
+                if (cancelled) {
+                    storeCancelled();
+                    Core.nativeDiag("remote generate cancelled");
+                } else {
+                    storeUnreachable();
+                    diagRedacted("remote generate failed: unreachable", key);
+                }
                 Core.nativePulse("provider_request_error");
                 if (!done && l != null) l.onDone(false);
             } catch (Throwable t) {
-                lastErrorCode = "request_failed";
-                lastErrorMessage = "The request failed unexpectedly.";
-                diagRedacted("remote generate failed: request_failed", key);
+                if (cancelled) {
+                    storeCancelled();
+                    Core.nativeDiag("remote generate cancelled");
+                } else {
+                    lastErrorCode = "request_failed";
+                    lastErrorMessage = "The request failed unexpectedly.";
+                    diagRedacted("remote generate failed: request_failed", key);
+                }
                 Core.nativePulse("provider_request_error");
                 if (!done && l != null) l.onDone(false);
+            } finally {
+                inFlight = null;
             }
         }).start();
     }
@@ -337,6 +371,11 @@ public class RemoteProvider implements Provider {
             lastErrorMessage = "The service returned an error (HTTP "
                 + status + ").";
         }
+    }
+
+    private void storeCancelled() {
+        lastErrorCode = "cancelled";
+        lastErrorMessage = "The request was stopped.";
     }
 
     private void storeUnreachable() {

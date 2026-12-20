@@ -31,6 +31,56 @@ public class ChatEngine {
     private volatile boolean busy = false;
     private volatile boolean loading = false;
 
+    /** Application context stashed by the load calls, so execute
+     *  can consult the provider store and the router settings,
+     *  which both need a context the execute signature lacks. */
+    private Context appCtx;
+
+    /** The served line of the last routed turn ("model - door"),
+     *  or "" when the active selection served the turn itself. */
+    private volatile String lastServedLine = "";
+    /** A plain-words notice about the last turn (for example the
+     *  oversize local fallback notice), or "" when there is none. */
+    private volatile String lastTurnNotice = "";
+    /** The router's plain-words failure for the last routed turn,
+     *  folded into lastFailureMessage while it is set. */
+    private volatile String routedFailureMessage = "";
+    /** One-shot routing override: the next execute routes even
+     *  when the active selection is pinned. Consumed by execute. */
+    private volatile boolean forceRouteOnce = false;
+
+    public String lastServedLine() {
+        return lastServedLine;
+    }
+
+    public String lastTurnNotice() {
+        return lastTurnNotice;
+    }
+
+    void setLastServedLine(String line) {
+        lastServedLine = line == null ? "" : line;
+    }
+
+    void setLastTurnNotice(String notice) {
+        lastTurnNotice = notice == null ? "" : notice;
+    }
+
+    void setRoutedFailureMessage(String message) {
+        routedFailureMessage = message == null ? "" : message;
+    }
+
+    /** Arms (or clears) the one-shot routing override. */
+    public void setForceRouteOnce(boolean on) {
+        forceRouteOnce = on;
+    }
+
+    /** Reads and clears the one-shot routing override. */
+    boolean consumeForceRouteOnce() {
+        boolean was = forceRouteOnce;
+        forceRouteOnce = false;
+        return was;
+    }
+
     // Session counters for the Context & limits sheet: cumulative
     // input and reply characters and a count of completed turns,
     // accumulated here because this layer sees every turn. The
@@ -89,6 +139,7 @@ public class ChatEngine {
      * The callback may arrive on a background thread.
      */
     public void loadModel(Context ctx, final ModelEntry e, final LoadCallback cb) {
+        if (ctx != null) appCtx = ctx.getApplicationContext();
         if (e == null) {
             Core.nativeDiag("load refused: no model entry");
             if (cb != null) cb.onLoaded(false);
@@ -119,6 +170,7 @@ public class ChatEngine {
      */
     public void loadEntry(Context ctx, final ModelEntry e,
                           final LoadCallback cb) {
+        if (ctx != null) appCtx = ctx.getApplicationContext();
         if (e == null) {
             Core.nativeDiag("load refused: no model entry");
             if (cb != null) cb.onLoaded(false);
@@ -171,6 +223,8 @@ public class ChatEngine {
      * marker so a remote failure says what went wrong.
      */
     public String lastFailureMessage() {
+        String routed = routedFailureMessage;
+        if (routed != null && !routed.isEmpty()) return routed;
         Provider p = provider;
         if (p instanceof RemoteProvider) {
             String m = ((RemoteProvider) p).lastErrorMessage();
@@ -199,6 +253,9 @@ public class ChatEngine {
     public void execute(final String userText,
                         final List<String[]> history,
                         final ExecListener l) {
+        lastServedLine = "";
+        lastTurnNotice = "";
+        routedFailureMessage = "";
         if (busy) {
             Core.nativeDiag("generate refused: engine already busy");
             safeDone(l, false, 0, "");
@@ -207,6 +264,53 @@ public class ChatEngine {
         if (!isReady()) {
             Core.nativeDiag("generate refused: no model ready");
             safeDone(l, false, 0, "");
+            return;
+        }
+        boolean forcedOnce = consumeForceRouteOnce();
+        boolean routed = appCtx != null && current != null
+            && Router.shouldRoute(appCtx, current, forcedOnce);
+        if (routed) {
+            busy = true;
+            Core.nativeDiag("generate start (routed), chars="
+                + userText.length());
+            final long routeStartNs = System.nanoTime();
+            final StringBuilder routeFull = new StringBuilder();
+            ExecListener wrappedListener = new ExecListener() {
+                @Override
+                public void onPiece(String piece) {
+                    if (piece == null || piece.isEmpty()) return;
+                    routeFull.append(piece);
+                    if (l != null) {
+                        try { l.onPiece(piece); } catch (Throwable ignored) {}
+                    }
+                }
+
+                @Override
+                public void onDone(boolean ok, long durationMs,
+                                   String finalText) {
+                    long measuredMs =
+                        (System.nanoTime() - routeStartNs) / 1_000_000L;
+                    recordTurn(userText.length(), routeFull.length(),
+                        measuredMs);
+                    Core.nativeDiag("generate result (routed) ok=" + ok);
+                    Core.nativePulse(ok ? "generate_ok" : "generate_error");
+                    busy = false;
+                    safeDone(l, ok, measuredMs, routeFull.toString());
+                }
+            };
+            try {
+                new Router().run(this, appCtx, userText, history,
+                    wrappedListener);
+            } catch (Throwable t) {
+                Core.nativeDiag("generate ERROR: " + t);
+                Core.nativePulse("generate_error");
+                busy = false;
+                long measuredMs =
+                    (System.nanoTime() - routeStartNs) / 1_000_000L;
+                recordTurn(userText.length(), routeFull.length(),
+                    measuredMs);
+                safeDone(l, false, measuredMs, routeFull.toString());
+            }
             return;
         }
         busy = true;

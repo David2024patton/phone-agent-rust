@@ -154,6 +154,20 @@ public class ProvidersActivity extends Activity {
             badge.setLayoutParams(blp);
             nameRow.addView(badge);
         }
+        // When the router has moved the conversation to a door
+        // that is not the active provider, that door's row says
+        // so with a Serving now badge in the same style.
+        String servingId = RouterSettings.servingId(this);
+        if (!active && servingId != null && !servingId.isEmpty()
+                && rec.id != null && rec.id.equals(servingId)) {
+            TextView serving = UiTheme.badge(this, "Serving now");
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            slp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+            serving.setLayoutParams(slp);
+            nameRow.addView(serving);
+        }
         card.addView(nameRow);
 
         TextView host = UiTheme.text(this, UiTheme.TEXT_SMALL,

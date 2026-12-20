@@ -94,4 +94,16 @@ public final class Core {
         String body);
     public static native String nativeRedact(String text, String secret);
     public static native String nativeProviderUrlCheckJson(String baseUrl);
+    /** Provider router decision layer (see RouterSession use in
+     *  the chat send path): config JSON, session begin returning
+     *  a handle plus the first decision, outcome reports that
+     *  return the next decision, and session end. All routing
+     *  logic lives in Rust; the Java side only moves strings
+     *  across this seam and acts on the decision it gets back. */
+    public static native String nativeRouterConfigJson();
+    public static native String nativeRouterBegin(String candidatesJson,
+        long estimateTokens, int localWindowTokens, String warmProviderId);
+    public static native String nativeRouterReport(long handle,
+        String outcomeJson);
+    public static native void nativeRouterEnd(long handle);
 }

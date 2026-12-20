@@ -37,11 +37,11 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 206 total. 25 PRESENT, 41 SLOT, 138 NOT-YET,
+- Features (Part 1): 206 total. 27 PRESENT, 41 SLOT, 136 NOT-YET,
   2 PARTIAL, 0 UNCLASSIFIED.
 - Modules and crates (Part 2): 75 rows across the two breakdowns.
-  23 mapped to a structure that exists today (real or stub crate,
-  or a Java package), 52 NOT-YET. The two breakdowns overlap in
+  24 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 51 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2.
 - Tools (Part 3): 107 total. 0 PRESENT, 0 SLOT, 107 NOT-YET. This
@@ -58,6 +58,13 @@ the live catalog row and the reasoning indicators row are
 PARTIAL, in the halves their notes name; the provider-core crate
 row in Part 2 is MAPPED now that core/16-cloud-brain is a real
 crate. The full record is docs/DRIFT-0.11.0.md.
+
+Update, 0.12.0 (2026-12-20): Phase 2 landed. The rows it moved
+were updated in place and the counts above recount them: retry
+on another model and fallback chains are PRESENT; the router
+crate rows in Part 2 (router/, llm/, provider-core) now describe
+core/18-provider-router as a real crate. The full record is
+docs/DRIFT-0.12.0.md.
 
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
@@ -90,7 +97,7 @@ theirs, shortened.
 | Streaming answers | PRESENT | MainActivity plus ChatEngine plus ChatLog: streaming replies, think content hidden, Thinking animation. The fade-in, the plus N badge, Edit on the latest question and the Jump to section outline are not built. |
 | Live Mode | SLOT | Settings row "Live Mode", slot labeled Phase 13. Matches HARNESS-PLAN Phase 13 (voice). |
 | Reminders, alarms, timers | NOT-YET | Phase 6, step 3 (cheap Android intent tools: alarms and reminders, draft only until Phase 7). |
-| Retry on another model | NOT-YET | Phase 2 (the router). Phase 1 landed the provider system and picker in 0.11.0. A failed remote turn is stated plainly in the chat and a pop-up offers the on-device model (MainActivity), but there is no silent swap and no automatic retry on another model: that is the router's job. |
+| Retry on another model | PRESENT | Phase 2 landed in 0.12.0: the router (core/18-provider-router) retries an ordinary rate limit on the same door, then switches to another free shelf candidate, then the on-device model, for free shelf selections that were not explicitly pinned. |
 | Saved answers | NOT-YET | Phase 4 (chat home). No saved answers surface or store. |
 | Ask the agent to change settings | NOT-YET | Phase 6 (tools). No app_settings tool exists. |
 | Instructions and recall (search_chats and friends) | NOT-YET | Phase 9 (memory) for recall; global instructions ride Phase 4 Pals and Phase 9 personalization. |
@@ -98,7 +105,7 @@ theirs, shortened.
 | Start screen and section settings | NOT-YET | Phase 4, steps 1 and 5 (chat home and the settings screen). |
 | Universal memory (Chat view) | SLOT | Settings row "Memory", slot labeled Phase 9. Matches HARNESS-PLAN Phase 9. |
 
-Subtotal: 19 rows. 1 PRESENT, 4 SLOT, 14 NOT-YET.
+Subtotal: 19 rows. 2 PRESENT, 4 SLOT, 13 NOT-YET.
 
 ### 1.2 Digital assistant
 
@@ -294,7 +301,7 @@ Subtotal: 24 rows. 5 PRESENT, 5 SLOT, 14 NOT-YET.
 | Thinking controls follow the model | SLOT | ThinkingPopup.java exists in the chat header flow, and remote reasoning is now separated and hidden by the stream session in core/16-cloud-brain (reasoning deltas and in-content think blocks both count as thought, never shown). Per model level tables, custom levels and CEL mapping do not exist. Owner: Phase 1. |
 | Dual planning | NOT-YET | Phase 1. Not a named step; closest owner is the provider system. |
 | Per chat models | NOT-YET | Phase 1 remainder. One active provider and model still serve all chats in 0.11.0, and the picker footer says so ("For all chats"). |
-| Fallback chains | NOT-YET | Phase 2 (the router). |
+| Fallback chains | PRESENT | Phase 2 landed in 0.12.0: the Fallbacks card in Models & providers is the real router surface, opening RouterActivity (router on/off, free shelf order with per-door switches and reorder, Switch rules card). The fallback order is another candidate on the shelf (another model, then another door), then the on-device model, then a plain-words dry-shelf message. |
 | One provider list | PRESENT | ProviderCatalog.java is the one list behind both ProvidersActivity (settings) and ModelPickerSheet (in chat). Disable and reorder controls from their version do not exist. |
 | Favourites and Recents | PRESENT | ModelPickerSheet.java: All models, Recent and Favourites tabs, kept deliberately after drift entry C8 ruled the emulator capture incomplete against David's phone captures. |
 | Provider first picker | PRESENT | ModelPickerSheet.java (923 lines): opens on the active provider, searchable, with a Manage providers route. The Use model confirm staging from their version is not copied. |
@@ -304,7 +311,7 @@ Subtotal: 24 rows. 5 PRESENT, 5 SLOT, 14 NOT-YET.
 | Bulk provider actions | NOT-YET | Phase 1. No multi select in ProvidersActivity; edit and delete are per provider in 0.11.0. |
 | Real context limits (server sized) | NOT-YET | Phase 1 remainder, with the context truth rules: the serving size wins. A remote window is shown only when it is known; the picker shows none rather than inventing one, and a server's props endpoint is not read. The local window (4096) stays real and shown. |
 
-Subtotal: 22 rows. 8 PRESENT, 3 SLOT, 9 NOT-YET, 2 PARTIAL.
+Subtotal: 22 rows. 9 PRESENT, 3 SLOT, 8 NOT-YET, 2 PARTIAL.
 
 ### 1.12 Voice and speech
 
@@ -322,7 +329,7 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 |---|---|---|
 | Custom colour palettes | NOT-YET | Phase 4, step 5 (settings screen). SettingsPalette.java holds our named palette values; user palettes do not exist. |
 | Harness Canvas (photo backdrop) | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
-| 9Router | SLOT | Settings row "9Router" (slot, no phase in the plan). Deliberate divergence: the plan's router (Phase 2) is David's own free model router, not a port of their 9Router install. See Part 2 notes. |
+| 9Router | SLOT | Settings row "9Router" (slot, no phase in the plan). Deliberate divergence: David's own free model router is built now (Phase 2, core/18-provider-router, landed in 0.12.0) and is not a port of their 9Router install; this row stays SLOT because their 9Router surface itself is not copied. See Part 2 notes. |
 | Harness Glass (experimental) | NOT-YET | No phase in HARNESS-PLAN names it. |
 | AH Rumble (haptics) | SLOT | Settings row "AH Rumble" (slot, no phase in the plan). The row text separates it from the diagnostic pulse on purpose. |
 | Expressive settings and Your sections | SLOT | Settings home groups exist today in their shape (SettingsActivity sections). "New section" is a slot row (no phase in the plan): user created sections do not exist. The blob icon tile work is in flight (BlobDrawable.java, untracked). |
@@ -382,7 +389,7 @@ One row per numbered item in feature-map section 3.
 |---|---|---|
 | 1. Prompt improver | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
 | 2. Prompt cache policy | NOT-YET | Phase 1 (provider shaping family). |
-| 3. Keyless provider relay chain in detail | PRESENT | For our shelf: Kilo and Pollinations are reached direct from the app in 0.11.0, with no relay hop in between. The OpenCode Zen relay hop in their chain is theirs, not ours, and is not built. Routing between providers is Phase 2. |
+| 3. Keyless provider relay chain in detail | PRESENT | For our shelf: Kilo and Pollinations are reached direct from the app in 0.11.0, with no relay hop in between. The OpenCode Zen relay hop in their chain is theirs, not ours, and is not built. Routing between providers landed in 0.12.0 as our own router (core/18-provider-router), not as their relay chain. |
 | 4. Native C++ layer | PRESENT | Our equivalent is real but different in shape: llama.cpp behind core/04-inference FFI and app-core (libphoneagent.so), pinned commit, readelf swept. The PTY, ADB pairing and safetensors native pieces do not exist. |
 | 5. Editor is a bundled JavaScript engine | NOT-YET | Deliberate divergence, already noted in 1.6: ours will be native, not a port of their JavaScript engine. No editor exists today. |
 | 6. Bundled Mozilla CA bundle | NOT-YET | No phase in HARNESS-PLAN names it. No bundled CA store ships. |
@@ -401,7 +408,7 @@ One row per numbered item in feature-map section 3.
 
 Subtotal: 18 rows. 3 PRESENT, 2 SLOT, 13 NOT-YET.
 
-Part 1 totals: 206 rows. 25 PRESENT, 41 SLOT, 138 NOT-YET,
+Part 1 totals: 206 rows. 27 PRESENT, 41 SLOT, 136 NOT-YET,
 2 PARTIAL, 0 UNCLASSIFIED.
 
 ---
@@ -444,12 +451,12 @@ no structure carries that job today; the owning phase is named.
 | data/transfer/ | NOT-YET | No structure. FTP rows are slots with no phase. |
 | data/update/ | MAPPED | app-android Updater.java, UpdateReceiver.java, UpdatePrompt.java, plus app-core update_info.rs. |
 | github/ | NOT-YET | No crate yet. HARNESS-PLAN Phase 11 creates 19-connector-github; the crate does not exist in the tree today. |
-| llm/ including llm/debug/ | MAPPED | Split, as before, but the Rust half is real now: core/16-cloud-brain is a working crate in 0.11.0 (preset catalog, chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier, secret redactor, plaintext URL rule, /models parser), and the shell carries Provider.java, ProviderStore.java, KeyVault.java, ProviderPresets.java, RemoteProvider.java, LocalProvider.java and ChatEngine.java behind the Provider seam. core/18-provider-router is still a stub (Phase 2). The debug subpackage question is answered: none was built; provider diagnostics ride the existing diag and pulse channels. |
+| llm/ including llm/debug/ | MAPPED | Split, as before, but the Rust half is real now: core/16-cloud-brain is a working crate in 0.11.0 (preset catalog, chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier, secret redactor, plaintext URL rule, /models parser), and the shell carries Provider.java, ProviderStore.java, KeyVault.java, ProviderPresets.java, RemoteProvider.java, LocalProvider.java and ChatEngine.java behind the Provider seam. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), reached from the shell through the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. The debug subpackage question is answered: none was built; provider diagnostics ride the existing diag and pulse channels. |
 | local/ | MAPPED | core/02-model-store, core/03-downloader, core/04-inference, app-core chooser.rs, shell ModelCatalog.java, UserModels.java and OnboardingActivity. |
 | plugins/ | NOT-YET | No structure, no named phase. Closest owner: Phase 12. |
 | reminders/ | NOT-YET | No structure. Owner: Phase 6, step 3. |
 | repomap/ | NOT-YET | No structure. Owner: Phase 5. |
-| router/ (9Router) | NOT-YET | Deliberate divergence: our router is core/18-provider-router (stub), David's own design in Phase 2, not their 9Router manager. |
+| router/ (9Router) | MAPPED | Deliberate divergence in shape, mapped by job: our router is core/18-provider-router, a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), with the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. It is David's own design from Phase 2, not their 9Router manager. |
 | skills/ | NOT-YET | Stub crate core/13-skills. Owner: Phase 10. |
 | telegram/ | NOT-YET | No structure. Owner: Phase 12 at the earliest. |
 | terminal/ | NOT-YET | No crate. Owner: Phase 6 family (terminal slot). |
@@ -489,9 +496,11 @@ Non Kotlin parts from feature-map section 2:
 | scripts/ | MAPPED | Repo root build.sh and release.sh habits in app-android, plus shared/lint-gates. |
 | .github/workflows/ | NOT-YET | No CI workflows in the repo. Our gates run locally (cargo test, clippy, fmt, readelf sweep). |
 
-Subtotal: 57 rows. 18 MAPPED, 39 NOT-YET. Two of the NOT-YET rows
-are deliberate divergences where the structure will never match
-theirs in shape (editor-tools, and the router row counted above).
+Subtotal: 57 rows. 19 MAPPED, 38 NOT-YET. One of the NOT-YET rows
+is a deliberate divergence where the structure will never match
+theirs in shape (editor-tools). The router row counted above is
+MAPPED by job in 0.12.0 and stays a deliberate divergence in
+shape: our router is not their 9Router manager.
 
 ### 2.2 The architecture plan's 18 crate grid
 
@@ -512,7 +521,7 @@ job, not by name. That numbering difference is divergence note 3.
 | repo-map | NOT-YET | No crate. Owner: Phase 5. |
 | memory-core | NOT-YET | Stub crate core/14-memory. Owner: Phase 9. |
 | backup-core | NOT-YET | No crate, no phase in HARNESS-PLAN. The Backups settings row is a slot. |
-| provider-core | MAPPED | core/16-cloud-brain is a real crate in 0.11.0 (see the llm/ row in 2.1), working behind the Provider seam with the shell provider surface. core/18-provider-router stays a stub; the router half is Phase 2. |
+| provider-core | MAPPED | core/16-cloud-brain is a real crate in 0.11.0 (see the llm/ row in 2.1), working behind the Provider seam with the shell provider surface. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), with the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes; the router half has landed. |
 | skill-plugin-core | NOT-YET | Stub crate core/13-skills. Owner: Phase 10; plugins have no phase. |
 | agent-core | NOT-YET | Stub crate core/07-agent-loop. Owner: Phase 5. |
 | workspace-core | NOT-YET | No crate. Owners: Phase 5 and Phase 6. |
@@ -523,9 +532,9 @@ job, not by name. That numbering difference is divergence note 3.
 Subtotal: 18 rows. 5 MAPPED, 13 NOT-YET.
 
 Part 2 totals: the task asks for modules mapped / not-yet across
-both breakdowns. Section 2.1 has 57 rows (18 mapped, 39 not-yet)
+both breakdowns. Section 2.1 has 57 rows (19 mapped, 38 not-yet)
 and section 2.2 has 18 rows (5 mapped, 13 not-yet). Combined that
-is 75 rows, 23 mapped and 52 not-yet. The two breakdowns overlap
+is 75 rows, 24 mapped and 51 not-yet. The two breakdowns overlap
 in job, so the combined number double counts some jobs (repo-map
 appears in both, for example). That overlap is theirs and the
 architecture plan's, not an error in the mapping.
@@ -549,8 +558,9 @@ Divergence notes:
    numbering is the truth and this ledger maps by job.
 4. The router is ours, not theirs. Their router/ package manages
    the 9Router Node program. Our Phase 2 router routes chats
-   between free providers. Same word, different job, mapped as a
-   divergence, not a match.
+   between free providers, and it is built now (0.12.0,
+   core/18-provider-router). Same word, different job, mapped by
+   job as a divergence in shape, not a match in shape.
 5. The editor will not be their editor. Theirs is a JavaScript
    engine in assets. Ours is planned as native views over Rust
    text logic. The feature rows map; the structure never will.

@@ -22,9 +22,10 @@ import android.widget.TextView;
  * active; thinking and the context window are read from
  * ProviderSettings, and the default permission from the live
  * UiSettings rung: nothing on this screen is a hard coded
- * literal. Plan and execute and the fallback chain are Phase 2
- * router and fallbacks, so their rows open labeled slot pages
- * naming that phase. All colors and sizes come from UiTheme.
+ * literal. The plan and execute split is still a Phase 2 slot,
+ * so its rows open a labeled slot page naming that phase; the
+ * Fallbacks card is live and opens the router screen. All
+ * colors and sizes come from UiTheme.
  */
 public class ModelsProvidersActivity extends Activity {
 
@@ -33,6 +34,8 @@ public class ModelsProvidersActivity extends Activity {
     private static final int HERO_TEXT = 22;
     private static final int CONFIG_LABEL_W = 150;
     private static final int DIVIDER_H = 1;
+
+    private TextView fallbacksSub;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +60,14 @@ public class ModelsProvidersActivity extends Activity {
         root.addView(withGap(fallbacksCard()));
 
         setContentView(scroll);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (fallbacksSub != null) {
+            fallbacksSub.setText(fallbacksSubtitle());
+        }
     }
 
     // Header: drawn back arrow plus the screen title.
@@ -308,33 +319,78 @@ public class ModelsProvidersActivity extends Activity {
         return row;
     }
 
-    // Fallbacks: its own tappable card, a Phase 2 labeled slot.
+    // Fallbacks: its own tappable card. The subtitle is live: it
+    // reads the router switch and the free shelf from
+    // RouterSettings and the core presets, and tapping the card
+    // opens the router screen.
     private LinearLayout fallbacksCard() {
         LinearLayout card = UiTheme.rowCard(this);
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
             UiTheme.COLOR_TEXT, true);
         title.setText("Fallbacks");
-        head.addView(title, new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        head.addView(UiTheme.badge(this, "Phase 2"));
-        card.addView(head);
-        TextView sub = UiTheme.text(this, UiTheme.TEXT_SMALL,
+        card.addView(title);
+        fallbacksSub = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        sub.setText("No default chain \u00B7 Set backup models");
+        fallbacksSub.setText(fallbacksSubtitle());
+        fallbacksSub.setLineSpacing(0, 1.3f);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
         slp.topMargin = UiTheme.dp(this, 4);
-        sub.setLayoutParams(slp);
-        card.addView(sub);
-        card.setOnClickListener(v -> SlotActivity.open(this,
-            "Fallbacks", "Phase 2",
-            "The backup model chain editor arrives with the router "
-                + "in Phase 2. No default chain is set yet."));
+        fallbacksSub.setLayoutParams(slp);
+        card.addView(fallbacksSub);
+        card.setOnClickListener(v -> {
+            Core.nativeDiag("models and providers: fallbacks opened");
+            startActivity(new Intent(this, RouterActivity.class));
+        });
         return card;
+    }
+
+    // The live Fallbacks subtitle: router off wording, or the
+    // first shelf door and the door count when the router is on.
+    private String fallbacksSubtitle() {
+        if (!RouterSettings.routerEnabled(this)) {
+            return "Off \u00B7 Turn on to hand free models to the "
+                + "next door when one hits its limit";
+        }
+        java.util.List<ProviderStore.Record> shelf = freeShelfRecords();
+        if (shelf.isEmpty()) {
+            return "On \u00B7 No free doors added yet";
+        }
+        java.util.List<ProviderStore.Record> ordered =
+            RouterSettings.shelfOrder(this, shelf);
+        String first = ordered.isEmpty() ? "" : ordered.get(0).name;
+        return "On \u00B7 " + first + " first \u00B7 " + shelf.size()
+            + (shelf.size() == 1 ? " door" : " doors")
+            + " on the shelf";
+    }
+
+    // The configured records whose preset is a free shelf door,
+    // per the freeShelf flag in the core presets JSON.
+    private java.util.List<ProviderStore.Record> freeShelfRecords() {
+        java.util.Set<String> freeIds = new java.util.HashSet<String>();
+        try {
+            org.json.JSONObject root = new org.json.JSONObject(
+                Core.nativeProviderPresetsJson());
+            org.json.JSONArray rows = root.optJSONArray("presets");
+            if (rows != null) {
+                for (int i = 0; i < rows.length(); i++) {
+                    org.json.JSONObject row = rows.optJSONObject(i);
+                    if (row != null && row.optBoolean("freeShelf", false)) {
+                        freeIds.add(row.optString("id", ""));
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("models and providers: free shelf read "
+                + "failed (" + e.getClass().getSimpleName() + ")");
+        }
+        java.util.List<ProviderStore.Record> out =
+            new java.util.ArrayList<ProviderStore.Record>();
+        for (ProviderStore.Record rec : ProviderStore.list(this)) {
+            if (freeIds.contains(rec.presetId)) out.add(rec);
+        }
+        return out;
     }
 
     private LinearLayout iconTile(int iconRes) {

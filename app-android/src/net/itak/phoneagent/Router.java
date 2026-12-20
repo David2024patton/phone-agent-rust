@@ -1,0 +1,751 @@
+package net.itak.phoneagent;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * The free shelf router: the turn runner that walks the free
+ * provider doors in shelf order until one answers, with the
+ * on-device model as the last fallback. Every routing decision
+ * (which door to try, whether to retry, when to fall back, when
+ * to give up) is made by the Rust core through the router seam;
+ * this class only builds the candidate list from the stored
+ * providers and the core preset rows, runs the attempts the core
+ * names, streams pieces to the listener as they arrive, and
+ * reports each attempt's outcome back to the core. A switch can
+ * only happen before the first piece of a turn: once any text
+ * has streamed, the door that produced it owns the turn.
+ */
+public class Router {
+
+    /** Router config key for the first token watchdog, in the
+     *  JSON Core.nativeRouterConfigJson hands back. */
+    public static final String CONFIG_FIRST_TOKEN_TIMEOUT_MS =
+        "firstTokenTimeoutMs";
+
+    /** Fallback first token timeout, used only when the core
+     *  router config cannot be read. */
+    public static final int FALLBACK_FIRST_TOKEN_TIMEOUT_MS = 6000;
+
+    /** Hard stop on decisions followed in one turn, so a core
+     *  bug can never loop attempts forever. */
+    public static final int MAX_DECISIONS_PER_TURN = 64;
+
+    /** Preset JSON field names Lane A adds to each preset row. */
+    public static final String FIELD_FREE_SHELF = "freeShelf";
+    public static final String FIELD_DEFAULT_MODEL_WINDOW =
+        "defaultModelWindow";
+
+    /** Decision action spellings from the core. */
+    public static final String ACTION_ATTEMPT = "attempt";
+    public static final String ACTION_RETRY = "retry";
+    public static final String ACTION_LOCAL = "local";
+    public static final String ACTION_SURFACE = "surface";
+    public static final String ACTION_FAIL = "fail";
+    public static final String ACTION_DONE = "done";
+
+    /** Outcome code spellings this class reports to the core. */
+    public static final String CODE_FIRST_TOKEN_TIMEOUT =
+        "first_token_timeout";
+    public static final String CODE_LOCAL_FAILED = "local_failed";
+    public static final String CODE_NO_PROVIDER = "no_provider";
+
+    /** Plain-words outcome messages this class words itself. */
+    public static final String MSG_FIRST_TOKEN_TIMEOUT =
+        "The door did not start answering in time.";
+    public static final String MSG_NO_PROVIDER =
+        "The provider record is missing.";
+    public static final String MSG_NO_LOCAL_MODEL =
+        "No on-device model is downloaded.";
+    public static final String MSG_LOCAL_LOAD_FAILED =
+        "The on-device model could not be loaded.";
+    public static final String MSG_LOCAL_GENERATE_FAILED =
+        "The on-device model could not answer.";
+    public static final String MSG_ROUTER_FAILED =
+        "The router could not finish this turn.";
+    public static final String MSG_ROUTER_NO_MESSAGE =
+        "The turn could not be completed.";
+
+    /** The exact notice stored ahead of a reply the on-device
+     *  model gave for a conversation longer than its window. */
+    public static final String NOTICE_OVERSIZE_LOCAL =
+        "This conversation is longer than the on-device model's"
+        + " window, so it answered from your latest message.";
+
+    /** Served line suffix for a turn the on-device model served. */
+    public static final String SERVED_LOCAL_SUFFIX = "On this phone";
+
+    /** Separator inside a served line and inside a candidate key. */
+    public static final String SERVED_SEPARATOR = " \u00B7 ";
+    public static final String KEY_SEPARATOR = "|";
+
+    /** The preset facts the router needs from one core row. */
+    private static final class PresetInfo {
+        boolean freeShelf = false;
+        String defaultModel = "";
+        int defaultModelWindow = 0;
+    }
+
+    /** One candidate door: a record plus one model it may serve. */
+    private static final class Candidate {
+        final ProviderStore.Record record;
+        final PresetInfo preset;
+        final String modelId;
+        final int windowTokens;
+
+        Candidate(ProviderStore.Record record, PresetInfo preset,
+                  String modelId, int windowTokens) {
+            this.record = record;
+            this.preset = preset;
+            this.modelId = modelId;
+            this.windowTokens = windowTokens;
+        }
+    }
+
+    /** The settled result of one attempt, remote or local. */
+    private static final class AttemptResult {
+        boolean ok = false;
+        String code = "";
+        String message = "";
+        boolean gotFirstToken = false;
+        long firstTokenMs = 0;
+    }
+
+    private static void diag(String msg) {
+        try {
+            Core.nativeDiag(msg);
+        } catch (Throwable ignored) {}
+    }
+
+    // ----------------------------------------------------------
+    // Preset rows, read straight from the core JSON because the
+    // free shelf fields are not surfaced by ProviderPresets.
+    // ----------------------------------------------------------
+
+    private static Map<String, PresetInfo> presetMap() {
+        Map<String, PresetInfo> out =
+            new LinkedHashMap<String, PresetInfo>();
+        try {
+            String json = Core.nativeProviderPresetsJson();
+            if (json == null || json.isEmpty()) return out;
+            JSONObject root = new JSONObject(json);
+            JSONArray rows = root.optJSONArray("presets");
+            if (rows == null) return out;
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                PresetInfo info = new PresetInfo();
+                info.freeShelf = row.optBoolean(FIELD_FREE_SHELF, false);
+                info.defaultModel = row.optString("defaultModel", "");
+                info.defaultModelWindow =
+                    row.optInt(FIELD_DEFAULT_MODEL_WINDOW, 0);
+                out.put(row.optString("id", ""), info);
+            }
+        } catch (Exception e) {
+            diag("router: preset rows parse failed ("
+                + e.getClass().getSimpleName() + ")");
+        }
+        return out;
+    }
+
+    // ----------------------------------------------------------
+    // Candidates
+    // ----------------------------------------------------------
+
+    private static List<Candidate> buildCandidates(Context ctx) {
+        List<Candidate> out = new ArrayList<Candidate>();
+        if (ctx == null) return out;
+        Map<String, PresetInfo> presets = presetMap();
+        List<ProviderStore.Record> free =
+            new ArrayList<ProviderStore.Record>();
+        for (ProviderStore.Record r : ProviderStore.list(ctx)) {
+            PresetInfo info = presets.get(r.presetId);
+            if (info == null || !info.freeShelf) continue;
+            if (!r.enabled) continue;
+            if (!RouterSettings.doorEnabled(ctx, r.id)) continue;
+            free.add(r);
+        }
+        String activeId = ProviderStore.activeId(ctx);
+        String activeModel = ProviderStore.activeModel(ctx);
+        for (ProviderStore.Record r : RouterSettings.shelfOrder(ctx, free)) {
+            PresetInfo info = presets.get(r.presetId);
+            if (info == null) continue;
+            List<String> models = new ArrayList<String>();
+            if (r.id != null && r.id.equals(activeId)
+                    && activeModel != null && !activeModel.isEmpty()) {
+                models.add(activeModel);
+            }
+            if (r.defaultModel != null && !r.defaultModel.isEmpty()
+                    && !models.contains(r.defaultModel)) {
+                models.add(r.defaultModel);
+            }
+            if (info.defaultModel != null && !info.defaultModel.isEmpty()
+                    && !models.contains(info.defaultModel)) {
+                models.add(info.defaultModel);
+            }
+            for (String modelId : models) {
+                int window = modelId.equals(info.defaultModel)
+                    ? info.defaultModelWindow : 0;
+                out.add(new Candidate(r, info, modelId, window));
+            }
+        }
+        return out;
+    }
+
+    private static String candidatesJson(List<Candidate> candidates) {
+        try {
+            JSONArray rows = new JSONArray();
+            for (Candidate c : candidates) {
+                JSONObject row = new JSONObject();
+                row.put("key", c.record.id + KEY_SEPARATOR + c.modelId);
+                row.put("providerId", c.record.id);
+                row.put("presetId",
+                    c.record.presetId == null ? "" : c.record.presetId);
+                row.put("providerName",
+                    c.record.name == null ? "" : c.record.name);
+                row.put("modelId", c.modelId);
+                row.put("windowTokens", c.windowTokens);
+                rows.put(row);
+            }
+            return rows.toString();
+        } catch (Exception e) {
+            diag("router: candidates build failed ("
+                + e.getClass().getSimpleName() + ")");
+            return "[]";
+        }
+    }
+
+    /** True when at least one candidate door exists. */
+    public static boolean hasShelf(Context ctx) {
+        return ctx != null && !buildCandidates(ctx).isEmpty();
+    }
+
+    /**
+     * True when this turn should run through the router: the
+     * current entry is remote, the router switch is on, the
+     * current provider's preset is a free shelf door, the active
+     * selection is not an explicit pinned pick (unless this turn
+     * forces one route), and the shelf has at least one door.
+     * Keyed doors and the server door never route on their own.
+     */
+    public static boolean shouldRoute(Context ctx, ModelEntry current,
+                                      boolean forceRouteOnce) {
+        if (ctx == null || current == null || !current.isRemote()) {
+            return false;
+        }
+        if (!RouterSettings.routerEnabled(ctx)) return false;
+        ProviderStore.Record rec =
+            ProviderStore.get(ctx, current.providerId);
+        if (rec == null) return false;
+        PresetInfo info = presetMap().get(rec.presetId);
+        if (info == null || !info.freeShelf) return false;
+        if (ProviderStore.activePinned(ctx) && !forceRouteOnce) {
+            return false;
+        }
+        return hasShelf(ctx);
+    }
+
+    // ----------------------------------------------------------
+    // Turn runner
+    // ----------------------------------------------------------
+
+    /**
+     * Runs one routed turn on a new worker thread. Pieces stream
+     * to the listener as they arrive; the listener's onDone fires
+     * exactly once, when the turn settles, with the full streamed
+     * text. The engine fields for the served line, the turn
+     * notice, and a routed failure message are set before onDone.
+     */
+    public void run(final ChatEngine engine, final Context ctx,
+                    final String userText,
+                    final List<String[]> history,
+                    final ChatEngine.ExecListener l) {
+        new Thread(() -> runTurn(engine, ctx, userText, history, l))
+            .start();
+    }
+
+    private void runTurn(ChatEngine engine, Context ctx,
+                         String userText, List<String[]> history,
+                         ChatEngine.ExecListener l) {
+        final Context appCtx =
+            ctx != null ? ctx.getApplicationContext() : null;
+        final StringBuilder full = new StringBuilder();
+        final List<String[]> effectiveHistory =
+            effectiveHistory(userText, history);
+        final long startNs = System.nanoTime();
+        final String activeIdAtStart =
+            appCtx != null ? ProviderStore.activeId(appCtx) : "";
+        final String activeModelAtStart =
+            appCtx != null ? ProviderStore.activeModel(appCtx) : "";
+
+        boolean okResult = false;
+        String failureMessage = MSG_ROUTER_FAILED;
+        String turnNotice = "";
+        String servedProviderId = "";
+        String servedModelId = "";
+        String servedProviderName = "";
+        ModelEntry servedLocalEntry = null;
+        boolean servedByLocal = false;
+
+        long handle = 0;
+        boolean haveHandle = false;
+        try {
+            if (appCtx == null) {
+                throw new IllegalStateException("no context");
+            }
+            List<Candidate> candidates = buildCandidates(appCtx);
+            long estimate = estimateTokens(userText, effectiveHistory);
+            ModelEntry localEntry = firstDownloadedLocal(appCtx);
+            int localWindow = localEntry != null
+                ? LocalProvider.CTX_TOKENS : 0;
+            String warm = warmProviderId(appCtx, candidates);
+            int firstTokenTimeoutMs = firstTokenTimeoutMs();
+
+            String beginJson = Core.nativeRouterBegin(
+                candidatesJson(candidates), estimate, localWindow, warm);
+            JSONObject begin = new JSONObject(
+                beginJson == null ? "" : beginJson);
+            if (!begin.has("handle")) {
+                throw new IllegalStateException("router begin failed");
+            }
+            handle = begin.optLong("handle", 0);
+            haveHandle = true;
+            JSONObject decision = begin.optJSONObject("decision");
+            if (decision == null) {
+                throw new IllegalStateException("router begin failed");
+            }
+
+            boolean settled = false;
+            for (int step = 0; step < MAX_DECISIONS_PER_TURN && !settled;
+                    step++) {
+                firePulses(decision);
+                String action = decision.optString("action", "");
+                if (ACTION_ATTEMPT.equals(action)
+                        || ACTION_RETRY.equals(action)) {
+                    if (ACTION_RETRY.equals(action)) {
+                        sleepQuietly(decision.optLong("delayMs", 0));
+                    }
+                    String providerId =
+                        decision.optString("providerId", "");
+                    String modelId = decision.optString("modelId", "");
+                    ProviderStore.Record rec =
+                        ProviderStore.get(appCtx, providerId);
+                    AttemptResult result;
+                    if (rec == null) {
+                        result = new AttemptResult();
+                        result.code = CODE_NO_PROVIDER;
+                        result.message = MSG_NO_PROVIDER;
+                    } else {
+                        result = runRemoteAttempt(appCtx, rec, modelId,
+                            effectiveHistory, l, full,
+                            firstTokenTimeoutMs);
+                        if (result.ok) {
+                            servedProviderId = providerId;
+                            servedModelId = modelId;
+                            servedProviderName =
+                                rec.name == null ? "" : rec.name;
+                            servedByLocal = false;
+                            servedLocalEntry = null;
+                        }
+                    }
+                    decision = report(handle, result);
+                    if (decision == null) {
+                        throw new IllegalStateException("router report failed");
+                    }
+                } else if (ACTION_LOCAL.equals(action)) {
+                    if (decision.optBoolean("oversize", false)) {
+                        turnNotice = NOTICE_OVERSIZE_LOCAL;
+                    }
+                    AttemptResult result = runLocalAttempt(appCtx,
+                        effectiveHistory, l, full);
+                    if (result.ok) {
+                        servedByLocal = true;
+                        servedLocalEntry = lastLocalEntry;
+                        servedProviderId = "";
+                        servedModelId = "";
+                        servedProviderName = "";
+                    }
+                    decision = report(handle, result);
+                    if (decision == null) {
+                        throw new IllegalStateException("router report failed");
+                    }
+                } else if (ACTION_SURFACE.equals(action)
+                        || ACTION_FAIL.equals(action)) {
+                    okResult = false;
+                    String msg = decision.optString("message", "");
+                    failureMessage = msg == null || msg.isEmpty()
+                        ? MSG_ROUTER_NO_MESSAGE : msg;
+                    settled = true;
+                } else if (ACTION_DONE.equals(action)) {
+                    okResult = true;
+                    settled = true;
+                } else {
+                    okResult = false;
+                    String msg = decision.optString("message", "");
+                    failureMessage = msg == null || msg.isEmpty()
+                        ? MSG_ROUTER_FAILED : msg;
+                    settled = true;
+                }
+            }
+            if (!settled && !okResult) {
+                failureMessage = MSG_ROUTER_FAILED;
+            }
+        } catch (Throwable t) {
+            diag("router: turn failed (" + t + ")");
+            okResult = false;
+            failureMessage = MSG_ROUTER_FAILED;
+        } finally {
+            if (haveHandle) {
+                try { Core.nativeRouterEnd(handle); } catch (Throwable ignored) {}
+            }
+        }
+
+        if (engine != null) {
+            if (okResult) {
+                if (servedByLocal && servedLocalEntry != null) {
+                    engine.setLastServedLine(servedLocalEntry.title
+                        + SERVED_SEPARATOR + SERVED_LOCAL_SUFFIX);
+                } else if (!servedProviderId.isEmpty()
+                        && !(servedProviderId.equals(activeIdAtStart)
+                            && servedModelId.equals(activeModelAtStart))) {
+                    RouterSettings.setServing(appCtx, servedProviderId,
+                        servedModelId);
+                    engine.setLastServedLine(servedModelId
+                        + SERVED_SEPARATOR + servedProviderName);
+                }
+                if (!turnNotice.isEmpty()) {
+                    engine.setLastTurnNotice(turnNotice);
+                }
+            } else {
+                engine.setRoutedFailureMessage(failureMessage);
+            }
+        }
+        long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+        if (l != null) {
+            try {
+                l.onDone(okResult, durationMs, full.toString());
+            } catch (Throwable t) {
+                diag("router: listener ERROR: " + t);
+            }
+        }
+    }
+
+    /** The local entry the last local attempt served from. */
+    private volatile ModelEntry lastLocalEntry = null;
+
+    private static List<String[]> effectiveHistory(String userText,
+                                                   List<String[]> history) {
+        if (history != null) return history;
+        List<String[]> out = new ArrayList<String[]>();
+        out.add(new String[]{"user", userText == null ? "" : userText});
+        return out;
+    }
+
+    private static long estimateTokens(String userText,
+                                       List<String[]> history) {
+        long chars = userText == null ? 0 : userText.length();
+        if (history != null) {
+            for (String[] m : history) {
+                if (m != null && m.length >= 2 && m[1] != null) {
+                    chars += m[1].length();
+                }
+            }
+        }
+        return Math.max(1L, chars / 4L);
+    }
+
+    private static String warmProviderId(Context ctx,
+                                         List<Candidate> candidates) {
+        String serving = RouterSettings.servingId(ctx);
+        if (serving == null || serving.isEmpty()) return "";
+        for (Candidate c : candidates) {
+            if (serving.equals(c.record.id)) return serving;
+        }
+        return "";
+    }
+
+    private static int firstTokenTimeoutMs() {
+        try {
+            String json = Core.nativeRouterConfigJson();
+            if (json == null || json.isEmpty()) {
+                return FALLBACK_FIRST_TOKEN_TIMEOUT_MS;
+            }
+            JSONObject o = new JSONObject(json);
+            int v = o.optInt(CONFIG_FIRST_TOKEN_TIMEOUT_MS, 0);
+            return v > 0 ? v : FALLBACK_FIRST_TOKEN_TIMEOUT_MS;
+        } catch (Exception e) {
+            diag("router: config parse failed ("
+                + e.getClass().getSimpleName()
+                + "), using the fallback timeout");
+            return FALLBACK_FIRST_TOKEN_TIMEOUT_MS;
+        }
+    }
+
+    private static void firePulses(JSONObject decision) {
+        try {
+            JSONArray pulses = decision.optJSONArray("pulses");
+            if (pulses == null) return;
+            for (int i = 0; i < pulses.length(); i++) {
+                String pulse = pulses.optString(i, "");
+                if (pulse != null && !pulse.isEmpty()) {
+                    try { Core.nativePulse(pulse); } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static JSONObject report(long handle, AttemptResult result) {
+        try {
+            JSONObject outcome = new JSONObject();
+            outcome.put("ok", result.ok);
+            outcome.put("code", result.code == null ? "" : result.code);
+            outcome.put("message",
+                result.message == null ? "" : result.message);
+            outcome.put("gotFirstToken", result.gotFirstToken);
+            outcome.put("firstTokenMs", result.firstTokenMs);
+            String json = Core.nativeRouterReport(handle, outcome.toString());
+            if (json == null || json.isEmpty()) return null;
+            return new JSONObject(json);
+        } catch (Exception e) {
+            diag("router: report failed ("
+                + e.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    private static void sleepQuietly(long ms) {
+        if (ms <= 0) return;
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    // ----------------------------------------------------------
+    // Attempts
+    // ----------------------------------------------------------
+
+    /**
+     * One remote attempt: generates on this thread (the provider
+     * spawns its own thread; a latch waits for its onDone) while
+     * a watchdog cancels the provider when no first piece arrives
+     * inside the configured timeout. Pieces forward to the
+     * listener as they arrive. A settle guard keeps a late
+     * provider callback after a timeout from reporting twice.
+     */
+    private AttemptResult runRemoteAttempt(
+            Context ctx, ProviderStore.Record rec, String modelId,
+            List<String[]> history, ChatEngine.ExecListener l,
+            StringBuilder full, int firstTokenTimeoutMs) {
+        final RemoteProvider provider =
+            new RemoteProvider(ctx, rec, modelId);
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicBoolean providerDone = new AtomicBoolean(false);
+        final AtomicBoolean attemptActive = new AtomicBoolean(true);
+        final AtomicBoolean settledLatch = new AtomicBoolean(false);
+        final AtomicBoolean timeoutFired = new AtomicBoolean(false);
+        final AtomicBoolean providerOk = new AtomicBoolean(false);
+        final AtomicInteger pieceCount = new AtomicInteger(0);
+        final AtomicLong firstPieceMs = new AtomicLong(0);
+        final long attemptStartNs = System.nanoTime();
+
+        Thread watchdog = new Thread(() -> {
+            sleepQuietly(firstTokenTimeoutMs);
+            if (pieceCount.get() == 0 && !providerDone.get()) {
+                timeoutFired.set(true);
+                provider.cancel();
+            }
+        });
+        watchdog.setDaemon(true);
+        watchdog.start();
+
+        Provider.GenListener genListener = new Provider.GenListener() {
+            @Override
+            public void onPiece(String piece) {
+                if (!attemptActive.get()) return;
+                if (piece == null || piece.isEmpty()) return;
+                int n = pieceCount.incrementAndGet();
+                if (n == 1) {
+                    firstPieceMs.set(
+                        (System.nanoTime() - attemptStartNs) / 1_000_000L);
+                }
+                full.append(piece);
+                if (l != null) {
+                    try { l.onPiece(piece); } catch (Throwable ignored) {}
+                }
+            }
+
+            @Override
+            public void onDone(boolean ok) {
+                providerOk.set(ok);
+                providerDone.set(true);
+                if (settledLatch.compareAndSet(false, true)) {
+                    latch.countDown();
+                }
+            }
+        };
+        try {
+            provider.generate(history, genListener);
+            latch.await();
+        } catch (Throwable t) {
+            diag("router: remote attempt failed (" + t + ")");
+        }
+        attemptActive.set(false);
+
+        AttemptResult result = new AttemptResult();
+        long measuredFirst = firstPieceMs.get();
+        if (timeoutFired.get() && pieceCount.get() == 0) {
+            result.ok = false;
+            result.code = CODE_FIRST_TOKEN_TIMEOUT;
+            result.message = MSG_FIRST_TOKEN_TIMEOUT;
+            result.gotFirstToken = false;
+            result.firstTokenMs = firstTokenTimeoutMs;
+        } else if (providerOk.get()) {
+            result.ok = true;
+            result.code = "";
+            result.message = "";
+            result.gotFirstToken = true;
+            result.firstTokenMs = measuredFirst;
+        } else {
+            result.ok = false;
+            String code = provider.lastErrorCode();
+            String message = provider.lastErrorMessage();
+            result.code = code == null ? "" : code;
+            result.message = message == null ? "" : message;
+            result.gotFirstToken = pieceCount.get() > 0;
+            result.firstTokenMs = measuredFirst;
+        }
+        return result;
+    }
+
+    /**
+     * The local fallback attempt: loads the downloaded on-device
+     * model, generates with pieces streaming to the listener (no
+     * watchdog: the local model is ours), and releases the
+     * provider before the outcome is reported, so it is always
+     * released by the time the turn ends.
+     */
+    private AttemptResult runLocalAttempt(
+            Context ctx, List<String[]> history,
+            ChatEngine.ExecListener l, StringBuilder full) {
+        lastLocalEntry = null;
+        AttemptResult result = new AttemptResult();
+        ModelEntry entry = firstDownloadedLocal(ctx);
+        if (entry == null) {
+            result.code = CODE_LOCAL_FAILED;
+            result.message = MSG_NO_LOCAL_MODEL;
+            return result;
+        }
+        final LocalProvider local = new LocalProvider(entry,
+            LocalProvider.modelPathFor(ctx.getFilesDir(), entry),
+            new File(ctx.getFilesDir(), ChatEngine.DIAG_FILE_NAME)
+                .getAbsolutePath());
+
+        final CountDownLatch loadLatch = new CountDownLatch(1);
+        final AtomicBoolean loadOk = new AtomicBoolean(false);
+        try {
+            local.load(ok -> {
+                loadOk.set(ok);
+                loadLatch.countDown();
+            });
+            loadLatch.await();
+        } catch (Throwable t) {
+            diag("router: local load failed (" + t + ")");
+        }
+        if (!loadOk.get()) {
+            try { local.release(); } catch (Throwable ignored) {}
+            result.code = CODE_LOCAL_FAILED;
+            result.message = MSG_LOCAL_LOAD_FAILED;
+            return result;
+        }
+
+        final CountDownLatch genLatch = new CountDownLatch(1);
+        final AtomicBoolean genOk = new AtomicBoolean(false);
+        final AtomicBoolean genSettled = new AtomicBoolean(false);
+        final AtomicInteger pieceCount = new AtomicInteger(0);
+        final AtomicLong firstPieceMs = new AtomicLong(0);
+        final long genStartNs = System.nanoTime();
+        try {
+            local.generate(history, new Provider.GenListener() {
+                @Override
+                public void onPiece(String piece) {
+                    if (piece == null || piece.isEmpty()) return;
+                    int n = pieceCount.incrementAndGet();
+                    if (n == 1) {
+                        firstPieceMs.set((System.nanoTime() - genStartNs)
+                            / 1_000_000L);
+                    }
+                    full.append(piece);
+                    if (l != null) {
+                        try { l.onPiece(piece); } catch (Throwable ignored) {}
+                    }
+                }
+
+                @Override
+                public void onDone(boolean ok) {
+                    genOk.set(ok);
+                    if (genSettled.compareAndSet(false, true)) {
+                        genLatch.countDown();
+                    }
+                }
+            });
+            genLatch.await();
+        } catch (Throwable t) {
+            diag("router: local generate failed (" + t + ")");
+        }
+        try { local.release(); } catch (Throwable ignored) {}
+
+        if (genOk.get()) {
+            lastLocalEntry = entry;
+            result.ok = true;
+            result.code = "";
+            result.message = "";
+            result.gotFirstToken = pieceCount.get() > 0;
+            result.firstTokenMs = firstPieceMs.get();
+        } else {
+            result.code = CODE_LOCAL_FAILED;
+            result.message = MSG_LOCAL_GENERATE_FAILED;
+            result.gotFirstToken = pieceCount.get() > 0;
+            result.firstTokenMs = firstPieceMs.get();
+        }
+        return result;
+    }
+
+    /**
+     * The local entry the router falls back to: the catalog's
+     * current entry when it is downloaded, else the first
+     * downloaded entry. Null when no local model is downloaded.
+     */
+    private static ModelEntry firstDownloadedLocal(Context ctx) {
+        try {
+            List<ModelEntry> models = ModelCatalog.load(ctx);
+            ModelEntry current = ModelCatalog.currentEntry(ctx, models);
+            if (current != null && !current.isRemote()
+                    && ModelCatalog.isDownloaded(ctx, current)) {
+                return current;
+            }
+            for (ModelEntry e : models) {
+                if (e != null && !e.isRemote()
+                        && ModelCatalog.isDownloaded(ctx, e)) {
+                    return e;
+                }
+            }
+        } catch (Throwable t) {
+            diag("router: local model lookup failed (" + t + ")");
+        }
+        return null;
+    }
+}

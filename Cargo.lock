@@ -375,6 +375,7 @@ dependencies = [
  "pa-downloader",
  "pa-inference",
  "pa-model-store",
+ "pa-provider-router",
  "pa-telemetry",
  "serde_json",
  "ureq",
@@ -446,6 +447,13 @@ version = "0.1.0"
 [[package]]
 name = "pa-provider-router"
 version = "0.1.0"
+dependencies = [
+ "pa-cloud-brain",
+ "pa-config",
+ "serde",
+ "serde_json",
+ "ureq",
+]
 
 [[package]]
 name = "pa-skills"

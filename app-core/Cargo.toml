@@ -17,5 +17,6 @@ pa-model-store = { path = "../core/02-model-store" }
 pa-downloader = { path = "../core/03-downloader" }
 pa-inference = { path = "../core/04-inference" }
 pa-cloud-brain = { path = "../core/16-cloud-brain" }
+pa-provider-router = { path = "../core/18-provider-router" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

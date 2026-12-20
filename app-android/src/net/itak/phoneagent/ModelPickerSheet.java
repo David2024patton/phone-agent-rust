@@ -1063,7 +1063,7 @@ public final class ModelPickerSheet {
                     // so the chat load and the next launch restore
                     // restore this pick, then take the same
                     // selection callback the local path uses.
-                    ProviderStore.setActive(act, e.providerId,
+                    ProviderStore.setActivePinned(act, e.providerId,
                         e.remoteModelId);
                     st.cb.onPick(e);
                 } else if (onPhone) {

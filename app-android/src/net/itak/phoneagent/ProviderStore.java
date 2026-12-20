@@ -29,6 +29,7 @@ public final class ProviderStore {
     public static final String KEY_PROVIDERS = "providers";
     public static final String KEY_ACTIVE_ID = "active_id";
     public static final String KEY_ACTIVE_MODEL = "active_model";
+    public static final String KEY_ACTIVE_PINNED = "active_pinned";
 
     /** JSON field names for one record, on disk and on the wire. */
     public static final String FIELD_ID = "id";
@@ -223,16 +224,47 @@ public final class ProviderStore {
         }
     }
 
-    /** Set the active provider and, with it, the active model. */
+    /** Set the active provider and, with it, the active model.
+     *  A plain set is not an explicit pick, so it clears the
+     *  pinned flag: the router may route this selection. */
     public static void setActive(Context ctx, String id, String modelId) {
         try {
             prefs(ctx).edit()
                 .putString(KEY_ACTIVE_ID, id == null ? "" : id)
                 .putString(KEY_ACTIVE_MODEL, modelId == null ? "" : modelId)
+                .putBoolean(KEY_ACTIVE_PINNED, false)
                 .apply();
         } catch (Exception e) {
             diag("provider store: set active failed ("
                 + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** Set the active provider and model as an explicit pick.
+     *  A pinned selection is one the user chose on purpose, so
+     *  the router leaves it alone unless a turn forces a route. */
+    public static void setActivePinned(Context ctx, String id,
+                                       String modelId) {
+        try {
+            prefs(ctx).edit()
+                .putString(KEY_ACTIVE_ID, id == null ? "" : id)
+                .putString(KEY_ACTIVE_MODEL, modelId == null ? "" : modelId)
+                .putBoolean(KEY_ACTIVE_PINNED, true)
+                .apply();
+        } catch (Exception e) {
+            diag("provider store: set active pinned failed ("
+                + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** True when the active selection is an explicit, pinned pick. */
+    public static boolean activePinned(Context ctx) {
+        try {
+            return prefs(ctx).getBoolean(KEY_ACTIVE_PINNED, false);
+        } catch (Exception e) {
+            diag("provider store: active pinned read failed ("
+                + e.getClass().getSimpleName() + ")");
+            return false;
         }
     }
 
@@ -242,6 +274,7 @@ public final class ProviderStore {
             prefs(ctx).edit()
                 .remove(KEY_ACTIVE_ID)
                 .remove(KEY_ACTIVE_MODEL)
+                .remove(KEY_ACTIVE_PINNED)
                 .apply();
         } catch (Exception e) {
             diag("provider store: clear active failed ("
