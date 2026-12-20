@@ -41,13 +41,17 @@ cp "$LLAMA_BIN"/libllama.so "$LLAMA_BIN"/libggml.so \
    "$LLAMA_BIN"/libggml-cpu.so "$LLAMA_BIN"/libggml-base.so \
    "$OUT/lib/arm64-v8a/"
 
+echo "== resources (launcher icon)"
+"$BT/aapt2" compile --dir "$APP/res" -o "$OUT/res.zip"
+
 echo "== aapt2 link"
 . "$APP/VERSION"
 "$BT/aapt2" link -o "$OUT/app-unaligned.apk" \
     -I "$PLATFORM" \
     --manifest "$APP/AndroidManifest.xml" \
     --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
-    --min-sdk-version 29 --target-sdk-version 34
+    --min-sdk-version 29 --target-sdk-version 34 \
+    "$OUT/res.zip"
 
 echo "== javac"
 javac -source 8 -target 8 -cp "$PLATFORM" -d "$OUT/classes" \

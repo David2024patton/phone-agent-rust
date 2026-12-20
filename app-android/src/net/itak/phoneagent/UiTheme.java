@@ -1,0 +1,89 @@
+package net.itak.phoneagent;
+
+import android.content.Context;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.Button;
+import android.widget.TextView;
+
+/**
+ * All colors, sizes, and shapes for the AlphaAide face live here
+ * as named constants. No other UI file carries a raw color or a
+ * raw size: change the look here and the whole app follows.
+ */
+public final class UiTheme {
+    private UiTheme() {}
+
+    // Palette: dark slate, one blue accent, AlphaFlux family feel.
+    public static final int COLOR_BG = 0xFF0E1116;
+    public static final int COLOR_SURFACE = 0xFF1A1F27;
+    public static final int COLOR_EDGE = 0xFF2B323C;
+    public static final int COLOR_ACCENT = 0xFF3B82F6;
+    public static final int COLOR_USER_BUBBLE = 0xFF2563EB;
+    public static final int COLOR_TEXT = 0xFFF2F4F7;
+    public static final int COLOR_MUTED = 0xFF9AA4B0;
+    public static final int COLOR_ON_ACCENT = 0xFFFFFFFF;
+
+    // Sizes, in dp (text sizes in sp).
+    public static final int PAD_ROOT = 16;
+    public static final int PAD_CARD = 14;
+    public static final int GAP = 10;
+    public static final int RADIUS_CARD = 16;
+    public static final int RADIUS_BUBBLE = 18;
+    public static final int RADIUS_INPUT = 24;
+    public static final int BUBBLE_INSET = 56;
+    public static final float TEXT_TITLE = 20f;
+    public static final float TEXT_BODY = 16f;
+    public static final float TEXT_SMALL = 13f;
+    public static final float TEXT_CHIP = 12f;
+
+    public static int dp(Context ctx, int value) {
+        return (int) (value * ctx.getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    public static GradientDrawable rounded(Context ctx, int color, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(ctx, radiusDp));
+        return d;
+    }
+
+    public static GradientDrawable roundedEdge(Context ctx, int color, int edge,
+                                                 int radiusDp, boolean accentEdge) {
+        GradientDrawable d = rounded(ctx, color, radiusDp);
+        d.setStroke(dp(ctx, 1), accentEdge ? COLOR_ACCENT : edge);
+        return d;
+    }
+
+    public static GradientDrawable pill(Context ctx, int color) {
+        return rounded(ctx, color, 999);
+    }
+
+    public static TextView text(Context ctx, float sizeSp, int color, boolean bold) {
+        TextView t = new TextView(ctx);
+        t.setTextSize(sizeSp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    public static Button primaryButton(Context ctx, String label) {
+        Button b = new Button(ctx);
+        b.setText(label);
+        b.setTextSize(TEXT_BODY);
+        b.setTextColor(COLOR_ON_ACCENT);
+        b.setAllCaps(false);
+        b.setBackground(pill(ctx, COLOR_ACCENT));
+        return b;
+    }
+
+    public static Button secondaryButton(Context ctx, String label) {
+        Button b = new Button(ctx);
+        b.setText(label);
+        b.setTextSize(TEXT_BODY);
+        b.setTextColor(COLOR_TEXT);
+        b.setAllCaps(false);
+        b.setBackground(roundedEdge(ctx, COLOR_SURFACE, COLOR_EDGE, RADIUS_CARD, false));
+        return b;
+    }
+}

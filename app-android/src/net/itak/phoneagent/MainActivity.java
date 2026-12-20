@@ -6,8 +6,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -21,18 +21,21 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Phase 1 quick build: download the model inside the app, load it,
- * hold a streaming chat on the phone itself. Nothing leaves the
- * device after the one download.
+ * AlphaAide chat home: dark chat screen with a header (app name,
+ * model chip, overflow menu), a bubble message list, and a rounded
+ * composer. The three utility actions (share debug log, check for
+ * updates, auto pulse) live in the overflow menu, not on the face.
  *
  * This activity is only UI and Android platform calls. All logic
  * (settings, pulses, the model catalog, downloads, updates) lives
- * in the Rust core behind Core.
+ * in the Rust core behind Core. All colors and sizes come from
+ * UiTheme; the message bubbles come from ChatLog.
  */
 public class MainActivity extends Activity {
     private TextView status;
-    private TextView transcript;
-    private ScrollView scroller;
+    private TextView chip;
+    private ChatLog chatLog;
+    private TextView currentReply;
     private EditText input;
     private Button sendBtn;
     private Button dlBtn;
@@ -47,11 +50,9 @@ public class MainActivity extends Activity {
     private final List<ModelEntry> models = new ArrayList<>();
     private LinearLayout chooser;
     private Button chooseBtn;
-    private Button pulseBtn;
     private volatile boolean animating = false;
     private boolean animRunning = false;
     private int animDots = 0;
-    private String replyBase = "";
 
     private void runUpdateCheck() {
         updater = new Updater(this, new Updater.Callback() {
@@ -71,9 +72,10 @@ public class MainActivity extends Activity {
     }
 
     // Diagnostics: every step and failure lands in diag.log on the
-    // phone (written by the Rust core). The Share button sends it
-    // wherever David picks. The native bridge keeps last-step.txt
-    // current, including a CRASH note if the engine itself dies.
+    // phone (written by the Rust core). The Share debug log menu
+    // item sends it wherever David picks. The native bridge keeps
+    // last-step.txt current, including a CRASH note if the engine
+    // itself dies.
     private File diagFile() { return new File(getFilesDir(), "diag.log"); }
     private File stepFile() { return new File(getFilesDir(), "last-step.txt"); }
 
@@ -126,6 +128,58 @@ public class MainActivity extends Activity {
         }
     }
 
+    // The chip names the current model, or its state when there is
+    // no model yet.
+    private void refreshChip() {
+        if (chip == null) return;
+        if (selected == null) {
+            chip.setText("No model");
+        } else if (modelReady) {
+            chip.setText(selected.title + " - on this phone");
+        } else {
+            chip.setText(selected.title);
+        }
+    }
+
+    // The overflow menu carries the utility actions that used to be
+    // stacked buttons on the face.
+    private void showMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, "Share debug log");
+        menu.getMenu().add(0, 2, 0, "Check for updates");
+        menu.getMenu().add(0, 3, 0,
+            "Auto pulse: " + (Core.nativePulseIsOn() ? "ON" : "OFF"));
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1: shareDebugLog(); return true;
+                case 2:
+                    setStatus("Checking for updates...");
+                    runUpdateCheck();
+                    return true;
+                case 3: togglePulse(); return true;
+                default: return false;
+            }
+        });
+        menu.show();
+    }
+
+    private void shareDebugLog() {
+        String body = "Last step: " + readFile(stepFile()) + "\n\n" + readFile(diagFile());
+        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(android.content.Intent.EXTRA_SUBJECT, "AlphaAide debug log");
+        send.putExtra(android.content.Intent.EXTRA_TEXT, body);
+        startActivity(android.content.Intent.createChooser(send, "Send debug log"));
+    }
+
+    private void togglePulse() {
+        boolean on = !Core.nativePulseIsOn();
+        Core.nativePulseSetOn(on);
+        diag("pulse switch set to " + on);
+        if (on) Core.nativePulse("pulse_on");
+        setStatus("Auto pulse: " + (on ? "ON" : "OFF"));
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         Core.setup(this);
@@ -146,19 +200,46 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = 32;
+        root.setBackgroundColor(UiTheme.COLOR_BG);
+        int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
         root.setPadding(pad, pad, pad, pad);
 
-        status = new TextView(this);
-        status.setTextSize(15);
+        // Header: app name left, overflow menu right.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView title = UiTheme.text(this, UiTheme.TEXT_TITLE, UiTheme.COLOR_TEXT, true);
+        title.setText("AlphaAide");
+        header.addView(title, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button menuBtn = UiTheme.secondaryButton(this, "...");
+        menuBtn.setOnClickListener(v -> showMenu(v));
+        header.addView(menuBtn);
+        root.addView(header);
+
+        // Model chip under the title: names the brain or its state.
+        chip = UiTheme.text(this, UiTheme.TEXT_CHIP, UiTheme.COLOR_TEXT, false);
+        chip.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
+        int chipPad = UiTheme.dp(this, 8);
+        chip.setPadding(chipPad * 2, chipPad, chipPad * 2, chipPad);
+        LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        chipLp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
+        chip.setLayoutParams(chipLp);
+        root.addView(chip);
+
+        status = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusLp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
+        status.setLayoutParams(statusLp);
         root.addView(status);
 
-        dlBtn = new Button(this);
-        dlBtn.setText("Download model (2.7 GB)");
+        dlBtn = UiTheme.primaryButton(this, "Download model (2.7 GB)");
         root.addView(dlBtn);
 
-        chooseBtn = new Button(this);
-        chooseBtn.setText("Choose a model");
+        chooseBtn = UiTheme.secondaryButton(this, "Choose a model");
         chooseBtn.setVisibility(View.GONE);
         chooseBtn.setOnClickListener(v -> showChooser());
         root.addView(chooseBtn);
@@ -167,39 +248,7 @@ public class MainActivity extends Activity {
         chooser.setVisibility(View.GONE);
         root.addView(chooser);
 
-        Button shareBtn = new Button(this);
-        shareBtn.setText("Share debug log");
-        shareBtn.setOnClickListener(v -> {
-            String body = "Last step: " + readFile(stepFile()) + "\n\n" + readFile(diagFile());
-            android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
-            send.setType("text/plain");
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Phone Agent debug log");
-            send.putExtra(android.content.Intent.EXTRA_TEXT, body);
-            startActivity(android.content.Intent.createChooser(send, "Send debug log"));
-        });
-        root.addView(shareBtn);
-
-        Button checkUpdateBtn = new Button(this);
-        checkUpdateBtn.setText("Check for updates");
-        checkUpdateBtn.setOnClickListener(v -> {
-            setStatus("Checking for updates...");
-            runUpdateCheck();
-        });
-        root.addView(checkUpdateBtn);
-
-        pulseBtn = new Button(this);
-        pulseBtn.setOnClickListener(v -> {
-            boolean on = !Core.nativePulseIsOn();
-            Core.nativePulseSetOn(on);
-            pulseBtn.setText("Auto pulse: " + (on ? "ON" : "OFF"));
-            diag("pulse switch set to " + on);
-            if (on) Core.nativePulse("pulse_on");
-        });
-        pulseBtn.setText("Auto pulse: " + (Core.nativePulseIsOn() ? "ON" : "OFF"));
-        root.addView(pulseBtn);
-
-        installUpdateBtn = new Button(this);
-        installUpdateBtn.setText("Install update");
+        installUpdateBtn = UiTheme.primaryButton(this, "Install update");
         installUpdateBtn.setVisibility(View.GONE);
         installUpdateBtn.setOnClickListener(v -> {
             if (pendingUpdateApk != null && updater != null) {
@@ -212,35 +261,47 @@ public class MainActivity extends Activity {
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
         progress.setVisibility(View.GONE);
+        progress.setProgressTintList(
+            android.content.res.ColorStateList.valueOf(UiTheme.COLOR_ACCENT));
         root.addView(progress);
 
-        scroller = new ScrollView(this);
-        transcript = new TextView(this);
-        transcript.setTextSize(16);
-        scroller.addView(transcript);
-        root.addView(scroller, new LinearLayout.LayoutParams(
+        chatLog = new ChatLog(this);
+        root.addView(chatLog.view(), new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // Composer: rounded field, accent send button.
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         input = new EditText(this);
         input.setHint("Say something");
+        input.setTextColor(UiTheme.COLOR_TEXT);
+        input.setHintTextColor(UiTheme.COLOR_MUTED);
+        input.setTextSize(UiTheme.TEXT_BODY);
+        input.setBackground(UiTheme.roundedEdge(this, UiTheme.COLOR_SURFACE,
+            UiTheme.COLOR_EDGE, UiTheme.RADIUS_INPUT, false));
+        int inPad = UiTheme.dp(this, 14);
+        input.setPadding(inPad, inPad, inPad, inPad);
         row.addView(input, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        sendBtn = new Button(this);
-        sendBtn.setText("Send");
+        sendBtn = UiTheme.primaryButton(this, "Send");
         sendBtn.setEnabled(false);
+        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        sendLp.setMargins(UiTheme.dp(this, UiTheme.GAP), 0, 0, 0);
+        sendBtn.setLayoutParams(sendLp);
         row.addView(sendBtn);
         root.addView(row);
 
         setContentView(root);
 
         resolveSelection();
+        refreshChip();
         File model = modelFile();
         File part = selected != null
             ? new File(getFilesDir(), selected.fileName + ".part") : null;
         if (lastStep.startsWith("CRASH")) {
-            setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log button sends me the details.");
+            setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log item in the menu sends me the details.");
         }
         if (selected != null && model.exists() && model.length() == selected.bytes) {
             dlBtn.setVisibility(View.GONE);
@@ -255,6 +316,7 @@ public class MainActivity extends Activity {
         } else {
             dlBtn.setVisibility(View.GONE);
             selected = null;
+            refreshChip();
             setStatus("Welcome. What model would you like to use? You can change this later.");
             showChooser();
         }
@@ -312,13 +374,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    // First-run chooser: plain tier cards, the size stated before
-    // anything downloads, and a skip door at the bottom. The menu
-    // reads the phone first: it names the device and its memory,
-    // marks the biggest model that fits well as Recommended, and
-    // disables models this phone cannot run. The fit verdicts and
-    // the recommended flag come from the Rust core; the strings
-    // below are only the display labels for those verdicts.
+    // First-run chooser: tier cards in the chat home's visual
+    // language, the size stated before anything downloads, and a
+    // skip door at the bottom. The menu reads the phone first: it
+    // names the device and its memory, marks the biggest model
+    // that fits well as Recommended, and disables models this
+    // phone cannot run. The fit verdicts and the recommended flag
+    // come from the Rust core; the strings below are only the
+    // display labels for those verdicts.
     private long totalRamBytes() {
         android.app.ActivityManager am =
             (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
@@ -333,17 +396,15 @@ public class MainActivity extends Activity {
 
         long ram = totalRamBytes();
         double ramGb = ram / 1_000_000_000.0;
-        TextView header = new TextView(this);
-        header.setTextSize(15);
+        TextView header = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         header.setText("This phone: " + android.os.Build.MODEL + ", "
             + String.format(Locale.US, "%.0f", ramGb) + " GB memory."
             + " The picks below are sized for it.");
-        header.setPadding(0, 8, 0, 12);
+        header.setPadding(0, UiTheme.dp(this, 8), 0, UiTheme.dp(this, 12));
         box.addView(header);
         diag("chooser: device " + android.os.Build.MODEL + ", ram bytes=" + ram);
 
         for (ModelEntry e : models) {
-            Button card = new Button(this);
             String fit;
             boolean enabled = true;
             if ("comfort".equals(e.fit)) {
@@ -354,16 +415,42 @@ public class MainActivity extends Activity {
                 fit = "Too big for this phone";
                 enabled = false;
             }
-            String title = e.title + (e.recommended ? "  (Recommended)" : "");
-            card.setText(title + "\n" + e.blurb + "\n" + e.sizeText + "  -  " + fit);
-            card.setEnabled(enabled);
-            if (enabled) card.setOnClickListener(v -> confirmPick(e));
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            int cardPad = UiTheme.dp(this, UiTheme.PAD_CARD);
+            card.setPadding(cardPad, cardPad, cardPad, cardPad);
+            card.setBackground(UiTheme.roundedEdge(this, UiTheme.COLOR_SURFACE,
+                UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, e.recommended));
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            cardLp.setMargins(0, UiTheme.dp(this, 4), 0, UiTheme.dp(this, 4));
+            card.setLayoutParams(cardLp);
+
+            TextView cardTitle = UiTheme.text(this, UiTheme.TEXT_BODY,
+                UiTheme.COLOR_TEXT, true);
+            cardTitle.setText(e.title + (e.recommended ? "  (Recommended)" : ""));
+            card.addView(cardTitle);
+            TextView cardBlurb = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            cardBlurb.setText(e.blurb);
+            card.addView(cardBlurb);
+            TextView cardFit = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                e.recommended ? UiTheme.COLOR_ACCENT : UiTheme.COLOR_MUTED, false);
+            cardFit.setText(e.sizeText + "  -  " + fit);
+            card.addView(cardFit);
+
+            if (!enabled) {
+                card.setAlpha(0.45f);
+            } else {
+                card.setOnClickListener(v -> confirmPick(e));
+            }
             box.addView(card);
         }
-        TextView skip = new TextView(this);
+        TextView skip = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_ACCENT, false);
         skip.setText("Don't want to download a model? Use the app without one for now.");
         skip.setPaintFlags(skip.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
-        skip.setPadding(0, 24, 0, 8);
+        skip.setPadding(0, UiTheme.dp(this, 24), 0, UiTheme.dp(this, 8));
         skip.setOnClickListener(v -> {
             chooser.setVisibility(View.GONE);
             chooseBtn.setVisibility(View.VISIBLE);
@@ -385,6 +472,7 @@ public class MainActivity extends Activity {
             .setMessage("This will download the model to your device. It is " + e.sizeText + " in size.")
             .setPositiveButton("Continue with download", (d, w) -> {
                 selected = e;
+                refreshChip();
                 getPreferences(MODE_PRIVATE).edit().putString("model_file", e.fileName).apply();
                 chooser.setVisibility(View.GONE);
                 dlBtn.setVisibility(View.VISIBLE);
@@ -398,13 +486,6 @@ public class MainActivity extends Activity {
 
     private void setStatus(String s) {
         runOnUiThread(() -> status.setText(s));
-    }
-
-    private void append(String s) {
-        runOnUiThread(() -> {
-            transcript.append(s);
-            scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
-        });
     }
 
     private final android.os.Handler poller = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -473,7 +554,7 @@ public class MainActivity extends Activity {
                 Core.nativePulse(ok ? "load_ok" : "load_error");
                 setStatus(ok ? "Ready. The brain is on this phone now. Say hello."
                              : "Model failed to load.");
-                runOnUiThread(() -> sendBtn.setEnabled(ok));
+                runOnUiThread(() -> { refreshChip(); sendBtn.setEnabled(ok); });
             } catch (Throwable t) {
                 diag("load ERROR: " + t);
                 Core.nativePulse("load_error");
@@ -485,8 +566,8 @@ public class MainActivity extends Activity {
     // The thinking animation: animated dots in the status line
     // while the model is inside its think block (or has not
     // produced any visible answer yet). The think text itself
-    // never reaches the transcript: pieces arriving from the
-    // bridge are already think-filtered by the Rust core.
+    // never reaches the chat: pieces arriving from the bridge are
+    // already think-filtered by the Rust core.
     private void startThinkAnim() {
         if (animRunning) return;
         animRunning = true;
@@ -507,8 +588,8 @@ public class MainActivity extends Activity {
     private void stopThinkAnim() { animating = false; }
 
     private void renderReply(StringBuilder visible) {
-        transcript.setText(replyBase + visible.toString());
-        scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
+        if (currentReply != null) currentReply.setText(visible.toString());
+        chatLog.scrollToBottom();
     }
 
     private void sendMessage() {
@@ -518,10 +599,8 @@ public class MainActivity extends Activity {
         input.setText("");
         busy = true;
         sendBtn.setEnabled(false);
-        replyBase = transcript.getText().toString()
-            + "\n\nYou: " + text + "\nPhone: ";
-        transcript.setText(replyBase);
-        scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
+        chatLog.addUser(text);
+        currentReply = chatLog.addAssistant();
 
         StringBuilder visible = new StringBuilder();
         java.util.concurrent.atomic.AtomicBoolean firstVisible = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -545,7 +624,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 stopThinkAnim();
                 renderReply(visible);
-                if (!ok) transcript.append("\n[generation failed]");
+                if (!ok && currentReply != null) currentReply.append("\n[generation failed]");
                 setStatus("Ready. The brain is on this phone now. Say hello.");
                 sendBtn.setEnabled(true);
             });
