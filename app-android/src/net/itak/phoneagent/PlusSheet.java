@@ -23,6 +23,13 @@ public final class PlusSheet {
      *  host owns the system picker and the picked-file copy. */
     public interface Host {
         void onAttach(String kind);
+        /** The thread open on the hosting surface, or null
+         *  when no thread is open. The attach gates and the
+         *  summary window resolve the serving model from this
+         *  thread, so a per-chat pick is honored instead of
+         *  only the global pick. Surfaces with no thread keep
+         *  the default and resolve globally, as before. */
+        default ChatStore.ThreadData openThread() { return null; }
     }
 
     /**
@@ -33,14 +40,41 @@ public final class PlusSheet {
      * is not the on-device engine; the loaded on-device session
      * does not report the sense this kind needs.
      */
-    private static String attachBlocker(Activity act, String kind) {
+    /** The effective serving entry for the open thread, or
+     *  the global entry when no thread is open or the host is
+     *  absent. */
+    private static ModelEntry effectiveEntry(Activity act, Host host) {
+        java.util.List<ModelEntry> library = ModelCatalog.loadLibrary(act);
+        ModelEntry global = ModelScope.globalEntry(act, library);
+        ChatStore.ThreadData open = host == null ? null : host.openThread();
+        return ModelScope.resolve(act, open, global, library);
+    }
+
+    private static String attachBlocker(Activity act, Host host, String kind) {
         if (!MediaConfig.get().enabled) {
             return "Attachments are switched off in the multimodal"
                 + " settings.";
         }
+        ModelEntry effective = effectiveEntry(act, host);
+        if (effective != null && effective.isRemote()) {
+            return "Only the on-device model can look at attachments."
+                + " Switch to it to attach.";
+        }
         ChatEngine engine = App.get(act).engine();
+        if (effective != null && !effective.isRemote()) {
+            ModelEntry current = engine == null ? null : engine.current();
+            if (current == null || effective.id == null
+                    || !effective.id.equals(current.id)) {
+                return "This chat's model is still loading."
+                    + " Try again in a moment.";
+            }
+        }
         LocalProvider local = engine == null ? null : engine.localProvider();
         if (local == null || !local.isReady()) {
+            if (effective != null && !effective.isRemote()) {
+                return "This chat's model is still loading."
+                    + " Try again in a moment.";
+            }
             return "Only the on-device model can look at attachments."
                 + " Switch to it to attach.";
         }
@@ -67,8 +101,19 @@ public final class PlusSheet {
      * when the window is published nowhere we can read, and the
      * caller words it that way instead of borrowing a number.
      */
-    private static int summaryWindow(Activity act) {
+    private static int summaryWindow(Activity act, Host host) {
         try {
+            ModelEntry effective = effectiveEntry(act, host);
+            if (effective != null && effective.isRemote()) {
+                ProviderStore.Record rec =
+                    ProviderStore.get(act, effective.providerId);
+                if (rec == null) return 0;
+                return Router.resolveWindowTokens(act, rec,
+                    effective.remoteModelId);
+            }
+            if (effective != null) {
+                return LocalProvider.CTX_TOKENS;
+            }
             String activeId = ProviderStore.activeId(act);
             if (activeId == null || activeId.isEmpty()) {
                 return LocalProvider.CTX_TOKENS;
@@ -109,7 +154,7 @@ public final class PlusSheet {
         // way. A provider window nobody publishes is said so,
         // never filled in with the local number.
         int used = ContextSheet.estimatedUsedTokens(act);
-        int window = summaryWindow(act);
+        int window = summaryWindow(act, host);
         String contextSub;
         if (used <= 0) {
             contextSub = "Context usage will appear after the first request.";
@@ -241,7 +286,7 @@ public final class PlusSheet {
                                   int iconRes, String title) {
         String blocker = host == null
             ? "Open a chat to attach a file."
-            : attachBlocker(act, kind);
+            : attachBlocker(act, host, kind);
         if (!blocker.isEmpty()) {
             return row(act, iconRes, UiTheme.COLOR_TEXT, title, blocker,
                 null, null, false);

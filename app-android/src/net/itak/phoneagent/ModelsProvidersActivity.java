@@ -47,6 +47,10 @@ public class ModelsProvidersActivity extends Activity {
     private TextView planPickSub;
     private TextView execPickSub;
     private Switch dualSwitch;
+    // True while the Photos and audio switch is being set
+    // from code (a revert), so its listener does not save
+    // a second time. The ToolsActivity pattern.
+    private boolean mediaSyncing;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,6 +70,7 @@ public class ModelsProvidersActivity extends Activity {
         root.addView(topBar());
         root.addView(withGap(heroRow()));
         root.addView(withGap(groupedCard()));
+        root.addView(withGap(photosAudioCard()));
         root.addView(withGap(planExecuteCard()));
         root.addView(withGap(currentConfigCard()));
         root.addView(withGap(fallbacksCard()));
@@ -184,6 +189,67 @@ public class ModelsProvidersActivity extends Activity {
         });
         row.addView(toggle);
         return row;
+    }
+
+    // Photos and audio card: the multimodal switch. Its
+    // state reflects MediaConfig, and a flip writes through
+    // Core.nativeSetMultimodalEnabled, the ToolsActivity
+    // pattern: a refused write is written to the diagnostics
+    // and the switch is reverted; a kept write refreshes the
+    // cached MediaConfig so the next read sees the new value.
+    private LinearLayout photosAudioCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.TOP);
+        row.addView(iconTile(R.drawable.ic_image));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        title.setText("Photos and audio");
+        col.addView(title);
+        TextView body = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        body.setText("Let multimodal models take photo and audio attachments in chat.");
+        body.setLineSpacing(0, 1.3f);
+        col.addView(body);
+        row.addView(col);
+
+        final Switch toggle = new Switch(this);
+        toggle.setContentDescription("Photos and audio");
+        toggle.setChecked(MediaConfig.get().enabled);
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (mediaSyncing) return;
+            boolean old = !on;
+            boolean ok;
+            try {
+                ok = Core.nativeSetMultimodalEnabled(on);
+            } catch (Throwable t) {
+                Core.nativeDiag("models and providers: multimodal "
+                    + "switch write failed ("
+                    + t.getClass().getSimpleName() + ")");
+                ok = false;
+            }
+            if (ok) {
+                MediaConfig.refresh();
+                Core.nativeDiag("models and providers: multimodal "
+                    + "attachments set to " + on);
+            } else {
+                Core.nativeDiag("models and providers: multimodal "
+                    + "switch write refused, reverting to " + old);
+                mediaSyncing = true;
+                toggle.setChecked(old);
+                mediaSyncing = false;
+                Toast.makeText(this, "That change could not be saved.",
+                    Toast.LENGTH_LONG).show();
+            }
+        });
+        row.addView(toggle);
+        card.addView(row);
+        return card;
     }
 
     // Plan and execute card: header with the dual planning

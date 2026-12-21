@@ -131,6 +131,10 @@ public class ToolHost {
             case "open_app": return openApp(args);
             case "get_time": return getTime();
             case "get_location": return getLocation();
+            case "perception_status": return PerceptionTools.status(ctx);
+            case "current_app": return PerceptionTools.currentApp(ctx);
+            case "screen_snapshot": return PerceptionTools.snapshot(ctx);
+            case "screen_capture": return PerceptionTools.capture(ctx, args);
             default:
                 return fail("There is no tool named " + name + ".");
         }

@@ -383,6 +383,11 @@ public class SettingsActivity extends Activity {
             "Small tools the assistant can use, each with its own switch.",
             () -> startActivity(new Intent(this,
                 ToolsActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_image,
+            "Eyes and screen reading",
+            "Let the assistant read the screen and take screenshots, with blocked apps always masked.",
+            () -> startActivity(new Intent(this,
+                PerceptionActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_brain,
             "Memory",
             "Review and manage what the assistant remembers",

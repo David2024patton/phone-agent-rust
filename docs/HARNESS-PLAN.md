@@ -617,6 +617,27 @@ and reported, not retried blindly; a BLOCKED app on screen
 yields a masked capture and a masked tree summary in every
 artifact the run produces, context and diagnostics included.
 
+Status (0.21.0, 2026-12-21): the phase is split at its own
+ship point. Steps 1 to 3 shipped in 0.21.0: perception
+(09-perception: filters, compact summary under a named token
+cap, the model never sees the raw tree), masking built before
+any consumer (BLOCKED-tier windows are masked on every
+surface, foreground, split, picture-in-picture, recents,
+shade, and captures; a screenshot is a non-waivable ask at
+every rung through the new ScreenshotAsk), and read-only
+hands (current_app, screen_summary, screen_capture riding
+the agent loop as read-class tools behind the landed fence,
+no action tools registered). The self-screenshot slice
+David asked for on 2026-12-20 shipped with it: the app
+screenshots its own screens with no permission (PixelCopy),
+other apps need the per-session MediaProjection grant, and
+a FLAG_SECURE screen is reported unseen in plain words.
+Steps 4 to 6 (action executors, virtual display over
+Shizuku, battery and heat guards with the emergency stop
+and watchdog) are 0.22.0. Step 7, the supervised on-phone
+proof, is David's, on his phone, with Lulu present. Full
+record: docs/DRIFT-0.21.0.md.
+
 Unlocks: skills and memory stop being theory (Phases 9 and 10),
 because the agent can now go places worth remembering.
 
@@ -1298,6 +1319,16 @@ guide carries them as an autopsy report, not as a citation.
   superseding the 0.19.0 white surround), and made the
   workspace hero emblem a living mechanical mark (Item
   D). Full record: docs/DRIFT-0.20.0.md.
+- Phase 8 part one landed in 0.21.0: perception, masking
+  first, and read-only hands (steps 1 to 3, the plan's own
+  ship point), plus the self-screenshot slice. The phase
+  splits here: steps 4 to 6 are 0.22.0, and step 7's
+  supervised proof is David's on his phone. The same
+  release carried the four 0.20.0 drift items: markdown
+  bold in replies (A), per-chat model truth on restore
+  (B), the multimodal_enabled settings switch (C), and
+  agent runs feeding the hero emblem at the run level
+  (D). Full record: docs/DRIFT-0.21.0.md.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

@@ -80,6 +80,10 @@ public class MainActivity extends Activity {
 
     private ChatEngine engine;
     private ChatRunner runner;
+    /** The thread loaded in onCreate, kept so the plus sheet
+     *  host can name the open thread before (and if) the
+     *  runner holds one. */
+    private ChatStore.ThreadData openThreadData;
     /** Attachments picked for the next message, copied into the
      *  draft media folder and shown as chips above the composer
      *  until the send moves them into the thread's folder. */
@@ -129,6 +133,22 @@ public class MainActivity extends Activity {
 
     private final ThinkingPopup.Host thinkingHost = new ThinkingPopup.Host() {
         @Override public void onSwitchModel() { openPicker(); }
+    };
+
+    /** The plus sheet host: picks go to the attach picker,
+     *  and the open thread is the runner's thread when the
+     *  runner holds one, else the thread loaded in onCreate,
+     *  so the sheet resolves this chat's own model pick. */
+    private final PlusSheet.Host plusHost = new PlusSheet.Host() {
+        @Override public void onAttach(String kind) {
+            launchAttachPicker(kind);
+        }
+        @Override public ChatStore.ThreadData openThread() {
+            if (runner != null && runner.thread() != null) {
+                return runner.thread();
+            }
+            return openThreadData;
+        }
     };
 
     private final QuickMenu.Host quickHost = new QuickMenu.Host() {
@@ -738,6 +758,23 @@ public class MainActivity extends Activity {
         if (getIntent() != null) {
             pendingRunText = getIntent().getStringExtra(EXTRA_RUN_TEXT);
         }
+        openThreadData = thread;
+        // Carried B: resolve the thread's own model pick
+        // before the runner is constructed and the thread is
+        // rendered, so both start from this chat's effective
+        // entry instead of the global pick. The entry is
+        // resolved once here; tryOverrideRestore below runs
+        // its engine-load side effect with this same entry.
+        // No thread and no override keep the global selected,
+        // exactly as before.
+        ModelEntry overrideEntry = null;
+        if (thread != null && ModelScope.hasOverride(thread)) {
+            overrideEntry = ModelScope.entryFor(this, thread, models);
+            if (overrideEntry != null) {
+                selected = overrideEntry;
+                refreshHeader();
+            }
+        }
         runner = new ChatRunner(this, engine, thread, selected, runnerUi);
         if (thread != null) {
             AgentRunner live = App.agentRunnerFor(thread.id);
@@ -761,7 +798,7 @@ public class MainActivity extends Activity {
         // one to resume, means the app goes straight to work,
         // and anything else is a first run handed to the
         // onboarding flow.
-        if (!tryOverrideRestore(thread)) {
+        if (!tryOverrideRestore(thread, overrideEntry)) {
             if (!tryRemoteRestore()) {
                 enterLocalFromState();
             }
@@ -919,8 +956,7 @@ public class MainActivity extends Activity {
         View plusBtn = iconButton(R.drawable.ic_plus, UiTheme.COLOR_ON_ACCENT,
             UiTheme.COLOR_ACCENT, v ->
                 PlusSheet.show(MainActivity.this, selected != null,
-                    input.getText().toString(),
-                    kind -> launchAttachPicker(kind)));
+                    input.getText().toString(), plusHost));
         bar.addView(plusBtn);
 
         // Lock button: its face follows the permission rung.
@@ -1175,11 +1211,15 @@ public class MainActivity extends Activity {
      * global flows take over instead of the chat losing its
      * model.
      */
-    private boolean tryOverrideRestore(ChatStore.ThreadData thread) {
+    private boolean tryOverrideRestore(ChatStore.ThreadData thread,
+                                       ModelEntry preResolved) {
         if (thread == null || !ModelScope.hasOverride(thread)) {
             return false;
         }
-        ModelEntry e = ModelScope.entryFor(this, thread, models);
+        // The entry was already resolved once in onCreate,
+        // before the runner was constructed; this method only
+        // runs the engine-load side effect with that entry.
+        ModelEntry e = preResolved;
         if (e == null) {
             diag("per-chat model override could not be restored"
                 + " for thread " + thread.id

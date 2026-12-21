@@ -440,6 +440,7 @@ dependencies = [
  "pa-inference",
  "pa-model-store",
  "pa-pals",
+ "pa-perception",
  "pa-provider-router",
  "pa-telemetry",
  "pa-tools-chat",
@@ -567,6 +568,11 @@ dependencies = [
 [[package]]
 name = "pa-perception"
 version = "0.1.0"
+dependencies = [
+ "pa-approvals",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pa-provider-router"

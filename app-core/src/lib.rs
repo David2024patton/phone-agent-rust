@@ -60,7 +60,15 @@
 //!   from pa-config settings, `library` builds the model
 //!   library JSON (tiers plus library-only extras), and
 //!   `multimodal_config_jni` holds their `Core` JNI exports
-//!   plus the companion pairing export (0.20.0).
+//!   plus the companion pairing export (0.20.0) and the
+//!   multimodal master switch save (0.21.0).
+//! - `perception_jni` holds the perception `Core` JNI
+//!   exports (Phase 8): the `ScreenHost` bridge to the Java
+//!   `ToolHost`, the settings mapping into pa-perception's
+//!   config, the per-run perception tools registry
+//!   `agent_jni` installs beside the chat tools registry
+//!   in its composite registry, and the mask and summarize
+//!   reads the settings surfaces use.
 
 mod agent_jni;
 mod approvals_jni;
@@ -80,6 +88,7 @@ mod multimodal_config;
 mod multimodal_config_jni;
 mod multimodal_jni;
 mod pals_jni;
+mod perception_jni;
 mod poster;
 mod provider_jni;
 mod router_jni;

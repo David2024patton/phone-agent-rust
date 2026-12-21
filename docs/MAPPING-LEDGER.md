@@ -41,8 +41,8 @@ Counts, counted from the rows in this file:
   16 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
   0.19.0 update below.)
 - Modules and crates (Part 2): 81 rows across the two breakdowns.
-  36 mapped to a structure that exists today (real or stub crate,
-  or a Java package), 45 NOT-YET. The two breakdowns overlap in
+  37 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 44 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2. (The 0.18.0 recount also
   corrects these Part 2 totals: the rows had moved to 34 mapped
@@ -81,6 +81,10 @@ Counts, counted from the rows in this file:
   github_create_pull_request counts PRESENT through our
   prepare, push, and open tools doing its job in two
   approved stages.
+  0.21.0 adds the three perception tools of our own
+  (Part 3's perception section: current_app,
+  screen_summary, screen_capture), all PRESENT, so the
+  registry now carries 54 PRESENT named tools in total.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -224,6 +228,28 @@ level input for Phase 13. Speech out stays Phase 13's
 remainder: no runnable driver exists at the pinned
 llama.cpp commit. The full record is docs/DRIFT-0.20.0.md.
 
+Update, 0.21.0 (2026-12-21): Phase 8 part one landed
+(perception and read-only hands, steps 1 to 3, the plan's
+own ship point). core/09-perception is a real crate:
+filters, masking through the approvals TierBook, the
+compact summary under its named token cap, and the three
+read tools (current_app, screen_summary, screen_capture)
+riding the agent loop behind the Phase 7 fence, with
+screen_capture a non-waivable ask at every rung
+(ScreenshotAsk). The shell carries the accessibility
+service, the per-session MediaProjection grant, and the
+Eyes and screen reading settings screen with test rows
+that run the same path the tools use. Phone control
+approvals stays PARTIAL: the read half of the hands is
+real, the action executors are 0.22.0. Part 3 gains the
+three perception tools as PRESENT under our own names,
+and the assistant/ row in Part 2 is MAPPED now that
+09-perception carries the job. The release also carried
+the four 0.20.0 drift items (markdown bold, per-chat
+model truth on restore, the multimodal_enabled switch,
+agent runs feeding the hero emblem). The full record is
+docs/DRIFT-0.21.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -269,7 +295,7 @@ Subtotal: 19 rows. 4 PRESENT, 2 SLOT, 9 NOT-YET, 4 PARTIAL.
 
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
-| Assistant over other apps | SLOT | Standalone settings row "Assistant over other apps", slot labeled Phase 8. HARNESS-PLAN Phase 8 builds perception and actions; the floating assistant panel itself is not a named step there. |
+| Assistant over other apps | SLOT | Standalone settings row "Assistant over other apps", slot labeled Phase 8. HARNESS-PLAN Phase 8 builds perception and actions; the floating assistant panel itself is not a named step there. Perception itself landed in 0.21.0 (core/09-perception plus the accessibility service); the panel stays a slot. |
 | Phones that cannot host it (role unavailable pages) | NOT-YET | Phase 8. No assistant role code exists. |
 | Read text in images (offline OCR) | NOT-YET | Phase 8, step 1 (perception). |
 
@@ -307,7 +333,7 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | Message queue | NOT-YET | Phase 5 (agent loop, steering family). |
 | Long press your own message (Retry, Copy, Edit) | NOT-YET | Phase 4. No long press menu on own messages. |
 | Agent questions mid run | PARTIAL | The plan approval half is real since 0.15.0: a plan-mode run parks in waiting_approval and presents its plan in the chat flow with Run / Do not run actions. Since 0.18.0 a second question shape is real: a tool call that needs permission parks the run and asks, and the answer is recorded honestly, including a no. Since 0.19.0 the ask is the Phase 7 approval prompt (ApprovalPrompt: what is asked, which app, what changes, rung, expiry; Allow once / Always allow / Not now / Always deny where a standing answer is offered), and the 0.18.0 interim prompt is retired. Free-form agent questions (the ask_user shape) do not exist; the question shapes stay previews. Owner: Phase 6 (ask_user tool). |
-| Phone control approvals | PARTIAL | The gate half is real since 0.19.0 (Phase 7): PermissionsSheet carries the four-rung ladder (Full access behind the device credential), every tool call passes the ladder in the agent loop, the BLOCKED floor refuses at every rung, and ApprovalsActivity reviews tiers and standing answers. The hands half (Phase 8: screen capture and accessibility control) is not built, so there is nothing yet for the gate to hold back on the control side. |
+| Phone control approvals | PARTIAL | The gate half is real since 0.19.0 (Phase 7): PermissionsSheet carries the four-rung ladder (Full access behind the device credential), every tool call passes the ladder in the agent loop, the BLOCKED floor refuses at every rung, and ApprovalsActivity reviews tiers and standing answers. Since 0.21.0 the gate also holds the read half of the hands: perception and screen capture ride the ladder, and a screenshot is a non-waivable ask at every rung (ScreenshotAsk). The action half (Phase 8 steps 4 to 6: gesture executors, virtual display, guards) is 0.22.0, so the row stays PARTIAL. |
 | Caveman reply modes | NOT-YET | No phase in HARNESS-PLAN names it. Recorded here so it is not silently missing. |
 | Chat backup | SLOT | Settings row "Backups" (slot, no phase in the plan named on the row). HARNESS-PLAN has no backup phase; the export in Phase 9 step 1 covers memory only. Recorded as a slot with no owning phase. |
 | Encrypted settings backup | SLOT | Same "Backups" settings row as chat backup. Same note: no owning phase in HARNESS-PLAN. |
@@ -599,7 +625,7 @@ no structure carries that job today; the owning phase is named.
 | App root files (AgentService, HarnessApp, MainActivity) | MAPPED | app-android shell: App.java, MainActivity.java, HomeActivity.java (launcher), DownloadService.java as the foreground service. |
 | agent/ | MAPPED | core/07-agent-loop is a real crate since 0.15.0: the transport-free agent session (lifecycle, loop, failure classification, context assembly, plan with proof states, grouping, compaction, the empty tool registry), driven by the shell over JNI (app-core agent_jni.rs) and rendered by AgentRunner, AgentDriver, RunStore, and RunRender. Since 0.18.0 the registry carries real families (chat tools plus the six connector families), with call validation and the ask policy in the crate. |
 | artifacts/ | NOT-YET | No crate or package. Owner: Phase 4 at the earliest. |
-| assistant/ | NOT-YET | No structure. Owner: Phase 8. |
+| assistant/ | MAPPED | core/09-perception is a real crate in 0.21.0 (Phase 8 part one): the perception contract, filters, TierBook masking, compact summary, capture judge, and the three read tools, with the shell's PerceptionService (accessibility), PerceptionTools, and ProjectionCaptureService carrying the Android half. The action executors (10-actions) and virtual display (11-virtual-display) stay stub crates until 0.22.0. |
 | automation/ | NOT-YET | No crate. Owner: Phase 6 (see 1.4; HARNESS-PLAN has no automation crate). |
 | browser/ | NOT-YET | No structure. Owner: Phase 6. |
 | caveman/ | NOT-YET | No structure, no phase. |
@@ -846,6 +872,23 @@ and sensitive tools pass the Phase 7 ladder before they
 run: their family toggles still gate availability, and
 the ladder gates each call. A plain chat loads
 zero tool schemas; the family rides agent runs only.
+
+### Perception tools (3), ours, added in 0.21.0
+
+These names are not in the feature map's 107; they are our
+own additions from Phase 8 part one, one family
+(perception) in core/09-perception, registered in the
+agent loop beside the chat tools and loaded only when a
+run carries the family. All 3 are PRESENT: current_app
+(phone read, on), screen_summary (phone read, on),
+screen_capture (sensitive, on; a non-waivable ask at
+every approvals rung through ScreenshotAsk, and a
+BLOCKED-tier foreground app is refused before any
+capture runs). Masking is judged in the crate through
+the approvals TierBook before any window is summarized
+or captured; the model never sees the raw tree. The
+family rides agent runs only, and no action tools exist
+in this release at all.
 
 ### Browser (15), owner Phase 6
 

@@ -12,7 +12,7 @@
 //! back. No multimodal logic lives here.
 
 use jni::objects::{JClass, JObjectArray, JString};
-use jni::sys::jlong;
+use jni::sys::{jboolean, jlong, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 use crate::json_help::{jstring_to_string, string_to_jstring};
@@ -52,6 +52,41 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMultimodalConfigJson<
     let settings = state::settings_or_default();
     let json = multimodal_config_json(&settings);
     string_to_jstring(&mut env, &json)
+}
+
+/// `nativeSetMultimodalEnabled(boolean enabled)`: set the
+/// multimodal master switch in the current settings and
+/// persist them through the same save path the tool
+/// settings use (`files_dir/settings.json`). Returns true
+/// when the settings were written; any failure returns
+/// false with a diag line and leaves the switch as it was
+/// in the persisted settings.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSetMultimodalEnabled(
+    _env: JNIEnv,
+    _class: JClass,
+    enabled: jboolean,
+) -> jboolean {
+    let flag = enabled == JNI_TRUE;
+    let saved = state::with_state(|state| {
+        state.settings.multimodal_enabled = flag;
+        state
+            .settings
+            .save(&state.files_dir.join("settings.json"))
+            .is_ok()
+    });
+    match saved {
+        Some(true) => {
+            state::diag_log("multimodal: multimodal_enabled saved");
+            JNI_TRUE
+        }
+        _ => {
+            state::diag_log(
+                "multimodal: multimodal_enabled save failed, the settings could not be written",
+            );
+            JNI_FALSE
+        }
+    }
 }
 
 /// `nativeCompanionFor(String fileName, String[]

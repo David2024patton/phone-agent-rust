@@ -326,6 +326,11 @@ public class ChatLog {
                 sb.setSpan(new BackgroundColorSpan(UiTheme.COLOR_SURFACE),
                     start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
+            if (seg.kind == ReplySegments.Kind.BOLD) {
+                sb.setSpan(new android.text.style.StyleSpan(
+                    android.graphics.Typeface.BOLD), start, sb.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
         }
         t.setText(sb);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

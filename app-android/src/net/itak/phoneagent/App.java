@@ -1,7 +1,9 @@
 package net.itak.phoneagent;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.os.Bundle;
 
 /**
  * The composition root. The Application owns the one ChatEngine,
@@ -24,6 +26,38 @@ public class App extends Application {
         Core.setup(this);
         CatalogStore.refreshIfStale(this);
         RunStore.sweepInterrupted(this);
+        // Track the activity in front inside this app so the
+        // perception tools can copy its window for a self
+        // screenshot (Phase 8).
+        registerActivityLifecycleCallbacks(
+            new ActivityLifecycleCallbacks() {
+                @Override
+                public void onActivityResumed(Activity activity) {
+                    CurrentActivity.set(activity);
+                }
+
+                @Override
+                public void onActivityPaused(Activity activity) {
+                    CurrentActivity.clear(activity);
+                }
+
+                @Override
+                public void onActivityCreated(Activity activity,
+                                              Bundle state) {}
+
+                @Override
+                public void onActivityStarted(Activity activity) {}
+
+                @Override
+                public void onActivityStopped(Activity activity) {}
+
+                @Override
+                public void onActivitySaveInstanceState(
+                        Activity activity, Bundle state) {}
+
+                @Override
+                public void onActivityDestroyed(Activity activity) {}
+            });
     }
 
     /** The live runner for a thread, or null when none runs there. */

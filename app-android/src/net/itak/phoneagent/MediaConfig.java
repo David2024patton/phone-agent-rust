@@ -29,6 +29,13 @@ public final class MediaConfig {
 
     private static MediaConfig cached;
 
+    /** Clears the cached config so the next get() re-reads
+     *  the core. Called after a settings write flips a value
+     *  the config carries, such as the multimodal switch. */
+    public static synchronized void refresh() {
+        cached = null;
+    }
+
     /** The current config, parsed once per process. */
     public static synchronized MediaConfig get() {
         if (cached != null) return cached;

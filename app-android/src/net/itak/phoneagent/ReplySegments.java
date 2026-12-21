@@ -6,11 +6,12 @@ import java.util.List;
 /**
  * Splits one finished assistant reply into the segments ChatLog
  * renders: plain text runs, inline code spans (single backticks),
- * and fenced code blocks (triple backtick lines, with an optional
- * language word on the opening fence).
+ * bold spans (double asterisks), and fenced code blocks (triple
+ * backtick lines, with an optional language word on the opening
+ * fence).
  *
- * The parser is deliberately conservative. It knows no other
- * markdown: no headers, no bold, no lists. A fence with no
+ * The parser is deliberately conservative. Bold is now known;
+ * headers and lists are still not. A fence with no
  * closing fence makes the whole reply fall back to one plain
  * text segment, so malformed input never crashes, never loses
  * text, and never renders half rich. An inline backtick with no
@@ -25,7 +26,7 @@ public final class ReplySegments {
     /** Fallback header word for a fence with no usable language. */
     public static final String DEFAULT_LANGUAGE = "code";
 
-    public enum Kind { TEXT, INLINE_CODE, CODE_BLOCK }
+    public enum Kind { TEXT, INLINE_CODE, CODE_BLOCK, BOLD }
 
     /** One piece of a reply. language is set only for CODE_BLOCK. */
     public static final class Segment {
@@ -98,6 +99,29 @@ public final class ReplySegments {
                 continue;
             }
             char c = input.charAt(i);
+            if (c == '*' && input.startsWith("**", i)) {
+                int close = -1;
+                for (int j = i + 2; j + 1 < n; j++) {
+                    char cj = input.charAt(j);
+                    if (cj == '\n') break;
+                    if (cj == '*' && input.charAt(j + 1) == '*') {
+                        close = j;
+                        break;
+                    }
+                }
+                if (close > i + 2) {
+                    flushText(out, cur);
+                    out.add(new Segment(Kind.BOLD,
+                        input.substring(i + 2, close), null));
+                    i = close + 2;
+                    atLineStart = false;
+                    continue;
+                }
+                cur.append("**");
+                i += 2;
+                atLineStart = false;
+                continue;
+            }
             if (c == '`') {
                 int close = -1;
                 for (int j = i + 1; j < n; j++) {

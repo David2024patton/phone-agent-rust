@@ -69,6 +69,10 @@ public final class Core {
      *  lives in Rust; the Java side only moves strings
      *  across this seam. */
     public static native String nativeMultimodalConfigJson();
+    /** Set the multimodal master switch and persist the
+     *  settings; true when the settings were written. */
+    public static native boolean nativeSetMultimodalEnabled(
+        boolean enabled);
     public static native String nativeCompanionFor(String fileName,
         String[] existingFileNames);
     public static native String nativeLibraryJson(long totalRamBytes);
@@ -254,6 +258,26 @@ public final class Core {
     public static native String nativeApprovalsStateJson();
     public static native String nativeClassifyAppsJson(String packagesJson);
     public static native String nativeApprovalsCommand(String commandJson);
+    /** Perception (Phase 8, see the perception settings
+     *  sheet and the accessibility service): read the
+     *  toggle-filtered perception tool definitions, read
+     *  and save the perception settings sheet JSON, read
+     *  the flat perception config the Java service uses,
+     *  ask whether a package is masked for perception, and
+     *  summarize one snapshot string exactly as the model
+     *  would receive it. All perception logic lives in
+     *  Rust (pa-perception); the Java side only moves
+     *  strings across this seam and answers the host calls
+     *  through ToolHost. */
+    public static native String nativePerceptionToolsJson();
+    public static native String nativePerceptionSettingsJson();
+    public static native boolean nativeSavePerceptionSettings(
+        String json);
+    public static native String nativePerceptionConfigJson();
+    public static native boolean nativePerceptionMasked(
+        String packageName);
+    public static native String nativePerceptionSummarize(
+        String snapshotJson);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

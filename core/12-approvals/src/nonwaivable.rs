@@ -23,6 +23,12 @@ pub enum NonWaivable {
     /// Installing a playbook.
     #[serde(rename = "playbook_install")]
     PlaybookInstall,
+    /// A screenshot leaving the app. This member was
+    /// added by HARNESS-PLAN Phase 8 step 2 (perception
+    /// asks approvals before any screenshot leaves the
+    /// module), which is the plan change that orders it.
+    #[serde(rename = "screenshot_ask")]
+    ScreenshotAsk,
 }
 
 impl NonWaivable {
@@ -42,6 +48,9 @@ impl NonWaivable {
             NonWaivable::PlaybookInstall => {
                 "A playbook install: adding a new playbook always needs a real answer from you."
             }
+            NonWaivable::ScreenshotAsk => {
+                "A screenshot leaving the app: a picture of the screen always needs a real answer from you."
+            }
         }
     }
 
@@ -52,6 +61,7 @@ impl NonWaivable {
             NonWaivable::LocationAsk => "location_ask",
             NonWaivable::MemoryConfirm => "memory_confirm",
             NonWaivable::PlaybookInstall => "playbook_install",
+            NonWaivable::ScreenshotAsk => "screenshot_ask",
         }
     }
 }
@@ -67,6 +77,7 @@ mod tests {
             (NonWaivable::LocationAsk, "location_ask"),
             (NonWaivable::MemoryConfirm, "memory_confirm"),
             (NonWaivable::PlaybookInstall, "playbook_install"),
+            (NonWaivable::ScreenshotAsk, "screenshot_ask"),
         ] {
             assert_eq!(member.as_str(), word);
             let json = serde_json::to_string(&member).expect("ser");

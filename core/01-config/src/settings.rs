@@ -842,6 +842,60 @@ pub struct Settings {
     /// the settings file. Java: read through
     /// `Core.nativeMultimodalConfigJson` by the shell.
     pub speech_out_enabled: bool,
+    /// Perception (Phase 8): the master switch for the
+    /// whole perception family (screen reading), with
+    /// `perception_enabled = false` in the settings file
+    /// as its named opt-out. When off, no perception
+    /// tool is offered to any brain. Core: read by the
+    /// Phase 8 perception tools in app-core.
+    pub perception_enabled: bool,
+    /// Perception (Phase 8): switch for the current app
+    /// tool, which names the app in front and what kind
+    /// of app it is. Named opt-out is
+    /// `tool_current_app_enabled = false` in the
+    /// settings file. Core: read by the Phase 8
+    /// perception tools in app-core.
+    pub tool_current_app_enabled: bool,
+    /// Perception (Phase 8): switch for the screen
+    /// summary tool, which reads what is on the screen
+    /// as a short written summary. Named opt-out is
+    /// `tool_screen_summary_enabled = false` in the
+    /// settings file. Core: read by the Phase 8
+    /// perception tools in app-core.
+    pub tool_screen_summary_enabled: bool,
+    /// Perception (Phase 8): switch for the screen
+    /// capture tool, which takes a screenshot so the
+    /// model can look at the screen itself. Named
+    /// opt-out is `tool_screen_capture_enabled =
+    /// false` in the settings file. Core: read by the
+    /// Phase 8 perception tools in app-core.
+    pub tool_screen_capture_enabled: bool,
+    /// Perception (Phase 8): cap on one screen summary,
+    /// in estimated tokens. Whole lines are kept until
+    /// the next line would pass this cap; the rest is
+    /// left out and the summary says so. Core: read by
+    /// the Phase 8 perception tools in app-core.
+    pub perception_summary_token_cap: u64,
+    /// Perception (Phase 8): cap on nodes kept from one
+    /// screen tree after filtering. Core: read by the
+    /// Phase 8 perception tools in app-core.
+    pub perception_max_nodes: u32,
+    /// Perception (Phase 8): cap on the depth of the
+    /// screen tree the filter walks. Core: read by the
+    /// Phase 8 perception tools in app-core.
+    pub perception_max_depth: u32,
+    /// Perception (Phase 8): how many screenshot files
+    /// the capture store keeps; older captures are
+    /// dropped past this count. Core: read by the
+    /// Phase 8 perception tools in app-core.
+    pub perception_capture_keep: u32,
+    /// Perception (Phase 8): the context-budget
+    /// estimate charged when the perception tool
+    /// family is loaded, in tokens. Arithmetic: three
+    /// tools with schemas, at roughly 300 tokens per
+    /// tool, is 3 * 300 = 900 tokens. Core: read by
+    /// the Phase 5 context assembly in app-core.
+    pub perception_family_token_estimate: u64,
 }
 
 impl Settings {
@@ -1079,6 +1133,15 @@ impl Default for Settings {
             media_max_image_edge_px: 2048,
             hero_motion_enabled: true,
             speech_out_enabled: false,
+            perception_enabled: true,
+            tool_current_app_enabled: true,
+            tool_screen_summary_enabled: true,
+            tool_screen_capture_enabled: true,
+            perception_summary_token_cap: 600,
+            perception_max_nodes: 400,
+            perception_max_depth: 12,
+            perception_capture_keep: 20,
+            perception_family_token_estimate: 900,
         }
     }
 }
@@ -1662,6 +1725,78 @@ mod tests {
         assert_eq!(loaded.media_max_image_edge_px, d.media_max_image_edge_px);
         assert_eq!(loaded.hero_motion_enabled, d.hero_motion_enabled);
         assert_eq!(loaded.speech_out_enabled, d.speech_out_enabled);
+    }
+
+    #[test]
+    fn perception_defaults_match_phase8_spec() {
+        let s = Settings::default();
+        // The family ships on; the named opt-out is
+        // perception_enabled = false in the settings file.
+        assert!(s.perception_enabled);
+        assert!(s.tool_current_app_enabled);
+        assert!(s.tool_screen_summary_enabled);
+        assert!(s.tool_screen_capture_enabled);
+        assert_eq!(s.perception_summary_token_cap, 600);
+        assert_eq!(s.perception_max_nodes, 400);
+        assert_eq!(s.perception_max_depth, 12);
+        assert_eq!(s.perception_capture_keep, 20);
+        // Three tools at roughly 300 tokens per tool.
+        assert_eq!(s.perception_family_token_estimate, 900);
+    }
+
+    #[test]
+    fn perception_fields_survive_json_round_trip() {
+        let s = Settings {
+            perception_enabled: false,
+            tool_current_app_enabled: false,
+            tool_screen_summary_enabled: false,
+            tool_screen_capture_enabled: false,
+            perception_summary_token_cap: 300,
+            perception_max_nodes: 100,
+            perception_max_depth: 6,
+            perception_capture_keep: 5,
+            perception_family_token_estimate: 450,
+            ..Settings::default()
+        };
+        let text = serde_json::to_string(&s).unwrap();
+        let loaded: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(loaded, s);
+        assert!(!loaded.perception_enabled);
+        assert_eq!(loaded.perception_summary_token_cap, 300);
+        assert_eq!(loaded.perception_max_nodes, 100);
+        assert_eq!(loaded.perception_max_depth, 6);
+        assert_eq!(loaded.perception_capture_keep, 5);
+        assert_eq!(loaded.perception_family_token_estimate, 450);
+    }
+
+    #[test]
+    fn perception_partial_override_keeps_other_new_defaults() {
+        // An override file naming one new field leaves
+        // every other new field at its default. This is
+        // also the backward compatibility check: a saved
+        // settings file from before Phase 8 names none of
+        // these fields and loads with the defaults below.
+        let loaded: Settings =
+            serde_json::from_str(r#"{"perception_summary_token_cap": 250}"#).unwrap();
+        let d = Settings::default();
+        assert_eq!(loaded.perception_summary_token_cap, 250);
+        assert_eq!(loaded.perception_enabled, d.perception_enabled);
+        assert_eq!(loaded.tool_current_app_enabled, d.tool_current_app_enabled);
+        assert_eq!(
+            loaded.tool_screen_summary_enabled,
+            d.tool_screen_summary_enabled
+        );
+        assert_eq!(
+            loaded.tool_screen_capture_enabled,
+            d.tool_screen_capture_enabled
+        );
+        assert_eq!(loaded.perception_max_nodes, d.perception_max_nodes);
+        assert_eq!(loaded.perception_max_depth, d.perception_max_depth);
+        assert_eq!(loaded.perception_capture_keep, d.perception_capture_keep);
+        assert_eq!(
+            loaded.perception_family_token_estimate,
+            d.perception_family_token_estimate
+        );
     }
 
     #[test]

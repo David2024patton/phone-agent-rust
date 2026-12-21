@@ -144,6 +144,16 @@ public class AgentRunner {
         "chat_family_token_estimate");
     volatile boolean chatActive = false;
 
+    /** The perception family (Phase 8): the screen reading
+     *  tools (current app, screen snapshot, screen capture)
+     *  the ToolHost and the core serve. Its FamilyState
+     *  carries the begin JSON family name and its config
+     *  estimate key; the tools flag itself is the plain
+     *  "perception_tools" key, set in buildBeginJson. */
+    final FamilyState perceptionFam = new FamilyState("perception",
+        "perception_family_token_estimate");
+    volatile boolean perceptionActive = false;
+
     /** The one ToolHost the core calls back into for intent
      *  tool work. Built and registered at construction and
      *  held here so the registration stays alive. */
@@ -260,6 +270,13 @@ public class AgentRunner {
             return true;
         }
         active = true;
+        // Carried D run-level seam: the run is live from here,
+        // so the hero emblem hears WORKING at run start. Every
+        // settle path flows through endSessionOnce, which sets
+        // IDLE, so the pair stays balanced exactly once per run.
+        GenerationState.set(GenerationState.State.WORKING);
+        Core.nativeDiag("agent run: generation state set to "
+            + "WORKING at run start (run-level seam, carried D)");
         ended = false;
         stopSettled = false;
         injectedAction = null;
@@ -367,6 +384,9 @@ public class AgentRunner {
             chatFam.active = chatToolsWanted(lower);
             chatActive = chatFam.active;
             chatFam.reset();
+            perceptionFam.active = perceptionWanted(lower);
+            perceptionActive = perceptionFam.active;
+            perceptionFam.reset();
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -439,6 +459,25 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (perceptionActive) {
+                // The perception family installs under its
+                // own flag, the chat family shape: the
+                // contract key is the plain "perception_tools".
+                o.put("perception_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "perception");
+                long estimate = familyEstimate(
+                    "perception_family_token_estimate");
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: perception family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             o.put("memory_recall_tokens", 0);
             o.put("perception_tokens", 0);
@@ -497,6 +536,50 @@ public class AgentRunner {
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set resolution "
                 + "failed, keyword-only chat tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the perception tools' talents: a
+     *  user message mentioning any of these installs the
+     *  perception family for the run. */
+    private static final String[] PERCEPTION_TOOL_KEYWORDS = {
+        "screen", "screenshot", "what app", "what apps",
+        "what's open", "what is open", "what's on", "what is on",
+        "look at the screen", "see the screen", "what do you see",
+    };
+
+    /** True when the perception family installs for this run:
+     *  the user message names one of the talents, or the
+     *  active Pal's resolved tool families include it. */
+    private boolean perceptionWanted(String lower) {
+        if (lower != null) {
+            for (String k : PERCEPTION_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return palWantsPerception();
+    }
+
+    /** True when the active Pal's resolved families include
+     *  "perception". The palWantsChatTools pattern, guarded
+     *  the same way: any failure degrades the install test to
+     *  keyword-only. */
+    private boolean palWantsPerception() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("perception");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only perception tool install: "
                 + t.getClass().getSimpleName());
         }
         return false;
@@ -654,6 +737,31 @@ public class AgentRunner {
         return chatFam.cache;
     }
 
+    /** The perception tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativePerceptionToolsJson. */
+    String perceptionToolsJson() {
+        if (!perceptionActive) return null;
+        if (perceptionFam.tried) return perceptionFam.cache;
+        perceptionFam.tried = true;
+        try {
+            String json = Core.nativePerceptionToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                perceptionFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: perception tools JSON empty, "
+                    + "offering no perception tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: perception tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return perceptionFam.cache;
+    }
+
     String gitlabToolsJson() { return forgeToolsJson(gitlabFam); }
     String forgejoToolsJson() { return forgeToolsJson(forgejoFam); }
     String bitbucketToolsJson() { return forgeToolsJson(bitbucketFam); }
@@ -677,6 +785,9 @@ public class AgentRunner {
             }
             if (chatActive) {
                 mergeTools(all, chatToolsJson());
+            }
+            if (perceptionActive) {
+                mergeTools(all, perceptionToolsJson());
             }
             return all.length() == 0 ? null : all.toString();
         } catch (Throwable t) {
@@ -998,6 +1109,14 @@ public class AgentRunner {
         if (ended) return;
         ended = true;
         active = false;
+        // Carried D run-level seam: every settle path (finished,
+        // failed, stopped) flows through here exactly once, so
+        // IDLE is set here and nowhere else in the run layer.
+        // failLocally runs only before active = true, so it
+        // never set WORKING and must not set IDLE.
+        GenerationState.set(GenerationState.State.IDLE);
+        Core.nativeDiag("agent run: generation state set to "
+            + "IDLE at run settle (run-level seam, carried D)");
         if (handle != 0) {
             try { Core.nativeAgentEnd(handle); } catch (Throwable ignored) {}
             handle = 0;

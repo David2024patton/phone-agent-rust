@@ -16,8 +16,10 @@
 //! to copy their id strings. Each forge id below was copied
 //! character for character from that connector crate's
 //! `TOOL_FAMILY` constant in its `contract.rs` (modules
-//! 19 to 24), and `chat_tools` is the chat tools family
-//! from module 08-tools-chat, named in the Phase 6 plan.
+//! 19 to 24), `chat_tools` is the chat tools family
+//! from module 08-tools-chat, named in the Phase 6 plan,
+//! and `perception` is the perception family from module
+//! 09-perception, named in the Phase 8 plan.
 //! When a connector family is added or renamed, this list
 //! changes in the same cycle.
 
@@ -41,6 +43,10 @@ pub fn known_families() -> Vec<KnownFamily> {
         KnownFamily {
             id: "chat_tools",
             display: "Chat tools",
+        },
+        KnownFamily {
+            id: "perception",
+            display: "Perception (screen reading)",
         },
         KnownFamily {
             id: "github_read",
@@ -128,6 +134,7 @@ mod tests {
             got,
             vec![
                 "chat_tools",
+                "perception",
                 "github_read",
                 "gitlab_read",
                 "forgejo_read",

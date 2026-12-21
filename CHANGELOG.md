@@ -1,5 +1,35 @@
 # CHANGELOG
 
+## 0.21.0 (build 29) - 2026-12-21
+- Your assistant can look at the screen now, read-only.
+  A new Eyes and screen reading screen lives in Settings:
+  turn on AlphaAide's eyes in the phone's accessibility
+  settings, and the assistant can name the app in front
+  and read what is on the screen as a short written
+  summary. Blocked apps (banking, authenticators, crypto)
+  are always masked: their text never reaches the model,
+  on any surface, including screenshots.
+- Screenshots always ask first. Taking a screenshot so
+  the model can look at the screen needs a real answer
+  from you at every permission level, and a blocked app
+  is never captured. The app can screenshot its own
+  screens without any grant; seeing another app's screen
+  needs the screen grant Android asks for, each session.
+  A protected screen is reported as unseen, in plain
+  words. No tapping or typing on your screen yet: looking
+  only. The hands that act arrive in the next release.
+- Replies render bold text now: **words** the model
+  marks come out bold instead of showing the asterisks.
+- A chat restored from the drawer now tells the truth
+  about its own model: the chat's saved pick wins over
+  the global pick when the chat reopens.
+- The Photos and audio setting has its switch: Models
+  and providers carries a toggle for letting multimodal
+  models take photo and audio attachments.
+- The emblem on the workspace home now works during
+  agent runs too, at the run level: busy while a run is
+  going, idle when it settles.
+
 ## 0.20.0 (build 28) - 2026-12-21
 - Your assistant can see photos and hear audio now. A new
   on-device model, LFM3-Omni, joins the model library as a

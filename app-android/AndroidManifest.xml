@@ -12,6 +12,10 @@
          approximate location and never requests the permission
          itself; the human grants it in system settings. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Media projection foreground service (Phase 8): the
+         screen-seeing helper runs as a mediaProjection
+         foreground service while the user allows it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Package visibility for the approvals tiers list
          (Phase 7): since Android 11 an app sees only the
          packages it names here, so the bundled BLOCKED
@@ -65,6 +69,26 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".PerceptionService"
+            android:label="AlphaAide eyes"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/perception_service_config" />
+        </service>
+        <service
+            android:name=".ProjectionCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <activity
+            android:name=".CaptureConsentActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
@@ -166,6 +190,10 @@
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ApprovalsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".PerceptionActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>

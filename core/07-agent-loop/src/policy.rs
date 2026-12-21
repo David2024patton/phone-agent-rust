@@ -50,19 +50,39 @@ use crate::registry::{ToolClass, ToolInfo};
 /// until Phase 7 owns the ladder.
 ///
 /// This is the Phase 6 ask function, renamed and kept
-/// verbatim as the interim fallback: the session uses
-/// it only when `settings.approvals_enabled` is false.
+/// as the interim fallback: the session uses it only
+/// when `settings.approvals_enabled` is false. It is a
+/// wrapper over [`interim_ask_reason_for_tool`] for
+/// callers that do not name the tool; the Sensitive
+/// wording then keeps its original location sentence.
 pub fn interim_ask_reason(info: &ToolInfo, rung: u32, arguments: &Value) -> Option<String> {
+    interim_ask_reason_for_tool(info, "", rung, arguments)
+}
+
+/// The tool-aware form of [`interim_ask_reason`]: same
+/// Phase 6 rules, except the Sensitive sentence names
+/// what the tool actually touches. `screen_capture`
+/// gets the screenshot sentence (Phase 8); every other
+/// Sensitive tool keeps the location sentence verbatim.
+pub fn interim_ask_reason_for_tool(
+    info: &ToolInfo,
+    tool: &str,
+    rung: u32,
+    arguments: &Value,
+) -> Option<String> {
     let _ = rung;
     match info.class {
         ToolClass::WorldActing => Some(
             "This tool changes the phone, so it asks first: until the approvals stage, anything that changes the phone asks through the prompt."
                 .to_owned(),
         ),
-        ToolClass::Sensitive => Some(
+        ToolClass::Sensitive => Some(if tool == "screen_capture" {
+            "This tool takes a screenshot, and a screenshot leaving the app asks at every permission rung, Full access included, so this call asks first before it runs."
+                .to_owned()
+        } else {
             "This tool touches sensitive information, and location asks at every permission rung, Full access included, so this call asks first before it runs."
-                .to_owned(),
-        ),
+                .to_owned()
+        }),
         ToolClass::NetworkRead => {
             if arguments.get("source").and_then(|s| s.as_str()) == Some("context") {
                 Some(
@@ -74,6 +94,23 @@ pub fn interim_ask_reason(info: &ToolInfo, rung: u32, arguments: &Value) -> Opti
             }
         }
         ToolClass::ReadOnly | ToolClass::DraftIntent | ToolClass::PhoneRead => None,
+    }
+}
+
+/// The non-waivable marker for one call, or `None`
+/// when the call is not on the non-waivable list.
+/// Class Sensitive is the only class on the list, and
+/// the marker is tool-aware: `screen_capture` maps to
+/// the screenshot ask (Phase 8), and every other
+/// Sensitive tool maps to the location ask, location
+/// being the standing Sensitive case.
+pub fn non_waivable_for(tool: &str, class: ToolClass) -> Option<NonWaivable> {
+    match class {
+        ToolClass::Sensitive => Some(match tool {
+            "screen_capture" => NonWaivable::ScreenshotAsk,
+            _ => NonWaivable::LocationAsk,
+        }),
+        _ => None,
     }
 }
 
@@ -185,7 +222,7 @@ pub fn decide_call(
         // verbatim. An ask here offers no standing answer
         // and never auto-continues, exactly as Phase 6
         // parked calls.
-        return match interim_ask_reason(info, rung, arguments) {
+        return match interim_ask_reason_for_tool(info, tool, rung, arguments) {
             Some(reason) => PolicyOutcome::Ask {
                 prompt: AskPrompt {
                     title: format!("Run {tool}?"),
@@ -199,10 +236,7 @@ pub fn decide_call(
                     expires_secs: settings.approval_confirm_expiry_secs,
                     may_auto_continue: false,
                     standing_offered: false,
-                    non_waivable: match info.class {
-                        ToolClass::Sensitive => Some(NonWaivable::LocationAsk),
-                        _ => None,
-                    },
+                    non_waivable: non_waivable_for(tool, info.class),
                 },
                 app_package: package,
                 payload_hash,
@@ -235,13 +269,10 @@ pub fn decide_call(
                 NetworkSource::UserWords
             },
         ),
-        // Class Sensitive maps to NonWaivable::LocationAsk:
-        // location is the only Sensitive tool, and the
-        // class contract names it the standing case.
-        non_waivable: match info.class {
-            ToolClass::Sensitive => Some(NonWaivable::LocationAsk),
-            _ => None,
-        },
+        // Class Sensitive maps through non_waivable_for:
+        // screen_capture to the screenshot ask, every
+        // other Sensitive tool to the location ask.
+        non_waivable: non_waivable_for(tool, info.class),
         payload_hash: payload_hash.clone(),
         recipient: recipient.clone(),
     };
@@ -463,6 +494,139 @@ mod tests {
                 assert!(!prompt.may_auto_continue);
             }
             _ => panic!("sensitive must ask at every rung"),
+        }
+    }
+
+    #[test]
+    fn non_waivable_for_maps_tools_to_their_ask() {
+        assert_eq!(
+            non_waivable_for("screen_capture", ToolClass::Sensitive),
+            Some(NonWaivable::ScreenshotAsk)
+        );
+        assert_eq!(
+            non_waivable_for("get_location", ToolClass::Sensitive),
+            Some(NonWaivable::LocationAsk)
+        );
+        assert_eq!(
+            non_waivable_for("anything_else", ToolClass::Sensitive),
+            Some(NonWaivable::LocationAsk)
+        );
+        for class in [
+            ToolClass::ReadOnly,
+            ToolClass::NetworkRead,
+            ToolClass::DraftIntent,
+            ToolClass::PhoneRead,
+            ToolClass::WorldActing,
+        ] {
+            assert_eq!(non_waivable_for("screen_capture", class), None);
+        }
+    }
+
+    #[test]
+    fn screen_capture_asks_at_every_rung_with_the_screenshot_ask() {
+        let book = TierBook::new();
+        let standing = StandingAnswers::new();
+        // Phase 8: a screenshot leaving the app is
+        // non-waivable, so it parks at every rung, Full
+        // access included, with no standing offered.
+        for rung in 0..=3 {
+            match decide_call(
+                &info(ToolClass::Sensitive),
+                "screen_capture",
+                &serde_json::json!({ "scope": "screen" }),
+                rung,
+                &on_settings(),
+                &book,
+                &standing,
+                0,
+            ) {
+                PolicyOutcome::Ask { prompt, .. } => {
+                    assert_eq!(
+                        prompt.non_waivable,
+                        Some(NonWaivable::ScreenshotAsk),
+                        "rung {rung}"
+                    );
+                    assert!(!prompt.standing_offered, "rung {rung}");
+                    assert!(!prompt.may_auto_continue, "rung {rung}");
+                }
+                _ => panic!("screen_capture must ask at rung {rung}"),
+            }
+        }
+    }
+
+    #[test]
+    fn get_location_still_maps_to_the_location_ask() {
+        let book = TierBook::new();
+        let standing = StandingAnswers::new();
+        match decide_call(
+            &info(ToolClass::Sensitive),
+            "get_location",
+            &serde_json::json!({}),
+            3,
+            &on_settings(),
+            &book,
+            &standing,
+            0,
+        ) {
+            PolicyOutcome::Ask { prompt, .. } => {
+                assert_eq!(prompt.non_waivable, Some(NonWaivable::LocationAsk));
+                assert!(!prompt.standing_offered);
+            }
+            _ => panic!("get_location must ask at every rung"),
+        }
+    }
+
+    #[test]
+    fn interim_sensitive_wording_is_tool_aware() {
+        // screen_capture gets the screenshot sentence.
+        let reason = interim_ask_reason_for_tool(
+            &info(ToolClass::Sensitive),
+            "screen_capture",
+            3,
+            &serde_json::json!({}),
+        )
+        .expect("sensitive asks");
+        assert!(reason.contains("takes a screenshot"), "{reason}");
+        assert!(reason.contains("every permission rung"), "{reason}");
+        // Every other Sensitive tool, and the plain
+        // wrapper, keep the location sentence verbatim.
+        let reason = interim_ask_reason_for_tool(
+            &info(ToolClass::Sensitive),
+            "get_location",
+            3,
+            &serde_json::json!({}),
+        )
+        .expect("sensitive asks");
+        assert!(reason.contains("location asks"), "{reason}");
+        let reason = interim_ask_reason(&info(ToolClass::Sensitive), 3, &serde_json::json!({}))
+            .expect("sensitive asks");
+        assert!(reason.contains("location asks"), "{reason}");
+    }
+
+    #[test]
+    fn interim_screen_capture_carries_the_screenshot_ask() {
+        let book = TierBook::new();
+        let standing = StandingAnswers::new();
+        match decide_call(
+            &info(ToolClass::Sensitive),
+            "screen_capture",
+            &serde_json::json!({ "scope": "screen" }),
+            3,
+            &off_settings(),
+            &book,
+            &standing,
+            0,
+        ) {
+            PolicyOutcome::Ask { prompt, .. } => {
+                assert_eq!(prompt.non_waivable, Some(NonWaivable::ScreenshotAsk));
+                assert!(
+                    prompt.what.contains("takes a screenshot"),
+                    "{}",
+                    prompt.what
+                );
+                assert!(!prompt.standing_offered);
+            }
+            _ => panic!("interim screen_capture must ask"),
         }
     }
 
