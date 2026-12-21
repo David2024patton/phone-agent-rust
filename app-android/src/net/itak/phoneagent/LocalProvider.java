@@ -33,6 +33,45 @@ public class LocalProvider implements Provider {
     private volatile boolean ready = false;
 
     /**
+     * What the loaded session can actually take in, read once
+     * from the bridge after a multimodal load. Both flags stay
+     * false after a plain text load: a text-only session claims
+     * no senses, whatever the entry's row says.
+     */
+    public static final class MediaSupport {
+        public final boolean vision;
+        public final boolean audio;
+        public final int audioSampleRate;
+
+        MediaSupport(boolean vision, boolean audio, int audioSampleRate) {
+            this.vision = vision;
+            this.audio = audio;
+            this.audioSampleRate = audioSampleRate;
+        }
+    }
+
+    private volatile MediaSupport mediaSupport =
+        new MediaSupport(false, false, 0);
+    /** True when the current session was loaded as a pair. */
+    private volatile boolean multimodalLoaded = false;
+    /** Media tokens the last media turn consumed, snapshotted
+     *  from the bridge when the turn finished (0 on text turns). */
+    private volatile int lastMediaTokens = 0;
+
+    /** The senses the loaded session reports. */
+    public MediaSupport mediaSupport() {
+        return mediaSupport;
+    }
+
+    public boolean multimodalLoaded() {
+        return multimodalLoaded;
+    }
+
+    public int lastMediaTokens() {
+        return lastMediaTokens;
+    }
+
+    /**
      * The system prompt carried by the most recent list-based
      * generate (the open thread's stored prompt, a Pal's
      * prompt in Phase 4). The single-message generate consumes
@@ -74,7 +113,42 @@ public class LocalProvider implements Provider {
                 }
                 bridge = new LlamaBridge();
                 bridge.nativeSetDiagPath(diagPath);
-                ok = bridge.nativeLoad(modelPath, CTX_TOKENS, LOAD_THREADS);
+                mediaSupport = new MediaSupport(false, false, 0);
+                multimodalLoaded = false;
+                // A paired entry loads as a pair only when its
+                // companion file is present complete next to the
+                // model file. A missing or partial companion is
+                // not an error: the model loads text only, and
+                // its row says the senses are missing until the
+                // companion arrives.
+                String companionPath = companionPathIfComplete();
+                if (companionPath != null) {
+                    ok = bridge.nativeLoadMultimodal(modelPath,
+                        companionPath, CTX_TOKENS, LOAD_THREADS);
+                    if (ok) {
+                        multimodalLoaded = true;
+                        mediaSupport = readMediaSupport(bridge);
+                        Core.nativeDiag("local provider loaded as a pair:"
+                            + " vision=" + mediaSupport.vision
+                            + " audio=" + mediaSupport.audio
+                            + " audioSampleRate="
+                            + mediaSupport.audioSampleRate);
+                    } else {
+                        Core.nativeDiag("local provider pair load failed,"
+                            + " falling back to text only");
+                        ok = bridge.nativeLoad(modelPath, CTX_TOKENS,
+                            LOAD_THREADS);
+                    }
+                } else {
+                    if (entry != null && entry.hasCompanion()) {
+                        Core.nativeDiag("local provider: companion "
+                            + entry.companionFileName + " missing or"
+                            + " incomplete, loading text only; the"
+                            + " senses are missing until it arrives");
+                    }
+                    ok = bridge.nativeLoad(modelPath, CTX_TOKENS,
+                        LOAD_THREADS);
+                }
             } catch (Throwable t) {
                 Core.nativeDiag("local provider load ERROR: " + t);
                 ok = false;
@@ -82,6 +156,41 @@ public class LocalProvider implements Provider {
             ready = ok;
             if (cb != null) cb.onLoaded(ok);
         }).start();
+    }
+
+    /**
+     * The companion file's absolute path when the entry names
+     * one and the file sits complete beside the model file,
+     * else null. Completeness is the catalog rule: the file's
+     * length equals the entry's companion byte count exactly.
+     */
+    private String companionPathIfComplete() {
+        if (entry == null || !entry.hasCompanion()) return null;
+        File dir = new File(modelPath).getParentFile();
+        if (dir == null) return null;
+        File comp = new File(dir, entry.companionFileName);
+        if (!comp.exists() || comp.length() != entry.companionBytes) {
+            return null;
+        }
+        return comp.getAbsolutePath();
+    }
+
+    /** Reads the bridge's media support JSON once after a pair load. */
+    private static MediaSupport readMediaSupport(LlamaBridge b) {
+        try {
+            String json = b.nativeMediaSupportJson();
+            if (json != null && !json.trim().isEmpty()) {
+                JSONObject o = new JSONObject(json.trim());
+                return new MediaSupport(
+                    o.optBoolean("vision", false),
+                    o.optBoolean("audio", false),
+                    o.optInt("audioSampleRate", 0));
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("local provider media support read failed: "
+                + t);
+        }
+        return new MediaSupport(false, false, 0);
     }
 
     /**
@@ -406,6 +515,72 @@ public class LocalProvider implements Provider {
     }
 
     /**
+     * One media turn: the user text plus the attachments named
+     * by mediaJson ([{"kind","path"}], the shape MediaItems
+     * builds; an empty array is a plain text turn through the
+     * media path). Mirrors generate(String, GenListener),
+     * including the pendingSystem semantics: the system prompt
+     * a list-based call lifted out applies to exactly this turn.
+     * When the turn finishes, the bridge's media token count is
+     * snapshotted into lastMediaTokens.
+     */
+    public void generateMedia(final String userText,
+                              final String mediaJson,
+                              final GenListener l) {
+        if (!isReady()) {
+            Core.nativeDiag("local provider media generate refused:"
+                + " model not loaded");
+            if (l != null) l.onDone(false);
+            return;
+        }
+        final LlamaBridge b = bridge;
+        final String system = pendingSystem;
+        pendingSystem = "";
+        final String media = mediaJson == null ? "[]" : mediaJson;
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                b.nativeSetSystemPrompt(system);
+                b.setTokenListener(piece -> {
+                    if (l != null) l.onPiece(piece);
+                });
+                ok = b.nativeGenerateMedia(
+                    userText.getBytes(StandardCharsets.UTF_8),
+                    Core.nativeMaxTokens(), media);
+                lastMediaTokens = b.nativeLastMediaTokens();
+            } catch (Throwable t) {
+                Core.nativeDiag("local provider media generate ERROR: " + t);
+                ok = false;
+            }
+            if (l != null) l.onDone(ok);
+        }).start();
+    }
+
+    /**
+     * List-based media generate: like generate(List, ...), the
+     * history reduces to its last user message and a "system"
+     * entry is lifted into pendingSystem for the media turn.
+     */
+    public void generateMedia(final java.util.List<String[]> messages,
+                              final String mediaJson,
+                              final GenListener l) {
+        String lastUser = "";
+        String system = "";
+        if (messages != null) {
+            for (String[] m : messages) {
+                if (m == null || m.length < 2 || m[1] == null) continue;
+                if ("user".equals(m[0])) {
+                    lastUser = m[1];
+                } else if ("system".equals(m[0])) {
+                    system = m[1];
+                }
+            }
+        }
+        pendingSystem = system;
+        generateMedia(lastUser, mediaJson, l);
+    }
+
+    /**
      * Reduces a messages JSON array to the content of its last
      * "user" row. On any parse failure the raw string itself is
      * the prompt, so a malformed step still generates from what
@@ -434,6 +609,8 @@ public class LocalProvider implements Provider {
     @Override
     public void release() {
         ready = false;
+        mediaSupport = new MediaSupport(false, false, 0);
+        multimodalLoaded = false;
         if (bridge != null) {
             try { bridge.nativeFree(); } catch (Throwable ignored) {}
             bridge = null;

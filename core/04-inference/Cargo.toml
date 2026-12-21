@@ -21,3 +21,8 @@ required-features = ["smoke"]
 name = "pa-grammar-smoke"
 path = "src/bin/pa-grammar-smoke.rs"
 required-features = ["smoke"]
+
+[[bin]]
+name = "pa-mtmd-proof"
+path = "src/bin/pa-mtmd-proof.rs"
+required-features = ["smoke"]

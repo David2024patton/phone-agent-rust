@@ -39,6 +39,12 @@ public class ChatRunner {
 
     public interface RunnerUi {
         void onUserMessage(String text);
+        /** A user message with attachments: the media JSON is
+         *  the thread shape, for rendering the chips on the
+         *  bubble. The default renders the plain bubble. */
+        default void onUserMessage(String text, String mediaJson) {
+            onUserMessage(text);
+        }
         void onReplyStart();
         /** The full reply text so far, not just the new piece. */
         void onReplyPiece(String fullTextSoFar);
@@ -64,6 +70,28 @@ public class ChatRunner {
     }
 
     public ChatStore.ThreadData thread() {
+        return thread;
+    }
+
+    /**
+     * Creates the thread when this chat has none yet, without
+     * sending anything: the same creation the first send does
+     * (a fresh thread inherits the active Pal first). The
+     * attach flow calls this before a media send so the picked
+     * files can move into the thread's own media folder, named
+     * by the thread id, before the message is stored.
+     */
+    public ChatStore.ThreadData ensureThread() {
+        if (thread == null) {
+            thread = ChatStore.create(
+                selected != null ? selected.fileName : "");
+            try {
+                Pals.applyActive(ctx, thread);
+            } catch (Throwable t) {
+                Core.nativeDiag("pals: apply on new thread skipped: "
+                    + t.getClass().getSimpleName());
+            }
+        }
         return thread;
     }
 
@@ -162,6 +190,7 @@ public class ChatRunner {
                     ChatStore.save(ctx, thread);
                 }
                 busy = false;
+                GenerationState.set(GenerationState.State.IDLE);
                 ui.onPhase(PHASE_IDLE);
                 ui.onReplyDone(stored, ok, durationMs);
             }
@@ -174,6 +203,26 @@ public class ChatRunner {
      * saved in that case.
      */
     public boolean send(final String text) {
+        return sendInternal(text, "", null);
+    }
+
+    /**
+     * Sends one user message with attachments: mediaItems are
+     * the picked files (already copied into the thread's media
+     * folder by the caller), stored on the user message in the
+     * thread media shape, and the turn runs through the engine's
+     * media path with the engine shape built from the same items.
+     */
+    public boolean sendMedia(final String text,
+                             final List<MediaItems.Item> mediaItems) {
+        String threadJson = MediaItems.toThreadJson(mediaItems);
+        String engineJson = MediaItems.toEngineJson(mediaItems);
+        return sendInternal(text, threadJson, engineJson);
+    }
+
+    private boolean sendInternal(final String text,
+                                 final String threadMediaJson,
+                                 final String engineMediaJson) {
         if (busy) {
             Core.nativeDiag("send refused: a reply is already running");
             return false;
@@ -200,13 +249,20 @@ public class ChatRunner {
             thread.title = ChatStore.titleFor(text);
         }
         thread.messages.add(new ChatStore.Msg(
-            ROLE_USER, text, System.currentTimeMillis()));
+            ROLE_USER, text, System.currentTimeMillis(),
+            threadMediaJson == null ? "" : threadMediaJson));
         ChatStore.save(ctx, thread);
 
         final List<String[]> history = buildHistory();
 
         busy = true;
-        ui.onUserMessage(text);
+        GenerationState.set(GenerationState.State.WORKING);
+        if (threadMediaJson != null && !threadMediaJson.isEmpty()
+                && !"[]".equals(threadMediaJson)) {
+            ui.onUserMessage(text, threadMediaJson);
+        } else {
+            ui.onUserMessage(text);
+        }
         ui.onReplyStart();
         ui.onPhase(PHASE_THINKING);
 
@@ -216,7 +272,12 @@ public class ChatRunner {
         // an override pick is explicit for this chat, so the
         // engine pins the turn against routing.
         engine.setPerChatPinned(ModelScope.hasOverride(thread));
-        engine.execute(text, history, newTurnListener());
+        if (engineMediaJson != null) {
+            engine.executeMedia(text, history, engineMediaJson,
+                newTurnListener());
+        } else {
+            engine.execute(text, history, newTurnListener());
+        }
         return true;
     }
 
@@ -245,10 +306,12 @@ public class ChatRunner {
             return false;
         }
         String lastUserText = null;
+        String lastUserMedia = "";
         for (int i = thread.messages.size() - 1; i >= 0; i--) {
             ChatStore.Msg m = thread.messages.get(i);
             if (ROLE_USER.equals(m.role)) {
                 lastUserText = m.text == null ? "" : m.text;
+                lastUserMedia = m.mediaJson == null ? "" : m.mediaJson;
                 break;
             }
         }
@@ -271,11 +334,23 @@ public class ChatRunner {
         final List<String[]> history = buildHistory();
 
         busy = true;
+        GenerationState.set(GenerationState.State.WORKING);
         ui.onReplyStart();
         ui.onPhase(PHASE_THINKING);
 
         engine.setPerChatPinned(ModelScope.hasOverride(thread));
-        engine.execute(lastUserText, history, newTurnListener());
+        if (!lastUserMedia.isEmpty() && !"[]".equals(lastUserMedia)) {
+            // A resend of a media turn re-uses its stored media:
+            // the attachment files persist in the thread's
+            // chat-media folder and the stored paths still name
+            // them, so the retry carries the media again through
+            // the media path instead of dropping to plain text.
+            engine.executeMedia(lastUserText, history,
+                MediaItems.toEngineJson(MediaItems.parse(lastUserMedia)),
+                newTurnListener());
+        } else {
+            engine.execute(lastUserText, history, newTurnListener());
+        }
         return true;
     }
 }

@@ -207,6 +207,23 @@ open the sign-in list. The launcher icon surround is
 white and the workspace home hero carries David's
 emblem. The full record is docs/DRIFT-0.19.0.md.
 
+Update, 0.20.0 (2026-12-21): the multimodal stage landed,
+pulled ahead of Phase 8 at David's order. It maps to no
+row in the reference breakdown: their vision support rides
+remote providers, while ours is an on-device model pair
+(LFM3-Omni plus its mmproj companion) in the library, with
+photo and audio attach in chat, so no Part 1, 2, or 3 row
+changed state and the counts above stand. The release also
+closed finding F-1 (unclassified executable calls are
+registry contract violations, refused at both layers),
+corrected the sign-in door (a dedicated SignInListActivity
+replaces the 0.19.0 retitle), made the launcher icon
+transparent at David's order, and made the workspace hero
+emblem a living mechanical mark with a reserved voice
+level input for Phase 13. Speech out stays Phase 13's
+remainder: no runnable driver exists at the pinned
+llama.cpp commit. The full record is docs/DRIFT-0.20.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while

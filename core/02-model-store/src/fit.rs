@@ -32,6 +32,16 @@ pub fn classify(entry_bytes: u64, ram_bytes: u64, settings: &Settings) -> Fit {
     }
 }
 
+/// Classify one catalog entry against a phone's total RAM.
+/// The library judges an entry by its total bytes (main file
+/// plus companion when it has one): a multimodal pair takes
+/// the room of both files, not just the main one. The chooser
+/// tiers carry no companion, so for them this is exactly
+/// `classify(entry.bytes, ..)`.
+pub fn classify_entry(entry: &Entry, ram_bytes: u64, settings: &Settings) -> Fit {
+    classify(entry.total_bytes(), ram_bytes, settings)
+}
+
 /// The recommended pick for a phone, speed-first.
 ///
 /// The fit verdicts above are the safety line and do not move:
@@ -67,6 +77,7 @@ pub fn recommended(ram_bytes: u64, settings: &Settings) -> Option<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::library_extras;
 
     fn settings() -> Settings {
         Settings::default()
@@ -92,6 +103,29 @@ mod tests {
         let ram = 8_000_000_000u64;
         for e in catalog() {
             assert_eq!(classify(e.bytes, ram, &s), Fit::Comfort, "{}", e.id);
+        }
+    }
+
+    #[test]
+    fn classify_entry_judges_the_omni_pair_by_its_total() {
+        let s = settings();
+        let omni = library_extras()[0];
+        // On 2.5 GB the main file alone (1,099,630,048) sits
+        // under the comfort line (0.55 * 2.5e9 = 1.375e9), but
+        // the pair total (1,606,472,480) passes it and lands
+        // under the tight line (0.75 * 2.5e9 = 1.875e9): the
+        // library verdict is Tight, judged by the total.
+        let ram = 2_500_000_000u64;
+        assert_eq!(classify(omni.bytes, ram, &s), Fit::Comfort);
+        assert_eq!(classify_entry(&omni, ram, &s), Fit::Tight);
+        // For a tier entry the two verdicts always agree.
+        for e in catalog() {
+            assert_eq!(
+                classify_entry(&e, ram, &s),
+                classify(e.bytes, ram, &s),
+                "{}",
+                e.id
+            );
         }
     }
 

@@ -409,7 +409,7 @@ public class ModelsProvidersActivity extends Activity {
     // The local model name from the catalog: the current entry,
     // else the first downloaded one, else a plain no model line.
     private String localModelName() {
-        java.util.List<ModelEntry> models = ModelCatalog.load(this);
+        java.util.List<ModelEntry> models = ModelCatalog.loadLibrary(this);
         ModelEntry current = ModelCatalog.currentEntry(this, models);
         if (current != null) return current.title;
         for (ModelEntry e : models) {

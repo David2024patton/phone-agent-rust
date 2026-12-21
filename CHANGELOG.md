@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## 0.20.0 (build 28) - 2026-12-21
+- Your assistant can see photos and hear audio now. A new
+  on-device model, LFM3-Omni, joins the model library as a
+  pair of files (the model plus its vision and audio file,
+  downloaded together and counted together). In a chat with
+  it, the plus button attaches a photo or an audio clip;
+  the model answers about what it sees and hears, entirely
+  on your phone. Photos up to 12 MB and clips up to 5
+  minutes; anything bigger gets a plain popup saying so.
+  The Context sheet shows how many tokens the photo or
+  clip cost. Speech replies are not in this build: the
+  engine has no working speech driver yet, and that is
+  recorded honestly in the release notes in the repo.
+- The sign-in button now opens the sign-in list itself:
+  one screen listing GitHub, GitLab, Forgejo, Bitbucket,
+  Azure DevOps, and SourceHut, each opening its own
+  sign-in as before. In 0.19.0 it opened Settings with a
+  changed title; this is the correction.
+- The app icon is transparent now, at your call: the
+  emblem artwork with no white or black surround. Some
+  launchers may still put their own backing behind it;
+  the icon itself carries none.
+- The emblem on the workspace home is alive, and it
+  moves like machinery, not liquid: a segmented ring that
+  turns in small steps, armor plates that shift and lock,
+  and a light that travels the seams segment by segment.
+  It idles slowly, works faster while the model thinks,
+  and answers a tap with a quick plate press. It can be
+  stilled in settings (hero motion), and it respects your
+  phone's reduced-motion setting. When voice arrives, the
+  emblem will move with the voice; the hook for that is
+  already built in.
+- A fence fix under the hood: a tool call the registry
+  cannot classify is now refused outright as a registry
+  error, at two layers, instead of slipping past the
+  approval ladder. Covered by the fence proof tests.
+
 ## 0.19.0 (build 27) - 2026-12-20
 - Approvals are here (Phase 7). Every tool the assistant
   uses now passes one permission ladder, in Settings

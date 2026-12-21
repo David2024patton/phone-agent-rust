@@ -31,7 +31,11 @@ use crate::state;
 /// `LlamaBridge` instance the current native call was made on.
 /// Both are only used on this thread, for the duration of the
 /// call, exactly as the C bridge used its `env` and `self`.
-unsafe fn emit_token_bytes(env_ptr: *mut jni::sys::JNIEnv, obj_raw: jobject, bytes: &[u8]) {
+pub(crate) unsafe fn emit_token_bytes(
+    env_ptr: *mut jni::sys::JNIEnv,
+    obj_raw: jobject,
+    bytes: &[u8],
+) {
     if bytes.is_empty() {
         return;
     }

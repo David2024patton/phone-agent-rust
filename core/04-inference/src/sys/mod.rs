@@ -22,12 +22,28 @@ pub mod batch;
 #[allow(non_camel_case_types)]
 pub mod functions;
 #[allow(non_camel_case_types)]
+pub mod mtmd_functions;
+#[allow(non_camel_case_types)]
+pub mod mtmd_params;
+#[allow(non_camel_case_types)]
+pub mod mtmd_types;
+#[allow(non_camel_case_types)]
 pub mod params;
 #[allow(non_camel_case_types)]
 pub mod types;
 
 pub use batch::{LlamaBatch, LlamaChatMessage};
 pub use functions::*;
+pub use mtmd_functions::*;
+pub use mtmd_params::{
+    MtmdContextParams, MtmdHelperBitmapWrapper, MtmdHelperInitOpt, MtmdHelperVideoInitParams,
+    MtmdInputText,
+};
+pub use mtmd_types::{
+    MtmdBitmap, MtmdContext, MtmdHelperEmbdBatch, MtmdHelperPostDecodeCallback, MtmdHelperVideo,
+    MtmdImageTokens, MtmdInputChunk, MtmdInputChunks, MtmdProgressCallback, MTMD_CHUNK_AUDIO,
+    MTMD_CHUNK_IMAGE, MTMD_CHUNK_TEXT,
+};
 pub use params::{LlamaContextParams, LlamaModelParams, LlamaSamplerChainParams};
 pub use types::{
     GgmlAbortCallback, GgmlEvalCallback, LlamaContext, LlamaMemory, LlamaModel, LlamaPos,
@@ -47,6 +63,10 @@ mod tests {
         assert_eq!(size_of::<LlamaBatch>(), 56);
         assert_eq!(size_of::<LlamaChatMessage>(), 16);
         assert_eq!(size_of::<LlamaSamplerChainParams>(), 1);
+        assert_eq!(size_of::<MtmdContextParams>(), 96);
+        assert_eq!(size_of::<MtmdInputText>(), 24);
+        assert_eq!(size_of::<MtmdHelperInitOpt>(), 56);
+        assert_eq!(size_of::<MtmdHelperBitmapWrapper>(), 16);
     }
 
     #[test]

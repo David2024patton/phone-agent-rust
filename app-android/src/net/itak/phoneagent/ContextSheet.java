@@ -128,6 +128,11 @@ public final class ContextSheet {
         final long outChars = engine.sessionOutputChars();
         final int requests = engine.sessionRequests();
         final long activeMs = engine.sessionActiveMs();
+        // The last turn's media tokens, snapshotted by the
+        // engine from the local provider after a media turn.
+        // Zero on text turns: the sheet shows the real count or
+        // zero, never an estimate.
+        final int mediaTokens = engine.lastTurnMediaTokens();
 
         LinearLayout content = new LinearLayout(act);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -187,7 +192,7 @@ public final class ContextSheet {
             closeBtn.setText(FOOTER_LABELS[selected[0]]);
             selectTab(act, body, selected[0], window, used, free,
                 inChars, outChars, requests, activeMs,
-                providerWindow, catalogAge);
+                providerWindow, catalogAge, mediaTokens);
         };
         rebuild[0].run();
 
@@ -410,7 +415,7 @@ public final class ContextSheet {
                                   int window, int used, int free,
                                   long inChars, long outChars, int requests,
                                   long activeMs, boolean providerWindow,
-                                  String catalogAge) {
+                                  String catalogAge, int mediaTokens) {
         body.removeAllViews();
         switch (tab) {
             case TAB_CONTEXT:
@@ -427,7 +432,7 @@ public final class ContextSheet {
             default:
                 buildUsage(act, body, window, used, free,
                     inChars, outChars, requests, providerWindow,
-                    catalogAge);
+                    catalogAge, mediaTokens);
                 break;
         }
     }
@@ -774,7 +779,7 @@ public final class ContextSheet {
                                    int used, int free, long inChars,
                                    long outChars, int requests,
                                    boolean providerWindow,
-                                   String catalogAge) {
+                                   String catalogAge, int mediaTokens) {
         // Ring card: percent ring left, summary right.
         LinearLayout ringCard = UiTheme.rowCard(act);
         ringCard.setOrientation(LinearLayout.HORIZONTAL);
@@ -935,8 +940,11 @@ public final class ContextSheet {
         row3.setLayoutParams(gapLp(act));
         row3.addView(valueCard(act, "Not reported",
             "Cache hit rate", true));
-        row3.addView(new View(act), new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // Photos and audio: the media tokens the last turn
+        // actually consumed, counted by the engine from the
+        // loaded pair. Zero when the last turn was plain text.
+        row3.addView(valueCard(act, String.valueOf(mediaTokens),
+            "Photos and audio", false));
         body.addView(row3);
 
         body.addView(noteText(act, providerWindow

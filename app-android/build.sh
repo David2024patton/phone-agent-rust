@@ -39,6 +39,7 @@ cp "$HOME/workspace/phone-agent-rust/scratch/target-app-core/aarch64-linux-andro
    "$OUT/lib/arm64-v8a/"
 cp "$LLAMA_BIN"/libllama.so "$LLAMA_BIN"/libggml.so \
    "$LLAMA_BIN"/libggml-cpu.so "$LLAMA_BIN"/libggml-base.so \
+   "$LLAMA_BIN"/libmtmd.so \
    "$OUT/lib/arm64-v8a/"
 
 echo "== resources (launcher icon)"

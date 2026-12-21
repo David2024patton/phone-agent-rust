@@ -27,11 +27,28 @@ public final class ChatStore {
         public final String role;
         public final String text;
         public final long tsMs;
+        /**
+         * The attachments this message carried, as the thread
+         * media JSON ([{"kind","name","bytes","path"}] in the
+         * MediaItems shape). Empty for a plain text message.
+         * The files persist in the chat-media folder, so a
+         * resend of this message carries the same media again.
+         */
+        public final String mediaJson;
 
         public Msg(String role, String text, long tsMs) {
+            this(role, text, tsMs, "");
+        }
+
+        public Msg(String role, String text, long tsMs, String mediaJson) {
             this.role = role;
             this.text = text;
             this.tsMs = tsMs;
+            this.mediaJson = mediaJson == null ? "" : mediaJson;
+        }
+
+        public boolean hasMedia() {
+            return !mediaJson.isEmpty() && !"[]".equals(mediaJson);
         }
     }
 
@@ -182,10 +199,12 @@ public final class ChatStore {
             if (msgs != null) {
                 for (int i = 0; i < msgs.length(); i++) {
                     JSONObject m = msgs.getJSONObject(i);
+                    JSONArray media = m.optJSONArray("media");
                     t.messages.add(new Msg(
                         m.optString("role", ""),
                         m.optString("text", ""),
-                        m.optLong("tsMs", 0)));
+                        m.optLong("tsMs", 0),
+                        media == null ? "" : media.toString()));
                 }
             }
             t.messageCount = t.messages.size();
@@ -218,6 +237,9 @@ public final class ChatStore {
                 mo.put("role", m.role == null ? "" : m.role);
                 mo.put("text", m.text == null ? "" : m.text);
                 mo.put("tsMs", m.tsMs);
+                if (m.hasMedia()) {
+                    mo.put("media", new JSONArray(m.mediaJson));
+                }
                 msgs.put(mo);
             }
             o.put("messages", msgs);

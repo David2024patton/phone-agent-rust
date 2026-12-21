@@ -803,6 +803,45 @@ pub struct Settings {
     /// the settings file. Jarvis pattern. Core: read
     /// by the approvals ladder in core/12-approvals.
     pub approval_action_once_per_request: bool,
+    /// Multimodal (0.20.0): the master switch for
+    /// multimodal models, the ones that take a companion
+    /// mmproj file and gain senses (seeing photos, hearing
+    /// audio), with `multimodal_enabled = false` in the
+    /// settings file as its named opt-out. When off, no
+    /// companion pairing or media input is offered. Java:
+    /// read through `Core.nativeMultimodalConfigJson` by
+    /// the shell.
+    pub multimodal_enabled: bool,
+    /// Multimodal (0.20.0): cap on one image handed to a
+    /// multimodal model, in bytes. Java: read through
+    /// `Core.nativeMultimodalConfigJson` by the shell.
+    pub media_max_image_bytes: u64,
+    /// Multimodal (0.20.0): cap on one audio clip handed
+    /// to a multimodal model, in seconds. Java: read
+    /// through `Core.nativeMultimodalConfigJson` by the
+    /// shell.
+    pub media_max_audio_seconds: u32,
+    /// Multimodal (0.20.0): cap on the longest edge of an
+    /// image handed to a multimodal model, in pixels;
+    /// bigger images are scaled down to this edge before
+    /// the model sees them. Java: read through
+    /// `Core.nativeMultimodalConfigJson` by the shell.
+    pub media_max_image_edge_px: u32,
+    /// Hero emblem (0.20.0): switch for the living hero
+    /// emblem's mechanical motion on the chat home, with
+    /// `hero_motion_enabled = false` in the settings file
+    /// as its named opt-out. Java: read through
+    /// `Core.nativeMultimodalConfigJson` by the shell,
+    /// which stills the emblem when it is off.
+    pub hero_motion_enabled: bool,
+    /// Speech out (0.20.0): switch for spoken replies.
+    /// Reserved for the voice phase: no surface consumes
+    /// it in this release, and turning it on changes
+    /// nothing yet. It exists now so the voice phase
+    /// lands behind a named switch that is already in
+    /// the settings file. Java: read through
+    /// `Core.nativeMultimodalConfigJson` by the shell.
+    pub speech_out_enabled: bool,
 }
 
 impl Settings {
@@ -1034,6 +1073,12 @@ impl Default for Settings {
             approval_confirm_expiry_secs: 180,
             approval_max_action_tools_per_request: 3,
             approval_action_once_per_request: true,
+            multimodal_enabled: true,
+            media_max_image_bytes: 12_000_000,
+            media_max_audio_seconds: 300,
+            media_max_image_edge_px: 2048,
+            hero_motion_enabled: true,
+            speech_out_enabled: false,
         }
     }
 }
@@ -1561,6 +1606,62 @@ mod tests {
             loaded.github_write_tools_enabled,
             d.github_write_tools_enabled
         );
+    }
+
+    #[test]
+    fn multimodal_defaults_match_0_20_0_spec() {
+        let s = Settings::default();
+        // Multimodal ships on; the named opt-out is
+        // multimodal_enabled = false in the settings file.
+        assert!(s.multimodal_enabled);
+        assert_eq!(s.media_max_image_bytes, 12_000_000);
+        assert_eq!(s.media_max_audio_seconds, 300);
+        assert_eq!(s.media_max_image_edge_px, 2048);
+        // The hero emblem motion ships on; its named
+        // opt-out is hero_motion_enabled = false.
+        assert!(s.hero_motion_enabled);
+        // Speech out is reserved for the voice phase and
+        // ships off; nothing consumes it in this release.
+        assert!(!s.speech_out_enabled);
+    }
+
+    #[test]
+    fn multimodal_fields_survive_json_round_trip() {
+        let s = Settings {
+            multimodal_enabled: false,
+            media_max_image_bytes: 6_000_000,
+            media_max_audio_seconds: 120,
+            media_max_image_edge_px: 1024,
+            hero_motion_enabled: false,
+            speech_out_enabled: true,
+            ..Settings::default()
+        };
+        let text = serde_json::to_string(&s).unwrap();
+        let loaded: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(loaded, s);
+        assert!(!loaded.multimodal_enabled);
+        assert_eq!(loaded.media_max_image_bytes, 6_000_000);
+        assert_eq!(loaded.media_max_audio_seconds, 120);
+        assert_eq!(loaded.media_max_image_edge_px, 1024);
+        assert!(!loaded.hero_motion_enabled);
+        assert!(loaded.speech_out_enabled);
+    }
+
+    #[test]
+    fn multimodal_partial_override_keeps_other_new_defaults() {
+        // An override file naming one new field leaves
+        // every other new field at its default. This is
+        // also the backward compatibility check: a saved
+        // settings file from before 0.20.0 names none of
+        // these fields and loads with the defaults below.
+        let loaded: Settings = serde_json::from_str(r#"{"media_max_audio_seconds": 60}"#).unwrap();
+        let d = Settings::default();
+        assert_eq!(loaded.media_max_audio_seconds, 60);
+        assert_eq!(loaded.multimodal_enabled, d.multimodal_enabled);
+        assert_eq!(loaded.media_max_image_bytes, d.media_max_image_bytes);
+        assert_eq!(loaded.media_max_image_edge_px, d.media_max_image_edge_px);
+        assert_eq!(loaded.hero_motion_enabled, d.hero_motion_enabled);
+        assert_eq!(loaded.speech_out_enabled, d.speech_out_enabled);
     }
 
     #[test]

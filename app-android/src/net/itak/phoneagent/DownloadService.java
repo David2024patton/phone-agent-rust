@@ -86,6 +86,19 @@ public class DownloadService extends Service {
     private static String dlFileName = "";
     private static long dlExpected = 0;
     private static boolean dlUnknown = false;
+    // The companion (vision and audio) half of a paired model:
+    // when these extras name a file, the known-length path
+    // downloads the main file first and the companion second,
+    // in this one service run, and the run counts as done only
+    // when both files are in place.
+    private static String dlCompanionUrl = "";
+    private static String dlCompanionFileName = "";
+    private static long dlCompanionBytes = 0;
+    /** Which file of a pair is moving: "Model file" or
+     *  "Vision and audio file", empty for a single file. The
+     *  progress surfaces show it so a pair download names the
+     *  file that is actually moving. */
+    public static volatile String activePartLabel = "";
 
     private PowerManager.WakeLock wakeLock;
     private Thread worker;
@@ -113,6 +126,16 @@ public class DownloadService extends Service {
             }
             bytesUnknown = dlUnknown;
             activeFileName = dlFileName;
+            String cu = intent.getStringExtra("companionUrl");
+            String cf = intent.getStringExtra("companionFileName");
+            long cb = intent.getLongExtra("companionBytes", 0);
+            if (!dlUnknown && cu != null && cf != null && cb > 0) {
+                dlCompanionUrl = cu; dlCompanionFileName = cf;
+                dlCompanionBytes = cb;
+            } else {
+                dlCompanionUrl = ""; dlCompanionFileName = "";
+                dlCompanionBytes = 0;
+            }
         }
         if (running) return START_STICKY;
         running = true;
@@ -151,7 +174,9 @@ public class DownloadService extends Service {
             return;
         }
         long totalMb = totalBytes / 1_000_000;
-        nm.notify(1, buildNotification("Downloading model: " + mb + " of " + totalMb + " MB"));
+        String what = activePartLabel.isEmpty()
+            ? "Downloading model: " : "Downloading " + activePartLabel + ": ";
+        nm.notify(1, buildNotification(what + mb + " of " + totalMb + " MB"));
     }
 
     private void downloadLoop() {
@@ -166,12 +191,49 @@ public class DownloadService extends Service {
         }
     }
 
-    /** The catalog path, exactly as before: the Rust core owns it. */
+    /**
+     * The catalog path: the Rust core owns each file's transfer.
+     * A paired entry downloads sequentially in this one run: the
+     * main file first, then the companion, with the part label
+     * naming which file is moving. A companion already complete
+     * on the phone is not downloaded again. The run is done only
+     * when both files are in place at their exact byte counts;
+     * a companion failure fails the run with its reason, and the
+     * main file stays for the resume.
+     */
     private void downloadKnown() {
+        boolean pair = !dlCompanionFileName.isEmpty();
+        activePartLabel = pair ? "Model file" : "";
+        String err = downloadOne(dlUrl, dlFileName, dlExpected);
+        if (err.isEmpty() && pair) {
+            File comp = new File(getFilesDir(), dlCompanionFileName);
+            if (comp.exists() && comp.length() == dlCompanionBytes) {
+                Core.nativeDiag("download pair: companion already"
+                    + " complete, skipping: " + dlCompanionFileName);
+            } else {
+                activePartLabel = "Vision and audio file";
+                activeFileName = dlCompanionFileName;
+                err = downloadOne(dlCompanionUrl, dlCompanionFileName,
+                    dlCompanionBytes);
+                if (!err.isEmpty()) {
+                    err = "the vision and audio file did not finish: "
+                        + err;
+                }
+            }
+        }
+        activePartLabel = "";
+        state = err.isEmpty() ? "done" : "failed";
+        detail = err;
+    }
+
+    /** One known-length file through the Rust core download. */
+    private String downloadOne(String url, String fileName, long expected) {
         state = "downloading";
-        detail = "";
+        detail = activePartLabel;
+        doneBytes = 0;
+        totalBytes = expected;
         final long[] lastNotify = {0};
-        String err = Core.nativeDownload(dlUrl, dlFileName, dlExpected,
+        String err = Core.nativeDownload(url, fileName, expected,
             (done, total) -> {
                 doneBytes = done;
                 if (total > 0) totalBytes = total;
@@ -182,8 +244,7 @@ public class DownloadService extends Service {
                 }
             });
         if (err == null) err = "download failed";
-        state = err.isEmpty() ? "done" : "failed";
-        detail = err;
+        return err;
     }
 
     /**

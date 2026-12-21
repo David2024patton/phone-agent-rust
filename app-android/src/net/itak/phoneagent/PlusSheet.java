@@ -18,6 +18,46 @@ import android.widget.TextView;
 public final class PlusSheet {
     private PlusSheet() {}
 
+    /** Attach actions the hosting chat screen runs: the sheet
+     *  only decides whether a pick may open and why not; the
+     *  host owns the system picker and the picked-file copy. */
+    public interface Host {
+        void onAttach(String kind);
+    }
+
+    /**
+     * Why an attach kind cannot open a picker right now, in
+     * plain words for the row's subtitle, or an empty string
+     * when the pick may open. The gates, in order: attachments
+     * switched off in the multimodal config; the serving model
+     * is not the on-device engine; the loaded on-device session
+     * does not report the sense this kind needs.
+     */
+    private static String attachBlocker(Activity act, String kind) {
+        if (!MediaConfig.get().enabled) {
+            return "Attachments are switched off in the multimodal"
+                + " settings.";
+        }
+        ChatEngine engine = App.get(act).engine();
+        LocalProvider local = engine == null ? null : engine.localProvider();
+        if (local == null || !local.isReady()) {
+            return "Only the on-device model can look at attachments."
+                + " Switch to it to attach.";
+        }
+        LocalProvider.MediaSupport support = local.mediaSupport();
+        if (MediaItems.KIND_IMAGE.equals(kind) && !support.vision) {
+            return "This model cannot see photos. The multimodal"
+                + " model can, once its vision and audio file is"
+                + " on this phone.";
+        }
+        if (MediaItems.KIND_AUDIO.equals(kind) && !support.audio) {
+            return "This model cannot hear audio. The multimodal"
+                + " model can, once its vision and audio file is"
+                + " on this phone.";
+        }
+        return "";
+    }
+
     /**
      * The window the summary line divides by. No active provider
      * record means the on-device model is serving, so its window
@@ -48,6 +88,11 @@ public final class PlusSheet {
 
     public static void show(final Activity act, boolean hasModel,
                             String composerText) {
+        show(act, hasModel, composerText, null);
+    }
+
+    public static void show(final Activity act, boolean hasModel,
+                            String composerText, final Host host) {
         LinearLayout content = new LinearLayout(act);
         content.setOrientation(LinearLayout.VERTICAL);
         int pad = UiTheme.dp(act, UiTheme.PAD_CARD);
@@ -82,12 +127,15 @@ public final class PlusSheet {
 
         content.addView(divider(act));
 
-        content.addView(row(act, R.drawable.ic_image, UiTheme.COLOR_TEXT,
-            "Photo or image", null, null, v -> {
-                dismiss(box);
-                SlotActivity.open(act, "Photo or image", "Phase 8",
-                    "Attaching a photo for the model to see arrives with perception in Phase 8.");
-            }, false));
+        // Attach rows: live when the serving model can take
+        // the kind in. A blocked row shows the plain-words
+        // reason as its subtitle and opens nothing; a live row
+        // dismisses the sheet and hands the pick to the host,
+        // which opens the system picker.
+        content.addView(attachRow(act, box, host, MediaItems.KIND_IMAGE,
+            R.drawable.ic_image, "Photo or image"));
+        content.addView(attachRow(act, box, host, MediaItems.KIND_AUDIO,
+            R.drawable.ic_wave, "Audio clip"));
 
         content.addView(row(act, R.drawable.ic_file, UiTheme.COLOR_TEXT,
             "Any file", null, null, v -> {
@@ -179,6 +227,30 @@ public final class PlusSheet {
 
     private static void dismiss(Dialog[] box) {
         if (box[0] != null) box[0].dismiss();
+    }
+
+    /**
+     * One attach row. When the kind is blocked (or the host
+     * cannot take a pick, as on the home surface), the row
+     * carries the reason as its subtitle and has no click
+     * action; when it is live, the subtitle is empty and a tap
+     * dismisses the sheet and starts the host's pick.
+     */
+    private static View attachRow(final Activity act, final Dialog[] box,
+                                  final Host host, final String kind,
+                                  int iconRes, String title) {
+        String blocker = host == null
+            ? "Open a chat to attach a file."
+            : attachBlocker(act, kind);
+        if (!blocker.isEmpty()) {
+            return row(act, iconRes, UiTheme.COLOR_TEXT, title, blocker,
+                null, null, false);
+        }
+        return row(act, iconRes, UiTheme.COLOR_TEXT, title, null, null,
+            v -> {
+                dismiss(box);
+                host.onAttach(kind);
+            }, false);
     }
 
     private static View divider(Activity act) {

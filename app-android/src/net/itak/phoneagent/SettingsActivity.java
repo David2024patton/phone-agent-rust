@@ -49,11 +49,13 @@ public class SettingsActivity extends Activity {
     private static final String NO_PHASE = "No phase in the plan";
 
     /** Intent extra carrying the title this screen opens
-     *  under. The chat toolbar's sign-in button opens this
+     *  under. The home surface's sign-in button opens this
      *  screen (its Integrations section is the one list of
      *  everything the user can sign in to) with the title
      *  "Sign in"; with no extra the screen keeps its plain
-     *  "Settings" title. */
+     *  "Settings" title. The chat toolbar's sign-in button
+     *  no longer uses this extra: it opens the dedicated
+     *  SignInListActivity instead. */
     public static final String EXTRA_TITLE = "extra_title";
 
     /** One settings row, as data. The list is the screen. */

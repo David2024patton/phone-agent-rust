@@ -17,8 +17,10 @@
 //! or stopped:
 //!
 //! - "not_asked": the call ran without an ask (the rung
-//!   let it run, the interim fallback let it run, or the
-//!   tool is unclassified).
+//!   let it run, the interim fallback let it run, or, in
+//!   the no-schemas no-tools case only, the tool is
+//!   unclassified and the registry lookup answers that
+//!   no tools are connected).
 //! - "allowed_once": the user answered allow once at a
 //!   parked ask and the call ran.
 //! - "always_allow": the user answered always allow at a
@@ -1063,6 +1065,37 @@ impl AgentSession {
                     }
                 }
             }
+            // F-1 fence: an executable name with no
+            // classification is a registry contract
+            // violation when the registry offers any
+            // schemas at all. It is refused here, before
+            // the policy pass and before any lookup, so it
+            // can never run as not_asked past the ladder
+            // or the caps. When the registry offers no
+            // schemas at all (the EmptyRegistry no-tools
+            // case), the call still goes to the lookup,
+            // which executes nothing and answers the
+            // honest no-tools text, but the unclassified
+            // call is named in the log instead of passing
+            // silently.
+            if self.registry.tool_info(&call.name).is_none() {
+                if has_schemas {
+                    let reason = format!(
+                        "The tool {} did not run: the registry offers this tool but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it.",
+                        call.name
+                    );
+                    self.log(&format!(
+                        "registry contract violation: tool call {} has no classification from a registry that offers tool schemas, so it was refused and never ran",
+                        call.name
+                    ));
+                    self.record_refused_call(call, &reason);
+                    continue;
+                }
+                self.log(&format!(
+                    "tool call {} is unclassified and the registry offers no tool schemas, so it goes to the registry lookup, which runs nothing and answers that no tools are connected",
+                    call.name
+                ));
+            }
             let mut approval = "not_asked";
             if let Some(info) = self.registry.tool_info(&call.name) {
                 match decide_call(
@@ -1159,8 +1192,15 @@ impl AgentSession {
     /// (the ledger is the source, never the model), and
     /// the once-per-request rule and the per-request cap
     /// can refuse the call, with the registry never
-    /// called. Unclassified calls are exempt from the
-    /// caps: no class, no count.
+    /// called. Unclassified calls no longer reach this
+    /// point as executable calls: when the registry
+    /// offers schemas, `process_tool_queue` refuses an
+    /// unclassified call as a registry contract
+    /// violation before any lookup. The only unclassified
+    /// calls that still arrive here are from a registry
+    /// offering no schemas at all, whose lookup executes
+    /// nothing and answers the no-tools text, so there is
+    /// no counted action for the caps to fence.
     fn execute_tool_call(&mut self, call: &ToolCall, arguments: &Value, approval: &str) {
         let info = self.registry.tool_info(&call.name);
         let class_word = info.as_ref().map(|i| i.class.as_str());

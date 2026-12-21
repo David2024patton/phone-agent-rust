@@ -101,6 +101,11 @@ public class OnboardingActivity extends Activity {
     private int tab = TAB_MY_MODELS;
     private int formatTab = FORMAT_GGUF;
     private final List<ModelEntry> models = new ArrayList<>();
+    /** The library rows for the pick-only Explore tab: the
+     *  chooser rows plus the library-only entries (the
+     *  multimodal pair). The first-run chooser never reads
+     *  this list, so it keeps showing exactly the three tiers. */
+    private final List<ModelEntry> libraryModels = new ArrayList<>();
     private final List<TierCard> cards = new ArrayList<>();
     private StepDots dots;
     private FrameLayout pageHost;
@@ -133,6 +138,7 @@ public class OnboardingActivity extends Activity {
         super.onCreate(savedInstanceState);
         pickOnly = getIntent().getBooleanExtra(EXTRA_PICK_ONLY, false);
         models.addAll(ModelCatalog.load(this));
+        libraryModels.addAll(ModelCatalog.loadLibrary(this));
         notifGranted = notificationsGrantedNow();
 
         if (pickOnly) buildPickOnlyShell();
@@ -759,9 +765,14 @@ public class OnboardingActivity extends Activity {
     };
 
     private void buildTierCards(LinearLayout page) {
+        buildTierCards(page, models);
+    }
+
+    private void buildTierCards(LinearLayout page,
+                                  List<ModelEntry> rows) {
         cards.clear();
-        ModelEntry current = ModelCatalog.currentEntry(this, models);
-        for (ModelEntry e : models) {
+        ModelEntry current = ModelCatalog.currentEntry(this, rows);
+        for (ModelEntry e : rows) {
             TierCard card = new TierCard(this, e);
             card.setActionListener(cardActions);
             card.setOwnedState(ModelCatalog.isDownloaded(this, e), e == current);
@@ -789,7 +800,12 @@ public class OnboardingActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle("Download model?")
             .setMessage("This will download the model to your device. It is "
-                + TierCard.sizeLine(e) + " in size.")
+                + TierCard.sizeLine(e) + " in size."
+                + (e.hasCompanion()
+                    ? " Its vision and audio file is "
+                        + e.companionSizeText()
+                        + " more, and downloads right after it."
+                    : ""))
             .setPositiveButton("Continue with download", (d, w) -> {
                 // Same preference file and key MainActivity reads.
                 SharedPreferences prefs =
@@ -816,9 +832,23 @@ public class OnboardingActivity extends Activity {
         File part = new File(getFilesDir(), e.fileName + ".part");
         boolean removed = f.delete();
         if (part.exists()) removed = part.delete() || removed;
+        // A paired model deletes as a pair: the companion file
+        // and its record go with the model. There is no separate
+        // delete for a companion.
+        if (e.hasCompanion()) {
+            File comp = new File(getFilesDir(), e.companionFileName);
+            File compPart = new File(getFilesDir(),
+                e.companionFileName + ".part");
+            if (comp.exists()) removed = comp.delete() || removed;
+            if (compPart.exists()) removed = compPart.delete() || removed;
+            diag("chooser: deleted companion " + e.companionFileName
+                + " with its model");
+        }
         if (UserModels.isUserModel(e)) {
+            // remove() drops the companion record with the model's.
             UserModels.remove(this, e.fileName);
             models.remove(e);
+            libraryModels.remove(e);
         }
         diag("chooser: deleted model " + e.id + " removed=" + removed);
         refreshOwnedStates();
@@ -944,6 +974,8 @@ public class OnboardingActivity extends Activity {
                 diag("local models import done: " + okName);
                 models.clear();
                 models.addAll(ModelCatalog.load(this));
+                libraryModels.clear();
+                libraryModels.addAll(ModelCatalog.loadLibrary(this));
                 tab = TAB_MY_MODELS;
                 refreshPickOnly();
                 Toast.makeText(this, "Imported " + okName + ". It is under My models.",
@@ -1127,6 +1159,8 @@ public class OnboardingActivity extends Activity {
                     diag("local models link: download done " + linkFileName);
                     models.clear();
                     models.addAll(ModelCatalog.load(this));
+                    libraryModels.clear();
+                    libraryModels.addAll(ModelCatalog.loadLibrary(this));
                     tab = TAB_MY_MODELS;
                     refreshPickOnly();
                     Toast.makeText(this, "Imported " + linkFileName
@@ -1171,6 +1205,11 @@ public class OnboardingActivity extends Activity {
         svc.putExtra("url", e.url);
         svc.putExtra("fileName", e.fileName);
         svc.putExtra("bytes", e.bytes);
+        if (e.hasCompanion()) {
+            svc.putExtra("companionUrl", e.companionUrl);
+            svc.putExtra("companionFileName", e.companionFileName);
+            svc.putExtra("companionBytes", e.companionBytes);
+        }
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
         else startService(svc);
         pollDownload();
@@ -1356,7 +1395,7 @@ public class OnboardingActivity extends Activity {
     }
 
     private void buildMyModelsTab(LinearLayout page) {
-        int downloaded = ModelCatalog.downloadedCount(this, models);
+        int downloaded = ModelCatalog.downloadedCount(this, libraryModels);
         if (downloaded == 0) {
             LinearLayout empty = UiTheme.rowCard(this);
             TextView head = UiTheme.text(this, UiTheme.TEXT_TITLE, UiTheme.COLOR_TEXT, true);
@@ -1379,8 +1418,8 @@ public class OnboardingActivity extends Activity {
             empty.addView(go);
             page.addView(empty);
         } else {
-            ModelEntry current = ModelCatalog.currentEntry(this, models);
-            for (ModelEntry e : models) {
+            ModelEntry current = ModelCatalog.currentEntry(this, libraryModels);
+            for (ModelEntry e : libraryModels) {
                 if (!ModelCatalog.isDownloaded(this, e)) continue;
                 page.addView(myModelRow(e, e == current));
             }
@@ -1396,7 +1435,7 @@ public class OnboardingActivity extends Activity {
         TextView sHead = UiTheme.text(this, UiTheme.TEXT_TITLE, UiTheme.COLOR_TEXT, true);
         sHead.setText("Storage");
         storage.addView(sHead);
-        long used = ModelCatalog.usedByModelsBytes(this, models);
+        long used = ModelCatalog.usedByModelsBytes(this, libraryModels);
         double freeGb = ModelCatalog.freeStorageBytes(this) / 1_000_000_000.0;
         TextView sLine = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         sLine.setText(formatUsed(used) + " used by local models \u00B7 "
@@ -1446,6 +1485,14 @@ public class OnboardingActivity extends Activity {
         TextView state = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         state.setText(TierCard.sizeLine(e) + " \u00B7 On this phone" + (isCurrent ? " - Current" : ""));
         card.addView(state);
+        if (e.hasCompanion()) {
+            TextView pair = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            pair.setText(ModelCatalog.isCompanionMissing(this, e)
+                ? "Vision and audio file missing: text only for now"
+                : e.senses);
+            card.addView(pair);
+        }
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, UiTheme.dp(this, 10), 0, 0);
@@ -1581,7 +1628,11 @@ public class OnboardingActivity extends Activity {
             + ", total ram gb=" + totalGb + ", soc=" + ModelCatalog.socModel()
             + ", chip class=" + (chip.isEmpty() ? "(none)" : chip));
 
-        buildTierCards(page);
+        // The Explore tab is a library surface: its cards come
+        // from the library rows, so the multimodal pair is
+        // listed here even though the first-run chooser (which
+        // reads the chooser rows) never shows it.
+        buildTierCards(page, libraryModels);
 
         // Free shelf: a read-only catalog list of the known free
         // models, under the existing Explore content. It renders

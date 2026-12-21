@@ -2,10 +2,8 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Outline;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewOutlineProvider;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -252,16 +250,12 @@ public final class HomeSurface {
             SlotActivity.open(act, "Chat files", "Phase 5",
                 "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
         // One door for sign-ins, same as the chat header:
-        // this button opens the integrations list (the
-        // Settings screen, whose Integrations section
-        // lists every forge the user can sign in to)
-        // titled as the sign-in list, and each row there
-        // opens its connector screen as before.
-        bar.addView(headerButton(act, R.drawable.ic_github, v -> {
-            Intent signIns = new Intent(act, SettingsActivity.class);
-            signIns.putExtra(SettingsActivity.EXTRA_TITLE, "Sign in");
-            act.startActivity(signIns);
-        }));
+        // this button opens the dedicated sign-in list screen,
+        // whose whole content is the list of every forge the
+        // user can sign in to, and each row there opens its
+        // connector screen.
+        bar.addView(headerButton(act, R.drawable.ic_github, v ->
+            act.startActivity(new Intent(act, SignInListActivity.class))));
         bar.addView(headerButton(act, R.drawable.ic_dots_v,
             v -> host.onOpenOverflow()));
         return bar;
@@ -289,24 +283,19 @@ public final class HomeSurface {
     // The hero mark: David's emblem, the same launcher art the
     // onboarding mark carries (R.mipmap.ic_launcher), filling
     // the slot the old plain letter tile held at the same size.
-    // An oval outline clips the square art to a circle, so the
-    // hero shows the emblem in a circle where the letter was
-    // and nothing else on the home moves.
+    // The mark is the living HeroEmblemView: it draws the
+    // emblem circle-clipped in this slot, exactly as the plain
+    // ImageView here drew it, and adds the emblem's mechanical
+    // ring, plates, and seam scan while motion is enabled (the
+    // hero_motion_enabled setting and the system reduced-motion
+    // signal both still it; see HeroEmblemView). Nothing else
+    // on the home moves.
     private static LinearLayout badge(Activity act) {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setGravity(Gravity.CENTER);
-        ImageView mark = new ImageView(act);
-        mark.setImageResource(R.mipmap.ic_launcher);
-        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        HeroEmblemView mark = new HeroEmblemView(act);
         int s = UiTheme.dp(act, BADGE_TILE);
         mark.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-        mark.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setOval(0, 0, view.getWidth(), view.getHeight());
-            }
-        });
-        mark.setClipToOutline(true);
         mark.setContentDescription("AlphaAide");
         wrap.addView(mark);
         return wrap;

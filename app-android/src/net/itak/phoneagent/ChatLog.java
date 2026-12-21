@@ -152,6 +152,60 @@ public class ChatLog {
         bubble(true).setText(text);
     }
 
+    /**
+     * A user bubble with its attachments shown as chips under
+     * the text: one chip per item, drawn kind icon plus the
+     * kind label and the file name. The chips are a plain row
+     * view, not a bubble, so find and copy keep reading only
+     * the message text.
+     */
+    public void addUser(String text, String mediaJson) {
+        bubble(true).setText(text);
+        java.util.List<MediaItems.Item> items = MediaItems.parse(mediaJson);
+        if (items.isEmpty()) return;
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.RIGHT);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        int gap = UiTheme.dp(ctx, 4);
+        rlp.setMargins(UiTheme.dp(ctx, UiTheme.BUBBLE_INSET), 0, 0, gap);
+        row.setLayoutParams(rlp);
+        for (MediaItems.Item it : items) {
+            row.addView(mediaChip(it));
+        }
+        messages.addView(row);
+        scrollToBottom();
+    }
+
+    /** One attachment chip: drawn icon, kind label, file name. */
+    private View mediaChip(MediaItems.Item it) {
+        LinearLayout chip = new LinearLayout(ctx);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(UiTheme.rounded(ctx, UiTheme.COLOR_SURFACE,
+            UiTheme.RADIUS_BUBBLE));
+        int h = UiTheme.dp(ctx, 8);
+        int v = UiTheme.dp(ctx, 4);
+        chip.setPadding(h, v, h, v);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.leftMargin = UiTheme.dp(ctx, 4);
+        chip.setLayoutParams(clp);
+        chip.addView(UiTheme.iconView(ctx, MediaItems.kindIcon(it.kind),
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+        TextView label = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_TEXT, false);
+        label.setText(" " + MediaItems.kindLabel(it.kind) + ": " + it.name);
+        label.setSingleLine(true);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setMaxWidth(UiTheme.dp(ctx, 220));
+        chip.addView(label);
+        return chip;
+    }
+
     /** The small caps app name label above an assistant reply. */
     private void addAssistantLabel() {
         TextView label = UiTheme.text(ctx, UiTheme.TEXT_CHIP,

@@ -49,6 +49,10 @@ public class TierCard {
     private final LinearLayout root;
     private final Button actionButton;
     private final TextView actionNote;
+    /** The pair state line for a paired entry: the senses when
+     *  the pair is whole, or the missing-companion note when the
+     *  main file is on the phone without it. Null for unpaired. */
+    private final TextView pairNote;
     private ActionListener listener;
     private boolean downloaded = false;
     private boolean current = false;
@@ -146,13 +150,40 @@ public class TierCard {
         root.addView(titleRow);
 
         // Tier word as the secondary label under the real name.
+        // A library-only paired entry is not a tier: its label
+        // names what it is instead.
         TextView tier = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        tier.setText(entry.title + " tier");
+        tier.setText(entry.hasCompanion()
+            ? "Multimodal pair" : entry.title + " tier");
         root.addView(tier);
 
         TextView size = UiTheme.text(ctx, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         size.setText(sizeLine(entry));
         root.addView(size);
+
+        // A paired entry shows both sizes honestly: the main
+        // file line above, then the companion line and the
+        // senses the pair brings, in plain words.
+        if (entry.hasCompanion()) {
+            TextView comp = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            comp.setText("Vision and audio file: "
+                + entry.companionSizeText() + " \u00B7 GGUF");
+            root.addView(comp);
+            if (!entry.senses.isEmpty()) {
+                TextView senses = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+                    UiTheme.COLOR_MUTED, false);
+                senses.setText(entry.senses);
+                root.addView(senses);
+            }
+            pairNote = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_WARNING, false);
+            pairNote.setPadding(0, UiTheme.dp(ctx, 6), 0, 0);
+            pairNote.setVisibility(View.GONE);
+            root.addView(pairNote);
+        } else {
+            pairNote = null;
+        }
 
         TextView desc = UiTheme.text(ctx, UiTheme.TEXT_NOTE, UiTheme.COLOR_MUTED, false);
         desc.setText(description(entry));
@@ -244,6 +275,15 @@ public class TierCard {
     public void setOwnedState(boolean downloaded, boolean current) {
         this.downloaded = downloaded;
         this.current = current;
+        if (pairNote != null) {
+            // The main file without its companion: the model
+            // runs text only, and the card says the senses are
+            // missing until the companion arrives.
+            boolean missing = ModelCatalog.isCompanionMissing(ctx, entry);
+            pairNote.setText("Vision and audio file missing: this model"
+                + " runs text only until it arrives.");
+            pairNote.setVisibility(missing ? View.VISIBLE : View.GONE);
+        }
         refreshActionSlot();
     }
 

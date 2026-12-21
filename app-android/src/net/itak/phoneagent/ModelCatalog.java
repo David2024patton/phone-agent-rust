@@ -96,11 +96,39 @@ public final class ModelCatalog {
     /**
      * The same completeness rule the chat model picker uses: a model
      * counts as downloaded only when its file exists and its length
-     * equals the catalog byte count exactly.
+     * equals the catalog byte count exactly. A paired (multimodal)
+     * entry counts as downloaded only when BOTH files are present
+     * at their exact byte counts: the pair is one model, and half
+     * a pair is not the model the row promises.
      */
     public static boolean isDownloaded(Context ctx, ModelEntry e) {
+        if (!isMainDownloaded(ctx, e)) return false;
+        if (e.hasCompanion()) return isCompanionDownloaded(ctx, e);
+        return true;
+    }
+
+    /** The main file alone is present at its exact byte count. */
+    public static boolean isMainDownloaded(Context ctx, ModelEntry e) {
         File f = new File(ctx.getFilesDir(), e.fileName);
         return f.exists() && f.length() == e.bytes;
+    }
+
+    /** The companion file alone is present at its exact byte count. */
+    public static boolean isCompanionDownloaded(Context ctx, ModelEntry e) {
+        if (!e.hasCompanion()) return false;
+        File f = new File(ctx.getFilesDir(), e.companionFileName);
+        return f.exists() && f.length() == e.companionBytes;
+    }
+
+    /**
+     * A paired entry whose main file is on the phone but whose
+     * companion is missing or incomplete: the model loads text
+     * only, and its rows must say the senses are missing until
+     * the companion arrives.
+     */
+    public static boolean isCompanionMissing(Context ctx, ModelEntry e) {
+        return e.hasCompanion() && isMainDownloaded(ctx, e)
+            && !isCompanionDownloaded(ctx, e);
     }
 
     /** A partial download file is present for this entry. */
@@ -133,6 +161,13 @@ public final class ModelCatalog {
             if (f.exists()) used += f.length();
             File part = new File(ctx.getFilesDir(), e.fileName + ".part");
             if (part.exists()) used += part.length();
+            if (e.hasCompanion()) {
+                File c = new File(ctx.getFilesDir(), e.companionFileName);
+                if (c.exists()) used += c.length();
+                File cpart = new File(ctx.getFilesDir(),
+                    e.companionFileName + ".part");
+                if (cpart.exists()) used += cpart.length();
+            }
         }
         return used;
     }
@@ -341,12 +376,107 @@ public final class ModelCatalog {
 
     public static List<ModelEntry> load(Context ctx) {
         List<ModelEntry> models = loadCatalog(ctx);
+        mergeUserModels(ctx, models);
+        return models;
+    }
+
+    /**
+     * The model LIBRARY list: the core's library rows (the
+     * chooser tiers plus the library-only entries, today the
+     * multimodal pair) plus the user's imported models. Library
+     * surfaces (the model picker, the models screen, the local
+     * models Explore tab) read this list; the first-run chooser
+     * keeps reading load(), so it keeps showing exactly the
+     * three tiers it shows today.
+     */
+    public static List<ModelEntry> loadLibrary(Context ctx) {
+        List<ModelEntry> models = loadLibraryRows(ctx);
+        mergeUserModels(ctx, models);
+        return models;
+    }
+
+    /** Merges the user's imported models into a row list, and
+     *  fills companion facts onto a row whose pair was completed
+     *  by an imported companion file (see UserModels pairing). */
+    private static void mergeUserModels(Context ctx,
+                                        List<ModelEntry> models) {
         for (ModelEntry e : UserModels.entries(ctx)) {
             boolean dup = false;
             for (ModelEntry m : models) {
                 if (m.fileName.equals(e.fileName)) { dup = true; break; }
             }
             if (!dup) models.add(e);
+        }
+        for (int i = 0; i < models.size(); i++) {
+            ModelEntry e = models.get(i);
+            if (e.isRemote() || e.hasCompanion()) continue;
+            String comp = UserModels.companionOf(ctx, e.fileName);
+            if (comp.isEmpty()) continue;
+            File cf = new File(ctx.getFilesDir(), comp);
+            if (!cf.exists()) continue;
+            models.set(i, withCompanion(e, "", comp, cf.length(),
+                UserModels.PAIR_SENSES, true));
+            Core.nativeDiag("catalog: pair filled from import: "
+                + e.fileName + " + " + comp);
+        }
+    }
+
+    /** A copy of an entry with companion facts filled in. */
+    static ModelEntry withCompanion(ModelEntry e, String companionUrl,
+                                    String companionFileName,
+                                    long companionBytes, String senses,
+                                    boolean supportsAudio) {
+        return new ModelEntry(
+            e.id, e.title, e.blurb, e.speedLine, e.url, e.fileName,
+            e.bytes, e.sizeText, e.fit, e.recommended, e.providerName,
+            e.contextTokens, e.supportsThinking, e.supportsTools,
+            e.supportsImages || (senses != null && !senses.isEmpty()),
+            e.rateLine, e.providerId, e.remoteModelId,
+            companionUrl, companionFileName, companionBytes, senses,
+            supportsAudio);
+    }
+
+    /**
+     * The library rows from the core's library JSON, with the
+     * companion facts each row carries. Provider facts come from
+     * the real local provider exactly as in loadCatalog; a
+     * paired row also claims image input, because the pair is
+     * what wires it.
+     */
+    private static List<ModelEntry> loadLibraryRows(Context ctx) {
+        List<ModelEntry> models = new ArrayList<>();
+        try {
+            String json = Core.nativeLibraryJson(totalRamBytes(ctx));
+            if (json == null || json.trim().isEmpty()) return models;
+            JSONObject obj = new JSONObject(json.trim());
+            JSONArray arr = obj.optJSONArray("models");
+            if (arr == null) return models;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                String senses = o.optString("senses", "");
+                models.add(new ModelEntry(
+                    o.optString("id", ""),
+                    o.optString("title", ""),
+                    o.optString("blurb", ""),
+                    o.optString("speedLine", ""),
+                    o.optString("url", ""),
+                    o.optString("fileName", ""),
+                    o.optLong("bytes", 0),
+                    o.optString("sizeText", ""),
+                    o.optString("fit", ""),
+                    o.optBoolean("recommended", false),
+                    PROVIDER_NAME,
+                    LocalProvider.CTX_TOKENS,
+                    true, false, !senses.isEmpty(), "",
+                    "", "",
+                    o.optString("companionUrl", ""),
+                    o.optString("companionFileName", ""),
+                    o.optLong("companionBytes", 0),
+                    senses,
+                    o.optBoolean("supportsAudio", false)));
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("library parse failed: " + e);
         }
         return models;
     }

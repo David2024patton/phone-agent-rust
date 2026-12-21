@@ -54,6 +54,9 @@ public class MainActivity extends Activity {
     private static final int RUN_STOP_BG = 0xFFB3261E;
 
     private static final int REQ_ONBOARDING = 7;
+    /** Activity result codes for the attach system picks. */
+    private static final int REQ_ATTACH_IMAGE = 21;
+    private static final int REQ_ATTACH_AUDIO = 22;
     private static final int THINKING_ICON_DP = 16;
     private static final String READY_TEXT =
         "Ready. The brain is on this phone now. Say hello.";
@@ -77,6 +80,11 @@ public class MainActivity extends Activity {
 
     private ChatEngine engine;
     private ChatRunner runner;
+    /** Attachments picked for the next message, copied into the
+     *  draft media folder and shown as chips above the composer
+     *  until the send moves them into the thread's folder. */
+    private final List<MediaItems.Item> pendingMedia = new ArrayList<>();
+    private LinearLayout attachBar;
     private AgentRunner agentRunner;
     private boolean codeThread = false;
     private String pendingRunText = null;
@@ -227,6 +235,9 @@ public class MainActivity extends Activity {
     private final ChatRunner.RunnerUi runnerUi = new ChatRunner.RunnerUi() {
         @Override public void onUserMessage(String text) {
             chatLog.addUser(text);
+        }
+        @Override public void onUserMessage(String text, String mediaJson) {
+            chatLog.addUser(text, mediaJson);
         }
         @Override public void onReplyStart() {
             busy = true;
@@ -582,7 +593,11 @@ public class MainActivity extends Activity {
         }
 
         engine = App.get(this).engine();
-        models.addAll(ModelCatalog.load(this));
+        // The chat screen's list is the library list: the model
+        // picker it opens is a library surface, so the paired
+        // multimodal entry is listed and selectable here. The
+        // first-run chooser keeps the chooser rows (load()).
+        models.addAll(ModelCatalog.loadLibrary(this));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -681,7 +696,19 @@ public class MainActivity extends Activity {
         runBar.addView(runStopBtn);
         root.addView(runBar);
 
-        root.addView(buildComposer());
+        // The composer column: the attachment chips bar (only
+        // visible while picked files wait to be sent) over the
+        // composer bar itself.
+        LinearLayout composerCol = new LinearLayout(this);
+        composerCol.setOrientation(LinearLayout.VERTICAL);
+        attachBar = new LinearLayout(this);
+        attachBar.setOrientation(LinearLayout.HORIZONTAL);
+        attachBar.setGravity(Gravity.CENTER_VERTICAL);
+        attachBar.setVisibility(View.GONE);
+        attachBar.setPadding(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
+        composerCol.addView(attachBar);
+        composerCol.addView(buildComposer());
+        root.addView(composerCol);
 
         setContentView(root);
 
@@ -830,16 +857,12 @@ public class MainActivity extends Activity {
             SlotActivity.open(this, "Chat files", "Phase 5",
                 "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
         // One door for sign-ins: this button opens the
-        // integrations list (the Settings screen, whose
-        // Integrations section lists every forge the user
-        // can sign in to) titled as the sign-in list, and
-        // each row there opens its connector screen as
-        // before.
-        header.addView(headerButton(R.drawable.ic_github, v -> {
-            Intent signIns = new Intent(this, SettingsActivity.class);
-            signIns.putExtra(SettingsActivity.EXTRA_TITLE, "Sign in");
-            startActivity(signIns);
-        }));
+        // dedicated sign-in list screen, whose whole
+        // content is the list of every forge the user can
+        // sign in to, and each row there opens its
+        // connector screen.
+        header.addView(headerButton(R.drawable.ic_github, v ->
+            startActivity(new Intent(this, SignInListActivity.class))));
         header.addView(headerButton(R.drawable.ic_dots_v, v ->
             QuickMenu.show(MainActivity.this, quickHost)));
 
@@ -896,7 +919,8 @@ public class MainActivity extends Activity {
         View plusBtn = iconButton(R.drawable.ic_plus, UiTheme.COLOR_ON_ACCENT,
             UiTheme.COLOR_ACCENT, v ->
                 PlusSheet.show(MainActivity.this, selected != null,
-                    input.getText().toString()));
+                    input.getText().toString(),
+                    kind -> launchAttachPicker(kind)));
         bar.addView(plusBtn);
 
         // Lock button: its face follows the permission rung.
@@ -1059,7 +1083,11 @@ public class MainActivity extends Activity {
             ChatStore.Msg m = thread.messages.get(idx);
             if (m == null) continue;
             if (ChatRunner.ROLE_USER.equals(m.role)) {
-                chatLog.addUser(m.text);
+                if (m.hasMedia()) {
+                    chatLog.addUser(m.text, m.mediaJson);
+                } else {
+                    chatLog.addUser(m.text);
+                }
             } else {
                 TextView v = chatLog.addAssistant();
                 // Restored replies get the same rich rendering
@@ -1283,6 +1311,32 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_ATTACH_IMAGE
+                || requestCode == REQ_ATTACH_AUDIO) {
+            if (resultCode != RESULT_OK || data == null
+                    || data.getData() == null) {
+                diag("attach: pick cancelled");
+                return;
+            }
+            final String kind = requestCode == REQ_ATTACH_IMAGE
+                ? MediaItems.KIND_IMAGE : MediaItems.KIND_AUDIO;
+            final android.net.Uri uri = data.getData();
+            // The copy can be large, so it runs off the UI
+            // thread; the chip or the refusal lands when it ends.
+            new Thread(() -> {
+                final MediaFiles.Result r = MediaFiles.copyPicked(
+                    MainActivity.this, uri, kind, MediaFiles.DRAFT_FOLDER);
+                runOnUiThread(() -> {
+                    if (r.item == null) {
+                        showRefusal(r.refusalTitle, r.refusalMessage);
+                    } else {
+                        pendingMedia.add(r.item);
+                        refreshAttachBar();
+                    }
+                });
+            }).start();
+            return;
+        }
         if (PermissionsSheet.handleConfirmResult(this, requestCode,
                 resultCode)) {
             refreshLockBtn();
@@ -1322,6 +1376,11 @@ public class MainActivity extends Activity {
             svc.putExtra("url", selected.url);
             svc.putExtra("fileName", selected.fileName);
             svc.putExtra("bytes", selected.bytes);
+            if (selected.hasCompanion()) {
+                svc.putExtra("companionUrl", selected.companionUrl);
+                svc.putExtra("companionFileName", selected.companionFileName);
+                svc.putExtra("companionBytes", selected.companionBytes);
+            }
         }
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
         else startService(svc);
@@ -1493,10 +1552,122 @@ public class MainActivity extends Activity {
 
     private void stopThinkAnim() { animating = false; }
 
+    // ---- Attach ---------------------------------------------------------
+
+    /**
+     * Opens the system document picker for one attach kind. The
+     * PlusSheet has already checked that the current model can
+     * take the kind in; the picked file is copied and checked
+     * against the config limits in onActivityResult.
+     */
+    private void launchAttachPicker(String kind) {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType(MediaItems.KIND_IMAGE.equals(kind)
+            ? "image/*" : "audio/*");
+        try {
+            startActivityForResult(pick, MediaItems.KIND_IMAGE.equals(kind)
+                ? REQ_ATTACH_IMAGE : REQ_ATTACH_AUDIO);
+            diag("attach: picker launched for " + kind);
+        } catch (Exception e) {
+            diag("attach: no picker available: " + e);
+            showRefusal("No file picker",
+                "This phone has no file picker to offer, so a file"
+                    + " cannot be picked here.");
+        }
+    }
+
+    /** A plain-words refusal popup, the app's refusal pattern. */
+    private void showRefusal(String title, String message) {
+        new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("Close", null)
+            .show();
+    }
+
+    /**
+     * The pending attachment chips above the composer: one chip
+     * per picked file (drawn kind icon, kind label, file name)
+     * with a close icon that drops the file from the next
+     * message and deletes its draft copy.
+     */
+    private void refreshAttachBar() {
+        if (attachBar == null) return;
+        attachBar.removeAllViews();
+        attachBar.setVisibility(pendingMedia.isEmpty()
+            ? View.GONE : View.VISIBLE);
+        for (final MediaItems.Item item : pendingMedia) {
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setBackground(UiTheme.rounded(this, UiTheme.COLOR_SURFACE,
+                UiTheme.RADIUS_BUBBLE));
+            int h = UiTheme.dp(this, 8);
+            int v = UiTheme.dp(this, 4);
+            chip.setPadding(h, v, h, v);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            clp.leftMargin = UiTheme.dp(this, 4);
+            chip.setLayoutParams(clp);
+            chip.addView(UiTheme.iconView(this,
+                MediaItems.kindIcon(item.kind), UiTheme.ICON_GLYPH,
+                UiTheme.COLOR_MUTED));
+            TextView label = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_TEXT, false);
+            label.setText(" " + MediaItems.kindLabel(item.kind)
+                + ": " + item.name);
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setMaxWidth(UiTheme.dp(this, 200));
+            chip.addView(label);
+            ImageView drop = UiTheme.iconView(this, R.drawable.ic_close,
+                UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED);
+            drop.setContentDescription("Remove " + item.name);
+            int dp = UiTheme.dp(this, 4);
+            drop.setPadding(dp, dp, dp, dp);
+            drop.setOnClickListener(vw -> {
+                pendingMedia.remove(item);
+                new File(item.path).delete();
+                diag("attach: removed " + item.name);
+                refreshAttachBar();
+            });
+            chip.addView(drop);
+            attachBar.addView(chip);
+        }
+    }
+
     // ---- Send ---------------------------------------------------------------------
 
     private void sendMessage() {
         String text = input.getText().toString().trim();
+        if (!pendingMedia.isEmpty()) {
+            if (runner == null) return;
+            if (isCodeSend()) {
+                showRefusal("Attachments need a plain chat",
+                    "Code threads run the agent on words only in this"
+                        + " build, so attachments cannot be sent here."
+                        + " Remove them, or open a plain chat.");
+                return;
+            }
+            // The thread is created first so the picked files
+            // move out of the draft folder into the thread's own
+            // media folder, named by its id; the stored message
+            // then names the files where they will stay, and a
+            // resend carries the same media again.
+            ChatStore.ThreadData t = runner.ensureThread();
+            List<MediaItems.Item> moved = new ArrayList<>();
+            for (MediaItems.Item item : pendingMedia) {
+                moved.add(MediaFiles.moveTo(this, item, t.id));
+            }
+            if (runner.sendMedia(text, moved)) {
+                pendingMedia.clear();
+                refreshAttachBar();
+                input.setText("");
+            }
+            return;
+        }
         if (text.isEmpty()) return;
         if (isCodeSend()) {
             if (startAgentRun(text)) {

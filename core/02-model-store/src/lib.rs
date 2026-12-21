@@ -10,8 +10,10 @@
 
 mod catalog;
 mod fit;
+mod pairing;
 mod selection;
 
-pub use catalog::{catalog, size_text, Entry};
-pub use fit::{classify, recommended, Fit};
+pub use catalog::{catalog, library_extras, size_text, Companion, Entry};
+pub use fit::{classify, classify_entry, recommended, Fit};
+pub use pairing::{companion_for, is_companion};
 pub use selection::{by_file_name, resolve_selection};

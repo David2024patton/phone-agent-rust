@@ -56,6 +56,11 @@
 //!   revoke commands, all over pa-approvals' persisted
 //!   stores (tier overrides, standing answers, approval
 //!   log) rooted under the app files dir.
+//! - `multimodal_config` builds the multimodal config JSON
+//!   from pa-config settings, `library` builds the model
+//!   library JSON (tiers plus library-only extras), and
+//!   `multimodal_config_jni` holds their `Core` JNI exports
+//!   plus the companion pairing export (0.20.0).
 
 mod agent_jni;
 mod approvals_jni;
@@ -70,6 +75,10 @@ mod forgejo_jni;
 mod github_jni;
 mod gitlab_jni;
 mod json_help;
+mod library;
+mod multimodal_config;
+mod multimodal_config_jni;
+mod multimodal_jni;
 mod pals_jni;
 mod poster;
 mod provider_jni;

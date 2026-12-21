@@ -40,6 +40,23 @@ public final class ModelEntry {
     /** Provider rate line, or empty when there is no rate limit. */
     public final String rateLine;
     /**
+     * Companion (mmproj) file facts for a multimodal pair, from
+     * the library rows: the companion download address, its file
+     * name and exact byte count. Empty and 0 for a model with no
+     * companion. A pair is whole only when both files are on the
+     * phone at their exact byte counts.
+     */
+    public final String companionUrl;
+    public final String companionFileName;
+    public final long companionBytes;
+    /**
+     * Plain-words senses line for a paired model, for example
+     * "Sees photos, hears audio". Empty for a text-only model.
+     */
+    public final String senses;
+    /** True when the pair's companion carries audio input. */
+    public final boolean supportsAudio;
+    /**
      * Id of the ProviderStore record serving this model, for a
      * remote entry. Empty for a local entry: the on-device engine
      * has no provider record.
@@ -76,6 +93,20 @@ public final class ModelEntry {
                int contextTokens, boolean supportsThinking,
                boolean supportsTools, boolean supportsImages,
                String rateLine, String providerId, String remoteModelId) {
+        this(id, title, blurb, speedLine, url, fileName, bytes, sizeText,
+            fit, recommended, providerName, contextTokens,
+            supportsThinking, supportsTools, supportsImages, rateLine,
+            providerId, remoteModelId, "", "", 0, "", false);
+    }
+
+    ModelEntry(String id, String title, String blurb, String speedLine,
+               String url, String fileName, long bytes, String sizeText,
+               String fit, boolean recommended, String providerName,
+               int contextTokens, boolean supportsThinking,
+               boolean supportsTools, boolean supportsImages,
+               String rateLine, String providerId, String remoteModelId,
+               String companionUrl, String companionFileName,
+               long companionBytes, String senses, boolean supportsAudio) {
         this.id = id;
         this.title = title;
         this.blurb = blurb;
@@ -94,6 +125,31 @@ public final class ModelEntry {
         this.rateLine = rateLine == null ? "" : rateLine;
         this.providerId = providerId == null ? "" : providerId;
         this.remoteModelId = remoteModelId == null ? "" : remoteModelId;
+        this.companionUrl = companionUrl == null ? "" : companionUrl;
+        this.companionFileName = companionFileName == null
+            ? "" : companionFileName;
+        this.companionBytes = companionBytes;
+        this.senses = senses == null ? "" : senses;
+        this.supportsAudio = supportsAudio;
+    }
+
+    /** True when this entry names a companion file. */
+    public boolean hasCompanion() {
+        return !companionFileName.isEmpty();
+    }
+
+    /** The companion file size in the catalog's size text shape. */
+    public String companionSizeText() {
+        return formatBytes(companionBytes);
+    }
+
+    /** Size text in the same shape the catalog rows carry. */
+    public static String formatBytes(long bytes) {
+        if (bytes < 1_000_000_000L) {
+            return Math.round(bytes / 1_000_000.0) + " MB";
+        }
+        return String.format(java.util.Locale.US, "%.2f",
+            bytes / 1_000_000_000.0) + " GB";
     }
 
     /** True when a configured remote provider serves this model. */

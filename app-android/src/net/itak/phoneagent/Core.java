@@ -60,6 +60,18 @@ public final class Core {
     public static native int nativeMaxTokens();
     public static native boolean nativeLastGenerateThought();
     public static native String nativeChooserJson(long totalRamBytes);
+    /** Multimodal (0.20.0, see the multimodal config and the
+     *  model library): the multimodal settings as one JSON
+     *  object, the companion pairing lookup (the model file
+     *  name a companion mmproj file pairs with, or ""), and
+     *  every local library row (chooser tiers plus the
+     *  library-only extras) as JSON. All multimodal logic
+     *  lives in Rust; the Java side only moves strings
+     *  across this seam. */
+    public static native String nativeMultimodalConfigJson();
+    public static native String nativeCompanionFor(String fileName,
+        String[] existingFileNames);
+    public static native String nativeLibraryJson(long totalRamBytes);
     /** Chat thread store (see ChatStore): summaries JSON, one
      *  thread's full JSON, save, and delete. */
     public static native String nativeListThreads();

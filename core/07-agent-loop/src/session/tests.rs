@@ -1609,6 +1609,108 @@ fn floor_denial_never_calls_the_registry() {
     );
 }
 
+// -- F-1: unclassified executable names are refused ---
+
+/// A registry that breaks the contract on purpose: it
+/// offers a schema for ghost_tool and its lookup would
+/// execute it (counting every run), but tool_info
+/// returns None for every name.
+struct UnclassifiedRegistry {
+    lookups: Arc<AtomicUsize>,
+}
+
+impl UnclassifiedRegistry {
+    fn new() -> (UnclassifiedRegistry, Arc<AtomicUsize>) {
+        let lookups = Arc::new(AtomicUsize::new(0));
+        (
+            UnclassifiedRegistry {
+                lookups: lookups.clone(),
+            },
+            lookups,
+        )
+    }
+}
+
+impl ToolRegistry for UnclassifiedRegistry {
+    fn lookup(&self, name: &str, _arguments: &Value) -> ToolOutcome {
+        self.lookups.fetch_add(1, Ordering::SeqCst);
+        ToolOutcome::ok(format!("{name} ran"))
+    }
+
+    fn tool_schemas(&self) -> Value {
+        serde_json::json!([
+            {
+                "type": "function",
+                "function": {
+                    "name": "ghost_tool",
+                    "parameters": { "type": "object", "properties": {} },
+                },
+            },
+        ])
+    }
+
+    fn tool_info(&self, _name: &str) -> Option<ToolInfo> {
+        None
+    }
+}
+
+#[test]
+fn unclassified_executable_call_is_refused_and_never_runs() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    );
+    let (registry, lookups) = UnclassifiedRegistry::new();
+    s.set_registry(Box::new(registry));
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "ghost_tool", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(
+        lookups.load(Ordering::SeqCst),
+        0,
+        "the unclassified call must never reach the registry lookup"
+    );
+    let events = d["tool_events"].as_array().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["name"], "ghost_tool");
+    assert_eq!(events[0]["proof"], "refused");
+    assert_eq!(events[0]["approval"], "blocked");
+    assert_eq!(events[0]["is_error"], true);
+    let result = events[0]["result"].as_str().unwrap();
+    assert!(result.contains("ghost_tool"), "{result}");
+    assert!(result.contains("registry contract violation"), "{result}");
+    let message = tool_message_for(&d, "c1");
+    assert_eq!(message["content"], events[0]["result"]);
+    let trail = trail_text(&d);
+    assert!(trail.contains("registry contract violation"), "{trail}");
+    assert!(trail.contains("ghost_tool"), "{trail}");
+}
+
+#[test]
+fn empty_registry_unclassified_call_still_gets_no_tools_text() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "look things up" }]),
+    );
+    // No registry installed: the EmptyRegistry default,
+    // which offers no schemas at all.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let message = tool_message_for(&d, "c1");
+    assert_eq!(message["content"], NO_TOOLS_TEXT);
+    assert_eq!(d["tool_events"][0]["result"], NO_TOOLS_TEXT);
+    // The unclassified call is named in the log rather
+    // than passing silently.
+    let trail = trail_text(&d);
+    assert!(trail.contains("read"), "{trail}");
+    assert!(trail.contains("unclassified"), "{trail}");
+}
+
 #[test]
 fn chat_only_loads_zero_tool_schemas() {
     // A plain chat session: no families in begin, the

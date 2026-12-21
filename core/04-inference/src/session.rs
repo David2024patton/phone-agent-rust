@@ -57,9 +57,11 @@ impl std::error::Error for LoadError {}
 /// A loaded model plus its context. Owns both handles and frees
 /// them on drop, like nativeFree in the bridge.
 pub struct Session {
-    model: *mut sys::LlamaModel,
-    ctx: *mut sys::LlamaContext,
-    vocab: *const sys::LlamaVocab,
+    pub(crate) model: *mut sys::LlamaModel,
+    pub(crate) ctx: *mut sys::LlamaContext,
+    pub(crate) vocab: *const sys::LlamaVocab,
+    pub(crate) mtmd: *mut sys::MtmdContext,
+    pub(crate) last_media_tokens: usize,
 }
 
 impl Session {
@@ -95,7 +97,24 @@ impl Session {
             return Err(LoadError::ContextCreateFailed);
         }
         step("model loaded, idle");
-        Ok(Session { model, ctx, vocab })
+        Ok(Session {
+            model,
+            ctx,
+            vocab,
+            mtmd: std::ptr::null_mut(),
+            last_media_tokens: 0,
+        })
+    }
+
+    /// Token count media chunks took in the last
+    /// `generate_media` call, or 0 when none ran yet.
+    pub fn last_media_tokens(&self) -> usize {
+        self.last_media_tokens
+    }
+
+    /// Whether an mmproj (mtmd) context is loaded.
+    pub fn has_multimodal(&self) -> bool {
+        !self.mtmd.is_null()
     }
 
     /// Run one chat turn. The user text arrives as raw UTF-8 bytes;
@@ -255,6 +274,9 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         unsafe {
+            if !self.mtmd.is_null() {
+                sys::mtmd_free(self.mtmd);
+            }
             if !self.ctx.is_null() {
                 sys::llama_free(self.ctx);
             }
@@ -283,7 +305,7 @@ fn build_grammar_sampler(vocab: *const sys::LlamaVocab, grammar: &str) -> *mut s
 
 /// Append one token to the batch, mirroring the bridge's push
 /// lambda: one sequence, id 0, with the given logits flag.
-fn batch_push(
+pub(crate) fn batch_push(
     batch: &mut sys::LlamaBatch,
     token: sys::LlamaToken,
     pos: sys::LlamaPos,

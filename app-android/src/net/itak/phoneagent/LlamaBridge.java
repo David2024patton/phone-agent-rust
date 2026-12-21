@@ -7,6 +7,7 @@ public class LlamaBridge {
         System.loadLibrary("ggml-cpu");
         System.loadLibrary("ggml");
         System.loadLibrary("llama");
+        System.loadLibrary("mtmd");
         System.loadLibrary("phoneagent");
     }
 
@@ -36,4 +37,8 @@ public class LlamaBridge {
     public native boolean nativeGenerateWithGrammar(byte[] userTextUtf8, int maxTokens, String grammar);
     public native void nativeSetSystemPrompt(String prompt);
     public native void nativeFree();
+    public native boolean nativeLoadMultimodal(String modelPath, String mmprojPath, int nCtx, int nThreads);
+    public native boolean nativeGenerateMedia(byte[] userUtf8, int maxTokens, String mediaJson);
+    public native String nativeMediaSupportJson();
+    public native int nativeLastMediaTokens();
 }

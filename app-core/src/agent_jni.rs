@@ -87,6 +87,26 @@ impl MultiRegistry {
 
 impl ToolRegistry for MultiRegistry {
     fn lookup(&self, name: &str, arguments: &serde_json::Value) -> ToolOutcome {
+        // F-1 fence, registry layer: a name that matches
+        // an installed family's tool predicate but has no
+        // classification from tool_info is a registry
+        // contract violation. It must not execute: the
+        // family lookup never runs for it. Names matching
+        // no installed family keep falling through to
+        // EmptyRegistry below, exactly as before.
+        let matches_installed_family = (pa_tools_chat::is_chat_tool(name) && self.chat.is_some())
+            || (pa_connector_github::is_github_tool(name) && self.github.is_some())
+            || (pa_connector_gitlab::is_gitlab_tool(name) && self.gitlab.is_some())
+            || (pa_connector_forgejo::is_forgejo_tool(name) && self.forgejo.is_some())
+            || (pa_connector_bitbucket::is_bitbucket_tool(name) && self.bitbucket.is_some())
+            || (pa_connector_azuredevops::is_azure_tool(name) && self.azure.is_some())
+            || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some());
+        if matches_installed_family && self.tool_info(name).is_none() {
+            return ToolOutcome::error(format!(
+                "The tool {name} did not run: the registry lists it for an installed family but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it."
+            ))
+            .with_proof("refused");
+        }
         if pa_tools_chat::is_chat_tool(name) {
             if let Some(registry) = &self.chat {
                 return registry.lookup(name, arguments);

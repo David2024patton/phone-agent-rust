@@ -589,7 +589,7 @@ public final class ModelPickerSheet {
         refreshBox.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                st.models = ModelCatalog.load(act);
+                st.models = ModelCatalog.loadLibrary(act);
                 Core.nativeDiag("picker refresh: models="
                     + st.models.size());
                 rebuild(st);
@@ -1370,6 +1370,24 @@ public final class ModelPickerSheet {
                 UiTheme.COLOR_MUTED, false);
             rate.setText(e.rateLine);
             col.addView(rate);
+        }
+        if (e.hasCompanion()) {
+            // A paired row names both halves honestly: the
+            // senses and the companion size when the pair is
+            // whole or still to download, and the missing
+            // companion state when only the main file is here.
+            TextView pair = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            if (ModelCatalog.isCompanionMissing(act, e)) {
+                pair.setText("Vision and audio file missing:"
+                    + " text only for now");
+            } else if (onPhone) {
+                pair.setText(e.senses);
+            } else {
+                pair.setText(e.senses + " \u00B7 Vision and audio file "
+                    + e.companionSizeText());
+            }
+            col.addView(pair);
         }
         card.addView(col);
 

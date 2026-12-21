@@ -876,6 +876,15 @@ for a short exchange, and a world-acting ask with the screen
 off waits for the screen, because spoken approval is not
 approval.
 
+Settled (David's order, 2026-12-21 00:11 EST): the emblem
+carries voice states. When voice lands in this phase, the
+workspace hero emblem animates with the voice so the mark
+looks like it is talking: listening follows David's voice
+level, speaking follows the app's speech. The emblem view
+shipped in 0.20.0 is already state-driven with a reserved
+level input (0 to 1) for exactly this, so Phase 13 feeds
+the level without reworking the view.
+
 Unlocks: the harness meets David where he actually is, talking,
 and Phase 14 gets a front end worth offloading.
 
@@ -1269,6 +1278,26 @@ guide carries them as an autopsy report, not as a citation.
   toolbar GitHub buttons open the "Sign in" list), the
   launcher icon on a white surround, and David's emblem
   as the workspace home hero.
+- The multimodal stage landed in 0.20.0, pulled ahead of
+  Phase 8 at David's order (2026-12-20 23:15 EST: "Pull
+  the eyes and ears work forward"). LFM3-Omni-2B ships in
+  the model library as a main-plus-companion pair
+  (mmproj) over the pinned llama.cpp mtmd library: the
+  on-device model can take photo and audio attachments in
+  chat, with honest size and duration limits in named
+  settings and the real media token count on the Context
+  sheet. Speech out did not land: no runnable speech
+  driver exists at the pinned commit, so it stays Phase
+  13's remainder with the evidence recorded in
+  docs/DRIFT-0.20.0.md. The same release closed finding
+  F-1 (an unclassified executable tool call is a registry
+  contract violation, refused at both layers), corrected
+  Item B (the sign-in button opens a dedicated sign-in
+  list screen, not a retitled Settings), made the
+  launcher icon transparent at David's order (Item C,
+  superseding the 0.19.0 white surround), and made the
+  workspace hero emblem a living mechanical mark (Item
+  D). Full record: docs/DRIFT-0.20.0.md.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

@@ -39,6 +39,11 @@ public final class UserModels {
     private static final String KEY_RECORDS = "records";
     /** Id prefix marking an entry as user imported. */
     public static final String ID_PREFIX = "user-";
+    /** The senses line a paired imported model carries, in the
+     *  same plain words the catalog pair uses. The engine
+     *  decides real support at load; this line only names what
+     *  the companion file is for. */
+    public static final String PAIR_SENSES = "Sees photos, hears audio";
     /** Mirrors core/01-config fit_comfort for files the catalog does not know. */
     private static final double FIT_COMFORT_FRACTION = 0.55;
     /** Mirrors core/01-config fit_tight for files the catalog does not know. */
@@ -80,22 +85,142 @@ public final class UserModels {
         try {
             JSONArray arr = records(ctx);
             JSONArray kept = new JSONArray();
+            String companionFor = "";
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                if (!fileName.equals(o.optString("fileName", ""))) kept.put(o);
+                if (!fileName.equals(o.optString("fileName", ""))) {
+                    kept.put(o);
+                } else {
+                    // A re-register keeps the pairing it had.
+                    companionFor = o.optString("companionFor", "");
+                }
             }
             JSONObject rec = new JSONObject();
             rec.put("fileName", fileName);
             rec.put("bytes", bytes);
+            if (!companionFor.isEmpty()) rec.put("companionFor", companionFor);
             kept.put(rec);
             save(ctx, kept);
             Core.nativeDiag("user model registered: " + fileName + " bytes=" + bytes);
         } catch (Exception e) {
             Core.nativeDiag("user model register failed: " + e);
         }
+        applyPairing(ctx, fileName);
     }
 
-    /** Drop a registration, for the delete flow. No-op for catalog names. */
+    /**
+     * Pairing after an import (or a link download, which
+     * registers the same way). The core's companion rule judges
+     * file names: when the new file is a companion (an mmproj
+     * file) and its model is already on the phone, the new
+     * record is marked as that model's companion; when the new
+     * file is a model and a companion for it is already in the
+     * store, that companion's record is marked the same way.
+     * A companion record never renders as its own model row
+     * (see entries), and there is no separate delete for it:
+     * deleting the model removes it (see remove).
+     */
+    private static void applyPairing(Context ctx, String fileName) {
+        try {
+            List<String> names = localModelFileNames(ctx);
+            if (names.isEmpty()) return;
+            String[] arr = names.toArray(new String[0]);
+            String paired = Core.nativeCompanionFor(fileName, arr);
+            if (paired != null && !paired.isEmpty()) {
+                setCompanionFor(ctx, fileName, paired);
+                return;
+            }
+            for (String other : names) {
+                if (other.equals(fileName)) continue;
+                String model = Core.nativeCompanionFor(other, arr);
+                if (fileName.equals(model)) {
+                    setCompanionFor(ctx, other, fileName);
+                }
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("user model pairing failed: " + e);
+        }
+    }
+
+    /** Every model file name the pairing rule may judge: the
+     *  registered records plus the GGUF files in the model folder. */
+    private static List<String> localModelFileNames(Context ctx) {
+        List<String> names = new ArrayList<>();
+        try {
+            JSONArray arr = records(ctx);
+            for (int i = 0; i < arr.length(); i++) {
+                String n = arr.getJSONObject(i).optString("fileName", "");
+                if (!n.isEmpty() && !names.contains(n)) names.add(n);
+            }
+        } catch (Exception ignored) {}
+        File[] files = ctx.getFilesDir().listFiles();
+        if (files != null) {
+            for (File f : files) {
+                String n = f.getName();
+                if (f.isFile()
+                        && n.toLowerCase(Locale.US).endsWith(".gguf")
+                        && !names.contains(n)) {
+                    names.add(n);
+                }
+            }
+        }
+        return names;
+    }
+
+    /** Marks one record as the companion of a model file,
+     *  registering the file first when it has no record yet
+     *  (a companion copied in before its model, for example). */
+    private static void setCompanionFor(Context ctx, String companionName,
+                                        String modelName) {
+        try {
+            JSONArray arr = records(ctx);
+            boolean found = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (companionName.equals(o.optString("fileName", ""))) {
+                    o.put("companionFor", modelName);
+                    found = true;
+                }
+            }
+            if (!found) {
+                File f = new File(ctx.getFilesDir(), companionName);
+                if (!f.exists()) return;
+                JSONObject rec = new JSONObject();
+                rec.put("fileName", companionName);
+                rec.put("bytes", f.length());
+                rec.put("companionFor", modelName);
+                arr.put(rec);
+            }
+            save(ctx, arr);
+            Core.nativeDiag("user model paired: " + companionName
+                + " is the companion of " + modelName);
+        } catch (Exception e) {
+            Core.nativeDiag("user model pairing save failed: " + e);
+        }
+    }
+
+    /** The companion file registered for a model file, or "". */
+    public static String companionOf(Context ctx, String modelFileName) {
+        try {
+            JSONArray arr = records(ctx);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (modelFileName.equals(o.optString("companionFor", ""))) {
+                    return o.optString("fileName", "");
+                }
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("user model companion lookup failed: " + e);
+        }
+        return "";
+    }
+
+    /**
+     * Drop a registration, for the delete flow. No-op for catalog
+     * names. Dropping a model also drops the record of its
+     * companion: a companion is never deleted on its own, it
+     * goes with its model.
+     */
     public static void remove(Context ctx, String fileName) {
         try {
             JSONArray arr = records(ctx);
@@ -103,8 +228,13 @@ public final class UserModels {
             boolean changed = false;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                if (fileName.equals(o.optString("fileName", ""))) changed = true;
-                else kept.put(o);
+                if (fileName.equals(o.optString("fileName", ""))
+                        || fileName.equals(
+                            o.optString("companionFor", ""))) {
+                    changed = true;
+                } else {
+                    kept.put(o);
+                }
             }
             if (changed) {
                 save(ctx, kept);
@@ -138,9 +268,21 @@ public final class UserModels {
                     remove(ctx, fileName);
                     continue;
                 }
+                // A companion record never renders as its own
+                // row: it rides on its model's entry below.
+                if (!o.optString("companionFor", "").isEmpty()) continue;
                 long bytes = f.length();
                 if (bytes != o.optLong("bytes", -1)) register(ctx, fileName, bytes);
-                out.add(entry(fileName, bytes, totalRam));
+                String comp = companionOf(ctx, fileName);
+                ModelEntry e = entry(fileName, bytes, totalRam);
+                if (!comp.isEmpty()) {
+                    File cf = new File(ctx.getFilesDir(), comp);
+                    if (cf.exists()) {
+                        e = ModelCatalog.withCompanion(e, "", comp,
+                            cf.length(), PAIR_SENSES, true);
+                    }
+                }
+                out.add(e);
             }
         } catch (Exception e) {
             Core.nativeDiag("user models list failed: " + e);

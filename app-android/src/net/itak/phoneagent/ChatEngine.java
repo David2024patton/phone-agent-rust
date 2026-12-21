@@ -79,6 +79,22 @@ public class ChatEngine {
     private volatile long lastTurnOutTokens = -1;
     private volatile String lastTurnProviderKey = "";
     private volatile String lastTurnModelId = "";
+    /** Media tokens the last media turn consumed, snapshotted
+     *  from the local provider when the turn finished. Zero on
+     *  text turns and before any media turn: never estimated. */
+    private volatile int lastTurnMediaTokens = 0;
+
+    public int lastTurnMediaTokens() {
+        return lastTurnMediaTokens;
+    }
+
+    /** The current provider when it is the local one, else null.
+     *  The attach surfaces read the loaded session's senses
+     *  through it. */
+    public LocalProvider localProvider() {
+        Provider p = provider;
+        return p instanceof LocalProvider ? (LocalProvider) p : null;
+    }
 
     public long lastTurnInTokens() {
         return lastTurnInTokens;
@@ -313,6 +329,7 @@ public class ChatEngine {
         lastTurnOutTokens = -1;
         lastTurnProviderKey = "";
         lastTurnModelId = "";
+        lastTurnMediaTokens = 0;
         if (busy) {
             Core.nativeDiag("generate refused: engine already busy");
             safeDone(l, false, 0, "");
@@ -417,6 +434,109 @@ public class ChatEngine {
             }
         } catch (Throwable t) {
             Core.nativeDiag("generate ERROR: " + t);
+            Core.nativePulse("generate_error");
+            busy = false;
+            long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+            recordTurn(userText.length(), full.length(), durationMs);
+            safeDone(l, false, durationMs, full.toString());
+        }
+    }
+
+    /**
+     * Runs one media turn: the user text plus attachments named
+     * by mediaJson ([{"kind","path"}], the shape MediaItems
+     * builds). Media turns never route: they run only on a ready
+     * LocalProvider whose loaded session reports the sense for
+     * every kind in mediaJson. Any other state refuses, with a
+     * diagnostic and a plain-words notice in lastTurnNotice, and
+     * still reports through onDone so callers settle. On done,
+     * the provider's media token count is snapshotted into
+     * lastTurnMediaTokens, the way a remote turn's usage is.
+     */
+    public void executeMedia(final String userText,
+                             final List<String[]> history,
+                             final String mediaJson,
+                             final ExecListener l) {
+        lastServedLine = "";
+        lastTurnNotice = "";
+        routedFailureMessage = "";
+        lastTurnInTokens = -1;
+        lastTurnOutTokens = -1;
+        lastTurnProviderKey = "";
+        lastTurnModelId = "";
+        lastTurnMediaTokens = 0;
+        if (busy) {
+            Core.nativeDiag("media generate refused: engine already busy");
+            lastTurnNotice = "Another reply is still running, so this"
+                + " message was not sent.";
+            safeDone(l, false, 0, "");
+            return;
+        }
+        Provider p = provider;
+        if (p == null || !p.isReady() || !(p instanceof LocalProvider)) {
+            Core.nativeDiag("media generate refused: the current model"
+                + " is not the on-device model");
+            lastTurnNotice = "Only the on-device multimodal model can"
+                + " look at attachments, so this message was not sent.";
+            safeDone(l, false, 0, "");
+            return;
+        }
+        final LocalProvider local = (LocalProvider) p;
+        LocalProvider.MediaSupport support = local.mediaSupport();
+        for (String kind : MediaItems.kindsOf(mediaJson)) {
+            boolean covered = MediaItems.KIND_IMAGE.equals(kind)
+                    ? support.vision
+                    : MediaItems.KIND_AUDIO.equals(kind)
+                        ? support.audio : false;
+            if (!covered) {
+                String what = MediaItems.KIND_IMAGE.equals(kind)
+                    ? "see photos" : MediaItems.KIND_AUDIO.equals(kind)
+                        ? "hear audio" : "take attachments";
+                Core.nativeDiag("media generate refused: the loaded"
+                    + " model cannot " + what);
+                lastTurnNotice = "The current model cannot " + what
+                    + ", so this message was not sent. The multimodal"
+                    + " model can, once its vision and audio file is"
+                    + " on this phone.";
+                safeDone(l, false, 0, "");
+                return;
+            }
+        }
+        busy = true;
+        Core.nativeDiag("media generate start, chars=" + userText.length());
+        final long startNs = System.nanoTime();
+        final StringBuilder full = new StringBuilder();
+        try {
+            Provider.GenListener genListener = new Provider.GenListener() {
+                @Override
+                public void onPiece(String piece) {
+                    if (piece == null || piece.isEmpty()) return;
+                    full.append(piece);
+                    if (l != null) {
+                        try { l.onPiece(piece); } catch (Throwable ignored) {}
+                    }
+                }
+
+                @Override
+                public void onDone(boolean ok) {
+                    long durationMs =
+                        (System.nanoTime() - startNs) / 1_000_000L;
+                    lastTurnMediaTokens = local.lastMediaTokens();
+                    recordTurn(userText.length(), full.length(), durationMs);
+                    Core.nativeDiag("media generate result ok=" + ok
+                        + ", mediaTokens=" + lastTurnMediaTokens);
+                    Core.nativePulse(ok ? "generate_ok" : "generate_error");
+                    busy = false;
+                    safeDone(l, ok, durationMs, full.toString());
+                }
+            };
+            if (history != null) {
+                local.generateMedia(history, mediaJson, genListener);
+            } else {
+                local.generateMedia(userText, mediaJson, genListener);
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("media generate ERROR: " + t);
             Core.nativePulse("generate_error");
             busy = false;
             long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
