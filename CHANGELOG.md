@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 0.28.0 (build 36) - 2026-12-21
+- The circle around the logo is gone. The workspace
+  hero is now just your emblem, the artwork itself,
+  with nothing drawn around it: no segmented ring, no
+  armor plates, no seam scan. The ring was our
+  addition; your logo never had it.
+- The emblem itself is what moves now. It rests
+  still, gives one small stepped pulse now and then
+  while idle, steps quicker while a job is running,
+  grows and lifts in steps with your voice while you
+  dictate or a reply is spoken (a loud peak fires one
+  bigger snap), and compresses briefly when tapped.
+  The motion stays mechanical, in discrete steps.
+  The hero motion switch and the system reduced
+  motion setting still stop all of it.
+
 ## 0.27.0 (build 35) - 2026-12-21
 - The right-hand task menu now shows who you are
   signed in as. The plain GitHub row is replaced by

@@ -1,5 +1,30 @@
 # STATUS
 
+2026-12-21 (0.28.0): the hero is the emblem alone.
+David corrected the hero twice this morning: the logo
+was not supposed to have stuff around it move, the
+icon itself should be animated, and then, with his
+original artwork beside a hero shot, "just a logo not
+the circle thing around it." The segmented ring, the
+armor plates ring, and the seam scan are removed from
+HeroEmblemView entirely; the emblem is drawn unclipped
+on the screen background, exactly as the artwork
+carries it. The emblem itself animates in stepped
+mechanical increments: an occasional small pulse at
+idle (2,400 ms cadence), quicker pulses while working
+(700 ms), the voice level driving its scale and a
+slight upward shift in quantized detents with a peak
+pulse at 0.85, and a brief compression on tap. The
+hero_motion_enabled switch, system reduced motion,
+and the setLevel / feedVoiceLevel contract are
+unchanged. Emulator proof: capture 168 (the shipped
+build's workspace home, emblem alone), 169 and 170
+(frames from the proof video), and hero-motion-
+0.28.0.mp4; the voice sweep and working stretch were
+driven through a temporary proof activity that was
+removed before the release build, disclosed in
+docs/DRIFT-0.28.0.md. Details there.
+
 2026-12-21 (0.27.0): the QuickMenu's static GitHub row
 is now live connection rows built by ForgeConnections:
 one row per signed-in forge with its real logo and the

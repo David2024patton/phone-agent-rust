@@ -4,9 +4,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -21,117 +19,90 @@ import java.lang.ref.WeakReference;
  * The workspace hero emblem as a living mechanical mark.
  *
  * The emblem art is David's launcher art (the ic_launcher_foreground PNG),
- * drawn into the slot and circle-clipped exactly the way the
- * plain ImageView hero drew it before. Around and over its rim
- * this view draws machinery, all of it on Canvas, no image
- * sequence or video: a segmented outer ring that turns in small
- * stepped increments like a gear, armor plates that shift a
- * fraction and lock back, and a seam scan, a short run of lit
- * segments that travels the ring segment by segment in discrete
- * steps. Motion is servo-like throughout: each move is a short
- * eased step between two held positions, with a precise start
- * and stop and no drift between moves. The colors are the
- * emblem's own teal-to-blue family, sampled from the art.
+ * drawn into the slot exactly as the artwork carries it:
+ * the emblem alone on the screen background, nothing drawn
+ * around it. The segmented ring, armor plates, and seam
+ * scan the first version drew around the emblem are out
+ * entirely (David's correction, 2026-12-21: the ring was
+ * our addition; his logo never had it).
  *
- * States come from GenerationState. IDLE is slow: an occasional
- * stepped ring turn and a single seam scan now and then.
- * WORKING (a chat turn is thinking or answering) runs the seam
- * scan in a working cycle and steps the ring more often, and
- * the plates lock once when the state arrives. A tap gets a
- * mechanical answer only: the plates compress a fraction and
- * lock back. The tap does nothing else; no action hides behind
- * it.
+ * The emblem itself is the moving part, and its motion is
+ * mechanical: scale changes land in discrete held steps, out
+ * and back, with no smooth easing and no drift between steps.
+ * States come from GenerationState. IDLE is mostly still,
+ * with one small stepped scale pulse on the idle cadence.
+ * WORKING (a chat turn is thinking or answering) pulses the
+ * emblem at once and then on the quicker working cadence.
+ * A tap gets a mechanical answer only: the emblem itself
+ * compresses a fraction in steps and returns. The tap does
+ * nothing else; no action hides behind it.
  *
  * Voice level (Phase 13 part one). setLevel(float) stores a
- * 0..1 level and level() exposes it, and the level now drives
- * the mark mechanically through the onLevelReserved hook:
- * while the level sits above a small floor, the ring's step
- * cadence and the seam scan's advance scale with the level
- * (higher level, faster steps and scan, still in discrete
- * servo steps, never a smooth drift), and a level peak
- * triggers one plate lock pulse. When the level falls back
- * under the floor the view returns to its GenerationState
- * cadence. The static feedVoiceLevel entry point lets the
- * microphone capture and the speech player reach whichever
- * instance is currently attached, without holding it.
+ * 0..1 level and level() exposes it, and the level drives
+ * the emblem itself through the onLevelReserved hook: while
+ * the level sits above a small floor, the emblem's scale and
+ * a slight upward shift follow the level in quantized steps,
+ * so the emblem looks like it is talking, and a level peak
+ * triggers one emblem scale pulse. When the level falls back
+ * under the floor the emblem returns to its rest size and
+ * its GenerationState cadence. The static feedVoiceLevel
+ * entry point lets the microphone capture and the speech
+ * player reach whichever instance is currently attached,
+ * without holding it.
  *
  * Motion runs only behind two gates, either of which stills
- * the mark completely. The first is the named setting
+ * the emblem completely. The first is the named setting
  * hero_motion_enabled, read through
  * Core.nativeMultimodalConfigJson key "heroMotionEnabled"
  * (default on when the key or the config is absent). The
  * second is the system reduced-motion signal: an animator
  * duration scale of 0. When motion is off by either route the
- * view draws the static emblem exactly as the hero looked
- * before this view existed and starts no frame loop. The loop
- * also runs only while the view is attached and shown; it
- * stops on detach or when the view is no longer shown, so no
- * handler outlives the surface. Motion events (loop start and
- * stop, state switches, tap answers, a still verdict and its
- * reason) are reported through Core.nativeDiag.
+ * view draws the emblem at rest and starts no frame
+ * loop. The loop also runs only while the view is attached
+ * and shown; it stops on detach or when the view is no longer
+ * shown, so no handler outlives the surface. Motion events
+ * (loop start and stop, state switches, tap answers, a still
+ * verdict and its reason) are reported through Core.nativeDiag.
  */
 public class HeroEmblemView extends View {
 
-    // Ring geometry: the ring is drawn as this many segments
-    // with a small gap between neighbors, straddling the rim
-    // of the emblem circle.
-    private static final int RING_SEGMENTS = 24;
-    private static final float RING_RADIUS_FRAC = 0.94f;
-    private static final float RING_STROKE_FRAC = 0.075f;
-    private static final float SEGMENT_GAP_DEG = 3.0f;
-    // One ring step turns the ring by half a segment pitch, so
-    // a segment lands where a gap was: a gear indexing forward.
-    private static final float STEP_DEGREES = 360.0f / RING_SEGMENTS / 2.0f;
-    private static final long STEP_ANIM_MS = 150;
+    // Emblem pulse shape: a pulse is EMBLEM_PULSE_STEPS held
+    // steps of EMBLEM_PULSE_STEP_MS each, scaling out through
+    // the first half of the steps and back through the second
+    // half. No interpolation happens inside a step, so the
+    // emblem lands on each size and holds it, like a servo
+    // indexing between detents.
+    private static final int EMBLEM_PULSE_STEPS = 6;
+    private static final long EMBLEM_PULSE_STEP_MS = 75;
+    private static final float EMBLEM_IDLE_PULSE_SCALE = 0.030f;
+    private static final float EMBLEM_WORKING_PULSE_SCALE = 0.045f;
+    private static final float EMBLEM_VOICE_PEAK_SCALE = 0.060f;
+    private static final float EMBLEM_TAP_COMPRESS_SCALE = 0.050f;
 
-    // Armor plates: thick arcs inside the ring. A press moves
-    // them inward by PLATE_SHIFT_FRAC of the view size, holds
-    // (the lock), and returns.
-    private static final int PLATE_COUNT = 6;
-    private static final float PLATE_RADIUS_FRAC = 0.78f;
-    private static final float PLATE_STROKE_FRAC = 0.09f;
-    private static final float PLATE_ARC_DEG = 38.0f;
-    private static final float PLATE_SHIFT_FRAC = 0.014f;
-    private static final long PLATE_PRESS_MS = 300;
-    private static final float PLATE_PRESS_IN_END = 0.35f;
-    private static final float PLATE_LOCK_END = 0.62f;
-
-    // Seam scan: SCAN_TRAIL consecutive ring segments lit,
-    // advancing one segment per SCAN_STEP_MS.
-    private static final int SCAN_TRAIL = 3;
-    private static final long SCAN_STEP_MS = 90;
-
-    // Cadences per state.
-    private static final long IDLE_RING_STEP_PERIOD_MS = 2400;
-    private static final long IDLE_SCAN_PERIOD_MS = 5200;
-    private static final long WORKING_RING_STEP_PERIOD_MS = 700;
-    private static final long WORKING_SCAN_PAUSE_MS = 350;
+    // Pulse cadences per state: the idle and working periods
+    // keep the values the first version stepped its ring on,
+    // now driving the emblem's own pulses instead.
+    private static final long IDLE_EMBLEM_PULSE_PERIOD_MS = 2400;
+    private static final long WORKING_EMBLEM_PULSE_PERIOD_MS = 700;
 
     // Frame loop period while motion runs.
     private static final long FRAME_MS = 33;
 
-    // The emblem's teal-to-blue family, sampled from the art,
-    // plus the scan's bright seam light.
-    private static final int COLOR_TEAL = 0xFF3FA78F;
-    private static final int COLOR_BLUE = 0xFF3B82F6;
-    private static final int COLOR_PLATE = 0xFF14486B;
-    private static final int COLOR_SCAN = 0xFF9BE8D8;
-    private static final int RING_ALPHA = 150;
-    private static final int PLATE_ALPHA = 165;
-
     private static final String CONFIG_KEY_HERO_MOTION = "heroMotionEnabled";
 
     // Voice level drive (Phase 13 part one): the level must
-    // clear the floor before it moves the mark at all, and a
-    // peak is an upward crossing of the peak line. The
-    // speedup is capped so the fastest cadence stays a
-    // stepped mechanical one, never a blur.
+    // clear the floor before it moves the emblem at all, and
+    // a peak is an upward crossing of the peak line. Above
+    // the floor the level is quantized into VOICE_SCALE_STEPS
+    // detents; each detent adds one scale step and one upward
+    // shift step to the emblem, so the emblem talks in held
+    // sizes, never in a smooth swell.
     private static final float VOICE_LEVEL_FLOOR = 0.03f;
     private static final float VOICE_PEAK_LEVEL = 0.85f;
     private static final float VOICE_PEAK_REARM = 0.5f;
-    private static final float VOICE_MAX_SPEEDUP = 6.0f;
-    private static final long VOICE_MIN_STEP_MS = 60;
-    private static final long VOICE_MIN_SCAN_MS = 20;
+    private static final int VOICE_SCALE_STEPS = 6;
+    private static final float VOICE_SCALE_STEP_FRAC = 0.0075f;
+    private static final float VOICE_SHIFT_STEP_FRAC = 0.004f;
 
     /** The attached instance, held weakly so the static feed
      *  never keeps a dead surface alive. */
@@ -140,12 +111,6 @@ public class HeroEmblemView extends View {
     private final Bitmap emblem;
     private final Paint emblemPaint = new Paint(Paint.ANTI_ALIAS_FLAG
         | Paint.FILTER_BITMAP_FLAG);
-    private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint platePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint scanPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path clipPath = new Path();
-    private final RectF ringRect = new RectF();
-    private final RectF plateRect = new RectF();
     private final RectF destRect = new RectF();
 
     private boolean motionEnabled = false;
@@ -153,26 +118,19 @@ public class HeroEmblemView extends View {
     private boolean loopRunning = false;
     private GenerationState.State state = GenerationState.State.IDLE;
 
-    // Ring step animation: rotation eases from ringFromDeg to
-    // ringToDeg over STEP_ANIM_MS starting at ringAnimStartMs,
-    // then holds at ringToDeg until the next step.
-    private float ringFromDeg = 0f;
-    private float ringToDeg = 0f;
-    private long ringAnimStartMs = 0;
-    private long nextRingStepAtMs = 0;
-
-    // Seam scan: scanHead is the leading lit segment index of
-    // the current pass, or -1 when no pass is running.
-    private int scanHead = -1;
-    private long scanNextStepAtMs = 0;
-    private long nextScanAtMs = 0;
-
-    // Plate press: press start time, or -1 at rest.
-    private long platePressStartMs = -1;
+    // Emblem pulse state: the start time of the pulse in
+    // flight, or -1 at rest, with the pulse's signed size.
+    // A positive size grows the emblem out and back; the tap
+    // answer carries a negative size, compressing it instead.
+    // nextEmblemPulseAtMs is when the state cadence next
+    // starts a pulse on its own.
+    private long emblemPulseStartMs = -1;
+    private float emblemPulseScale = 0f;
+    private long nextEmblemPulseAtMs = 0;
 
     // The voice level, 0..1: stored by setLevel and read by
-    // the frame loop's cadence decisions and by the peak
-    // check in onLevelReserved. See the class doc.
+    // the draw path's quantized scale and shift and by the
+    // peak check in onLevelReserved. See the class doc.
     private volatile float voiceLevel = 0f;
     private boolean voicePeakArmed = true;
 
@@ -207,22 +165,13 @@ public class HeroEmblemView extends View {
         // The foreground PNG, not R.mipmap.ic_launcher: on API 26+
         // that id resolves to the adaptive-icon XML, which
         // BitmapFactory cannot decode (it returned null and the
-        // hero showed the ring with no emblem; caught on the
+        // hero showed the frame with no emblem; caught on the
         // 0.20.0 emulator captures).
         emblem = BitmapFactory.decodeResource(
             getResources(), R.mipmap.ic_launcher_foreground);
         if (emblem == null) {
             Core.nativeDiag("hero emblem: foreground art failed to decode");
         }
-        ringPaint.setStyle(Paint.Style.STROKE);
-        ringPaint.setStrokeCap(Paint.Cap.BUTT);
-        platePaint.setStyle(Paint.Style.STROKE);
-        platePaint.setStrokeCap(Paint.Cap.BUTT);
-        platePaint.setColor(COLOR_PLATE);
-        platePaint.setAlpha(PLATE_ALPHA);
-        scanPaint.setStyle(Paint.Style.STROKE);
-        scanPaint.setStrokeCap(Paint.Cap.BUTT);
-        scanPaint.setColor(COLOR_SCAN);
     }
 
     /**
@@ -230,7 +179,7 @@ public class HeroEmblemView extends View {
      * capture feeds it while dictating and the speech player
      * feeds it while a reply is spoken. Stored, exposed
      * through level(), and acted on by onLevelReserved and
-     * the frame loop's cadence decisions. Out-of-range
+     * the draw path's quantized scale and shift. Out-of-range
      * values are clamped.
      */
     public void setLevel(float level) {
@@ -263,24 +212,31 @@ public class HeroEmblemView extends View {
 
     /**
      * The voice drive hook: a level peak (an upward crossing
-     * of VOICE_PEAK_LEVEL) locks the plates once, the same
-     * mechanical answer a tap gets. The peak rearms only
-     * after the level falls back under VOICE_PEAK_REARM, so
-     * one loud passage is one pulse, not a rattle. The
-     * cadence scaling itself lives in the frame loop, which
-     * reads voiceLevel when it schedules each step and scan.
+     * of VOICE_PEAK_LEVEL) fires one emblem scale pulse, a
+     * single snap out and back. The peak rearms only after
+     * the level falls back under VOICE_PEAK_REARM, so one
+     * loud passage is one pulse, not a rattle. The level's
+     * steady drive lives in the draw path, which quantizes
+     * voiceLevel into scale and shift detents on every frame.
      */
     protected void onLevelReserved(float level) {
         if (level >= VOICE_PEAK_LEVEL && voicePeakArmed) {
             voicePeakArmed = false;
             if (motionEnabled) {
-                platePressStartMs = SystemClock.uptimeMillis();
-                Core.nativeDiag("hero emblem: voice peak plate lock");
+                startEmblemPulse(EMBLEM_VOICE_PEAK_SCALE,
+                    SystemClock.uptimeMillis());
+                Core.nativeDiag("hero emblem: voice peak emblem pulse");
                 invalidate();
             }
         } else if (level < VOICE_PEAK_REARM) {
             voicePeakArmed = true;
         }
+    }
+
+    /** Starts one emblem pulse of the given signed scale now. */
+    private void startEmblemPulse(float signedScale, long now) {
+        emblemPulseStartMs = now;
+        emblemPulseScale = signedScale;
     }
 
     @Override
@@ -334,10 +290,11 @@ public class HeroEmblemView extends View {
         return true;
     }
 
-    /** The tap's whole answer: the plates compress and lock once. */
+    /** The tap's whole answer: the emblem itself compresses once. */
     private void answerTap() {
-        platePressStartMs = SystemClock.uptimeMillis();
-        Core.nativeDiag("hero emblem: tap answer (plate press)");
+        startEmblemPulse(-EMBLEM_TAP_COMPRESS_SCALE,
+            SystemClock.uptimeMillis());
+        Core.nativeDiag("hero emblem: tap answer (emblem compress)");
         invalidate();
     }
 
@@ -347,13 +304,12 @@ public class HeroEmblemView extends View {
         Core.nativeDiag("hero emblem: state " + next.name());
         long now = SystemClock.uptimeMillis();
         if (next == GenerationState.State.WORKING) {
-            // Arriving at work: the plates lock once and the
-            // scan starts at once, then the working cadence
-            // takes over.
-            platePressStartMs = now;
-            if (scanHead < 0) nextScanAtMs = now;
-            nextRingStepAtMs = Math.min(nextRingStepAtMs,
-                now + WORKING_RING_STEP_PERIOD_MS);
+            // Arriving at work: the emblem pulses at once,
+            // then the working cadence takes over.
+            startEmblemPulse(EMBLEM_WORKING_PULSE_SCALE, now);
+            nextEmblemPulseAtMs = now + WORKING_EMBLEM_PULSE_PERIOD_MS;
+        } else {
+            nextEmblemPulseAtMs = now + IDLE_EMBLEM_PULSE_PERIOD_MS;
         }
         invalidate();
     }
@@ -412,9 +368,7 @@ public class HeroEmblemView extends View {
         if (loopRunning) return;
         loopRunning = true;
         long now = SystemClock.uptimeMillis();
-        nextRingStepAtMs = now + ringStepPeriodMs();
-        nextScanAtMs = now + scanPeriodMs();
-        scanHead = -1;
+        nextEmblemPulseAtMs = now + emblemPulsePeriodMs();
         Core.nativeDiag("hero emblem: motion started, state "
             + state.name());
         postDelayed(frameTick, FRAME_MS);
@@ -427,120 +381,91 @@ public class HeroEmblemView extends View {
         Core.nativeDiag("hero emblem: motion stopped");
     }
 
-    private long ringStepPeriodMs() {
-        long base = state == GenerationState.State.WORKING
-            ? WORKING_RING_STEP_PERIOD_MS : IDLE_RING_STEP_PERIOD_MS;
-        return voiceScaled(base, VOICE_MIN_STEP_MS);
+    private long emblemPulsePeriodMs() {
+        return state == GenerationState.State.WORKING
+            ? WORKING_EMBLEM_PULSE_PERIOD_MS
+            : IDLE_EMBLEM_PULSE_PERIOD_MS;
     }
 
-    private long scanPeriodMs() {
-        long base = state == GenerationState.State.WORKING
-            ? WORKING_SCAN_PAUSE_MS : IDLE_SCAN_PERIOD_MS;
-        return voiceScaled(base, VOICE_MIN_STEP_MS);
-    }
-
-    private long scanStepMs() {
-        return voiceScaled(SCAN_STEP_MS, VOICE_MIN_SCAN_MS);
+    private float emblemPulseScaleForState() {
+        return state == GenerationState.State.WORKING
+            ? EMBLEM_WORKING_PULSE_SCALE : EMBLEM_IDLE_PULSE_SCALE;
     }
 
     /**
-     * Scales a cadence by the live voice level: at or under
-     * the floor the state's own cadence stands; above it the
-     * period divides by a speedup that grows with the level
-     * and caps at VOICE_MAX_SPEEDUP, never below the given
-     * minimum, so the mark steps faster but always in steps.
+     * Advances the emblem's own schedule to time now. A live voice level
+     * suppresses the cadence pulses: while the level is up,
+     * the level itself drives the emblem, and only its peak
+     * pulse (started in onLevelReserved) interrupts.
      */
-    private long voiceScaled(long baseMs, long minMs) {
-        float level = voiceLevel;
-        if (level <= VOICE_LEVEL_FLOOR) return baseMs;
-        float speedup = 1f + level * (VOICE_MAX_SPEEDUP - 1f);
-        long scaled = Math.round(baseMs / speedup);
-        return Math.max(minMs, scaled);
-    }
-
-    /** Advances every scheduled mechanism to time now. */
     private void advance(long now) {
-        if (voiceLevel > VOICE_LEVEL_FLOOR) {
-            // A live voice pulls the next step and the next
-            // scan in to the voice cadence, instead of waiting
-            // out a schedule set while the room was quiet.
-            nextRingStepAtMs = Math.min(nextRingStepAtMs,
-                now + ringStepPeriodMs());
-            if (scanHead < 0) {
-                nextScanAtMs = Math.min(nextScanAtMs,
-                    now + scanPeriodMs());
+        if (emblemPulseStartMs >= 0
+                && now - emblemPulseStartMs
+                    >= EMBLEM_PULSE_STEPS * EMBLEM_PULSE_STEP_MS) {
+            emblemPulseStartMs = -1;
+            emblemPulseScale = 0f;
+        }
+        if (voiceLevel > VOICE_LEVEL_FLOOR) return;
+        if (emblemPulseStartMs < 0 && now >= nextEmblemPulseAtMs) {
+            startEmblemPulse(emblemPulseScaleForState(), now);
+            nextEmblemPulseAtMs = now + emblemPulsePeriodMs();
+        }
+    }
+
+    /**
+     * The pulse depth at time now, as a held detent value:
+     * the step index picks one of the step sizes outright,
+     * with no interpolation between steps. The first half of
+     * the steps climbs to full depth, the second half steps
+     * back down, and the last step still holds a third of the
+     * depth before the pulse ends at rest.
+     */
+    private float emblemPulseDepth(long now) {
+        if (emblemPulseStartMs < 0) return 0f;
+        long elapsed = now - emblemPulseStartMs;
+        if (elapsed < 0) return 0f;
+        long step = elapsed / EMBLEM_PULSE_STEP_MS;
+        if (step >= EMBLEM_PULSE_STEPS) return 0f;
+        int climb = (int) Math.min(step, EMBLEM_PULSE_STEPS - step);
+        int half = EMBLEM_PULSE_STEPS / 2;
+        return climb / (float) half;
+    }
+
+    /**
+     * The voice detent for the current level: 0 at or under
+     * the floor, then 1 to VOICE_SCALE_STEPS as the level
+     * rises. The emblem's voice scale and shift are whole
+     * multiples of this detent, so a steady level holds a
+     * steady size.
+     */
+    private int voiceDetent() {
+        float level = voiceLevel;
+        if (level <= VOICE_LEVEL_FLOOR) return 0;
+        float frac = (level - VOICE_LEVEL_FLOOR)
+            / (1f - VOICE_LEVEL_FLOOR);
+        int detent = (int) Math.ceil(frac * VOICE_SCALE_STEPS);
+        if (detent < 1) detent = 1;
+        if (detent > VOICE_SCALE_STEPS) detent = VOICE_SCALE_STEPS;
+        return detent;
+    }
+
+    /** The emblem's scale at time now: voice detent plus pulse. */
+    private float emblemScale(long now) {
+        float scale = 1f + voiceDetent() * VOICE_SCALE_STEP_FRAC;
+        float depth = emblemPulseDepth(now);
+        if (depth > 0f) {
+            if (emblemPulseScale < 0f) {
+                scale *= 1f + depth * emblemPulseScale;
+            } else {
+                scale += depth * emblemPulseScale;
             }
         }
-        if (now >= nextRingStepAtMs) {
-            ringFromDeg = ringToDeg;
-            ringToDeg += STEP_DEGREES;
-            ringAnimStartMs = now;
-            nextRingStepAtMs = now + ringStepPeriodMs();
-        }
-        if (scanHead < 0 && now >= nextScanAtMs) {
-            scanHead = 0;
-            scanNextStepAtMs = now + scanStepMs();
-        }
-        if (scanHead >= 0 && now >= scanNextStepAtMs) {
-            scanHead++;
-            scanNextStepAtMs = now + scanStepMs();
-            if (scanHead - SCAN_TRAIL >= RING_SEGMENTS) {
-                scanHead = -1;
-                nextScanAtMs = now + scanPeriodMs();
-            }
-        }
-        if (platePressStartMs >= 0
-                && now - platePressStartMs >= PLATE_PRESS_MS) {
-            platePressStartMs = -1;
-        }
+        return scale;
     }
 
-    private float ringRotationDeg(long now) {
-        float t = STEP_ANIM_MS <= 0 ? 1f
-            : (now - ringAnimStartMs) / (float) STEP_ANIM_MS;
-        if (t >= 1f) return ringToDeg;
-        if (t <= 0f) return ringFromDeg;
-        return ringFromDeg + (ringToDeg - ringFromDeg) * easeOutCubic(t);
-    }
-
-    private float plateShiftPx(long now, float size) {
-        if (platePressStartMs < 0) return 0f;
-        float t = (now - platePressStartMs) / (float) PLATE_PRESS_MS;
-        if (t >= 1f) return 0f;
-        float depth;
-        if (t < PLATE_PRESS_IN_END) {
-            depth = easeOutCubic(t / PLATE_PRESS_IN_END);
-        } else if (t < PLATE_LOCK_END) {
-            depth = 1f;
-        } else {
-            depth = 1f - easeOutCubic(
-                (t - PLATE_LOCK_END) / (1f - PLATE_LOCK_END));
-        }
-        return depth * PLATE_SHIFT_FRAC * size;
-    }
-
-    private static float easeOutCubic(float t) {
-        float inv = 1f - t;
-        return 1f - inv * inv * inv;
-    }
-
-    private static int segmentColor(int index) {
-        float f = index / (float) RING_SEGMENTS;
-        int r = Math.round(Color.red(COLOR_TEAL)
-            + (Color.red(COLOR_BLUE) - Color.red(COLOR_TEAL)) * f);
-        int g = Math.round(Color.green(COLOR_TEAL)
-            + (Color.green(COLOR_BLUE) - Color.green(COLOR_TEAL)) * f);
-        int b = Math.round(Color.blue(COLOR_TEAL)
-            + (Color.blue(COLOR_BLUE) - Color.blue(COLOR_TEAL)) * f);
-        return Color.rgb(r, g, b);
-    }
-
-    private boolean segmentLit(int index) {
-        if (scanHead < 0) return false;
-        int rel = (index - scanHead) % RING_SEGMENTS;
-        if (rel < 0) rel += RING_SEGMENTS;
-        int back = (RING_SEGMENTS - rel) % RING_SEGMENTS;
-        return back < SCAN_TRAIL;
+    /** The emblem's vertical shift at time now, from the voice detent. */
+    private float emblemShiftPx(float size) {
+        return -voiceDetent() * VOICE_SHIFT_STEP_FRAC * size;
     }
 
     @Override
@@ -552,56 +477,21 @@ public class HeroEmblemView extends View {
         float cy = getHeight() / 2f;
         float radius = size / 2f;
 
-        // The emblem itself, circle-clipped, exactly the static
-        // hero's drawing; everything else is drawn over it.
-        clipPath.reset();
-        clipPath.addCircle(cx, cy, radius, Path.Direction.CW);
-        canvas.save();
-        canvas.clipPath(clipPath);
-        if (emblem != null) {
-            destRect.set(cx - radius, cy - radius, cx + radius, cy + radius);
-            canvas.drawBitmap(emblem, null, destRect, emblemPaint);
-        }
-        canvas.restore();
-
-        if (!motionEnabled) return;
-
+        // The emblem alone, drawn as the artwork carries it,
+        // with no clip and nothing drawn around it. It is the
+        // only moving part: when motion is enabled its size
+        // and height come from the stepped pulse and voice
+        // detent math; when motion is off it sits at rest size
+        // on the screen background.
         long now = SystemClock.uptimeMillis();
-        float rotation = ringRotationDeg(now);
-
-        // Armor plates, shifted inward while a press is live.
-        float plateRadius = radius * PLATE_RADIUS_FRAC
-            - plateShiftPx(now, size);
-        platePaint.setStrokeWidth(size * PLATE_STROKE_FRAC);
-        plateRect.set(cx - plateRadius, cy - plateRadius,
-            cx + plateRadius, cy + plateRadius);
-        float platePitch = 360f / PLATE_COUNT;
-        for (int i = 0; i < PLATE_COUNT; i++) {
-            float start = rotation + i * platePitch
-                + (platePitch - PLATE_ARC_DEG) / 2f;
-            canvas.drawArc(plateRect, start, PLATE_ARC_DEG, false,
-                platePaint);
-        }
-
-        // The segmented ring, with the seam scan's lit run
-        // drawn bright over the base segments.
-        float ringRadius = radius * RING_RADIUS_FRAC;
-        float stroke = size * RING_STROKE_FRAC;
-        ringPaint.setStrokeWidth(stroke);
-        scanPaint.setStrokeWidth(stroke);
-        ringRect.set(cx - ringRadius, cy - ringRadius,
-            cx + ringRadius, cy + ringRadius);
-        float segPitch = 360f / RING_SEGMENTS;
-        float segSweep = segPitch - SEGMENT_GAP_DEG;
-        for (int i = 0; i < RING_SEGMENTS; i++) {
-            float start = rotation + i * segPitch + SEGMENT_GAP_DEG / 2f;
-            if (segmentLit(i)) {
-                canvas.drawArc(ringRect, start, segSweep, false, scanPaint);
-            } else {
-                ringPaint.setColor(segmentColor(i));
-                ringPaint.setAlpha(RING_ALPHA);
-                canvas.drawArc(ringRect, start, segSweep, false, ringPaint);
-            }
+        float emblemScale = motionEnabled ? emblemScale(now) : 1f;
+        float emblemShift = motionEnabled ? emblemShiftPx(size) : 0f;
+        float emblemRadius = radius * emblemScale;
+        float emblemCy = cy + emblemShift;
+        if (emblem != null) {
+            destRect.set(cx - emblemRadius, emblemCy - emblemRadius,
+                cx + emblemRadius, emblemCy + emblemRadius);
+            canvas.drawBitmap(emblem, null, destRect, emblemPaint);
         }
     }
 }

@@ -307,12 +307,12 @@ public final class HomeSurface {
     // onboarding mark carries (R.mipmap.ic_launcher), filling
     // the slot the old plain letter tile held at the same size.
     // The mark is the living HeroEmblemView: it draws the
-    // emblem circle-clipped in this slot, exactly as the plain
-    // ImageView here drew it, and adds the emblem's mechanical
-    // ring, plates, and seam scan while motion is enabled (the
-    // hero_motion_enabled setting and the system reduced-motion
-    // signal both still it; see HeroEmblemView). Nothing else
-    // on the home moves.
+    // emblem in this slot exactly as the artwork carries it,
+    // alone on the background with nothing drawn around it.
+    // The emblem itself moves in stepped mechanical
+    // pulses while motion is enabled (the hero_motion_enabled
+    // setting and the system reduced-motion signal both still
+    // it; see HeroEmblemView). Nothing else on the home moves.
     private static LinearLayout badge(Activity act) {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setGravity(Gravity.CENTER);
