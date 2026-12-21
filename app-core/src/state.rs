@@ -15,8 +15,10 @@
 //! read its `g_step` / `g_step_path` globals.
 
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use jni::objects::GlobalRef;
+use jni::JavaVM;
 use pa_cloud_brain::Catalog;
 use pa_config::Settings;
 use pa_diagnostics::DiagLog;
@@ -107,6 +109,48 @@ impl CatalogSlot {
     pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Catalog>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// The registered Java tool host (Phase 6): the JavaVM it
+/// can be reached through, plus a global reference to the
+/// `net.itak.phoneagent.ToolHost` object the shell built.
+/// Held behind an `Arc` in the slot below so a chat tools
+/// registry built for one agent run can share it without
+/// cloning the global reference itself.
+pub struct ToolHostRef {
+    /// The JavaVM the host object lives in.
+    pub vm: JavaVM,
+    /// Global reference to the ToolHost object.
+    pub host: GlobalRef,
+}
+
+/// The tool host slot, beside the catalog slot. `None`
+/// until the shell registers its ToolHost through
+/// `nativeRegisterToolHost`; the chat tools that need the
+/// phone side answer honestly while it is empty.
+pub struct ToolHostSlot(Mutex<Option<Arc<ToolHostRef>>>);
+
+/// The global tool host slot: `None` until a host registers.
+pub static TOOL_HOST: ToolHostSlot = ToolHostSlot(Mutex::new(None));
+
+impl ToolHostSlot {
+    /// Lock the slot. A poisoned lock still yields its
+    /// contents; one bad tool call must not wedge the rest.
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Arc<ToolHostRef>>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Register the shell's tool host, replacing any host
+/// registered before it.
+pub fn set_tool_host(vm: JavaVM, host: GlobalRef) {
+    *TOOL_HOST.lock() = Some(Arc::new(ToolHostRef { vm, host }));
+}
+
+/// The registered tool host, shared out of the slot, or
+/// `None` when no host has registered yet.
+pub fn tool_host() -> Option<Arc<ToolHostRef>> {
+    TOOL_HOST.lock().clone()
 }
 
 /// Install a freshly parsed catalog as the serving catalog,

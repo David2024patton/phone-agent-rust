@@ -440,6 +440,7 @@ dependencies = [
  "pa-pals",
  "pa-provider-router",
  "pa-telemetry",
+ "pa-tools-chat",
  "serde_json",
  "ureq",
 ]
@@ -589,6 +590,11 @@ dependencies = [
 [[package]]
 name = "pa-tools-chat"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
+]
 
 [[package]]
 name = "pa-virtual-display"

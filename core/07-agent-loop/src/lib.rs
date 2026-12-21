@@ -23,9 +23,11 @@ pub mod compact;
 pub mod estimate;
 pub mod grouping;
 pub mod plan;
+pub mod policy;
 pub mod registry;
 pub mod session;
 pub mod state;
+pub mod validate;
 pub mod wire;
 
 pub use assembly::{assemble, AssemblyInput, AssemblyReport, Part, PartReport};
@@ -37,6 +39,8 @@ pub use compact::{
 pub use estimate::estimate_tokens;
 pub use grouping::{group_consecutive, Group, ToolCallRef};
 pub use plan::{Plan, PlanStep, Proof};
-pub use registry::{EmptyRegistry, ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
+pub use policy::ask_reason;
+pub use registry::{EmptyRegistry, ToolClass, ToolInfo, ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
 pub use session::AgentSession;
 pub use state::{can_move, RunState};
+pub use validate::validate_call;

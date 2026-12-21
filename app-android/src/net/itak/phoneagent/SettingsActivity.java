@@ -365,6 +365,11 @@ public class SettingsActivity extends Activity {
             () -> SlotActivity.open(this, "Coding", "Phase 5",
                 "Coding settings arrive with the agent loop in "
                     + "Phase 5.")));
+        assistant.rows.add(new RowData(R.drawable.ic_code,
+            "Chat tools",
+            "Small tools the assistant can use, each with its own switch.",
+            () -> startActivity(new Intent(this,
+                ToolsActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_brain,
             "Memory",
             "Review and manage what the assistant remembers",

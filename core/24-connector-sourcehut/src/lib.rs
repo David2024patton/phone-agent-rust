@@ -34,7 +34,7 @@ mod read_tools;
 mod tools;
 
 pub use auth::{complete_token_sign_in, normalize_token, TOKEN_CREATION_PLACE};
-pub use contract::{AuthState, Connector, HealthReport, SourcehutConnector};
+pub use contract::{AuthState, Connector, HealthReport, SourcehutConnector, TOOL_FAMILY};
 pub use graphql::{PROFILE_QUERY, REPOS_QUERY};
 pub use health::{check_health, fetch_identity, Identity};
 pub use http::Http;

@@ -1197,6 +1197,47 @@ guide carries them as an autopsy report, not as a citation.
   there is nothing for a connect button to connect to (case
   at docs/connectors/radicle.md). No write tools exist in
   any family; the approvals fence stands.
+- Phase 6 landed in 0.18.0: tools. The chat tools family
+  (core/08-tools-chat, one file and one contract per tool)
+  registers 12 tools beside the connector families, loaded
+  only when a run carries the family; a plain chat loads
+  zero tool schemas (gate-tested). The read-only tools
+  (calculate, datetime, render_html sandboxed) and the
+  network reads (read_url behind the allowlist with the
+  resolved-address guard refusing private, tailnet, and
+  localhost answers and revalidating every redirect hop;
+  web_search through the keyless DuckDuckGo door) run
+  under the plan's privacy rules: a model-built query or
+  URL carrying recalled context asks first through the one
+  interim prompt, because the fetch itself is the leak.
+  The intent tools draft and open the phone's own apps
+  (draft_email, draft_sms, get_time on; set_alarm,
+  set_reminder, open_app world-acting and default OFF
+  until Phase 7; get_location sensitive, default OFF, and
+  asks at every approvals rung). Every call renders as a
+  proof-state card openable to its full record, which is
+  also the executed-action ledger Phase 2 left owing:
+  inputs, outcome, and proof on the record and in
+  diagnostics. The toggle sheet writes every tool's named
+  switch to 01-config. Local-brain calls ride the GBNF
+  grammar (the model's reply is the envelope or plain text;
+  a malformed call is refused with its reason, never
+  executed; proven with the real model on the host). Pals
+  tool sets now resolve to the real families, and the
+  editor names the families that exist. Three additions
+  from David folded into the same release: the GitLab
+  client ID landed (the AlphaAide OAuth app registered
+  2026-12-20; its public ID ships as the gitlab_client_id
+  default, and the device endpoint was corrected to
+  GitLab's real /oauth/authorize_device after the shipped
+  path answered a live 404; the flow's first half is
+  proven live against gitlab.com); the launcher icon is
+  David's own artwork (adaptive icon plus legacy PNGs,
+  source kept in the repo); and the chat home's platform
+  title bar is removed (MainActivity takes the NoActionBar
+  theme; its toolbar row is unchanged). Step 7, the
+  supervised on-phone proof with David, is still owed;
+  the defaults stay off until Phase 7.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

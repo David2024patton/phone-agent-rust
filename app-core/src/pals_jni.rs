@@ -1,5 +1,8 @@
-//! The Pals `Core` JNI exports, declared in
-//! `app-android/src/net/itak/phoneagent/Core.java`.
+//! The Pals JNI exports: the state exports are declared
+//! on `Core` in
+//! `app-android/src/net/itak/phoneagent/Core.java`, and
+//! the tool set resolver export is declared on the `Pals`
+//! class itself (see `nativeResolveToolSet` below).
 //!
 //! The Pal logic, built-in Pal data, validation, and the
 //! user-Pal store all live in the pa-pals crate (module
@@ -77,6 +80,35 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativePalsData<'local>(
         }
         None => String::new(),
     };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `Pals.nativeResolveToolSet(String stored)`: resolve one
+/// stored tool set string against the families that exist
+/// in this build. This export lives on the `Pals` Java
+/// class, not `Core`, so its JNI name carries the Pals
+/// class name; JNI resolves by class, so the shell declares
+/// the native on Pals itself. Answers JSON of the shape
+/// `{"families": [...ids], "unknown": [...ids],
+/// "known": [{"id": "...", "display": "..."}]}`.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Pals_nativeResolveToolSet<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    stored: JString<'local>,
+) -> JString<'local> {
+    let stored_text = jstring_to_string(&mut env, &stored);
+    let resolved = pa_pals::resolve_tool_set(&stored_text);
+    let known: Vec<serde_json::Value> = pa_pals::known_families()
+        .iter()
+        .map(|f| serde_json::json!({ "id": f.id, "display": f.display }))
+        .collect();
+    let json = serde_json::json!({
+        "families": resolved.families,
+        "unknown": resolved.unknown,
+        "known": known,
+    })
+    .to_string();
     string_to_jstring(&mut env, &json)
 }
 

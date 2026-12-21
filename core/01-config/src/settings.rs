@@ -396,19 +396,19 @@ pub struct Settings {
     /// by the GitLab connector in app-core.
     pub gitlab_enabled: bool,
     /// GitLab connector: the client ID of the registered
-    /// GitLab OAuth application. Empty for now: a real ID is
-    /// being registered and lands before publish, and one is
-    /// never invented here. This is public information, not
-    /// a secret: an OAuth client ID is printed in sign-in
-    /// URLs by design. It stays editable because anyone may
-    /// register their own GitLab OAuth app and point the
-    /// connector at it instead. Core: read by the GitLab
-    /// connector in app-core.
+    /// GitLab OAuth application (the AlphaAide app,
+    /// registered 2026-12-20; the shipped default is its
+    /// public ID). This is public information, not a secret:
+    /// an OAuth client ID is printed in sign-in URLs by
+    /// design. It stays editable because anyone may register
+    /// their own GitLab OAuth app and point the connector at
+    /// it instead. Core: read by the GitLab connector in
+    /// app-core.
     pub gitlab_client_id: String,
     /// GitLab connector: the GitLab instance base URL. This
     /// is the only address setting: the crate builds the API
     /// base (`{base}/api/v4`) and the OAuth endpoints
-    /// (`{base}/oauth/device/code`, `{base}/oauth/token`)
+    /// (`{base}/oauth/authorize_device`, `{base}/oauth/token`)
     /// from it, so a self-hosted GitLab instance works by
     /// changing this one value. Core: read by the GitLab
     /// connector in app-core.
@@ -566,6 +566,167 @@ pub struct Settings {
     /// Core: read by the Phase 5 context assembly in
     /// app-core.
     pub sourcehut_family_token_estimate: u64,
+    /// Chat tools (Phase 6): the master switch for the
+    /// whole chat tools family, with
+    /// `tools_chat_enabled = false` in the settings file
+    /// as its named opt-out. When off, no chat tool is
+    /// offered to any brain. Core: read by the Phase 6
+    /// chat tools in app-core.
+    pub tools_chat_enabled: bool,
+    /// Chat tools (Phase 6): the context-budget estimate
+    /// charged when the chat tool family is loaded, in
+    /// tokens. This is an estimate, in line with the
+    /// other family estimates above: twelve tools with
+    /// schemas, at roughly 100 tokens per tool, is
+    /// 12 * 100 = 1200 tokens. Core: read by the Phase 5
+    /// context assembly in app-core.
+    pub chat_family_token_estimate: u64,
+    /// Chat tools (Phase 6): switch for the calculate
+    /// tool, a read-only arithmetic tool. Named opt-out
+    /// is `tool_calculate_enabled = false` in the
+    /// settings file. Core: read by the Phase 6 chat
+    /// tools in app-core.
+    pub tool_calculate_enabled: bool,
+    /// Chat tools (Phase 6): switch for the datetime
+    /// tool, a read-only date and time tool. Named
+    /// opt-out is `tool_datetime_enabled = false` in
+    /// the settings file. Core: read by the Phase 6
+    /// chat tools in app-core.
+    pub tool_datetime_enabled: bool,
+    /// Chat tools (Phase 6): switch for the read URL
+    /// tool, which fetches a web page as text. Named
+    /// opt-out is `tool_read_url_enabled = false` in
+    /// the settings file. Core: read by the Phase 6
+    /// chat tools in app-core.
+    pub tool_read_url_enabled: bool,
+    /// Chat tools (Phase 6): switch for the render HTML
+    /// tool, which renders a page or snippet to text.
+    /// Named opt-out is `tool_render_html_enabled =
+    /// false` in the settings file. Core: read by the
+    /// Phase 6 chat tools in app-core.
+    pub tool_render_html_enabled: bool,
+    /// Chat tools (Phase 6): switch for the web search
+    /// tool. Named opt-out is
+    /// `tool_web_search_enabled = false` in the
+    /// settings file. Core: read by the Phase 6 chat
+    /// tools in app-core.
+    pub tool_web_search_enabled: bool,
+    /// Chat tools (Phase 6): switch for the draft email
+    /// tool, which only drafts a message for the user
+    /// to send; it never sends. Named opt-out is
+    /// `tool_draft_email_enabled = false` in the
+    /// settings file. Core: read by the Phase 6 chat
+    /// tools in app-core.
+    pub tool_draft_email_enabled: bool,
+    /// Chat tools (Phase 6): switch for the draft SMS
+    /// tool, which only drafts a message for the user
+    /// to send; it never sends. Named opt-out is
+    /// `tool_draft_sms_enabled = false` in the settings
+    /// file. Core: read by the Phase 6 chat tools in
+    /// app-core.
+    pub tool_draft_sms_enabled: bool,
+    /// Chat tools (Phase 6): switch for the get time
+    /// tool, a read-only clock read. Named opt-out is
+    /// `tool_get_time_enabled = false` in the settings
+    /// file. Core: read by the Phase 6 chat tools in
+    /// app-core.
+    pub tool_get_time_enabled: bool,
+    /// Chat tools (Phase 6): switch for the set alarm
+    /// tool, which acts on the world, so it ships off
+    /// until the approvals stage. Named opt-in is
+    /// `tool_set_alarm_enabled = true` in the settings
+    /// file. Core: read by the Phase 6 chat tools in
+    /// app-core.
+    pub tool_set_alarm_enabled: bool,
+    /// Chat tools (Phase 6): switch for the set
+    /// reminder tool, which acts on the world, so it
+    /// ships off until the approvals stage. Named
+    /// opt-in is `tool_set_reminder_enabled = true` in
+    /// the settings file. Core: read by the Phase 6
+    /// chat tools in app-core.
+    pub tool_set_reminder_enabled: bool,
+    /// Chat tools (Phase 6): switch for the open app
+    /// tool, which acts on the world, so it ships off
+    /// until the approvals stage. Named opt-in is
+    /// `tool_open_app_enabled = true` in the settings
+    /// file. Core: read by the Phase 6 chat tools in
+    /// app-core.
+    pub tool_open_app_enabled: bool,
+    /// Chat tools (Phase 6): switch for the get
+    /// location tool, which reads sensitive data, so
+    /// it ships off until the approvals stage. Named
+    /// opt-in is `tool_get_location_enabled = true` in
+    /// the settings file. Core: read by the Phase 6
+    /// chat tools in app-core.
+    pub tool_get_location_enabled: bool,
+    /// Chat tools (Phase 6): host suffixes the read URL
+    /// tool may fetch, spelled
+    /// `read_url_allowed_hosts` in the settings file.
+    /// Empty means no host restriction beyond the
+    /// public-address guard; when non-empty, only these
+    /// host suffixes may be fetched. Core: read by the
+    /// Phase 6 read URL tool in app-core.
+    pub read_url_allowed_hosts: Vec<String>,
+    /// Chat tools (Phase 6): maximum redirect hops the
+    /// read URL tool follows for one fetch, spelled
+    /// `read_url_max_redirects` in the settings file.
+    /// Core: read by the Phase 6 read URL tool in
+    /// app-core.
+    pub read_url_max_redirects: u32,
+    /// Chat tools (Phase 6): timeout for one read URL
+    /// fetch, in milliseconds, spelled
+    /// `read_url_timeout_ms` in the settings file.
+    /// Core: read by the Phase 6 read URL tool in
+    /// app-core.
+    pub read_url_timeout_ms: u64,
+    /// Chat tools (Phase 6): maximum bytes the read URL
+    /// tool keeps from one fetched page, spelled
+    /// `read_url_max_bytes` in the settings file. Core:
+    /// read by the Phase 6 read URL tool in app-core.
+    pub read_url_max_bytes: u32,
+    /// Chat tools (Phase 6): the web search endpoint,
+    /// spelled `web_search_endpoint` in the settings
+    /// file. The default is the keyless search door:
+    /// the DuckDuckGo HTML endpoint, which needs no
+    /// key. Core: read by the Phase 6 web search tool
+    /// in app-core.
+    pub web_search_endpoint: String,
+    /// Chat tools (Phase 6): the KeyVault record id a
+    /// search key would live under, spelled
+    /// `web_search_key_record` in the settings file.
+    /// No key ships; the keyless door above is the
+    /// default path, and a key, if one is ever added,
+    /// is read from the vault under this record id,
+    /// never from the settings file. Core: read by the
+    /// Phase 6 web search tool in app-core.
+    pub web_search_key_record: String,
+    /// Chat tools (Phase 6): maximum results the web
+    /// search tool returns for one query, spelled
+    /// `web_search_max_results` in the settings file.
+    /// Core: read by the Phase 6 web search tool in
+    /// app-core.
+    pub web_search_max_results: u32,
+    /// Chat tools (Phase 6): when true, an approximate
+    /// location is rounded before it is used, spelled
+    /// `tools_location_coarse` in the settings file.
+    /// Named opt-out is `tools_location_coarse =
+    /// false`. Core: read by the Phase 6 chat tools in
+    /// app-core.
+    pub tools_location_coarse: bool,
+    /// Chat tools (Phase 6): switch for
+    /// grammar-constrained tool calls on the local
+    /// brain, spelled `local_tools_grammar_enabled` in
+    /// the settings file, with
+    /// `local_tools_grammar_enabled = false` as its
+    /// named opt-out. Core: read by the Phase 6 chat
+    /// tools in app-core.
+    pub local_tools_grammar_enabled: bool,
+    /// Chat tools (Phase 6): how long a tool call may
+    /// wait on the phone's own apps, in milliseconds,
+    /// spelled `tool_host_timeout_ms` in the settings
+    /// file. Core: read by the Phase 6 chat tools in
+    /// app-core.
+    pub tool_host_timeout_ms: u64,
 }
 
 impl Settings {
@@ -734,7 +895,9 @@ impl Default for Settings {
             github_request_timeout_ms: 20_000,
             github_family_token_estimate: 1200,
             gitlab_enabled: true,
-            gitlab_client_id: "".to_owned(),
+            gitlab_client_id:
+                "2b0ce25b8e42079dde9f9f1b099da596d5c065b827e7e2ad9853b68ab9ef0408"
+                    .to_owned(),
             gitlab_base_url: "https://gitlab.com".to_owned(),
             gitlab_scopes: vec!["read_api".to_owned(), "read_user".to_owned()],
             gitlab_poll_interval_floor_seconds: 5,
@@ -762,6 +925,30 @@ impl Default for Settings {
             sourcehut_git_url: "https://git.sr.ht/query".to_owned(),
             sourcehut_request_timeout_ms: 20_000,
             sourcehut_family_token_estimate: 300,
+            tools_chat_enabled: true,
+            chat_family_token_estimate: 1200,
+            tool_calculate_enabled: true,
+            tool_datetime_enabled: true,
+            tool_read_url_enabled: true,
+            tool_render_html_enabled: true,
+            tool_web_search_enabled: true,
+            tool_draft_email_enabled: true,
+            tool_draft_sms_enabled: true,
+            tool_get_time_enabled: true,
+            tool_set_alarm_enabled: false,
+            tool_set_reminder_enabled: false,
+            tool_open_app_enabled: false,
+            tool_get_location_enabled: false,
+            read_url_allowed_hosts: vec![],
+            read_url_max_redirects: 5,
+            read_url_timeout_ms: 15_000,
+            read_url_max_bytes: 524_288,
+            web_search_endpoint: "https://html.duckduckgo.com/html/".to_owned(),
+            web_search_key_record: "web_search".to_owned(),
+            web_search_max_results: 5,
+            tools_location_coarse: true,
+            local_tools_grammar_enabled: true,
+            tool_host_timeout_ms: 10_000,
         }
     }
 }
@@ -1014,10 +1201,14 @@ mod tests {
         // The connector ships on; the named opt-out is
         // gitlab_enabled = false in the settings file.
         assert!(s.gitlab_enabled);
-        // No client ID ships yet: a real ID is being
-        // registered and lands before publish, and one is
-        // never invented here.
-        assert_eq!(s.gitlab_client_id, "");
+        // The registered AlphaAide OAuth app's public
+        // client ID ships as the default (registered
+        // 2026-12-20); it is public information, printed in
+        // sign-in URLs by design, and stays editable.
+        assert_eq!(
+            s.gitlab_client_id,
+            "2b0ce25b8e42079dde9f9f1b099da596d5c065b827e7e2ad9853b68ab9ef0408"
+        );
         assert_eq!(s.gitlab_base_url, "https://gitlab.com");
         assert_eq!(
             s.gitlab_scopes,
@@ -1079,6 +1270,133 @@ mod tests {
         // eight-tool families.
         assert_eq!(s.sourcehut_family_token_estimate, 300);
     }
+    #[test]
+    fn chat_tools_defaults_match_phase6_spec() {
+        let s = Settings::default();
+        // The family ships on; the named opt-out is
+        // tools_chat_enabled = false in the settings file.
+        assert!(s.tools_chat_enabled);
+        // An estimate, in line with the other family
+        // estimates: twelve tools at roughly 100 tokens
+        // per tool.
+        assert_eq!(s.chat_family_token_estimate, 1200);
+        // Read-only and draft tools default on.
+        assert!(s.tool_calculate_enabled);
+        assert!(s.tool_datetime_enabled);
+        assert!(s.tool_read_url_enabled);
+        assert!(s.tool_render_html_enabled);
+        assert!(s.tool_web_search_enabled);
+        assert!(s.tool_draft_email_enabled);
+        assert!(s.tool_draft_sms_enabled);
+        assert!(s.tool_get_time_enabled);
+        // World-acting and sensitive tools default off
+        // until the approvals stage.
+        assert!(!s.tool_set_alarm_enabled);
+        assert!(!s.tool_set_reminder_enabled);
+        assert!(!s.tool_open_app_enabled);
+        assert!(!s.tool_get_location_enabled);
+        // Empty means no host restriction beyond the
+        // public-address guard.
+        assert_eq!(s.read_url_allowed_hosts, Vec::<String>::new());
+        assert_eq!(s.read_url_max_redirects, 5);
+        assert_eq!(s.read_url_timeout_ms, 15_000);
+        assert_eq!(s.read_url_max_bytes, 524_288);
+        // The keyless search door; no key ships.
+        assert_eq!(s.web_search_endpoint, "https://html.duckduckgo.com/html/");
+        assert_eq!(s.web_search_key_record, "web_search");
+        assert_eq!(s.web_search_max_results, 5);
+        assert!(s.tools_location_coarse);
+        assert!(s.local_tools_grammar_enabled);
+        assert_eq!(s.tool_host_timeout_ms, 10_000);
+    }
+
+    #[test]
+    fn chat_tools_fields_survive_json_round_trip() {
+        let s = Settings {
+            tools_chat_enabled: false,
+            chat_family_token_estimate: 2400,
+            tool_calculate_enabled: false,
+            tool_set_alarm_enabled: true,
+            tool_get_location_enabled: true,
+            read_url_allowed_hosts: vec!["example.com".to_owned()],
+            read_url_max_redirects: 2,
+            read_url_timeout_ms: 5000,
+            read_url_max_bytes: 1024,
+            web_search_endpoint: "https://search.example.org/".to_owned(),
+            web_search_key_record: "search_key".to_owned(),
+            web_search_max_results: 3,
+            tools_location_coarse: false,
+            local_tools_grammar_enabled: false,
+            tool_host_timeout_ms: 2500,
+            ..Settings::default()
+        };
+        let text = serde_json::to_string(&s).unwrap();
+        let loaded: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(loaded, s);
+        assert!(!loaded.tools_chat_enabled);
+        assert_eq!(loaded.chat_family_token_estimate, 2400);
+        assert!(!loaded.tool_calculate_enabled);
+        assert!(loaded.tool_set_alarm_enabled);
+        assert!(loaded.tool_get_location_enabled);
+        assert_eq!(
+            loaded.read_url_allowed_hosts,
+            vec!["example.com".to_owned()]
+        );
+        assert_eq!(loaded.read_url_max_redirects, 2);
+        assert_eq!(loaded.read_url_timeout_ms, 5000);
+        assert_eq!(loaded.read_url_max_bytes, 1024);
+        assert_eq!(loaded.web_search_endpoint, "https://search.example.org/");
+        assert_eq!(loaded.web_search_key_record, "search_key");
+        assert_eq!(loaded.web_search_max_results, 3);
+        assert!(!loaded.tools_location_coarse);
+        assert!(!loaded.local_tools_grammar_enabled);
+        assert_eq!(loaded.tool_host_timeout_ms, 2500);
+    }
+
+    #[test]
+    fn chat_tools_partial_override_keeps_other_new_defaults() {
+        // An override file naming one new field leaves
+        // every other new field at its default.
+        let loaded: Settings = serde_json::from_str(r#"{"tool_open_app_enabled": true}"#).unwrap();
+        let d = Settings::default();
+        assert!(loaded.tool_open_app_enabled);
+        assert_eq!(loaded.tools_chat_enabled, d.tools_chat_enabled);
+        assert_eq!(
+            loaded.chat_family_token_estimate,
+            d.chat_family_token_estimate
+        );
+        assert_eq!(loaded.tool_calculate_enabled, d.tool_calculate_enabled);
+        assert_eq!(loaded.tool_datetime_enabled, d.tool_datetime_enabled);
+        assert_eq!(loaded.tool_read_url_enabled, d.tool_read_url_enabled);
+        assert_eq!(loaded.tool_render_html_enabled, d.tool_render_html_enabled);
+        assert_eq!(loaded.tool_web_search_enabled, d.tool_web_search_enabled);
+        assert_eq!(loaded.tool_draft_email_enabled, d.tool_draft_email_enabled);
+        assert_eq!(loaded.tool_draft_sms_enabled, d.tool_draft_sms_enabled);
+        assert_eq!(loaded.tool_get_time_enabled, d.tool_get_time_enabled);
+        assert_eq!(loaded.tool_set_alarm_enabled, d.tool_set_alarm_enabled);
+        assert_eq!(
+            loaded.tool_set_reminder_enabled,
+            d.tool_set_reminder_enabled
+        );
+        assert_eq!(
+            loaded.tool_get_location_enabled,
+            d.tool_get_location_enabled
+        );
+        assert_eq!(loaded.read_url_allowed_hosts, d.read_url_allowed_hosts);
+        assert_eq!(loaded.read_url_max_redirects, d.read_url_max_redirects);
+        assert_eq!(loaded.read_url_timeout_ms, d.read_url_timeout_ms);
+        assert_eq!(loaded.read_url_max_bytes, d.read_url_max_bytes);
+        assert_eq!(loaded.web_search_endpoint, d.web_search_endpoint);
+        assert_eq!(loaded.web_search_key_record, d.web_search_key_record);
+        assert_eq!(loaded.web_search_max_results, d.web_search_max_results);
+        assert_eq!(loaded.tools_location_coarse, d.tools_location_coarse);
+        assert_eq!(
+            loaded.local_tools_grammar_enabled,
+            d.local_tools_grammar_enabled
+        );
+        assert_eq!(loaded.tool_host_timeout_ms, d.tool_host_timeout_ms);
+    }
+
     #[test]
     fn router_defaults_match_phase2_spec() {
         let s = Settings::default();

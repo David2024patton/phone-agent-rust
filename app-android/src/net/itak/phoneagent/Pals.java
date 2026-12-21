@@ -6,7 +6,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -36,14 +38,21 @@ import java.util.UUID;
  *
  * Strictness this phase is stored data plus the computed
  * effective value the core reports: it is shown, and it has no
- * loosening effect at all until Phase 7. Tool sets are stored
- * data only until Phase 6; every Pal carries "none".
+ * loosening effect at all until Phase 7. Tool sets are real
+ * since Phase 6: the stored string ("none", "all", or a
+ * comma-separated list of family ids) resolves through
+ * {@link #resolveToolSet} against the families that exist in
+ * this build.
  */
 public final class Pals {
     private Pals() {}
 
-    /** Tool set value every Pal carries until Phase 6. */
+    /** Tool set value naming no tool families. */
     public static final String TOOL_SET_NONE = "none";
+
+    /** Tool set value naming every family that exists. The
+     *  editor never writes it; it stays hand-writable. */
+    public static final String TOOL_SET_ALL = "all";
 
     /** Id prefix for a user Pal created on this phone. */
     public static final String USER_ID_PREFIX = "u";
@@ -96,6 +105,85 @@ public final class Pals {
         /** The active Pal, or null when none is active. */
         public Pal active() {
             return find(activeId);
+        }
+    }
+
+    /**
+     * The tool set resolver native. It is declared here, on
+     * Pals, not on Core: the Rust export in pals_jni is named
+     * for this class, and JNI resolves by class.
+     */
+    private static native String nativeResolveToolSet(String stored);
+
+    /** A stored tool set string resolved by the core. */
+    public static final class ToolSetResolution {
+        /** Family ids that exist in this build, in order. */
+        public final List<String> families = new ArrayList<>();
+        /** Named ids that do not exist yet, in order. They
+         *  stay in the saved value and do nothing. */
+        public final List<String> unknown = new ArrayList<>();
+        /** Every family that exists in this build: id to
+         *  plain words display name, in display order. */
+        public final Map<String, String> known =
+            new LinkedHashMap<>();
+    }
+
+    /**
+     * Resolve a stored tool set string through the core.
+     * Never throws and never returns null: when the native
+     * call fails, the result degrades to everything unknown
+     * except "none" (no families, no known list, and the
+     * named ids reported as unknown), so the editor can
+     * still open and show the stored value honestly.
+     */
+    public static ToolSetResolution resolveToolSet(String stored) {
+        String value = orEmpty(stored);
+        try {
+            String json = nativeResolveToolSet(value);
+            if (json == null || json.trim().isEmpty()) {
+                throw new IllegalStateException("empty reply");
+            }
+            JSONObject o = new JSONObject(json.trim());
+            ToolSetResolution r = new ToolSetResolution();
+            JSONArray fams = o.optJSONArray("families");
+            if (fams != null) {
+                for (int i = 0; i < fams.length(); i++) {
+                    String id = fams.optString(i, "");
+                    if (!id.isEmpty()) r.families.add(id);
+                }
+            }
+            JSONArray unk = o.optJSONArray("unknown");
+            if (unk != null) {
+                for (int i = 0; i < unk.length(); i++) {
+                    String id = unk.optString(i, "");
+                    if (!id.isEmpty()) r.unknown.add(id);
+                }
+            }
+            JSONArray known = o.optJSONArray("known");
+            if (known != null) {
+                for (int i = 0; i < known.length(); i++) {
+                    JSONObject k = known.optJSONObject(i);
+                    if (k == null) continue;
+                    String id = k.optString("id", "");
+                    if (!id.isEmpty()) {
+                        r.known.put(id, k.optString("display", id));
+                    }
+                }
+            }
+            return r;
+        } catch (Throwable t) {
+            diag("pals: tool set resolve failed, degrading: " + t);
+            ToolSetResolution r = new ToolSetResolution();
+            String trimmed = value.trim();
+            if (!trimmed.isEmpty() && !TOOL_SET_NONE.equals(trimmed)) {
+                for (String part : trimmed.split(",")) {
+                    String id = part.trim();
+                    if (!id.isEmpty() && !r.unknown.contains(id)) {
+                        r.unknown.add(id);
+                    }
+                }
+            }
+            return r;
         }
     }
 

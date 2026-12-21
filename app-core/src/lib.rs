@@ -43,6 +43,12 @@
 //!   their per-family tool registries. `agent_jni` routes
 //!   between all six registries with one composite
 //!   registry.
+//! - `tools_jni` holds the chat tools `Core` JNI exports
+//!   (Phase 6): the ureq `Net` transport, the `IntentHost`
+//!   bridge to the Java `ToolHost`, the settings mapping
+//!   into pa-tools-chat's config, and the per-run chat
+//!   tools registry `agent_jni` installs beside the forge
+//!   registries.
 
 mod agent_jni;
 mod azuredevops_jni;
@@ -67,4 +73,5 @@ mod state;
 mod step_mirror;
 mod threads;
 mod threads_jni;
+mod tools_jni;
 mod update_info;

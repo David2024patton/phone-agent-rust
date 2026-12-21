@@ -37,16 +37,18 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 211 total. 38 PRESENT, 33 SLOT, 127 NOT-YET,
-  13 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
-  0.17.0 update below.)
+- Features (Part 1): 211 total. 40 PRESENT, 33 SLOT, 123 NOT-YET,
+  15 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
+  0.18.0 update below.)
 - Modules and crates (Part 2): 81 rows across the two breakdowns.
-  32 mapped to a structure that exists today (real or stub crate,
-  or a Java package), 49 NOT-YET. The two breakdowns overlap in
+  36 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 45 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
-  counted totals at the end of Part 2.
-- Tools (Part 3): 107 total. 1 PRESENT, 0 SLOT, 106 NOT-YET. The
-  one PRESENT is github_file: 0.16.0 registered the first real
+  counted totals at the end of Part 2. (The 0.18.0 recount also
+  corrects these Part 2 totals: the rows had moved to 34 mapped
+  at 0.17.0 while the printed count still said 32.)
+- Tools (Part 3): 107 total. 3 PRESENT, 0 SLOT, 104 NOT-YET. The
+  first PRESENT is github_file: 0.16.0 registered the first real
   tool family in the agent loop's registry, eight GitHub read
   tools under our own names (github_list_repos, github_list_files,
   github_read_file, github_list_issues, github_read_issue,
@@ -56,12 +58,20 @@ Counts, counted from the rows in this file:
   a generic door, github_search, github_create_pull_request)
   stay NOT-YET: no generic API door or search tool was built,
   and creating a pull request is a write that stays locked
-  until the approvals stage. Every other named tool still gets
-  the plain no-tools result, fed back honestly.
+  until the approvals stage. 0.18.0 adds two more of their 107:
+  web_search under its own name, and web_fetch through our
+  read_url (the guarded fetch; see the Web section in Part 3).
+  Every other named tool still gets the plain no-tools result,
+  fed back honestly.
   Beside their 107, 0.17.0 registers 34 forge read tools of
   our own (Part 3's forge section: GitLab, Forgejo, Bitbucket,
   Azure DevOps, SourceHut), all PRESENT, so the agent registry
   now carries 35 PRESENT named tools in total.
+  0.18.0 adds the 12 chat tools of our own (Part 3's chat
+  tools section: calculate, datetime, read_url, render_html,
+  web_search, draft_email, draft_sms, get_time, set_alarm,
+  set_reminder, open_app, get_location), all PRESENT, so the
+  registry now carries 47 PRESENT named tools in total.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -139,6 +149,29 @@ docs/connectors/radicle.md: it has no accounts and no
 sign-in, so there is nothing for a connect button to
 connect to. The full record is docs/DRIFT-0.17.0.md.
 
+Update, 0.18.0 (2026-12-20): Phase 6 landed (tools), with
+three additions from David folded in. The rows it moved
+were updated in place and the counts above recount them:
+Automatic read only tools in Chat and Research across
+providers are PRESENT; Reading and checking, Reminders,
+alarms, timers, Tool call rollup and full screen reader,
+and Agent questions mid run are PARTIAL in the halves their
+notes name; the tools/ and reminders/ rows in Part 2 are
+MAPPED now that core/08-tools-chat is a real crate. Part 3
+gains the 12 chat tools as PRESENT under our own names,
+and two of the map's own 107 (web_search, web_fetch) are
+PRESENT. The executed-action ledger is real for tool
+actions; Files changed tracking (home entry 16) stays
+NOT-YET with its reason updated in its row, and no data
+source was faked for it. Folded in at David's order: the
+GitLab client ID ships as a setting default and the
+device endpoint was corrected to GitLab's real one (the
+full record is in the drift file); the launcher icon is
+David's own artwork; and the chat home's platform title
+bar is removed (MainActivity alone takes the NoActionBar
+theme; its in-app toolbar row is unchanged). The full
+record is docs/DRIFT-0.18.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -162,14 +195,14 @@ theirs, shortened.
 | Chat agents (saved personas) | PRESENT | Pals landed in 0.14.0 (Phase 4, step 6): core/15-pals holds the records and built-in data, PalsActivity and PalEditActivity are the surfaces, and a Pal is a brain choice, a system prompt, a tool set, and an approval strictness, saved as named config. Knowledge files are not part of step 6's spec and are not built. |
 | Pin, archive, select, context | PRESENT | Pin, archive, and multi-select are present: archive since 0.10.2 (Rust thread store flag), pin with a Pinned group and rename and chat details since 0.14.0, multi-select with bulk archive and delete since 0.14.0. The context half of this row is compaction, which landed with Phase 5 in 0.15.0 (see the Compaction rules row). |
 | Image inspection (view / zoom chat image) | NOT-YET | Phase 6 (tools). |
-| Automatic read only tools in Chat | NOT-YET | Phase 6, step 2 (read only tools, read-url and search behind gates). |
-| Research across providers | NOT-YET | Phase 6 (web search tool). The provider half of this row is real now: Phase 1 providers landed in 0.11.0. The research tool itself is still Phase 6. |
-| Reading and checking (web_search, web_fetch, citations) | NOT-YET | Phase 6, step 2. |
+| Automatic read only tools in Chat | PRESENT | Phase 6, step 2 landed in 0.18.0: calculate, datetime, read_url (allowlist plus resolved-address guard), and render_html (sandboxed) run as read-only tools in core/08-tools-chat, loaded only for runs that carry the chat tools family. |
+| Research across providers | PRESENT | The web_search tool landed in 0.18.0 (Phase 6, step 2): keyless DuckDuckGo HTML door behind its named settings, result links unwrapped, and a query the model built from memory or context asks first through the interim prompt. The provider half landed in 0.11.0. |
+| Reading and checking (web_search, web_fetch, citations) | PARTIAL | The search and fetch halves landed in 0.18.0 as web_search and read_url. Citations (a reply carrying its sources as checkable references) do not exist. |
 | Rich replies and activity | NOT-YET | Phase 4 (chat home). In flight work covers plain text plus code rendering only (ReplySegments.java, CodeBlockView.java, uncommitted). Tables, charts, LaTeX and Mermaid have no surface. |
 | Answers you can work with (attachments, gallery, Find, Quote, Regenerate) | NOT-YET | Phase 4. One piece exists: Find in chat (FindBar.java in MainActivity). Attachments, gallery, quote and regenerate have no surface. |
 | Streaming answers | PRESENT | MainActivity plus ChatEngine plus ChatLog: streaming replies, think content hidden, Thinking animation. The fade-in, the plus N badge, Edit on the latest question and the Jump to section outline are not built. |
 | Live Mode | SLOT | Settings row "Live Mode", slot labeled Phase 13. Matches HARNESS-PLAN Phase 13 (voice). |
-| Reminders, alarms, timers | NOT-YET | Phase 6, step 3 (cheap Android intent tools: alarms and reminders, draft only until Phase 7). |
+| Reminders, alarms, timers | PARTIAL | The alarms and reminders halves landed in 0.18.0 (Phase 6, step 3): set_alarm opens the clock app with the alarm filled in, set_reminder opens the calendar editor unsaved; both are world-acting, default OFF until Phase 7, and ask through the interim prompt when on. Timers do not exist. |
 | Retry on another model | PRESENT | Phase 2 landed in 0.12.0: the router (core/18-provider-router) retries an ordinary rate limit on the same door, then switches to another free shelf candidate, then the on-device model, for free shelf selections that were not explicitly pinned. |
 | Saved answers | PRESENT | Landed in 0.14.0: the meta row Save toggle files an answer into the Rust saved-answers store (app-core saved.rs, SavedStore.java); the drawer's Saved chip opens SavedActivity with search, open-in-chat, and remove. Records carry a title snapshot and survive the chat's deletion. |
 | Ask the agent to change settings | NOT-YET | Phase 6 (tools). No app_settings tool exists. |
@@ -207,7 +240,7 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | Responsive markdown tables | NOT-YET | Phase 4. No table rendering. |
 | File diff sheets | NOT-YET | Phase 6 (tools and their cards). |
 | Turn metrics | SLOT | One measured duration pill renders under a finished reply (ChatLog meta row). Token count, tokens per second and cache pills do not render, because the bridge reports none of them (drift 06, chat entry 16). Full metrics: Phase 4, step 3 (speed footer) plus Phase 5. |
-| Tool call rollup and full screen reader | PARTIAL | The rollup half is real since 0.15.0: run tool events render as grouped rows in the chat flow, consecutive calls of the same tool folding into one box under the CHAT_TOOL_CALL_GROUPING setting, computed in core/07-agent-loop and rendered from RunStore records (RunRender). The full screen reader half does not exist. Owner: Phase 6. |
+| Tool call rollup and full screen reader | PARTIAL | The rollup half is real since 0.15.0: run tool events render as grouped rows in the chat flow, consecutive calls of the same tool folding into one box under the CHAT_TOOL_CALL_GROUPING setting, computed in core/07-agent-loop and rendered from RunStore records (RunRender). Since 0.18.0 the rows are proof-state cards (runui/ToolCard) and tapping one opens the full record (name, class, full input, full result, proof sentence) in the record sheet (ToolRecordSheet). A separate full-screen reader surface does not exist; the record sheet is the reader. Owner: Phase 6. |
 | Inline Writing and Edit rows | SLOT | Run shape preview family in `runui/` (Phase 6 slot family). No file tools exist. |
 | Verification cards | PRESENT | `runui/VerificationCard.java` renders in the run flow since 0.15.0, driven by the run record's verification string. No checks run yet (checks are Phase 6 and 7), so the card honestly reads "Checks not run" until they do. |
 | Voice input | SLOT | Mic row in MainActivity opens the slot labeled Phase 6 in the app; the HARNESS-PLAN owner is Phase 13 (voice in and out). The app label and the plan disagree; the plan wins here. |
@@ -221,7 +254,7 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | Project memory | NOT-YET | Phase 9 (memory). |
 | Message queue | NOT-YET | Phase 5 (agent loop, steering family). |
 | Long press your own message (Retry, Copy, Edit) | NOT-YET | Phase 4. No long press menu on own messages. |
-| Agent questions mid run | PARTIAL | The plan approval half is real since 0.15.0: a plan-mode run parks in waiting_approval and presents its plan in the chat flow with Run / Do not run actions. Free-form agent questions (the ask_user shape) do not exist; the question shapes stay previews. Owner: Phase 6 (ask_user tool), fence in Phase 7. |
+| Agent questions mid run | PARTIAL | The plan approval half is real since 0.15.0: a plan-mode run parks in waiting_approval and presents its plan in the chat flow with Run / Do not run actions. Since 0.18.0 a second question shape is real: a tool call that needs permission parks the run and asks through the one interim prompt (Allow once / Not now), and the answer is recorded honestly, including a no. Free-form agent questions (the ask_user shape) do not exist; the question shapes stay previews. Owner: Phase 6 (ask_user tool), fence in Phase 7. |
 | Phone control approvals | SLOT | PermissionsSheet.java carries the permission rung surface. The phone control gate itself is Phase 7 (approvals) with Phase 8 hands. |
 | Caveman reply modes | NOT-YET | No phase in HARNESS-PLAN names it. Recorded here so it is not silently missing. |
 | Chat backup | SLOT | Settings row "Backups" (slot, no phase in the plan named on the row). HARNESS-PLAN has no backup phase; the export in Phase 9 step 1 covers memory only. Recorded as a slot with no owning phase. |
@@ -251,7 +284,7 @@ Subtotal: 9 rows. 0 PRESENT, 2 SLOT, 7 NOT-YET.
 
 | Feature group | Status | Where / slot / owning phase |
 |---|---|---|
-| Files (read, write, edit, patch, grep and friends) | NOT-YET | Phase 6, steps 1 and 2 (tool registry, read only first). Crate 08-tools-chat is a 6 line stub. |
+| Files (read, write, edit, patch, grep and friends) | NOT-YET | Phase 6, steps 1 and 2: the registry half landed in 0.18.0 (core/08-tools-chat is a real crate carrying the chat tools family). File tools themselves were not part of the 0.18.0 scope and do not exist. |
 | File history and restore | NOT-YET | Phase 6. No file history store. |
 | Shell (shell, background, packages, logcat) | NOT-YET | Phase 6. No shell tool or on device toolchain. |
 | Git (ten git tools) | NOT-YET | Phase 6 (tools); the GitHub connector that sits on top is Phase 11. |
@@ -279,7 +312,7 @@ Subtotal: 16 rows. 0 PRESENT, 1 SLOT, 15 NOT-YET.
 | Offline language tools | NOT-YET | No phase in HARNESS-PLAN names language tools. Recorded so it is not silently missing. |
 | Recoverable drafts | NOT-YET | Phase 6. No editor, no draft store. |
 | Diff viewer | NOT-YET | Phase 6. |
-| Files changed tracking and rewind | NOT-YET | Phase 6. The home Tools subtitle "N files changed" state also waits on this data source (drift 03, home entry 16). |
+| Files changed tracking and rewind | NOT-YET | Phase 6. Reason updated in 0.18.0: the executed-action ledger is real now for tool actions (every executed call records its inputs, outcome, and proof in the run record and diagnostics), but it counts tool actions, not file changes, and there are still no file tools, so no truthful "N files changed" number exists. The home Tools subtitle (drift 03, home entry 16) still waits on a file-change data source; nothing was faked to fill it. Rewind does not exist. |
 | Ask agent from a selection | NOT-YET | Phase 5 with Phase 6 file tools. |
 | Safe saves | NOT-YET | Phase 6. |
 | FTP and SFTP sync | SLOT | Settings row "FTP / SFTP sync" (slot, no phase in the plan). HARNESS-PLAN Phase 12 covers connectors one at a time; sync is not named there. |
@@ -512,7 +545,7 @@ no structure carries that job today; the owning phase is named.
 | Their package | Status | Our structure / owning phase |
 |---|---|---|
 | App root files (AgentService, HarnessApp, MainActivity) | MAPPED | app-android shell: App.java, MainActivity.java, HomeActivity.java (launcher), DownloadService.java as the foreground service. |
-| agent/ | MAPPED | core/07-agent-loop is a real crate since 0.15.0: the transport-free agent session (lifecycle, loop, failure classification, context assembly, plan with proof states, grouping, compaction, the empty tool registry), driven by the shell over JNI (app-core agent_jni.rs) and rendered by AgentRunner, AgentDriver, RunStore, and RunRender. |
+| agent/ | MAPPED | core/07-agent-loop is a real crate since 0.15.0: the transport-free agent session (lifecycle, loop, failure classification, context assembly, plan with proof states, grouping, compaction, the empty tool registry), driven by the shell over JNI (app-core agent_jni.rs) and rendered by AgentRunner, AgentDriver, RunStore, and RunRender. Since 0.18.0 the registry carries real families (chat tools plus the six connector families), with call validation and the ask policy in the crate. |
 | artifacts/ | NOT-YET | No crate or package. Owner: Phase 4 at the earliest. |
 | assistant/ | NOT-YET | No structure. Owner: Phase 8. |
 | automation/ | NOT-YET | No crate. Owner: Phase 6 (see 1.4; HARNESS-PLAN has no automation crate). |
@@ -537,13 +570,13 @@ no structure carries that job today; the owning phase is named.
 | llm/ including llm/debug/ | MAPPED | Split, as before, but the Rust half is real now: core/16-cloud-brain is a working crate in 0.11.0 (preset catalog, chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier, secret redactor, plaintext URL rule, /models parser), and in 0.13.0 it also carries the models.dev catalog client (tolerant parser with the window sanity rule, lookup, search, list-price cost estimation, and the bundled free-shelf snapshot), reached from the shell through app-core catalog_jni.rs and the shell Catalog and CatalogStore classes, and the shell carries Provider.java, ProviderStore.java, KeyVault.java, ProviderPresets.java, RemoteProvider.java, LocalProvider.java and ChatEngine.java behind the Provider seam. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), reached from the shell through the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. The debug subpackage question is answered: none was built; provider diagnostics ride the existing diag and pulse channels. |
 | local/ | MAPPED | core/02-model-store, core/03-downloader, core/04-inference, app-core chooser.rs, shell ModelCatalog.java, UserModels.java and OnboardingActivity. |
 | plugins/ | NOT-YET | No structure, no named phase. Closest owner: Phase 12. |
-| reminders/ | NOT-YET | No structure. Owner: Phase 6, step 3. |
+| reminders/ | MAPPED | The reminder tool landed in 0.18.0 (Phase 6, step 3): set_reminder in core/08-tools-chat over the shell's ToolHost, opening the calendar editor unsaved. No standalone reminders structure exists; the tool is the structure. |
 | repomap/ | NOT-YET | No structure. Owner: Phase 5. |
 | router/ (9Router) | MAPPED | Deliberate divergence in shape, mapped by job: our router is core/18-provider-router, a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), with the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. It is David's own design from Phase 2, not their 9Router manager. |
 | skills/ | NOT-YET | Stub crate core/13-skills. Owner: Phase 10. |
 | telegram/ | NOT-YET | No structure. Owner: Phase 12 at the earliest. |
 | terminal/ | NOT-YET | No crate. Owner: Phase 6 family (terminal slot). |
-| tools/ including tools/mcp/ | NOT-YET | Stub crate core/08-tools-chat. Owner: Phase 6. MCP has no crate and no phase. |
+| tools/ including tools/mcp/ | MAPPED | The tools half mapped in 0.18.0: core/08-tools-chat is a real crate (one file per tool, one contract, the SSRF-guarded web tools, the intent tools, the grammar), registered in the agent loop beside the connector families. The MCP half has no crate and no phase. |
 | ui/ (all screens) | MAPPED | app-android Java shell, 51 Java files including the in flight runui/ package (7 files). Native views, no Compose; that is the settled build shape, not a gap. |
 | ui/automation/ | NOT-YET | SlotActivity screens only. Owner: Phase 6. |
 | ui/buildtest/ | NOT-YET | Home Tools slot only ("Build & test", Phase 6 label). |
@@ -706,11 +739,14 @@ loaded only when a run mentions that forge. All 34 are
 PRESENT: each is registered, runs against its forge's API
 through the connector crate, and is fixture-tested. Signed
 out, each answers its family's not-connected text. The
-GitLab family is the one honest limit: its tools are real,
-but a live GitLab sign-in waits on the app registration
-(client ID) that is still being finished, so on a phone
-today the family answers through the not-connected path
-until David signs in.
+GitLab family's one honest limit closed in 0.18.0: the
+AlphaAide OAuth app was registered at GitLab, its public
+client ID ships as the gitlab_client_id setting default,
+and the device code endpoint it uses was corrected to
+GitLab's real one (/oauth/authorize_device) after the
+0.17.0 build's path returned a live 404; the first half of
+the flow is proven live against gitlab.com. A full sign-in
+still waits on David approving a code on his phone.
 
 gitlab_list_repos, gitlab_list_files, gitlab_read_file,
 gitlab_list_issues, gitlab_read_issue,
@@ -732,7 +768,30 @@ minimal on purpose, see its case page). All PRESENT.
 
 ### Web (3), owner Phase 6
 
-web_search, web_fetch, http_request. All NOT-YET.
+web_search PRESENT in 0.18.0 under its own name (our chat
+tools section below). web_fetch PRESENT in 0.18.0 through our
+read_url, which does its fetch job under a different name:
+one guarded GET, resolved addresses checked public, every
+redirect hop revalidated, byte cap. http_request stays
+NOT-YET: no generic request door was built, on purpose; the
+guarded fetch is the only web door.
+
+### Chat tools (12), ours, added in 0.18.0
+
+These names are not in the feature map's 107; they are our
+own additions from Phase 6, one family (chat_tools) in
+core/08-tools-chat, registered in the agent loop beside the
+connector families and loaded only when a run carries the
+family. All 12 are PRESENT, each with its class and default:
+calculate (read only, on), datetime (read only, on),
+read_url (network read, on), render_html (read only, on),
+web_search (network read, on), draft_email (draft intent,
+on), draft_sms (draft intent, on), get_time (phone read, on),
+set_alarm (world acting, OFF until Phase 7), set_reminder
+(world acting, OFF until Phase 7), open_app (world acting,
+OFF until Phase 7), get_location (sensitive, OFF until
+Phase 7; asks at every approvals rung). A plain chat loads
+zero tool schemas; the family rides agent runs only.
 
 ### Browser (15), owner Phase 6
 

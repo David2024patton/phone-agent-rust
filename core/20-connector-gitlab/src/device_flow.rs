@@ -9,7 +9,7 @@
 //!
 //! One shape difference from the GitHub connector: the caller
 //! hands in the instance base URL and this file builds the
-//! endpoints from it, `{base}/oauth/device/code` and
+//! endpoints from it, `{base}/oauth/authorize_device` and
 //! `{base}/oauth/token`, so gitlab.com and a self-hosted
 //! GitLab use the same code.
 
@@ -29,9 +29,9 @@ pub fn api_base(base_url: &str) -> String {
 }
 
 /// The device code endpoint for an instance base URL:
-/// `{base}/oauth/device/code`.
+/// `{base}/oauth/authorize_device`.
 pub fn device_code_url(base_url: &str) -> String {
-    format!("{}/oauth/device/code", base_url.trim_end_matches('/'))
+    format!("{}/oauth/authorize_device", base_url.trim_end_matches('/'))
 }
 
 /// The token endpoint for an instance base URL:

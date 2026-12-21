@@ -58,7 +58,7 @@ over a token. GitLab supports this grant from version
 17.1 and later.
 
 - Endpoints, both built from `gitlab_base_url`:
-  `POST {base}/oauth/device/code` to start, and
+  `POST {base}/oauth/authorize_device` to start, and
   `POST {base}/oauth/token` to poll.
 - Scopes requested: `read_api` and `read_user`. Both are
   read-only at GitLab's side, so the token itself cannot

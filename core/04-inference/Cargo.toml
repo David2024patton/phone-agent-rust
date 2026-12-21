@@ -16,3 +16,8 @@ pa-config = { path = "../01-config" }
 name = "pa-smoke"
 path = "src/bin/pa-smoke.rs"
 required-features = ["smoke"]
+
+[[bin]]
+name = "pa-grammar-smoke"
+path = "src/bin/pa-grammar-smoke.rs"
+required-features = ["smoke"]

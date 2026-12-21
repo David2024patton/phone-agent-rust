@@ -33,6 +33,7 @@ public class LlamaBridge {
     public native void nativeSetDiagPath(String path);
     public native boolean nativeLoad(String modelPath, int nCtx, int nThreads);
     public native boolean nativeGenerate(byte[] userTextUtf8, int maxTokens);
+    public native boolean nativeGenerateWithGrammar(byte[] userTextUtf8, int maxTokens, String grammar);
     public native void nativeSetSystemPrompt(String prompt);
     public native void nativeFree();
 }

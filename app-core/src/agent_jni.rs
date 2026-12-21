@@ -25,7 +25,7 @@ use std::sync::{Mutex, OnceLock};
 use jni::objects::{JClass, JString};
 use jni::sys::jlong;
 use jni::JNIEnv;
-use pa_agent_loop::{AgentSession, EmptyRegistry, ToolOutcome, ToolRegistry};
+use pa_agent_loop::{AgentSession, EmptyRegistry, ToolInfo, ToolOutcome, ToolRegistry};
 
 use crate::azuredevops_jni::AzureToolRegistry;
 use crate::bitbucket_jni::BitbucketToolRegistry;
@@ -35,6 +35,7 @@ use crate::gitlab_jni::GitlabToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
+use crate::tools_jni::ChatToolsRegistry;
 
 /// Live agent sessions by handle.
 static SESSIONS: OnceLock<Mutex<HashMap<jlong, AgentSession>>> = OnceLock::new();
@@ -60,6 +61,7 @@ static NEXT_AGENT_ID: AtomicI64 = AtomicI64::new(1);
 /// in an action JSON or a trail line, and dropped with
 /// the registry when the session ends.
 struct MultiRegistry {
+    chat: Option<ChatToolsRegistry>,
     github: Option<GithubToolRegistry>,
     gitlab: Option<GitlabToolRegistry>,
     forgejo: Option<ForgejoToolRegistry>,
@@ -73,7 +75,8 @@ impl MultiRegistry {
     /// installed, so the composite is worth installing on
     /// the session at all.
     fn any_installed(&self) -> bool {
-        self.github.is_some()
+        self.chat.is_some()
+            || self.github.is_some()
             || self.gitlab.is_some()
             || self.forgejo.is_some()
             || self.bitbucket.is_some()
@@ -84,7 +87,11 @@ impl MultiRegistry {
 
 impl ToolRegistry for MultiRegistry {
     fn lookup(&self, name: &str, arguments: &serde_json::Value) -> ToolOutcome {
-        if pa_connector_github::is_github_tool(name) {
+        if pa_tools_chat::is_chat_tool(name) {
+            if let Some(registry) = &self.chat {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_connector_github::is_github_tool(name) {
             if let Some(registry) = &self.github {
                 return registry.lookup(name, arguments);
             }
@@ -110,6 +117,76 @@ impl ToolRegistry for MultiRegistry {
             }
         }
         EmptyRegistry.lookup(name, arguments)
+    }
+
+    fn tool_schemas(&self) -> serde_json::Value {
+        let mut merged: Vec<serde_json::Value> = Vec::new();
+        let mut extend = |schemas: serde_json::Value| {
+            if let serde_json::Value::Array(rows) = schemas {
+                merged.extend(rows);
+            }
+        };
+        if let Some(registry) = &self.chat {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.github {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.gitlab {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.forgejo {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.bitbucket {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.azure {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.sourcehut {
+            extend(registry.tool_schemas());
+        }
+        serde_json::Value::Array(merged)
+    }
+
+    fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        if let Some(registry) = &self.chat {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.github {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.gitlab {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.forgejo {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.bitbucket {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.azure {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.sourcehut {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        None
     }
 }
 
@@ -219,6 +296,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let settings = state::settings_or_default();
     let begin_value: serde_json::Value =
         serde_json::from_str(&begin_text).unwrap_or(serde_json::Value::Null);
+    let chat_tools = begin_flag(&begin_value, "chat_tools");
     let github_tools = begin_flag(&begin_value, "github_tools");
     let gitlab_tools = begin_flag(&begin_value, "gitlab_tools");
     let forgejo_tools = begin_flag(&begin_value, "forgejo_tools");
@@ -227,6 +305,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let (mut session, action_json) = AgentSession::begin(&begin_text, &settings);
     let mut registry = MultiRegistry {
+        chat: None,
         github: None,
         gitlab: None,
         forgejo: None,
@@ -234,6 +313,14 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         azure: None,
         sourcehut: None,
     };
+    if chat_tools && settings.tools_chat_enabled {
+        registry.chat = Some(ChatToolsRegistry::new(&settings));
+        state::diag_log("agent: chat tools family installed for this run");
+    } else if chat_tools {
+        state::diag_log(
+            "agent: chat tools were asked for but tools_chat_enabled is false, so no chat registry was installed",
+        );
+    }
     if github_tools && settings.github_enabled {
         registry.github = Some(GithubToolRegistry::new(
             &settings,
@@ -407,6 +494,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "compaction_trigger_fraction": settings.compaction_trigger_fraction,
         "compaction_summary_max_tokens": settings.compaction_summary_max_tokens,
         "compaction_keep_recent_messages": settings.compaction_keep_recent_messages,
+        "tools_chat_enabled": settings.tools_chat_enabled,
+        "chat_family_token_estimate": settings.chat_family_token_estimate,
+        "local_tools_grammar_enabled": settings.local_tools_grammar_enabled,
         "github_family_token_estimate": settings.github_family_token_estimate,
         "gitlab_family_token_estimate": settings.gitlab_family_token_estimate,
         "forgejo_family_token_estimate": settings.forgejo_family_token_estimate,

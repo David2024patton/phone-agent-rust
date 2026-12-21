@@ -15,5 +15,5 @@ pub mod session;
 pub mod sys;
 pub mod think_filter;
 
-pub use session::{LoadError, Session};
+pub use session::{LoadError, Session, GRAMMAR_REFUSAL_STEP, GRAMMAR_ROOT};
 pub use think_filter::ThinkFilter;

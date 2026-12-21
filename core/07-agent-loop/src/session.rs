@@ -21,9 +21,13 @@ use crate::compact::{
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
 use crate::plan::Plan;
+use crate::policy;
 use crate::registry::{EmptyRegistry, ToolRegistry};
 use crate::state::RunState;
-use crate::wire::{parse_begin, parse_command, parse_compaction_outcome, parse_outcome, Outcome};
+use crate::validate::validate_call;
+use crate::wire::{
+    parse_begin, parse_command, parse_compaction_outcome, parse_outcome, Outcome, ToolCall,
+};
 
 /// The trailing system message appended to the sent
 /// messages in the planning phase only. The stored
@@ -65,6 +69,10 @@ enum NextAction {
     /// await_plan_approval, reroute, compact, state lines).
     Static(Value),
 }
+
+/// The tool message a denied call gets: the user said
+/// no, so it did not run, said plainly for the model.
+pub const TOOL_DENIED_TEXT: &str = "The user said no to this call, so it did not run.";
 
 /// An action held by a pause, with the state the run lands
 /// in when it is finally emitted and the pulses it earned.
@@ -110,6 +118,20 @@ pub struct AgentSession {
     pulses: Vec<String>,
     tool_events: Vec<Value>,
     registry: Box<dyn ToolRegistry + Send>,
+    /// The approval rung named at begin, handed to the
+    /// ask policy for every call.
+    approval_rung: u32,
+    /// The tool calls parked at an ask: the call that
+    /// asked first, then the not-yet-processed calls from
+    /// the same outcome, in order. Empty when no ask is
+    /// waiting.
+    pending_tool_calls: Vec<ToolCall>,
+    /// The parked head call's validated arguments, so an
+    /// allow runs it exactly as it was checked.
+    pending_head_arguments: Option<Value>,
+    /// A circle noticed while resolving calls in the
+    /// current batch, acted on when the batch drains.
+    tool_circled: Option<(String, u32)>,
 }
 
 impl AgentSession {
@@ -149,6 +171,10 @@ impl AgentSession {
             pulses: Vec::new(),
             tool_events: Vec::new(),
             registry: Box::new(EmptyRegistry),
+            approval_rung: 0,
+            pending_tool_calls: Vec::new(),
+            pending_head_arguments: None,
+            tool_circled: None,
         };
         session.pulse("agent_run_started");
 
@@ -189,6 +215,7 @@ impl AgentSession {
 
         session.brain_class = input.brain_class.clone();
         session.window_tokens = input.window_tokens;
+        session.approval_rung = input.approval_rung;
         session.messages = input.messages.clone();
         session.plan_auto_approved = input.plan_auto_approved;
         session.phase = if input.mode == "plan" {
@@ -451,6 +478,7 @@ impl AgentSession {
             "stop" => self.command_stop(),
             "approve_plan" => self.command_approve_plan(),
             "reject_plan" => self.command_reject_plan(&command.note),
+            "tool_ask_decision" => self.command_tool_ask_decision(command.allow),
             other => self.state_action(&format!(
                 "The command '{other}' is not one this run understands, so nothing changed."
             )),
@@ -533,6 +561,8 @@ impl AgentSession {
         self.step_in_flight = false;
         self.compaction_pending = None;
         self.pending_pause = false;
+        self.pending_tool_calls.clear();
+        self.pending_head_arguments = None;
         self.held = None;
         self.state = RunState::Stopped;
         self.pulse("agent_run_stopped");
@@ -574,6 +604,45 @@ impl AgentSession {
         self.log("the plan was not approved; the run ends before acting");
         let next = self.finish(report_text(report), String::new());
         self.deliver(next)
+    }
+
+    /// The user's answer to a tool ask. Allow runs the
+    /// parked head call (already validated and
+    /// policy-cleared when it parked) and then processes
+    /// the rest of the queue with the full validate and
+    /// policy checks per call, so a later call can park
+    /// again. Deny records the head call as denied without
+    /// running it, then processes the rest the same way.
+    /// With no ask waiting, the decision changes nothing.
+    fn command_tool_ask_decision(&mut self, allow: bool) -> String {
+        if self.pending_tool_calls.is_empty() {
+            return self.state_action(&format!(
+                "This run is {}, not waiting for a tool approval, so the decision changed nothing.",
+                self.state.as_str()
+            ));
+        }
+        let calls = std::mem::take(&mut self.pending_tool_calls);
+        let head_arguments = self.pending_head_arguments.take();
+        self.state = RunState::Running;
+        if allow {
+            self.log(&format!(
+                "the user allowed the tool call {}; it runs now, and the rest of its batch follows",
+                calls[0].name
+            ));
+            let next = self.process_tool_queue(calls, head_arguments);
+            self.deliver(next)
+        } else {
+            let head = calls[0].clone();
+            let arguments = head_arguments.unwrap_or_else(|| effective_arguments(&head));
+            self.log(&format!(
+                "the user said no to the tool call {}; it did not run, and the rest of its batch follows",
+                head.name
+            ));
+            self.record_denied_call(&head, &arguments);
+            let rest: Vec<ToolCall> = calls.into_iter().skip(1).collect();
+            let next = self.process_tool_queue(rest, None);
+            self.deliver(next)
+        }
     }
 
     // -- step processing -------------------------------------------
@@ -651,11 +720,10 @@ impl AgentSession {
     }
 
     fn advance_tool_calls(&mut self, outcome: &Outcome) -> NextAction {
-        // The assistant message carrying the calls, then
-        // one tool message per call, resolved through the
-        // installed registry (the empty registry by
-        // default, whose answer is the honest no-tools
-        // text).
+        // The assistant message carrying the calls is
+        // pushed once, before processing starts; the tool
+        // messages land as the calls resolve, including
+        // across a park at an ask.
         let mut assistant = serde_json::json!({
             "role": "assistant",
             "content": outcome.text,
@@ -663,47 +731,166 @@ impl AgentSession {
         assistant["tool_calls"] =
             Value::Array(outcome.tool_calls.iter().map(|c| c.raw.clone()).collect());
         self.messages.push(assistant);
+        self.tool_circled = None;
+        self.process_tool_queue(outcome.tool_calls.clone(), None)
+    }
 
-        let mut circled: Option<(String, u32)> = None;
-        for call in &outcome.tool_calls {
-            let result = self.registry.lookup(&call.name, &call.arguments);
-            self.pulse("agent_tool_call");
-            self.tool_events.push(serde_json::json!({
-                "name": call.name,
-                "arguments": call.arguments,
-                "result": result.text,
-            }));
-            self.tool_names.push(call.name.clone());
-            self.messages.push(serde_json::json!({
-                "role": "tool",
-                "tool_call_id": call.id,
-                "content": result.text,
-            }));
-            self.log(&format!(
-                "tool call {} resolved: {}",
-                call.name,
-                if result.is_error {
-                    "the tool returned an error, and its text was fed back to the model as the tool message"
-                } else {
-                    "the tool answered, and its text was fed back to the model as the tool message"
+    /// Process a batch of tool calls in order. Each call
+    /// is validated first when the installed registry
+    /// offers a non-empty schema set (a refusal is fed
+    /// back and the tool never runs), then checked
+    /// against the ask policy (a call that must ask parks
+    /// the rest of the batch on the session and returns
+    /// the await action), then resolved through the
+    /// registry. `head_arguments` carries the validated
+    /// arguments of a parked head call the user just
+    /// allowed: that call runs as checked, with no second
+    /// validation or policy pass. When the queue drains,
+    /// the shared tail runs.
+    fn process_tool_queue(
+        &mut self,
+        calls: Vec<ToolCall>,
+        head_arguments: Option<Value>,
+    ) -> NextAction {
+        let schemas = self.registry.tool_schemas();
+        let has_schemas = schemas
+            .as_array()
+            .map(|entries| !entries.is_empty())
+            .unwrap_or(false);
+        for (index, call) in calls.iter().enumerate() {
+            if index == 0 {
+                if let Some(arguments) = &head_arguments {
+                    self.execute_tool_call(call, arguments);
+                    continue;
                 }
-            ));
-            // Circle detection: the same name plus arguments
-            // pair, over and over, consecutively.
-            let key = format!("{}:{}", call.name, call.arguments);
-            if key == self.last_call_key {
-                self.last_call_count += 1;
-            } else {
-                self.last_call_key = key;
-                self.last_call_count = 1;
             }
-            let threshold = self.settings.agent_circle_threshold;
-            if threshold > 0 && self.last_call_count >= threshold {
-                circled = Some((call.name.clone(), self.last_call_count));
+            let mut effective = effective_arguments(call);
+            if has_schemas {
+                match validate_call(&schemas, &call.name, &call.arguments) {
+                    Ok(normalized) => effective = normalized,
+                    Err(reason) => {
+                        self.record_refused_call(call, &reason);
+                        continue;
+                    }
+                }
+            }
+            if let Some(info) = self.registry.tool_info(&call.name) {
+                if let Some(reason) = policy::ask_reason(&info, self.approval_rung, &effective) {
+                    self.pending_tool_calls = calls[index..].to_vec();
+                    self.pending_head_arguments = Some(effective.clone());
+                    self.state = RunState::WaitingApproval;
+                    self.log(&format!(
+                        "tool call {} is waiting for the user's answer: {reason}",
+                        call.name
+                    ));
+                    return NextAction::Static(serde_json::json!({
+                        "action": "await_tool_approval",
+                        "tool": call.name,
+                        "arguments": effective,
+                        "reason": reason,
+                        "class": info.class.as_str(),
+                    }));
+                }
+            }
+            if has_schemas {
+                self.execute_tool_call(call, &effective);
+            } else {
+                self.execute_tool_call(call, &call.arguments);
             }
         }
+        self.tool_queue_tail()
+    }
 
-        if let Some((name, count)) = circled {
+    /// Run one call through the registry and record it:
+    /// the ledger event with its proof word, the tool
+    /// message, and the circle check.
+    fn execute_tool_call(&mut self, call: &ToolCall, arguments: &Value) {
+        let result = self.registry.lookup(&call.name, arguments);
+        self.pulse("agent_tool_call");
+        self.tool_events.push(serde_json::json!({
+            "name": call.name,
+            "arguments": arguments,
+            "result": result.text,
+            "is_error": result.is_error,
+            "proof": result.proof,
+        }));
+        self.tool_names.push(call.name.clone());
+        self.messages.push(serde_json::json!({
+            "role": "tool",
+            "tool_call_id": call.id,
+            "content": result.text,
+        }));
+        self.log(&format!(
+            "tool call {} resolved: {}",
+            call.name,
+            if result.is_error {
+                "the tool returned an error, and its text was fed back to the model as the tool message"
+            } else {
+                "the tool answered, and its text was fed back to the model as the tool message"
+            }
+        ));
+        // Circle detection: the same name plus arguments
+        // pair, over and over, consecutively.
+        let key = format!("{}:{}", call.name, arguments);
+        if key == self.last_call_key {
+            self.last_call_count += 1;
+        } else {
+            self.last_call_key = key;
+            self.last_call_count = 1;
+        }
+        let threshold = self.settings.agent_circle_threshold;
+        if threshold > 0 && self.last_call_count >= threshold {
+            self.tool_circled = Some((call.name.clone(), self.last_call_count));
+        }
+    }
+
+    /// Record a call refused by validation, before it
+    /// ran: the refusal is logged, carried on the ledger
+    /// event with proof "refused", and fed back as the
+    /// tool message so the model can read and work around
+    /// it. The registry is never called.
+    fn record_refused_call(&mut self, call: &ToolCall, reason: &str) {
+        self.log(&format!("tool call refused before it ran: {reason}"));
+        self.tool_events.push(serde_json::json!({
+            "name": call.name,
+            "arguments": call.arguments,
+            "result": reason,
+            "is_error": true,
+            "proof": "refused",
+        }));
+        self.tool_names.push(call.name.clone());
+        self.messages.push(serde_json::json!({
+            "role": "tool",
+            "tool_call_id": call.id,
+            "content": reason,
+        }));
+    }
+
+    /// Record a call the user denied at an ask: it did
+    /// not run, the ledger event carries proof "denied",
+    /// and the denial text is its tool message.
+    fn record_denied_call(&mut self, call: &ToolCall, arguments: &Value) {
+        self.tool_events.push(serde_json::json!({
+            "name": call.name,
+            "arguments": arguments,
+            "result": TOOL_DENIED_TEXT,
+            "is_error": true,
+            "proof": "denied",
+        }));
+        self.tool_names.push(call.name.clone());
+        self.messages.push(serde_json::json!({
+            "role": "tool",
+            "tool_call_id": call.id,
+            "content": TOOL_DENIED_TEXT,
+        }));
+    }
+
+    /// The shared tail after a batch of tool calls fully
+    /// resolves: the circle verdict, the plan-step claim,
+    /// the step ceiling, the compaction check, and the
+    /// next model call.
+    fn tool_queue_tail(&mut self) -> NextAction {
+        if let Some((name, count)) = self.tool_circled.take() {
             self.log(&format!(
                 "circle detected: the model asked for the same tool call ({name}) {count} times in a row"
             ));
@@ -1030,6 +1217,20 @@ impl AgentSession {
 /// action (named so the reject path reads clearly).
 fn report_text(report: String) -> String {
     report
+}
+
+/// The call's arguments as an object the policy can
+/// read: a JSON string argument is parsed, an object
+/// rides as is, and anything unparseable or not an
+/// object falls back to the raw value (validation, when
+/// it runs, is the path that refuses those).
+fn effective_arguments(call: &ToolCall) -> Value {
+    match &call.arguments {
+        Value::String(text) => {
+            serde_json::from_str(text).unwrap_or_else(|_| call.arguments.clone())
+        }
+        other => other.clone(),
+    }
 }
 
 fn is_system(message: &Value) -> bool {

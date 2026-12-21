@@ -212,6 +212,21 @@ public final class Core {
      *  only). */
     public static native String nativeSourcehutHealth(String token);
     public static native String nativeSourcehutToolsJson();
+    /** Chat tools (Phase 6, see ToolHost and the tools
+     *  toggle sheet): register the shell's ToolHost for the
+     *  phone-side tools, read the toggle-filtered chat tool
+     *  definitions, read and save the tool settings sheet
+     *  JSON, build the local-brain tool grammar from a tools
+     *  array, and parse one local reply as a tool call
+     *  envelope. All tool logic lives in Rust; the Java side
+     *  only moves strings across this seam and runs the
+     *  Android intents through ToolHost. */
+    public static native void nativeRegisterToolHost(Object host);
+    public static native String nativeChatToolsJson();
+    public static native String nativeToolSettingsJson();
+    public static native boolean nativeSaveToolSettings(String json);
+    public static native String nativeToolGrammar(String toolsJson);
+    public static native String nativeParseToolCall(String text);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

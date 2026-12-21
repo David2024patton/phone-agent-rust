@@ -90,6 +90,13 @@ extern "C" {
     pub fn llama_sampler_init_temp(t: c_float) -> *mut LlamaSampler;
     /// Distribution (final pick) sampler.
     pub fn llama_sampler_init_dist(seed: u32) -> *mut LlamaSampler;
+    /// GBNF grammar sampler. Returns null when the grammar
+    /// string fails to parse.
+    pub fn llama_sampler_init_grammar(
+        vocab: *const LlamaVocab,
+        grammar_str: *const c_char,
+        grammar_root: *const c_char,
+    ) -> *mut LlamaSampler;
     /// Sample the next token from the last decode.
     pub fn llama_sampler_sample(
         smpl: *mut LlamaSampler,

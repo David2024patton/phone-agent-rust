@@ -7,6 +7,17 @@ edition.workspace = true
 name = "phoneagent"
 crate-type = ["cdylib"]
 
+[features]
+# Host proof harnesses (examples that link the real llama
+# library and so need PA_LLAMA_LIB_DIR at build time). Off by
+# default so the normal workspace gates never try to link
+# them, the same pattern as pa-inference's smoke bin.
+proofs = []
+
+[[example]]
+name = "tools_grammar_proof"
+required-features = ["proofs"]
+
 [dependencies]
 jni = "0.21"
 libc = "0.2"
@@ -20,6 +31,7 @@ pa-pals = { path = "../core/15-pals" }
 pa-cloud-brain = { path = "../core/16-cloud-brain" }
 pa-provider-router = { path = "../core/18-provider-router" }
 pa-agent-loop = { path = "../core/07-agent-loop" }
+pa-tools-chat = { path = "../core/08-tools-chat" }
 pa-connector-github = { path = "../core/19-connector-github" }
 pa-connector-gitlab = { path = "../core/20-connector-gitlab" }
 pa-connector-forgejo = { path = "../core/21-connector-forgejo" }

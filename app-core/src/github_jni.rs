@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use jni::objects::{JClass, JString};
 use jni::JNIEnv;
-use pa_agent_loop::{EmptyRegistry, ToolOutcome, ToolRegistry};
+use pa_agent_loop::{EmptyRegistry, ToolClass, ToolInfo, ToolOutcome, ToolRegistry};
 use pa_config::Settings;
 use pa_connector_github::Http;
 
@@ -151,16 +151,29 @@ impl ToolRegistry for GithubToolRegistry {
             return EmptyRegistry.lookup(name, arguments);
         }
         let Some(token) = self.token.as_deref() else {
-            return ToolOutcome {
-                text: pa_connector_github::NOT_CONNECTED_TEXT.to_owned(),
-                is_error: true,
-            };
+            return ToolOutcome::error(pa_connector_github::NOT_CONNECTED_TEXT);
         };
         let outcome =
             pa_connector_github::run_read_tool(&self.http, &self.api_base, token, name, arguments);
-        ToolOutcome {
-            text: outcome.text,
-            is_error: outcome.is_error,
+        if outcome.is_error {
+            ToolOutcome::error(outcome.text)
+        } else {
+            ToolOutcome::ok(outcome.text)
+        }
+    }
+
+    fn tool_schemas(&self) -> serde_json::Value {
+        pa_connector_github::tool_definitions()
+    }
+
+    fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        if pa_connector_github::is_github_tool(name) {
+            Some(ToolInfo {
+                family: pa_connector_github::TOOL_FAMILY.to_owned(),
+                class: ToolClass::ReadOnly,
+            })
+        } else {
+            None
         }
     }
 }

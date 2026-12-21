@@ -27,7 +27,7 @@ mod http;
 mod read_tools;
 mod tools;
 
-pub use contract::{AuthState, Connector, GithubConnector, HealthReport};
+pub use contract::{AuthState, Connector, GithubConnector, HealthReport, TOOL_FAMILY};
 pub use device_flow::{
     build_device_code_request, build_poll_request, parse_device_code_response, parse_poll_response,
     DeviceCodeGrant, PollClock, PollOutcome,

@@ -49,6 +49,7 @@ public class AgentRunner {
     static final int PARK_LOOP_PAUSE = 1;
     static final int PARK_SESSION_PAUSED = 2;
     static final int PARK_APPROVAL = 3;
+    static final int PARK_TOOL_APPROVAL = 4;
 
     public static final class Options {
         public String mode = MODE_ACT;
@@ -64,6 +65,12 @@ public class AgentRunner {
         void onLiveText(String fullTextSoFar);
         void onToolEvent(JSONObject event);
         void onPlanReady(JSONArray planArray, String planText);
+        /** A tool ask is parked (await_tool_approval): the UI
+         *  shows InterimPrompt for the action and answers
+         *  through answerToolAsk. Default is a no-op, so a
+         *  surface that does not show tool asks is untouched;
+         *  an unanswered ask stays parked, never allowed. */
+        default void onToolAsk(JSONObject action) {}
         void onRunFinished(JSONObject recordSummary);
         void onRunFailed(String className, String message);
     }
@@ -126,6 +133,21 @@ public class AgentRunner {
     final FamilyState sourcehutFam = new FamilyState("sourcehut",
         "sourcehut_family_token_estimate");
 
+    /** The chat tools family (Phase 6): the on-device and web
+     *  talents (time, calculation, drafts, alarms, reminders,
+     *  location, page reads, search) the ToolHost and the core
+     *  serve. Its FamilyState carries the begin JSON family
+     *  name and its config estimate key; the tools flag itself
+     *  is the plain "chat_tools" key, set in buildBeginJson. */
+    final FamilyState chatFam = new FamilyState("chat_tools",
+        "chat_family_token_estimate");
+    volatile boolean chatActive = false;
+
+    /** The one ToolHost the core calls back into for intent
+     *  tool work. Built and registered at construction and
+     *  held here so the registration stays alive. */
+    final ToolHost toolHost;
+
     private FamilyState[] forgeFamilies() {
         return new FamilyState[]{gitlabFam, forgejoFam,
             bitbucketFam, azureFam, sourcehutFam};
@@ -148,6 +170,17 @@ public class AgentRunner {
         this.ctx = ctx.getApplicationContext();
         this.engine = engine;
         this.cb = cb;
+        toolHost = new ToolHost(this.ctx);
+        try {
+            // Contract (Phase 6, core lane): the core declares
+            // nativeRegisterToolHost(Object) on Core; the core
+            // calls back ToolHost.executeTool(name, argsJson)
+            // for every intent tool a session runs.
+            Core.nativeRegisterToolHost(toolHost);
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: tool host registration "
+                + "failed: " + t.getClass().getSimpleName());
+        }
     }
 
     public boolean isActive() { return active; }
@@ -301,6 +334,7 @@ public class AgentRunner {
             o.put("messages", msgs);
             lastMessages = msgs;
             o.put("mode", options.mode == null ? MODE_ACT : options.mode);
+            o.put("approval_rung", UiSettings.rung(ctx));
             o.put("identity", "");
             ModelEntry eff = effectiveEntry();
             String date = new SimpleDateFormat("EEE, MMM d, yyyy",
@@ -325,6 +359,9 @@ public class AgentRunner {
             sourcehutFam.active = lower.contains("sourcehut")
                 || lower.contains("sr.ht");
             for (FamilyState st : forgeFamilies()) st.reset();
+            chatFam.active = chatToolsWanted(lower);
+            chatActive = chatFam.active;
+            chatFam.reset();
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -379,6 +416,24 @@ public class AgentRunner {
             addFamily(o, families, sourcehutFam,
                 SourcehutActivity.TOKEN_RECORD, "sourcehut_token",
                 null, null);
+            if (chatActive) {
+                // The chat family installs under its own flag
+                // (not the "<family>_tools" addFamily shape):
+                // the contract key is the plain "chat_tools".
+                o.put("chat_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "chat_tools");
+                long estimate = familyEstimate(chatFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: chat family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             o.put("memory_recall_tokens", 0);
             o.put("perception_tokens", 0);
@@ -390,6 +445,56 @@ public class AgentRunner {
             Core.nativeDiag("agent run: begin JSON build failed: " + e);
             return "{}";
         }
+    }
+
+    /** Keyword set covering the chat tools' talents: a user
+     *  message mentioning any of these installs the chat
+     *  family for the run. */
+    private static final String[] CHAT_TOOL_KEYWORDS = {
+        "calculate", "math", "multiply", "divide", "percent",
+        "what time", "what date", "day of the week",
+        "search", "look up", "google", "read the page",
+        "open the link", "fetch", "draft", "email",
+        "text message", "alarm", "wake me", "reminder",
+        "remind me", "where am i", "my location", "render",
+    };
+
+    /** True when the chat tools family installs for this run:
+     *  the user message names one of the talents, or the
+     *  active Pal's resolved tool families include it. */
+    private boolean chatToolsWanted(String lower) {
+        if (lower != null) {
+            for (String k : CHAT_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return palWantsChatTools();
+    }
+
+    /** True when the active Pal's resolved families include
+     *  "chat_tools". The resolution goes through the Pals
+     *  lane's resolver (Pals.resolveToolSet, backed by the
+     *  core's nativeResolveToolSet, which returns
+     *  {"families": [...ids], "unknown": [...]}). The call is
+     *  guarded anyway: any failure degrades the install test
+     *  to keyword-only. */
+    private boolean palWantsChatTools() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("chat_tools");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only chat tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
     }
 
     /** The GitHub family token estimate from the agent config
@@ -518,6 +623,32 @@ public class AgentRunner {
         return st.cache;
     }
 
+    /** The chat tools definitions JSON for this run, fetched
+     *  once from the core and cached, or null when the family
+     *  is not active or the core returns nothing usable.
+     *  Contract (Phase 6, core lane): nativeChatToolsJson on
+     *  Core returns the toggle-filtered chat tool
+     *  definitions. The githubToolsJson pattern. */
+    String chatToolsJson() {
+        if (!chatActive) return null;
+        if (chatFam.tried) return chatFam.cache;
+        chatFam.tried = true;
+        try {
+            String json = Core.nativeChatToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                chatFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: chat tools JSON empty, "
+                    + "offering no chat tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: chat tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return chatFam.cache;
+    }
+
     String gitlabToolsJson() { return forgeToolsJson(gitlabFam); }
     String forgejoToolsJson() { return forgeToolsJson(forgejoFam); }
     String bitbucketToolsJson() { return forgeToolsJson(bitbucketFam); }
@@ -538,6 +669,9 @@ public class AgentRunner {
             }
             for (FamilyState st : forgeFamilies()) {
                 mergeTools(all, forgeToolsJson(st));
+            }
+            if (chatActive) {
+                mergeTools(all, chatToolsJson());
             }
             return all.length() == 0 ? null : all.toString();
         } catch (Throwable t) {
@@ -671,12 +805,39 @@ public class AgentRunner {
         }
     }
 
+    /** Answers a parked tool ask, the plan approval pattern:
+     *  the tool_ask_decision command carries the human's
+     *  allow true or false, and the session's returned action
+     *  is injected for the parked driver to continue with. */
+    public void answerToolAsk(boolean allow) {
+        if (!active || handle == 0) return;
+        JSONObject ans = null;
+        try {
+            JSONObject c = new JSONObject();
+            c.put("command", "tool_ask_decision");
+            c.put("allow", allow);
+            String out = Core.nativeAgentCommand(handle, c.toString());
+            if (out != null && !out.isEmpty()) ans = new JSONObject(out);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: tool ask decision failed: " + e);
+            return;
+        }
+        if (ans == null) return;
+        onActionPrelude(ans);
+        synchronized (lock) {
+            if (isDrivable(ans)) injectedAction = ans;
+            lock.notifyAll();
+        }
+        setState(STATE_RUNNING, step);
+    }
+
     static boolean isDrivable(JSONObject a) {
         if (a == null) return false;
         String act = a.optString("action", "");
         return "call_model".equals(act) || "compact".equals(act)
             || "reroute".equals(act) || "finished".equals(act)
             || "failed".equals(act) || "await_plan_approval".equals(act)
+            || "await_tool_approval".equals(act)
             || "paused".equals(act) || "stopped".equals(act);
     }
 
@@ -722,6 +883,17 @@ public class AgentRunner {
                     JSONObject ev = events.optJSONObject(i);
                     if (ev == null) continue;
                     stored.put(ev);
+                    // One diag line per stored event, proof
+                    // only: no argument values ever land in
+                    // the diagnostics.
+                    String evName = ev.optString("name",
+                        ev.optString("tool", ""));
+                    String evProof = ev.optString("proof", "");
+                    boolean evOk = ev.has("ok")
+                        ? ev.optBoolean("ok", true)
+                        : !"error".equals(ev.optString("status", ""));
+                    Core.nativeDiag("tool " + evName + ": " + evProof
+                        + " (" + (evOk ? "ok" : "error") + ")");
                     fireToolEvent(ev);
                 }
                 record.put("toolEvents", stored);
@@ -770,6 +942,13 @@ public class AgentRunner {
         if (cb == null) return;
         ui.post(new Runnable() {
             @Override public void run() { cb.onToolEvent(ev); }
+        });
+    }
+
+    void fireToolAsk(final JSONObject action) {
+        if (cb == null) return;
+        ui.post(new Runnable() {
+            @Override public void run() { cb.onToolAsk(action); }
         });
     }
 

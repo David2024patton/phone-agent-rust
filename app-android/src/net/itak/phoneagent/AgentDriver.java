@@ -37,6 +37,8 @@ final class AgentDriver {
                     action = doReroute(action);
                 } else if ("await_plan_approval".equals(kind)) {
                     action = doAwaitApproval(action);
+                } else if ("await_tool_approval".equals(kind)) {
+                    action = doAwaitToolApproval(action);
                 } else if ("paused".equals(kind)) {
                     action = doParked(action, AgentRunner.PARK_SESSION_PAUSED,
                         RunStore.STATE_PAUSED);
@@ -136,6 +138,22 @@ final class AgentDriver {
         return waitParked(AgentRunner.PARK_APPROVAL);
     }
 
+    /** A tool ask park, the plan park's shape: the run record
+     *  and the run state both go to waiting, the action goes to
+     *  the runner's UI path (Callbacks.onToolAsk, which shows
+     *  InterimPrompt), and the driver parks until the UI's
+     *  answer comes back through AgentRunner.answerToolAsk as
+     *  the injected next action, or a stop settles the run. */
+    private JSONObject doAwaitToolApproval(JSONObject action) {
+        try {
+            r.record.put("state", RunStore.STATE_WAITING);
+            RunStore.update(r.ctx, r.record);
+        } catch (Exception ignored) {}
+        r.setState(AgentRunner.STATE_WAITING, r.step);
+        r.fireToolAsk(action);
+        return waitParked(AgentRunner.PARK_TOOL_APPROVAL);
+    }
+
     // ---- Steps -----------------------------------------------------
 
     /** Picks the entry for one step, loads it when it differs
@@ -171,12 +189,34 @@ final class AgentDriver {
         return runStep(messagesJson, maxTokens, null);
     }
 
+    /** True when this step will run on the on-device provider:
+     *  the engine's current entry is a local one. */
+    private boolean stepProviderIsLocal() {
+        ModelEntry cur = r.engine.current();
+        if (cur != null) return !cur.isRemote();
+        ModelEntry eff = r.effectiveEntry();
+        return eff == null || !eff.isRemote();
+    }
+
     private StepOut runStep(String messagesJson, int maxTokens,
                             String toolsJson) {
         final StepOut out = new StepOut();
         final CountDownLatch latch = new CountDownLatch(1);
         final StringBuilder full = new StringBuilder();
         r.stepInFlight = true;
+        // A local step with tools offered takes the local
+        // tool-call path: the tools JSON rides this same
+        // executeStep call, and the engine's local dispatch
+        // hands the step to LocalProvider.generateRawWithTools,
+        // which is where a local reply becomes a tool call (or
+        // a refused call) instead of plain text. Remote steps
+        // carry the tools to the provider's request builder.
+        boolean localTools = toolsJson != null && !toolsJson.isEmpty()
+            && stepProviderIsLocal();
+        if (localTools) {
+            Core.nativeDiag("agent run: step tools offered on the "
+                + "local provider, using the local tool-call path");
+        }
         r.engine.executeStep(messagesJson, maxTokens, toolsJson,
             new ChatEngine.StepListener() {
                 @Override public void onPiece(String piece) {
@@ -278,9 +318,12 @@ final class AgentDriver {
         int maxTokens = action.has("max_tokens")
             ? action.optInt("max_tokens", Core.nativeMaxTokens())
             : Core.nativeMaxTokens();
-        // Forge tool definitions ride model steps only when
-        // this run's user message mentioned a forge (GitHub,
-        // GitLab, Forgejo, Bitbucket, Azure, SourceHut);
+        // Tool definitions ride model steps only when a
+        // family is active for this run: a forge family when
+        // the user message mentioned its forge (GitHub,
+        // GitLab, Forgejo, Bitbucket, Azure, SourceHut), or
+        // the chat tools family when the message (or the
+        // active Pal) calls for the chat talents.
         // activeToolsJson merges every active family, and is
         // null when none is active. Compaction steps and
         // reroutes carry none.

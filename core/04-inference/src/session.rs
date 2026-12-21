@@ -19,6 +19,17 @@ use crate::sys;
 
 static BACKEND_INIT: Once = Once::new();
 
+/// The start symbol every grammar handed to
+/// `generate_with_grammar` must define. A named constant so the
+/// JNI and smoke callers, the tests, and a future dashboard all
+/// read the same value.
+pub const GRAMMAR_ROOT: &str = "root";
+
+/// The step text written when a grammar cannot be built. The
+/// constrained step is refused outright: it never runs
+/// unconstrained.
+pub const GRAMMAR_REFUSAL_STEP: &str = "grammar could not be built; the step was refused";
+
 /// Why a model load failed. The variants name the stage that
 /// refused, in plain words, for the diagnostics log.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +109,27 @@ impl Session {
         step: &dyn Fn(&str),
         on_piece: &mut dyn FnMut(&[u8]),
     ) -> bool {
+        self.generate_with_grammar(user_text, max_tokens, settings, None, step, on_piece)
+    }
+
+    /// Run one chat turn, optionally constrained by a GBNF
+    /// grammar. With `grammar` set, the grammar sampler goes
+    /// first in the sampler chain, ahead of top-k, top-p, and
+    /// temp, with dist still last. When the grammar cannot be
+    /// built, the step text says so and the call returns false
+    /// without generating: a constrained step that cannot be
+    /// constrained does not run unconstrained. With no grammar
+    /// this is exactly `generate`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_with_grammar(
+        &mut self,
+        user_text: &[u8],
+        max_tokens: u32,
+        settings: &Settings,
+        grammar: Option<&str>,
+        step: &dyn Fn(&str),
+        on_piece: &mut dyn FnMut(&[u8]),
+    ) -> bool {
         let formatted = crate::prompt::format_prompt(self.model, user_text, settings);
         let prompt: &[u8] = if formatted.is_empty() {
             user_text
@@ -163,9 +195,20 @@ impl Session {
         }
 
         // The sampler chain, in the bridge's order, with the named
-        // settings standing in for its literals.
+        // settings standing in for its literals. A grammar sampler,
+        // when one is requested, goes in first, ahead of the rest.
         let smpl = unsafe {
             let s = sys::llama_sampler_chain_init(sys::llama_sampler_chain_default_params());
+            if let Some(grammar_text) = grammar {
+                let grammar_sampler = build_grammar_sampler(self.vocab, grammar_text);
+                if grammar_sampler.is_null() {
+                    sys::llama_sampler_free(s);
+                    sys::llama_batch_free(batch);
+                    step(GRAMMAR_REFUSAL_STEP);
+                    return false;
+                }
+                sys::llama_sampler_chain_add(s, grammar_sampler);
+            }
             sys::llama_sampler_chain_add(
                 s,
                 sys::llama_sampler_init_top_k(settings.sampler_top_k as i32),
@@ -222,6 +265,22 @@ impl Drop for Session {
     }
 }
 
+/// Build the grammar sampler for one constrained turn. The
+/// grammar and root C strings live only for the init call: the
+/// sampler parses and keeps its own copy. A string that cannot
+/// be handed to C (interior NUL) gives a null sampler, exactly
+/// like a grammar that fails to parse, so the caller refuses
+/// the step the same way for both.
+fn build_grammar_sampler(vocab: *const sys::LlamaVocab, grammar: &str) -> *mut sys::LlamaSampler {
+    let Ok(grammar_c) = CString::new(grammar) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(root_c) = CString::new(GRAMMAR_ROOT) else {
+        return std::ptr::null_mut();
+    };
+    unsafe { sys::llama_sampler_init_grammar(vocab, grammar_c.as_ptr(), root_c.as_ptr()) }
+}
+
 /// Append one token to the batch, mirroring the bridge's push
 /// lambda: one sequence, id 0, with the given logits flag.
 fn batch_push(
@@ -239,4 +298,22 @@ fn batch_push(
         *batch.logits.add(i) = i8::from(logits);
     }
     batch.n_tokens += 1;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GRAMMAR_REFUSAL_STEP, GRAMMAR_ROOT};
+
+    #[test]
+    fn grammar_root_is_the_pinned_start_symbol() {
+        assert_eq!(GRAMMAR_ROOT, "root");
+    }
+
+    #[test]
+    fn grammar_refusal_step_says_the_step_was_refused() {
+        assert_eq!(
+            GRAMMAR_REFUSAL_STEP,
+            "grammar could not be built; the step was refused"
+        );
+    }
 }

@@ -389,6 +389,14 @@ public class MainActivity extends Activity {
             @Override public void onPlanReady(JSONArray plan, String planText) {
                 showPlanApproval(plan, planText);
             }
+            @Override public void onToolAsk(JSONObject action) {
+                InterimPrompt.show(MainActivity.this, action,
+                    allow -> {
+                        if (agentRunner != null) {
+                            agentRunner.answerToolAsk(allow);
+                        }
+                    });
+            }
             @Override public void onRunFinished(JSONObject recordSummary) {
                 finishRunUi(recordSummary, true);
             }

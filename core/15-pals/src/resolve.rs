@@ -1,0 +1,188 @@
+//! Resolving a Pal's stored tool set string into the tool
+//! families that exist in this build (Phase 6).
+//!
+//! The stored value is a string on the Pal record. Its
+//! grammar is small and case-sensitive:
+//!
+//! - `"none"` (or an empty string) names no families.
+//! - `"all"` names every family that exists in this build.
+//! - Anything else is a comma-separated list of family ids.
+//!   Ids that exist go to `families`; ids that do not exist
+//!   yet go to `unknown`, kept in the saved value by the
+//!   shell and doing nothing until a later build adds them.
+//!
+//! The known family list is data in this file, on purpose:
+//! this crate does not depend on the connector crates just
+//! to copy their id strings. Each forge id below was copied
+//! character for character from that connector crate's
+//! `TOOL_FAMILY` constant in its `contract.rs` (modules
+//! 19 to 24), and `chat_tools` is the chat tools family
+//! from module 08-tools-chat, named in the Phase 6 plan.
+//! When a connector family is added or renamed, this list
+//! changes in the same cycle.
+
+use std::collections::HashSet;
+
+/// One tool family that exists in this build: its stored
+/// id and the plain words display name the shell shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnownFamily {
+    /// The family id, exactly as it appears in a stored
+    /// tool set string.
+    pub id: &'static str,
+    /// Plain words display name for the editor.
+    pub display: &'static str,
+}
+
+/// The tool families that exist in this build, in the
+/// order the editor lists them and `"all"` resolves in.
+pub fn known_families() -> Vec<KnownFamily> {
+    vec![
+        KnownFamily {
+            id: "chat_tools",
+            display: "Chat tools",
+        },
+        KnownFamily {
+            id: "github_read",
+            display: "GitHub read tools",
+        },
+        KnownFamily {
+            id: "gitlab_read",
+            display: "GitLab read tools",
+        },
+        KnownFamily {
+            id: "forgejo_read",
+            display: "Forgejo read tools",
+        },
+        KnownFamily {
+            id: "bitbucket_read",
+            display: "Bitbucket read tools",
+        },
+        KnownFamily {
+            id: "azuredevops_read",
+            display: "Azure DevOps read tools",
+        },
+        KnownFamily {
+            id: "sourcehut_read",
+            display: "SourceHut read tools",
+        },
+    ]
+}
+
+/// A stored tool set string resolved against the families
+/// that exist in this build.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ResolvedToolSet {
+    /// Family ids that exist, in stored order.
+    pub families: Vec<String>,
+    /// Family ids that do not exist yet, in stored order.
+    /// They stay in the saved value and do nothing.
+    pub unknown: Vec<String>,
+}
+
+/// Resolve a stored tool set string. See the module doc
+/// for the grammar. Never fails: any string resolves to
+/// some split of known and unknown ids.
+pub fn resolve_tool_set(stored: &str) -> ResolvedToolSet {
+    let trimmed = stored.trim();
+    if trimmed.is_empty() || trimmed == "none" {
+        return ResolvedToolSet::default();
+    }
+    let known = known_families();
+    if trimmed == "all" {
+        return ResolvedToolSet {
+            families: known.iter().map(|f| f.id.to_owned()).collect(),
+            unknown: Vec::new(),
+        };
+    }
+    let known_ids: HashSet<&str> = known.iter().map(|f| f.id).collect();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut resolved = ResolvedToolSet::default();
+    for part in trimmed.split(',') {
+        let id = part.trim();
+        if id.is_empty() || !seen.insert(id.to_owned()) {
+            continue;
+        }
+        if known_ids.contains(id) {
+            resolved.families.push(id.to_owned());
+        } else {
+            resolved.unknown.push(id.to_owned());
+        }
+    }
+    resolved
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(list: &[String]) -> Vec<&str> {
+        list.iter().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn known_families_carry_the_connector_ids() {
+        let known = known_families();
+        let got: Vec<&str> = known.iter().map(|f| f.id).collect();
+        assert_eq!(
+            got,
+            vec![
+                "chat_tools",
+                "github_read",
+                "gitlab_read",
+                "forgejo_read",
+                "bitbucket_read",
+                "azuredevops_read",
+                "sourcehut_read",
+            ]
+        );
+        for family in &known {
+            assert!(!family.display.is_empty(), "{}", family.id);
+        }
+    }
+
+    #[test]
+    fn none_and_empty_resolve_to_no_families() {
+        for stored in ["none", "", "  ", "  none  "] {
+            let resolved = resolve_tool_set(stored);
+            assert!(resolved.families.is_empty(), "{stored:?}");
+            assert!(resolved.unknown.is_empty(), "{stored:?}");
+        }
+    }
+
+    #[test]
+    fn all_resolves_to_every_known_family() {
+        let resolved = resolve_tool_set("all");
+        let known: Vec<&str> = known_families().iter().map(|f| f.id).collect();
+        assert_eq!(ids(&resolved.families), known);
+        assert!(resolved.unknown.is_empty());
+    }
+
+    #[test]
+    fn mixed_list_splits_known_from_unknown() {
+        let resolved = resolve_tool_set("github_read, future_tools, chat_tools");
+        assert_eq!(ids(&resolved.families), vec!["github_read", "chat_tools"]);
+        assert_eq!(ids(&resolved.unknown), vec!["future_tools"]);
+    }
+
+    #[test]
+    fn duplicates_are_dropped_and_order_is_kept() {
+        let resolved = resolve_tool_set("gitlab_read, github_read, gitlab_read, github_read");
+        assert_eq!(ids(&resolved.families), vec!["gitlab_read", "github_read"]);
+        assert!(resolved.unknown.is_empty());
+    }
+
+    #[test]
+    fn whitespace_and_empty_parts_are_ignored() {
+        let resolved = resolve_tool_set("  github_read ,, gitlab_read , ");
+        assert_eq!(ids(&resolved.families), vec!["github_read", "gitlab_read"]);
+        assert!(resolved.unknown.is_empty());
+    }
+
+    #[test]
+    fn ids_are_case_sensitive() {
+        let resolved = resolve_tool_set("GitHub_Read");
+        assert!(resolved.families.is_empty());
+        assert_eq!(ids(&resolved.unknown), vec!["GitHub_Read"]);
+    }
+}

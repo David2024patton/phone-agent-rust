@@ -19,15 +19,17 @@
 //! - `store` holds the user Pal store file (user Pals and the
 //!   active id only) and builds the full state JSON the shell
 //!   renders.
+//! - `resolve` holds the known tool family list and resolves
+//!   a Pal's stored tool set string against it (Phase 6):
+//!   "none", "all", or a comma-separated list of family ids,
+//!   with ids that do not exist yet reported as unknown.
 //!
-//! Two Phase 4 limits ride with this crate, stated plainly:
-//! tool sets are stored data only (no tool sets exist until
-//! Phase 6, so every Pal carries "none"), and strictness is
-//! stored plus computed and shown, with no loosening effect at
-//! all until Phase 7. A Pal's strictness is a floor it can
-//! raise, never a way past the ladder: a Pal carrying Full
-//! access takes effect only when the ladder itself is set to
-//! Full access.
+//! One Phase 4 limit still rides with this crate, stated
+//! plainly: strictness is stored plus computed and shown,
+//! with no loosening effect at all until Phase 7. A Pal's
+//! strictness is a floor it can raise, never a way past the
+//! ladder: a Pal carrying Full access takes effect only when
+//! the ladder itself is set to Full access.
 //!
 //! The feature sits behind the `pals_enabled` switch in
 //! pa-config (named opt-out, default on); the shell wiring
@@ -39,10 +41,12 @@
 
 mod builtins;
 mod pal;
+mod resolve;
 mod store;
 mod strictness;
 
 pub use builtins::builtins;
 pub use pal::Pal;
+pub use resolve::{known_families, resolve_tool_set, KnownFamily, ResolvedToolSet};
 pub use store::{load, save, state_json, Loaded};
 pub use strictness::{effective_strictness, valid_rung};

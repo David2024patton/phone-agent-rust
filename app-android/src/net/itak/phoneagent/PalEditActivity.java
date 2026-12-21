@@ -8,12 +8,15 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The Pal editor: one user Pal at a time. Fields are Name,
@@ -28,10 +31,18 @@ import java.util.List;
  * dialog clears both, which is how a Pal says it uses whatever
  * brain the app is set to.
  *
- * The Tool set line is not editable: tool sets arrive with the
- * tool phases (Phase 6), so the stored value stays "none" and
- * the line says so instead of offering choices that do not
- * exist yet. Strictness is a chooser over the four ladder rung
+ * The Tool set is a real picker since Phase 6: one checkbox
+ * row per tool family that exists in this build, resolved
+ * from the stored value by the core (see Pals.resolveToolSet).
+ * The stored value "all" checks every box and carries a note
+ * saying so; ids the stored value names that do not exist yet
+ * are shown in a note, kept in the saved value, and do
+ * nothing. Save rule: the editor always writes the explicit
+ * comma-joined list of checked family ids, with any unknown
+ * ids kept after them, or "none" when that list is empty.
+ * The editor never writes "all"; "all" stays a hand-writable
+ * value the resolver understands, and saving an "all" Pal
+ * writes its families out explicitly. Strictness is a chooser over the four ladder rung
  * names, with the plain note that a Pal can only raise the
  * floor and Full access needs the ladder itself at Full access.
  *
@@ -60,6 +71,9 @@ public class PalEditActivity extends Activity {
     private String brainProviderId = "";
     private String brainModelId = "";
     private int strictness = UiSettings.RUNG_CONFIRM_RISKY;
+    private final List<CheckBox> toolBoxes = new ArrayList<>();
+    private final List<String> toolBoxIds = new ArrayList<>();
+    private List<String> unknownToolIds = new ArrayList<>();
 
     private final ModelPickerSheet.Callback pickerCallback =
         new ModelPickerSheet.Callback() {
@@ -143,12 +157,45 @@ public class PalEditActivity extends Activity {
         root.addView(withGap(promptInput));
 
         root.addView(fieldLabel("Tool set"));
-        TextView toolLine = UiTheme.text(this, UiTheme.TEXT_NOTE,
-            UiTheme.COLOR_MUTED, false);
-        toolLine.setText("None. Tool sets arrive with the tool "
-            + "phases, in Phase 6, so every Pal carries \"none\" "
-            + "for now.");
-        root.addView(withGap(toolLine));
+        String storedToolSet = existing == null
+            ? Pals.TOOL_SET_NONE : orEmpty(existing.toolSet);
+        Pals.ToolSetResolution resolved =
+            Pals.resolveToolSet(storedToolSet);
+        unknownToolIds = resolved.unknown;
+        if (Pals.TOOL_SET_ALL.equals(storedToolSet.trim())) {
+            TextView allNote = UiTheme.text(this, UiTheme.TEXT_NOTE,
+                UiTheme.COLOR_MUTED, false);
+            allNote.setText("This Pal uses every tool family "
+                + "that exists, so every box below is checked.");
+            root.addView(withGap(allNote));
+        }
+        for (Map.Entry<String, String> family
+                : resolved.known.entrySet()) {
+            CheckBox box = new CheckBox(this);
+            box.setText(family.getValue());
+            box.setTextColor(UiTheme.COLOR_TEXT);
+            box.setTextSize(UiTheme.TEXT_BODY);
+            box.setChecked(resolved.families.contains(family.getKey()));
+            toolBoxes.add(box);
+            toolBoxIds.add(family.getKey());
+            root.addView(withGap(box));
+        }
+        if (resolved.known.isEmpty()) {
+            TextView noTools = UiTheme.text(this, UiTheme.TEXT_NOTE,
+                UiTheme.COLOR_MUTED, false);
+            noTools.setText("No tool families could be read "
+                + "from the core, so this list is empty for now.");
+            root.addView(withGap(noTools));
+        }
+        if (!resolved.unknown.isEmpty()) {
+            TextView unknownNote = UiTheme.text(this,
+                UiTheme.TEXT_NOTE, UiTheme.COLOR_MUTED, false);
+            unknownNote.setText("This Pal also names "
+                + String.join(", ", resolved.unknown)
+                + ", which do not exist yet. They are kept in "
+                + "the saved value and do nothing.");
+            root.addView(withGap(unknownNote));
+        }
 
         root.addView(fieldLabel("Strictness"));
         strictnessButton = UiTheme.secondaryButton(this, "");
@@ -172,6 +219,7 @@ public class PalEditActivity extends Activity {
             promptInput.setEnabled(false);
             chooseBrain.setEnabled(false);
             strictnessButton.setEnabled(false);
+            for (CheckBox box : toolBoxes) box.setEnabled(false);
         }
 
         setContentView(scroll);
@@ -244,7 +292,7 @@ public class PalEditActivity extends Activity {
         pal.modelId = brainModelId;
         pal.systemPrompt = promptInput.getText() == null
             ? "" : promptInput.getText().toString();
-        pal.toolSet = Pals.TOOL_SET_NONE;
+        pal.toolSet = toolSetToSave();
         pal.strictness = strictness;
         if (Pals.saveUserPal(this, pal)) {
             Core.nativeDiag("pals: saved Pal " + pal.id);
@@ -257,6 +305,27 @@ public class PalEditActivity extends Activity {
                 .setPositiveButton("OK", null)
                 .show();
         }
+    }
+
+    /**
+     * The tool set value a save writes. Save rule (see the
+     * class doc): the explicit comma-joined list of checked
+     * family ids, with the unknown ids the stored value named
+     * kept after them so they survive the save, or "none"
+     * when that list is empty. The editor never writes "all".
+     */
+    private String toolSetToSave() {
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < toolBoxes.size(); i++) {
+            if (toolBoxes.get(i).isChecked()) {
+                ids.add(toolBoxIds.get(i));
+            }
+        }
+        for (String id : unknownToolIds) {
+            if (!ids.contains(id)) ids.add(id);
+        }
+        return ids.isEmpty() ? Pals.TOOL_SET_NONE
+            : String.join(",", ids);
     }
 
     private TextView fieldLabel(String label) {

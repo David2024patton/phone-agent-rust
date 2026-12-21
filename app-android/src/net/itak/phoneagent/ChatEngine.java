@@ -472,9 +472,9 @@ public class ChatEngine {
      * may arrive on a background thread.
      *
      * The finish reason is derived here because the providers
-     * do not report one: on a successful remote step it is
-     * "tool_calls" when the step produced tool calls and "stop"
-     * otherwise; a local step and any failed step report "".
+     * do not report one: on a successful step it is "tool_calls"
+     * when the step produced tool calls and "stop" otherwise;
+     * a failed step reports "".
      */
     public void executeStep(final String messagesJson,
                             final int maxTokens,
@@ -486,11 +486,12 @@ public class ChatEngine {
      * executeStep with tool definitions: a non-empty toolsJson
      * (a JSON array of tool definitions) is offered to a remote
      * provider, whose request builder path carries a top-level
-     * tools array. A local provider cannot carry tool
-     * definitions at all: its engine takes one prompt and
-     * produces text only, so the tools are dropped there with a
-     * diagnostic line saying why, and the step runs as a plain
-     * generate. That is a named gap, not a silent one.
+     * tools array. A local provider carries the same definitions
+     * through its grammar path instead (generateRawWithTools):
+     * the reply is constrained to the call envelope, parsed, and
+     * reported through the same onToolCalls channel, so a step
+     * sees one shape from either brain. With no tools offered,
+     * the local step is a plain generate, as before.
      */
     public void executeStep(final String messagesJson,
                             final int maxTokens,
@@ -542,9 +543,9 @@ public class ChatEngine {
                 public void onDone(boolean ok) {
                     long durationMs =
                         (System.nanoTime() - startNs) / 1_000_000L;
-                    String calls = remote ? toolCalls[0] : "";
+                    String calls = toolCalls[0];
                     String finishReason = "";
-                    if (ok && remote) {
+                    if (ok) {
                         finishReason = calls.isEmpty()
                             ? "stop" : "tool_calls";
                     }
@@ -559,13 +560,10 @@ public class ChatEngine {
             if (remote) {
                 ((RemoteProvider) p).generateRaw(messagesJson, maxTokens,
                     toolsJson, genListener);
+            } else if (toolsJson != null && !toolsJson.isEmpty()) {
+                ((LocalProvider) p).generateRawWithTools(messagesJson,
+                    maxTokens, toolsJson, genListener);
             } else {
-                if (toolsJson != null && !toolsJson.isEmpty()) {
-                    Core.nativeDiag("step tools not carried: the "
-                        + "local provider takes one prompt and "
-                        + "produces text only, so tool definitions "
-                        + "cannot be offered on this path");
-                }
                 ((LocalProvider) p).generateRaw(messagesJson, maxTokens,
                     genListener);
             }

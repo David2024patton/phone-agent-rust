@@ -12,8 +12,9 @@ import org.json.JSONObject;
  * The GitLab connector screen, the GithubActivity pair
  * copied to GitLab. Signed out, it says in plain words what
  * connecting does, names the scopes read_api and read_user
- * in plain words, carries the honesty line in the GitHub
- * shape, shows the base address (a shell preference seeded
+ * once in plain words together with the honesty note (both
+ * scopes are read-only at GitLab's side and this app builds
+ * no writing tools), shows the base address (a shell preference seeded
  * from the config value gitlab_base_url, editable here so a
  * self-hosted GitLab works), and offers Connect, which opens
  * GitlabSignInSheet. Signed in, it shows the account login,
@@ -42,13 +43,6 @@ public class GitlabActivity extends ForgeBaseActivity {
     public static final String CONFIG_BASE_KEY = "gitlab_base_url";
     public static final String DEFAULT_BASE = "https://gitlab.com";
 
-    public static final String HONESTY_LINE =
-        "GitLab's read_api scope reads the account's data and "
-            + "read_user reads the account profile. Both scopes "
-            + "are read-only at GitLab's side. This app builds "
-            + "no writing tools, and writing stays locked until "
-            + "the approvals stage.";
-
     public static final String INTRO_TEXT =
         "Connecting signs this phone in to your GitLab "
             + "account. The app can then read your projects, "
@@ -61,10 +55,13 @@ public class GitlabActivity extends ForgeBaseActivity {
     public static final String SCOPES_TEXT =
         "Scopes requested, in plain words: read_api means the "
             + "app can read your projects and their data "
-            + "through the API. read_user means the app can "
+            + "through the API, and read_user means the app can "
             + "read your account name and profile, so it can "
             + "show which account is connected. No other "
-            + "scopes are requested.";
+            + "scopes are requested. Both scopes are read-only "
+            + "at GitLab's side. This app builds no writing "
+            + "tools, and writing stays locked until the "
+            + "approvals stage.";
 
     public static final String DISCONNECT_NOTE =
         "Disconnecting deletes the copy of the sign-in stored "
@@ -150,7 +147,6 @@ public class GitlabActivity extends ForgeBaseActivity {
     private void buildSignedOut() {
         content.addView(bodyText(INTRO_TEXT));
         content.addView(bodyText(SCOPES_TEXT));
-        content.addView(bodyText(HONESTY_LINE));
         content.addView(bodyText(
             "Base address. Leave this as gitlab.com, or change "
                 + "it to your own GitLab instance."));

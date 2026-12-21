@@ -1,0 +1,109 @@
+//! Plain values the shell passes in for the chat tools.
+//!
+//! This crate is transport free and config free: it never reads
+//! 01-config itself. The shell reads the named settings there
+//! and hands this struct in, so the defaults here mirror the
+//! 01-config defaults for the same values.
+
+use std::collections::HashMap;
+
+use crate::contract::{class_default_on, TOOL_SPECS};
+
+/// The settings the chat tools run under.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct ToolsConfig {
+    /// Master switch for the whole family.
+    pub master_enabled: bool,
+    /// Per tool toggles by tool name. A tool with no entry
+    /// falls back to its class default.
+    pub enabled: HashMap<String, bool>,
+    /// Host allowlist for network reads. Empty means any public
+    /// host. An entry matches itself or any subdomain of it.
+    pub allowed_hosts: Vec<String>,
+    /// Maximum redirect hops a fetch may follow.
+    pub max_redirects: u32,
+    /// Timeout for one network fetch, in milliseconds.
+    pub timeout_ms: u64,
+    /// Cap on a fetched body, in bytes.
+    pub max_bytes: u32,
+    /// The search door: the endpoint web_search queries. The
+    /// query string the model supplied is the only thing sent.
+    pub search_endpoint: String,
+    /// Cap on search results returned to the model.
+    pub search_max_results: u32,
+    /// True when location answers are rounded coarse (one
+    /// decimal place, about 11 km) instead of two.
+    pub location_coarse: bool,
+}
+
+impl ToolsConfig {
+    /// Whether one tool may run: its own toggle when it has
+    /// one, otherwise its class default.
+    pub fn enabled(&self, name: &str) -> bool {
+        if let Some(value) = self.enabled.get(name) {
+            return *value;
+        }
+        match crate::contract::spec_for(name) {
+            Some(spec) => class_default_on(spec.class),
+            None => false,
+        }
+    }
+}
+
+impl Default for ToolsConfig {
+    fn default() -> Self {
+        let mut enabled = HashMap::new();
+        for spec in TOOL_SPECS {
+            enabled.insert(spec.name.to_string(), class_default_on(spec.class));
+        }
+        Self {
+            master_enabled: true,
+            enabled,
+            allowed_hosts: Vec::new(),
+            max_redirects: 5,
+            timeout_ms: 15_000,
+            max_bytes: 524_288,
+            search_endpoint: "https://html.duckduckgo.com/html/".to_string(),
+            search_max_results: 5,
+            location_coarse: true,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_match_class_toggles() {
+        let config = ToolsConfig::default();
+        assert!(config.master_enabled);
+        assert!(config.enabled("calculate"));
+        assert!(config.enabled("read_url"));
+        assert!(config.enabled("web_search"));
+        assert!(config.enabled("draft_email"));
+        assert!(config.enabled("get_time"));
+        assert!(!config.enabled("set_alarm"));
+        assert!(!config.enabled("set_reminder"));
+        assert!(!config.enabled("open_app"));
+        assert!(!config.enabled("get_location"));
+        assert!(!config.enabled("unknown_tool"));
+    }
+
+    #[test]
+    fn explicit_toggle_beats_class_default() {
+        let mut config = ToolsConfig::default();
+        config.enabled.insert("set_alarm".to_string(), true);
+        config.enabled.insert("calculate".to_string(), false);
+        assert!(config.enabled("set_alarm"));
+        assert!(!config.enabled("calculate"));
+    }
+
+    #[test]
+    fn missing_toggle_falls_back_to_class_default() {
+        let mut config = ToolsConfig::default();
+        config.enabled.clear();
+        assert!(config.enabled("calculate"));
+        assert!(!config.enabled("get_location"));
+    }
+}

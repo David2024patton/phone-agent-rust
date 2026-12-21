@@ -1,5 +1,70 @@
 # CHANGELOG
 
+## 0.18.0 (build 26) - 2026-12-20
+- Tools are here (Phase 6). In a code run, the assistant
+  can now use twelve tools, each with its own switch in
+  Settings, under Chat tools: calculate, the date and
+  time, reading a web page, showing a small piece of HTML
+  safely, web search, drafting an email, drafting a text
+  message, the phone's time, setting an alarm, setting a
+  reminder, opening an app or link, and approximate
+  location. Plain chat still carries no tools at all; the
+  tools ride agent runs only.
+- Draft, never send. The email and text tools open the
+  phone's own apps with the words filled in; nothing is
+  sent until you send it. Alarms and reminders open the
+  clock and calendar apps for you to check and save. The
+  tools that change something on the phone (alarm,
+  reminder, open app) and the location tool ship OFF.
+  Until the approvals stage (Phase 7) lands, turning one
+  on means the app asks you first, every time, through
+  one standard prompt: Allow once, or Not now.
+- Web reading is guarded. The page reader checks where a
+  link really goes before fetching: private addresses,
+  your home network range, the tailnet range, and
+  localhost are refused, and every redirect is checked
+  again the same way. Search runs through a free door
+  that needs no key. If the assistant builds a search or
+  a link out of something it remembers instead of words
+  you just typed, it asks first, because the fetch itself
+  would give the words away.
+- Every tool call shows its card in the chat: what went
+  in, what came back, and its proof state (Executed,
+  Draft opened not sent, Refused, You said no, Error).
+  Tap a card for the full record. That record is also the
+  ledger of everything the tools have done.
+- On the phone's own brain, tool calls are constrained
+  by a grammar, so a small model answers with either a
+  well-formed call or plain words. A broken call is
+  refused with its reason in diagnostics and never runs.
+- Pals can now really use tool sets. A Pal's tool set
+  picks from the families that exist (chat tools and the
+  six connectors); the editor shows them as checkboxes,
+  and a Pal naming a family that does not exist yet says
+  so instead of pretending.
+- GitLab sign-in works now. The AlphaAide app is
+  registered at GitLab and its public client ID ships in
+  the app, so the sign-in sheet shows its code like
+  GitHub's does. One fix rode along: the address the app
+  asks GitLab for a code was wrong in 0.17.0 (GitLab's
+  real door is shaped differently), and GitLab answered
+  the old one with a plain not-found. The corrected flow
+  is proven live against gitlab.com: a real code came
+  back and was left to expire unused. The GitLab screen
+  also stops explaining its two read scopes twice.
+- New logo: the app icon is now David's own artwork, the
+  triangular armored A, on the launcher and everywhere
+  the app shows its own icon.
+- The chat screen loses its top title bar (the system bar
+  that repeated the app name). The toolbar under it, with
+  the model name, Thinking, workspace, GitHub, and the
+  menu, is unchanged.
+- Still owed, in plain words: the supervised on-phone
+  proof with David present (ask for a drafted email, an
+  alarm, and a web search in one conversation and watch
+  the cards) has not happened yet. It is step 7 of the
+  tools stage and it needs his phone and his eyes.
+
 ## 0.17.0 (build 25) - 2026-12-20
 - Connect to all the other forges (David's order on the
   GitHub alternatives list he shared). Settings, under

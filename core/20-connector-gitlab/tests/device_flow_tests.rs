@@ -24,7 +24,7 @@ fn endpoint_builders_come_from_the_instance_base() {
     );
     assert_eq!(
         device_code_url("https://gitlab.com"),
-        "https://gitlab.com/oauth/device/code"
+        "https://gitlab.com/oauth/authorize_device"
     );
     assert_eq!(
         token_url("https://gitlab.com"),

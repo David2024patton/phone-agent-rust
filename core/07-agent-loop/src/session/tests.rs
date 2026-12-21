@@ -5,9 +5,11 @@
 //! sequence the shell would see.
 
 use super::*;
-use crate::registry::{ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
+use crate::registry::{ToolClass, ToolInfo, ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
 use pa_config::ContextCaps;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 fn local_caps() -> ContextCaps {
     ContextCaps {
@@ -248,10 +250,7 @@ impl ToolRegistry for EchoRegistry {
             Value::String(s) => s.clone(),
             other => other.to_string(),
         };
-        ToolOutcome {
-            text: format!("{name} answered with {args_text}"),
-            is_error: false,
-        }
+        ToolOutcome::ok(format!("{name} answered with {args_text}"))
     }
 }
 
@@ -262,10 +261,7 @@ struct NotConnectedRegistry;
 
 impl ToolRegistry for NotConnectedRegistry {
     fn lookup(&self, _name: &str, _arguments: &Value) -> ToolOutcome {
-        ToolOutcome {
-            text: "GitHub is not connected yet.".to_owned(),
-            is_error: true,
-        }
+        ToolOutcome::error("GitHub is not connected yet.")
     }
 }
 
@@ -876,4 +872,328 @@ fn commands_in_terminal_states_answer_state() {
     let d = command(&mut s, "pause");
     assert_eq!(d["action"], "state");
     assert!(d["error"].as_str().unwrap().contains("done"));
+}
+
+// -- Phase 6: validation, the ask policy, the ledger -----
+
+/// A counting fake registry for the Phase 6 gate: four
+/// tools with schemas and classes, and a lookup counter
+/// the tests read to prove what never ran.
+struct CountingRegistry {
+    lookups: Arc<AtomicUsize>,
+}
+
+impl CountingRegistry {
+    fn new() -> (CountingRegistry, Arc<AtomicUsize>) {
+        let lookups = Arc::new(AtomicUsize::new(0));
+        (
+            CountingRegistry {
+                lookups: lookups.clone(),
+            },
+            lookups,
+        )
+    }
+}
+
+impl ToolRegistry for CountingRegistry {
+    fn lookup(&self, name: &str, _arguments: &Value) -> ToolOutcome {
+        self.lookups.fetch_add(1, Ordering::SeqCst);
+        ToolOutcome::ok(format!("{name} ran"))
+    }
+
+    fn tool_schemas(&self) -> Value {
+        serde_json::json!([
+            {
+                "type": "function",
+                "function": {
+                    "name": "needs_ask",
+                    "parameters": { "type": "object", "properties": {} },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "locate",
+                    "parameters": { "type": "object", "properties": {} },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "fetch",
+                    "parameters": {
+                        "type": "object",
+                        "required": ["url", "source"],
+                        "properties": {
+                            "url": { "type": "string" },
+                            "source": {
+                                "type": "string",
+                                "enum": ["user_words", "context"],
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "calc",
+                    "parameters": {
+                        "type": "object",
+                        "properties": { "expr": { "type": "string" } },
+                    },
+                },
+            },
+        ])
+    }
+
+    fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        let class = match name {
+            "needs_ask" => ToolClass::WorldActing,
+            "locate" => ToolClass::Sensitive,
+            "fetch" => ToolClass::NetworkRead,
+            "calc" => ToolClass::ReadOnly,
+            _ => return None,
+        };
+        Some(ToolInfo {
+            family: "gate".to_owned(),
+            class,
+        })
+    }
+}
+
+/// Begin a session at an approval rung with the counting
+/// registry installed.
+fn begin_counting(rung: u32) -> (AgentSession, Arc<AtomicUsize>) {
+    let settings = settings();
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    ))
+    .unwrap();
+    v["approval_rung"] = serde_json::json!(rung);
+    let (mut s, _) = AgentSession::begin(&v.to_string(), &settings);
+    let (registry, lookups) = CountingRegistry::new();
+    s.set_registry(Box::new(registry));
+    (s, lookups)
+}
+
+fn decision(session: &mut AgentSession, allow: bool) -> Value {
+    parse(&session.command(
+        &serde_json::json!({ "command": "tool_ask_decision", "allow": allow }).to_string(),
+    ))
+}
+
+fn tool_message_for<'a>(action: &'a Value, id: &str) -> &'a Value {
+    action["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["role"] == "tool" && m["tool_call_id"] == id)
+        .expect("tool message for the call")
+}
+
+#[test]
+fn malformed_tool_calls_are_refused_and_never_run() {
+    let (mut s, lookups) = begin_counting(0);
+    // The scripted bad model: five malformed calls, one
+    // per step. Each must be refused before it runs.
+    let cases: Vec<(Value, &str)> = vec![
+        (call("c1", "nope", "{}"), "unknown tool nope"),
+        (
+            call("c2", "calc", "not json {"),
+            "the arguments were not valid JSON",
+        ),
+        (
+            call("c3", "fetch", "{\"source\":\"user_words\"}"),
+            "the required field \"url\" is missing",
+        ),
+        (
+            call("c4", "fetch", "{\"url\":42,\"source\":\"user_words\"}"),
+            "must be a string",
+        ),
+        (
+            call(
+                "c5",
+                "fetch",
+                "{\"url\":\"https://example.com\",\"source\":\"telepathy\"}",
+            ),
+            "must be one of",
+        ),
+    ];
+    for (bad_call, expect) in cases {
+        let id = bad_call["id"].as_str().unwrap().to_owned();
+        let mut script = Script::new(vec![tool_outcome(vec![bad_call])]);
+        let d = script.report(&mut s);
+        assert_eq!(d["action"], "call_model", "case {id}");
+        assert_eq!(
+            lookups.load(Ordering::SeqCst),
+            0,
+            "the refused call {id} must never reach the registry"
+        );
+        // The ledger event carries the refusal and its proof.
+        let events = d["tool_events"].as_array().unwrap();
+        assert_eq!(events.len(), 1, "case {id}");
+        assert_eq!(events[0]["proof"], "refused", "case {id}");
+        assert_eq!(events[0]["is_error"], true, "case {id}");
+        assert!(
+            events[0]["result"].as_str().unwrap().contains(expect),
+            "case {id}: {}",
+            events[0]["result"]
+        );
+        // The refusal is the tool message the model reads.
+        let message = tool_message_for(&d, &id);
+        assert!(
+            message["content"].as_str().unwrap().contains(expect),
+            "case {id}"
+        );
+        // And the trail names the refusal.
+        assert!(
+            trail_text(&d).contains("tool call refused before it ran"),
+            "case {id}"
+        );
+    }
+}
+
+#[test]
+fn location_asks_at_every_rung_and_allow_and_deny_are_honest() {
+    for rung in 0..=3 {
+        // Allow: the call parks, then runs on the answer.
+        let (mut s, lookups) = begin_counting(rung);
+        let mut script = Script::new(vec![tool_outcome(vec![call("c1", "locate", "{}")])]);
+        let d = script.report(&mut s);
+        assert_eq!(d["action"], "await_tool_approval", "rung {rung}");
+        assert_eq!(d["tool"], "locate", "rung {rung}");
+        assert_eq!(d["class"], "sensitive", "rung {rung}");
+        assert_eq!(d["state"], "waiting_approval", "rung {rung}");
+        assert_eq!(lookups.load(Ordering::SeqCst), 0, "rung {rung}");
+        assert!(
+            trail_text(&d).contains("tool call locate is waiting for the user's answer"),
+            "rung {rung}"
+        );
+        let d = decision(&mut s, true);
+        assert_eq!(d["action"], "call_model", "rung {rung}");
+        assert_eq!(lookups.load(Ordering::SeqCst), 1, "rung {rung}");
+        assert_eq!(d["tool_events"][0]["proof"], "executed", "rung {rung}");
+        assert_eq!(d["tool_events"][0]["is_error"], false, "rung {rung}");
+
+        // Deny: the call never runs and the ledger says so.
+        let (mut s, lookups) = begin_counting(rung);
+        let mut script = Script::new(vec![tool_outcome(vec![call("c1", "locate", "{}")])]);
+        let d = script.report(&mut s);
+        assert_eq!(d["action"], "await_tool_approval", "rung {rung}");
+        let d = decision(&mut s, false);
+        assert_eq!(d["action"], "call_model", "rung {rung}");
+        assert_eq!(lookups.load(Ordering::SeqCst), 0, "rung {rung}");
+        assert_eq!(d["tool_events"][0]["proof"], "denied", "rung {rung}");
+        assert_eq!(
+            d["tool_events"][0]["result"], "The user said no to this call, so it did not run.",
+            "rung {rung}"
+        );
+        let message = tool_message_for(&d, "c1");
+        assert_eq!(
+            message["content"], "The user said no to this call, so it did not run.",
+            "rung {rung}"
+        );
+    }
+}
+
+#[test]
+fn world_acting_asks_even_at_the_top_rung() {
+    let (mut s, lookups) = begin_counting(3);
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "needs_ask", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "await_tool_approval");
+    assert_eq!(d["tool"], "needs_ask");
+    assert_eq!(d["class"], "world_acting");
+    assert!(d["reason"]
+        .as_str()
+        .unwrap()
+        .contains("anything that changes the phone asks through the prompt"));
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn network_read_from_context_asks_but_user_words_runs() {
+    // Built from context: parks, because the fetch itself
+    // is the leak.
+    let (mut s, lookups) = begin_counting(0);
+    let mut script = Script::new(vec![tool_outcome(vec![call(
+        "c1",
+        "fetch",
+        "{\"url\":\"https://example.com\",\"source\":\"context\"}",
+    )])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "await_tool_approval");
+    assert_eq!(d["tool"], "fetch");
+    assert_eq!(d["class"], "network_read");
+    assert_eq!(d["arguments"]["source"], "context");
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+
+    // From the user's own words: runs without parking.
+    let (mut s, lookups) = begin_counting(0);
+    let mut script = Script::new(vec![tool_outcome(vec![call(
+        "c1",
+        "fetch",
+        "{\"url\":\"https://example.com\",\"source\":\"user_words\"}",
+    )])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 1);
+    assert_eq!(d["tool_events"][0]["proof"], "executed");
+}
+
+#[test]
+fn decision_with_no_ask_waiting_changes_nothing() {
+    let (mut s, lookups) = begin_counting(0);
+    let d = decision(&mut s, true);
+    assert_eq!(d["action"], "state");
+    assert!(d["error"]
+        .as_str()
+        .unwrap()
+        .contains("not waiting for a tool approval"));
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn chat_only_loads_zero_tool_schemas() {
+    // A plain chat session: no families in begin, the
+    // empty registry installed by default.
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "just chatting" }]),
+    );
+    // The assembly seam: no part is a tool family, and
+    // the tool-schema token total is zero.
+    let assembly = s.last_assembly().expect("assembly report");
+    let standing = [
+        "identity",
+        "environment",
+        "skills_index",
+        "memory_recall",
+        "perception",
+    ];
+    let tool_parts: Vec<&Value> = assembly["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| !standing.contains(&p["name"].as_str().unwrap()))
+        .collect();
+    assert!(tool_parts.is_empty(), "{tool_parts:?}");
+    let tool_schema_tokens: u64 = tool_parts
+        .iter()
+        .map(|p| p["loaded"].as_u64().unwrap())
+        .sum();
+    assert_eq!(tool_schema_tokens, 0);
+    // The empty registry offers zero schemas itself.
+    assert_eq!(EmptyRegistry.tool_schemas(), serde_json::json!([]));
+    // And a tool call still resolves to the honest
+    // no-tools text.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let message = tool_message_for(&d, "c1");
+    assert_eq!(message["content"], NO_TOOLS_TEXT);
 }

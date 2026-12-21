@@ -9,11 +9,15 @@ import android.widget.TextView;
 
 import net.itak.phoneagent.runui.RunUi;
 import net.itak.phoneagent.runui.ThoughtsRow;
+import net.itak.phoneagent.runui.ToolCard;
 import net.itak.phoneagent.runui.VerificationCard;
 import net.itak.phoneagent.runui.WorkSummaryCard;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Static builders that render one RunStore record into chat
@@ -90,28 +94,62 @@ public final class RunRender {
     }
 
     /** Tool rows from a record: grouped counts when the record
-     *  carries groups, else one row per tool event. */
+     *  carries groups, else one card per tool event. The full
+     *  events stay on the record either way, so a folded group
+     *  card is handed the events it covers. */
     public static View toolRows(Context ctx, JSONObject record) {
         if (record == null) return new LinearLayout(ctx);
         JSONArray groups = record.optJSONArray("groups");
+        JSONArray events = record.optJSONArray("toolEvents");
         if (groups != null && groups.length() > 0) {
-            return toolRows(ctx, groups, null);
+            return toolRows(ctx, groups, events);
         }
-        return toolRows(ctx, null, record.optJSONArray("toolEvents"));
+        return toolRows(ctx, null, events);
     }
 
     /** Tool rows from groups ({name, count}) or events
-     *  ({name, arguments, result}); groups win when both exist. */
+     *  ({name, arguments, result, is_error, proof}); groups win
+     *  when both exist. Every row is a ToolCard, so live events
+     *  and restored records render identically. The plain tool
+     *  titles are read once per render from the tool settings;
+     *  when that read fails the cards fall back to raw names. */
     public static View toolRows(Context ctx, JSONArray groups,
                                   JSONArray events) {
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
+        Map<String, String> titles = toolTitles(ctx);
         if (groups != null && groups.length() > 0) {
+            // Groups fold consecutive calls in event order, so
+            // each group covers the next events of its name.
+            int cursor = 0;
             for (int i = 0; i < groups.length(); i++) {
                 JSONObject g = groups.optJSONObject(i);
                 if (g == null) continue;
-                col.addView(toolLine(ctx,
-                    g.optString("name", "") + " \u00D7" + g.optInt("count", 0)));
+                String name = g.optString("name", "");
+                int count = g.optInt("count", 0);
+                JSONArray mine = new JSONArray();
+                while (events != null && cursor < events.length()
+                        && mine.length() < count) {
+                    JSONObject e = events.optJSONObject(cursor);
+                    if (e == null
+                            || !name.equals(e.optString("name", ""))) {
+                        break;
+                    }
+                    mine.put(e);
+                    cursor++;
+                }
+                View card;
+                if (count > 1) {
+                    card = ToolCard.fromGroup(ctx, name, count, mine, titles);
+                } else if (mine.length() == 1) {
+                    card = ToolCard.fromEvent(ctx, mine.optJSONObject(0),
+                        titles);
+                } else {
+                    card = ToolCard.fromGroup(ctx, name,
+                        Math.max(count, 1), mine, titles);
+                }
+                card.setLayoutParams(RunUi.belowGap(ctx));
+                col.addView(card);
             }
             return col;
         }
@@ -119,27 +157,39 @@ public final class RunRender {
             for (int i = 0; i < events.length(); i++) {
                 JSONObject e = events.optJSONObject(i);
                 if (e == null) continue;
-                String name = e.optString("name", "");
-                String result = e.optString("result", "");
-                col.addView(toolLine(ctx,
-                    result.isEmpty() ? name : name + " \u00B7 " + result));
+                View card = ToolCard.fromEvent(ctx, e, titles);
+                card.setLayoutParams(RunUi.belowGap(ctx));
+                col.addView(card);
             }
         }
         return col;
     }
 
-    private static View toolLine(Context ctx, String text) {
-        LinearLayout card = RunUi.card(ctx);
-        TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_TEXT, false);
-        t.setText(text);
-        card.addView(t);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = UiTheme.dp(ctx, UiTheme.GAP);
-        card.setLayoutParams(lp);
-        return card;
+    /** The tool name to plain title map from the tool settings
+     *  JSON, built once per render. Any failure (the native
+     *  call, the parse, a missing tools array) leaves the map
+     *  empty, and the cards fall back to the raw tool names. */
+    private static Map<String, String> toolTitles(Context ctx) {
+        Map<String, String> titles = new HashMap<String, String>();
+        try {
+            String json = Core.nativeToolSettingsJson();
+            if (json == null || json.isEmpty()) return titles;
+            JSONArray tools = new JSONObject(json).optJSONArray("tools");
+            if (tools == null) return titles;
+            for (int i = 0; i < tools.length(); i++) {
+                JSONObject t = tools.optJSONObject(i);
+                if (t == null) continue;
+                String name = t.optString("name", "");
+                String title = t.optString("title", "");
+                if (!name.isEmpty() && !title.isEmpty()) {
+                    titles.put(name, title);
+                }
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("run render: tool titles read failed ("
+                + t.getClass().getSimpleName() + ")");
+        }
+        return titles;
     }
 
     /**

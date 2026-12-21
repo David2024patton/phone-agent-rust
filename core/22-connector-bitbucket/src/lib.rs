@@ -32,7 +32,7 @@ mod read_tools;
 mod tools;
 
 pub use auth::basic_authorization;
-pub use contract::{AuthState, BitbucketConnector, Connector, HealthReport};
+pub use contract::{AuthState, BitbucketConnector, Connector, HealthReport, TOOL_FAMILY};
 pub use health::check_health;
 pub use http::Http;
 pub use read_tools::run_read_tool;

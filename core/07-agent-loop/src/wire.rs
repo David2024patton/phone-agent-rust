@@ -32,6 +32,10 @@ pub struct BeginInput {
     pub perception_tokens: u64,
     /// The plan needs no separate approval.
     pub plan_auto_approved: bool,
+    /// The approval rung in force (Phase 7 owns the
+    /// ladder; Phase 6 stores it and hands it to the ask
+    /// policy). Absent in the call means rung 0.
+    pub approval_rung: u32,
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -87,6 +91,7 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         memory_recall_tokens: u64_field(&v, "memory_recall_tokens"),
         perception_tokens: u64_field(&v, "perception_tokens"),
         plan_auto_approved: bool_field(&v, "plan_auto_approved"),
+        approval_rung: u64_field(&v, "approval_rung") as u32,
     })
 }
 
@@ -221,11 +226,15 @@ pub fn parse_compaction_outcome(json: &str) -> Option<CompactionOutcome> {
 /// The parsed command call.
 #[derive(Debug, Clone)]
 pub struct Command {
-    /// "pause", "resume", "stop", "approve_plan", or
-    /// "reject_plan".
+    /// "pause", "resume", "stop", "approve_plan",
+    /// "reject_plan", or "tool_ask_decision".
     pub name: String,
     /// A plain-words note riding with the command, or "".
     pub note: String,
+    /// The user's answer to a tool ask: true allows the
+    /// parked call, false denies it. Only read by the
+    /// "tool_ask_decision" command; absent means false.
+    pub allow: bool,
 }
 
 /// Parse one command. `None` on bad JSON.
@@ -234,6 +243,7 @@ pub fn parse_command(json: &str) -> Option<Command> {
     Some(Command {
         name: str_field(&v, "command"),
         note: str_field(&v, "note"),
+        allow: bool_field(&v, "allow"),
     })
 }
 
@@ -311,5 +321,23 @@ mod tests {
         let cmd = parse_command(r#"{"command":"stop","note":"enough"}"#).unwrap();
         assert_eq!(cmd.name, "stop");
         assert_eq!(cmd.note, "enough");
+        assert!(!cmd.allow);
+    }
+
+    #[test]
+    fn begin_parses_approval_rung_with_zero_default() {
+        let b = parse_begin(r#"{"approval_rung":3}"#).unwrap();
+        assert_eq!(b.approval_rung, 3);
+        let b = parse_begin("{}").unwrap();
+        assert_eq!(b.approval_rung, 0);
+    }
+
+    #[test]
+    fn tool_ask_decision_parses_allow_with_false_default() {
+        let cmd = parse_command(r#"{"command":"tool_ask_decision","allow":true}"#).unwrap();
+        assert_eq!(cmd.name, "tool_ask_decision");
+        assert!(cmd.allow);
+        let cmd = parse_command(r#"{"command":"tool_ask_decision"}"#).unwrap();
+        assert!(!cmd.allow);
     }
 }

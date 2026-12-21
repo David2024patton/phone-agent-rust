@@ -172,6 +172,75 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(
     }
 }
 
+/// `nativeGenerateWithGrammar(byte[] userUtf8, int maxTokens,
+/// String grammar)`: run one chat turn constrained by a GBNF
+/// grammar, mirroring `nativeGenerate` call for call. An empty
+/// grammar string means no constraint. Streamed pieces pass
+/// through one `ThinkFilter` for the whole call; each visible
+/// chunk goes to Java as raw bytes, the filter tail is flushed
+/// at the end, and whether the model thought is recorded for
+/// `nativeLastGenerateThought`.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeGenerateWithGrammar(
+    mut env: JNIEnv,
+    obj: JObject,
+    user_utf8: JByteArray,
+    max_tokens: jint,
+    grammar: JString,
+) -> jboolean {
+    let Ok(user_bytes) = env.convert_byte_array(&user_utf8) else {
+        return JNI_FALSE;
+    };
+    let grammar_text = jstring_to_string(&mut env, &grammar);
+    let grammar = if grammar_text.is_empty() {
+        None
+    } else {
+        Some(grammar_text.as_str())
+    };
+    let mut settings = state::settings_or_default();
+    // A per-thread system prompt (a Pal's prompt, Phase 4)
+    // overrides the configured one for this call only; the
+    // stored settings are never rewritten.
+    let prompt_override = state::SYSTEM_PROMPT.get();
+    if !prompt_override.is_empty() {
+        settings.system_prompt = prompt_override;
+    }
+    let mut slot = state::SESSION.lock();
+    let Some(session) = slot.as_mut() else {
+        return JNI_FALSE;
+    };
+    // Raw handles for the token callback. The generate runs
+    // entirely on this thread, so both stay valid throughout,
+    // exactly as the C bridge's `env` and `self` did.
+    let env_ptr = env.get_native_interface();
+    let obj_raw = obj.as_raw();
+    let step = |text: &str| state::set_step(text);
+    let mut filter = ThinkFilter::new();
+    let mut on_piece = |piece: &[u8]| {
+        let visible = filter.feed(piece);
+        // SAFETY: `env_ptr` and `obj_raw` are this call's own
+        // env and object, used only on this thread (see above).
+        unsafe { emit_token_bytes(env_ptr, obj_raw, &visible) };
+    };
+    let ok = session.generate_with_grammar(
+        &user_bytes,
+        max_tokens.max(0) as u32,
+        &settings,
+        grammar,
+        &step,
+        &mut on_piece,
+    );
+    let tail = filter.flush();
+    // SAFETY: same handles, same thread, still inside the call.
+    unsafe { emit_token_bytes(env_ptr, obj_raw, &tail) };
+    state::set_last_thought(filter.ever_thought());
+    if ok {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
 /// `nativeSetSystemPrompt(String prompt)`: store the open
 /// thread's system prompt as the override the next
 /// `nativeGenerate` call applies over the configured

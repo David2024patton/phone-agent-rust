@@ -40,7 +40,9 @@ mod read_tools;
 mod tools;
 
 pub use auth::{basic_authorization_header, pat_authorization_header, BASIC_USER};
-pub use contract::{effective_base, AuthState, AzureDevOpsConnector, Connector, HealthReport};
+pub use contract::{
+    effective_base, AuthState, AzureDevOpsConnector, Connector, HealthReport, TOOL_FAMILY,
+};
 pub use health::check_health;
 pub use http::Http;
 pub use read_tools::run_read_tool;

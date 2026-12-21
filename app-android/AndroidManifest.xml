@@ -7,6 +7,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Coarse location only, for the chat tools' get_location
+         read (Phase 6): the ToolHost reads the last known
+         approximate location and never requests the permission
+         itself; the human grants it in system settings. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Cleartext is permitted at the platform level only so the
          provider doors the plan sanctions can be reached at all
          (localhost and tailnet addresses, HARNESS-PLAN Phase 1
@@ -44,7 +49,8 @@
         </activity>
         <activity
             android:name=".MainActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
@@ -55,6 +61,10 @@
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ModelsProvidersActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ToolsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity

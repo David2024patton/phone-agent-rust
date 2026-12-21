@@ -32,7 +32,7 @@ mod http;
 mod read_tools;
 mod tools;
 
-pub use contract::{AuthState, Connector, GitlabConnector, HealthReport};
+pub use contract::{AuthState, Connector, GitlabConnector, HealthReport, TOOL_FAMILY};
 pub use device_flow::{
     api_base, build_device_code_request, build_poll_request, device_code_url,
     parse_device_code_response, parse_poll_response, token_url, DeviceCodeGrant, PollClock,
