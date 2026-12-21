@@ -9,6 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import net.itak.phoneagent.runui.CaptureThumb;
 import net.itak.phoneagent.runui.ToolCard;
 
 import org.json.JSONArray;
@@ -66,6 +67,12 @@ public final class ToolRecordSheet {
                     UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
                 approvalView.setText(approvalLine);
                 root.addView(approvalView, gapLp(act));
+            }
+
+            String resultText = event.optString("result", "");
+            if (!resultText.isEmpty()) {
+                View thumb = CaptureThumb.build(act, resultText);
+                if (thumb != null) root.addView(thumb);
             }
 
             root.addView(sectionLabel(act, "Input"), gapLp(act));

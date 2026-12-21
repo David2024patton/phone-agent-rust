@@ -638,6 +638,40 @@ and watchdog) are 0.22.0. Step 7, the supervised on-phone
 proof, is David's, on his phone, with Lulu present. Full
 record: docs/DRIFT-0.21.0.md.
 
+Status (0.22.0, 2026-12-21): steps 4 to 6 shipped. The
+action executors live in 10-actions, one module per gesture
+(target resolver, tap, long press, scroll, swipe, type,
+launch app, system buttons), all classed world-acting, so
+every call passes the Phase 7 ladder and the Jarvis caps,
+and every executor re-judges the foreground against the
+BLOCKED floor before it acts. Every action is verified by
+UI change detection over the before and after snapshots,
+and post-action analysis names what appeared and what is
+gone; a tap whose target moved is reported as no change,
+never retried blindly. The virtual display session lives
+in 11-virtual-display: lifecycle policy in Rust, Shizuku
+transport through the shim in the shell, the capsule
+viewer with takeover, and pairing, reboot loss, and the
+re-pairing prompt as planned states with diagnostics. The
+guards shipped with them: battery floor and heat pause as
+named settings, a background work switch (off by default),
+and the emergency stop in three forms that share one latch
+in the core: a persistent notification action while the
+hands are armed, a volume-down long press in the screen
+reading service, and the watchdog with named triggers
+(loop ceiling, repeated failed verification, battery
+floor). The phase gate ran: the Phase 7 call-graph audit
+was re-run over the new executors and the Shizuku
+transport; method and verdict are in docs/DRIFT-0.22.0.md.
+Two findings from the emulator proof are recorded there
+too: the tap test caught the accessibility service serving
+a stale tree until it subscribed to window content change
+events (fixed in this build), and the free Kilo model
+declined every action and capture tool call it was
+offered, so the live agent-run proof of the hands rides
+with step 7. Step 7 stays David's, on his phone, with
+Lulu present.
+
 Unlocks: skills and memory stop being theory (Phases 9 and 10),
 because the agent can now go places worth remembering.
 
@@ -1329,6 +1363,20 @@ guide carries them as an autopsy report, not as a citation.
   (B), the multimodal_enabled settings switch (C), and
   agent runs feeding the hero emblem at the run level
   (D). Full record: docs/DRIFT-0.21.0.md.
+- Phase 8 part two landed in 0.22.0: the action executors
+  (step 4), the virtual display session over Shizuku
+  (step 5), and the guards with the emergency stop and
+  watchdog (step 6). The phase gate re-ran the Phase 7
+  call-graph audit over the new executors and the Shizuku
+  transport; no path around the ladder or the BLOCKED
+  floor was found. The release also closed both carried
+  items as far as the emulator allows: capture thumbnails
+  render inside the run's tool cards (A; the live capture
+  waits on a model that will call the tool), and the
+  per-chat model restore sequence owed since 0.21.0 was
+  captured end to end (B). Step 7, the supervised
+  on-phone proof, is David's. Full record:
+  docs/DRIFT-0.22.0.md.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

@@ -1,10 +1,14 @@
 package net.itak.phoneagent;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Build;
+import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -18,6 +22,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * AlphaAide's eyes: the accessibility service that reads the
@@ -388,6 +395,404 @@ public class PerceptionService extends AccessibilityService {
         }
         out.put("children", children);
         return out;
+    }
+
+    // ---- Hands: gestures, node actions, system buttons ------
+    //
+    // Phase 8 part two: the service performs, the Rust core
+    // (pa-actions) decides. Nothing in this section carries
+    // policy: no package checks, no approvals, no masking.
+    // Callers in ActionTools route between this surface (the
+    // main display) and the capsule roads.
+
+    /** pressAt result codes: which road the press took, so the
+     *  caller's reply can name it truthfully. */
+    public static final int PRESS_FAILED = 0;
+    public static final int PRESS_VIA_NODE = 1;
+    public static final int PRESS_VIA_GESTURE = 2;
+
+    /** How long a dispatched gesture waits for its result
+     *  callback. An Android wait bound, not a policy setting. */
+    private static final long GESTURE_WAIT_MS = 3000L;
+
+    /** How far a re-found node's bounds may drift from the
+     *  target bounds, per edge, on the fallback match. */
+    private static final int BOUNDS_DRIFT_PX = 48;
+
+    /** How long the volume down key must be held, while the
+     *  hands are armed, to count as the emergency stop. */
+    private static final long STOP_HOLD_MS = 600L;
+
+    /**
+     * A node a press or a text set aims at, carried in the
+     * shape the snapshot produced: the package, the bounds
+     * [left, top, right, bottom], the text and description,
+     * and the press kind ("click" or "long_click"). The node
+     * itself is never carried across a call; it is re-found
+     * on the live tree at perform time.
+     */
+    public static final class NodePressTarget {
+        public String packageName;
+        public int[] bounds;
+        public String text;
+        public String desc;
+        public String kind;
+    }
+
+    /** A found node plus whether this walk obtained it via
+     *  getChild (and so owns its recycle below API 34). */
+    private static class FoundNode {
+        AccessibilityNodeInfo node;
+        boolean owned;
+    }
+
+    /**
+     * Presses at (x, y). With a target, the node is re-found
+     * first and clicked or long clicked in place; only when
+     * no node matches, or the node action fails, does the
+     * press fall back to a raw gesture of durationMs at the
+     * point. Returns PRESS_VIA_NODE, PRESS_VIA_GESTURE, or
+     * PRESS_FAILED.
+     */
+    public int pressAt(int x, int y, long durationMs,
+                       NodePressTarget target) {
+        if (target != null && pressNode(target)) {
+            return PRESS_VIA_NODE;
+        }
+        Path path = new Path();
+        path.moveTo(x, y);
+        GestureDescription gesture = new GestureDescription.Builder()
+            .addStroke(new GestureDescription.StrokeDescription(
+                path, 0, Math.max(1L, durationMs)))
+            .build();
+        return dispatchGestureSync(gesture)
+            ? PRESS_VIA_GESTURE : PRESS_FAILED;
+    }
+
+    /** Re-finds the target node and performs its click or
+     *  long click. False when the node is gone or the action
+     *  refuses. */
+    public boolean pressNode(NodePressTarget target) {
+        if (target == null) return false;
+        FoundNode found = findNode(target);
+        if (found == null) return false;
+        int action = "long_click".equals(target.kind)
+            ? AccessibilityNodeInfo.ACTION_LONG_CLICK
+            : AccessibilityNodeInfo.ACTION_CLICK;
+        boolean ok = false;
+        try {
+            ok = found.node.performAction(action);
+        } catch (Throwable ignored) {}
+        recycleFound(found);
+        return ok;
+    }
+
+    /** Dispatches one stroke through every point in order,
+     *  over durationMs, and reports the gesture result. */
+    public boolean strokePath(int[][] points, long durationMs) {
+        if (points == null || points.length == 0) return false;
+        Path path = new Path();
+        try {
+            path.moveTo(points[0][0], points[0][1]);
+            for (int i = 1; i < points.length; i++) {
+                path.lineTo(points[i][0], points[i][1]);
+            }
+        } catch (Throwable t) {
+            return false;
+        }
+        GestureDescription gesture = new GestureDescription.Builder()
+            .addStroke(new GestureDescription.StrokeDescription(
+                path, 0, Math.max(1L, durationMs)))
+            .build();
+        return dispatchGestureSync(gesture);
+    }
+
+    /**
+     * Sets text on a node. With a target, the node is
+     * re-found and set in place. Without one, the focused
+     * editable node takes the text. False when nothing
+     * suitable exists or the action refuses.
+     */
+    public boolean setTextOn(NodePressTarget target, String text) {
+        if (text == null) text = "";
+        if (target != null) {
+            FoundNode found = findNode(target);
+            if (found == null) return false;
+            boolean ok = setTextOnNode(found.node, text);
+            recycleFound(found);
+            return ok;
+        }
+        List<AccessibilityNodeInfo> roots = allRoots();
+        for (AccessibilityNodeInfo root : roots) {
+            AccessibilityNodeInfo focused = null;
+            try {
+                focused = root.findFocus(
+                    AccessibilityNodeInfo.FOCUS_INPUT);
+            } catch (Throwable ignored) {}
+            if (focused == null) continue;
+            boolean suitable = false;
+            try {
+                suitable = focused.isEditable();
+            } catch (Throwable ignored) {}
+            if (suitable) {
+                boolean ok = setTextOnNode(focused, text);
+                if (Build.VERSION.SDK_INT < 34) {
+                    try { focused.recycle(); }
+                    catch (Throwable ignored) {}
+                }
+                return ok;
+            }
+            if (Build.VERSION.SDK_INT < 34) {
+                try { focused.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+        return false;
+    }
+
+    private boolean setTextOnNode(AccessibilityNodeInfo node,
+                                  String text) {
+        try {
+            Bundle args = new Bundle();
+            args.putCharSequence(
+                AccessibilityNodeInfo
+                    .ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+            return node.performAction(
+                AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Performs one of the system buttons: back, home,
+     *  recents, notifications. False for any other name or
+     *  when the platform refuses. */
+    public boolean globalAction(String button) {
+        if (button == null) return false;
+        int action;
+        if ("back".equals(button)) {
+            action = GLOBAL_ACTION_BACK;
+        } else if ("home".equals(button)) {
+            action = GLOBAL_ACTION_HOME;
+        } else if ("recents".equals(button)) {
+            action = GLOBAL_ACTION_RECENTS;
+        } else if ("notifications".equals(button)) {
+            action = GLOBAL_ACTION_NOTIFICATIONS;
+        } else {
+            return false;
+        }
+        try {
+            return performGlobalAction(action);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Dispatches a gesture and waits for its result callback
+     *  (completed or cancelled) up to GESTURE_WAIT_MS. True
+     *  only when the gesture ran to completion. */
+    private boolean dispatchGestureSync(GestureDescription gesture) {
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicBoolean completed = new AtomicBoolean(false);
+        boolean sent;
+        try {
+            sent = dispatchGesture(gesture,
+                new GestureResultCallback() {
+                    @Override
+                    public void onCompleted(
+                            GestureDescription description) {
+                        completed.set(true);
+                        latch.countDown();
+                    }
+                    @Override
+                    public void onCancelled(
+                            GestureDescription description) {
+                        latch.countDown();
+                    }
+                }, null);
+        } catch (Throwable t) {
+            return false;
+        }
+        if (!sent) return false;
+        try {
+            latch.await(GESTURE_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            return false;
+        }
+        return completed.get();
+    }
+
+    /** Re-finds a target node across every window. The first
+     *  pass demands the exact package, text, description, and
+     *  bounds the snapshot recorded; the second pass keeps
+     *  the package, text, and description and lets every
+     *  bounds edge drift by up to BOUNDS_DRIFT_PX. */
+    private FoundNode findNode(NodePressTarget target) {
+        List<AccessibilityNodeInfo> roots = windowRoots();
+        boolean[] passes = new boolean[]{true, false};
+        for (int p = 0; p < passes.length; p++) {
+            for (AccessibilityNodeInfo root : roots) {
+                FoundNode found = searchNode(root, target,
+                    passes[p], false);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private FoundNode searchNode(AccessibilityNodeInfo node,
+                                 NodePressTarget target,
+                                 boolean exact, boolean owned) {
+        if (node == null) return null;
+        if (matchesTarget(node, target, exact)) {
+            FoundNode found = new FoundNode();
+            found.node = node;
+            found.owned = owned;
+            return found;
+        }
+        int childCount = 0;
+        try {
+            childCount = node.getChildCount();
+        } catch (Throwable ignored) {}
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+            } catch (Throwable ignored) {}
+            if (child == null) continue;
+            FoundNode found = searchNode(child, target, exact, true);
+            if (found != null) return found;
+            if (Build.VERSION.SDK_INT < 34) {
+                try { child.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private boolean matchesTarget(AccessibilityNodeInfo node,
+                                  NodePressTarget target,
+                                  boolean exact) {
+        if (target == null || target.bounds == null
+                || target.bounds.length < 4) {
+            return false;
+        }
+        String pkg = "";
+        if (node.getPackageName() != null) {
+            pkg = node.getPackageName().toString();
+        }
+        if (!pkg.equals(target.packageName == null
+                ? "" : target.packageName)) {
+            return false;
+        }
+        // Password text is blanked here exactly as the
+        // snapshot blanks it, so a target built from a
+        // snapshot still matches its node.
+        CharSequence rawText = node.isPassword() ? null : node.getText();
+        String text = rawText == null ? "" : rawText.toString();
+        if (!text.equals(target.text == null ? "" : target.text)) {
+            return false;
+        }
+        CharSequence rawDesc = node.getContentDescription();
+        String desc = rawDesc == null ? "" : rawDesc.toString();
+        if (!desc.equals(target.desc == null ? "" : target.desc)) {
+            return false;
+        }
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
+        if (exact) {
+            return bounds.left == target.bounds[0]
+                && bounds.top == target.bounds[1]
+                && bounds.right == target.bounds[2]
+                && bounds.bottom == target.bounds[3];
+        }
+        return Math.abs(bounds.left - target.bounds[0]) <= BOUNDS_DRIFT_PX
+            && Math.abs(bounds.top - target.bounds[1]) <= BOUNDS_DRIFT_PX
+            && Math.abs(bounds.right - target.bounds[2]) <= BOUNDS_DRIFT_PX
+            && Math.abs(bounds.bottom - target.bounds[3])
+                <= BOUNDS_DRIFT_PX;
+    }
+
+    /** The root of every window the platform reports. */
+    private List<AccessibilityNodeInfo> windowRoots() {
+        List<AccessibilityNodeInfo> roots =
+            new ArrayList<AccessibilityNodeInfo>();
+        List<AccessibilityWindowInfo> windows = null;
+        try {
+            windows = getWindows();
+        } catch (Throwable ignored) {}
+        if (windows == null) return roots;
+        for (AccessibilityWindowInfo window : windows) {
+            try {
+                AccessibilityNodeInfo root = window.getRoot();
+                if (root != null) roots.add(root);
+            } catch (Throwable ignored) {}
+        }
+        return roots;
+    }
+
+    /** The active window's root first, then every window's
+     *  root, for searches (like the focus search) that are
+     *  not defined over windows alone. */
+    private List<AccessibilityNodeInfo> allRoots() {
+        List<AccessibilityNodeInfo> roots =
+            new ArrayList<AccessibilityNodeInfo>();
+        try {
+            AccessibilityNodeInfo active = getRootInActiveWindow();
+            if (active != null) roots.add(active);
+        } catch (Throwable ignored) {}
+        roots.addAll(windowRoots());
+        return roots;
+    }
+
+    private void recycleFound(FoundNode found) {
+        if (found != null && found.owned
+                && Build.VERSION.SDK_INT < 34) {
+            try { found.node.recycle(); } catch (Throwable ignored) {}
+        }
+    }
+
+    // ---- Key event emergency stop ---------------------------
+    //
+    // While the hands are armed and the emergency stop is
+    // switched on in the core's actions config, the volume
+    // down key belongs to the stop: both events of a press
+    // are consumed, and a hold of at least STOP_HOLD_MS fires
+    // the stop on release. Every other key event, and every
+    // volume press while the hands are not armed or the stop
+    // is switched off, passes through untouched.
+
+    private long volumeDownAtMs = -1L;
+
+    @Override
+    protected boolean onKeyEvent(KeyEvent event) {
+        try {
+            if (event != null
+                    && event.getKeyCode()
+                        == KeyEvent.KEYCODE_VOLUME_DOWN
+                    && HandsControl.isArmed()
+                    && HandsControl.isStopEnabled(
+                        getApplicationContext())) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    if (event.getRepeatCount() == 0) {
+                        volumeDownAtMs = System.currentTimeMillis();
+                    }
+                    return true;
+                }
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    long held = volumeDownAtMs > 0
+                        ? System.currentTimeMillis() - volumeDownAtMs
+                        : 0L;
+                    volumeDownAtMs = -1L;
+                    if (held >= STOP_HOLD_MS) {
+                        HandsControl.stopNow(getApplicationContext(),
+                            "volume key");
+                    }
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // A key handling failure must never swallow the key.
+        }
+        return super.onKeyEvent(event);
     }
 
     // ---- Core config and masking ------------------------------

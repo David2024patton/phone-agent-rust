@@ -69,7 +69,21 @@
 //!   `agent_jni` installs beside the chat tools registry
 //!   in its composite registry, and the mask and summarize
 //!   reads the settings surfaces use.
+//! - `actions_jni` holds the actions `Core` JNI exports
+//!   (Phase 8): the `ActionHost` bridge to the Java
+//!   `ToolHost`, the settings mapping into pa-actions'
+//!   config, the per-run actions tools registry
+//!   `agent_jni` installs beside the perception registry
+//!   in its composite registry, the settings sheet reads
+//!   and saves, the test tap, and the hands emergency
+//!   stop latch exports.
+//! - `virtual_display_jni` holds the virtual display
+//!   `Core` JNI export (Phase 8): one thin wire that
+//!   hands a state word, an event word, and the shell's
+//!   measured facts to pa-virtual-display's session
+//!   policy and hands its step back as JSON.
 
+mod actions_jni;
 mod agent_jni;
 mod approvals_jni;
 mod azuredevops_jni;
@@ -101,3 +115,4 @@ mod threads;
 mod threads_jni;
 mod tools_jni;
 mod update_info;
+mod virtual_display_jni;

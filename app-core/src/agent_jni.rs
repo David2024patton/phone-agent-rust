@@ -27,6 +27,7 @@ use jni::sys::jlong;
 use jni::JNIEnv;
 use pa_agent_loop::{AgentSession, EmptyRegistry, ToolInfo, ToolOutcome, ToolRegistry};
 
+use crate::actions_jni::ActionsRegistry;
 use crate::azuredevops_jni::AzureToolRegistry;
 use crate::bitbucket_jni::BitbucketToolRegistry;
 use crate::forgejo_jni::ForgejoToolRegistry;
@@ -64,6 +65,7 @@ static NEXT_AGENT_ID: AtomicI64 = AtomicI64::new(1);
 struct MultiRegistry {
     chat: Option<ChatToolsRegistry>,
     perception: Option<PerceptionRegistry>,
+    actions: Option<ActionsRegistry>,
     github: Option<GithubToolRegistry>,
     gitlab: Option<GitlabToolRegistry>,
     forgejo: Option<ForgejoToolRegistry>,
@@ -79,6 +81,7 @@ impl MultiRegistry {
     fn any_installed(&self) -> bool {
         self.chat.is_some()
             || self.perception.is_some()
+            || self.actions.is_some()
             || self.github.is_some()
             || self.gitlab.is_some()
             || self.forgejo.is_some()
@@ -99,6 +102,7 @@ impl ToolRegistry for MultiRegistry {
         // EmptyRegistry below, exactly as before.
         let matches_installed_family = (pa_tools_chat::is_chat_tool(name) && self.chat.is_some())
             || (pa_perception::is_perception_tool(name) && self.perception.is_some())
+            || (pa_actions::contract::is_action_tool(name) && self.actions.is_some())
             || (pa_connector_github::is_github_tool(name) && self.github.is_some())
             || (pa_connector_gitlab::is_gitlab_tool(name) && self.gitlab.is_some())
             || (pa_connector_forgejo::is_forgejo_tool(name) && self.forgejo.is_some())
@@ -117,6 +121,10 @@ impl ToolRegistry for MultiRegistry {
             }
         } else if pa_perception::is_perception_tool(name) {
             if let Some(registry) = &self.perception {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_actions::contract::is_action_tool(name) {
+            if let Some(registry) = &self.actions {
                 return registry.lookup(name, arguments);
             }
         } else if pa_connector_github::is_github_tool(name) {
@@ -160,6 +168,9 @@ impl ToolRegistry for MultiRegistry {
         if let Some(registry) = &self.perception {
             extend(registry.tool_schemas());
         }
+        if let Some(registry) = &self.actions {
+            extend(registry.tool_schemas());
+        }
         if let Some(registry) = &self.github {
             extend(registry.tool_schemas());
         }
@@ -188,6 +199,11 @@ impl ToolRegistry for MultiRegistry {
             }
         }
         if let Some(registry) = &self.perception {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.actions {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
             }
@@ -321,7 +337,10 @@ fn next_action(handle: jlong, input: &str, call: fn(&mut AgentSession, &str) -> 
 /// The begin JSON may also carry a `"perception_tools"`
 /// (bool) flag for the perception family (Phase 8), which
 /// installs beside the chat tools when `perception_enabled`
-/// is on in settings, and one flag and credential
+/// is on in settings, an `"action_tools"` (bool) flag for
+/// the actions family (Phase 8), which installs beside
+/// the perception tools when `actions_enabled` is on in
+/// settings, and one flag and credential
 /// set per forge tool family: `"github_tools"` (bool) and
 /// `"github_token"`, `"gitlab_tools"`, `"gitlab_token"`,
 /// and `"gitlab_base"`, `"forgejo_tools"`,
@@ -354,6 +373,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         serde_json::from_str(&begin_text).unwrap_or(serde_json::Value::Null);
     let chat_tools = begin_flag(&begin_value, "chat_tools");
     let perception_tools = begin_flag(&begin_value, "perception_tools");
+    let action_tools = begin_flag(&begin_value, "action_tools");
     let github_tools = begin_flag(&begin_value, "github_tools");
     let gitlab_tools = begin_flag(&begin_value, "gitlab_tools");
     let forgejo_tools = begin_flag(&begin_value, "forgejo_tools");
@@ -364,6 +384,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let mut registry = MultiRegistry {
         chat: None,
         perception: None,
+        actions: None,
         github: None,
         gitlab: None,
         forgejo: None,
@@ -385,6 +406,14 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     } else if perception_tools {
         state::diag_log(
             "agent: perception tools were asked for but perception_enabled is false, so no perception registry was installed",
+        );
+    }
+    if action_tools && settings.actions_enabled {
+        registry.actions = Some(ActionsRegistry::new(&settings));
+        state::diag_log("agent: actions tool family installed for this run");
+    } else if action_tools {
+        state::diag_log(
+            "agent: action tools were asked for but actions_enabled is false, so no actions registry was installed",
         );
     }
     if github_tools && settings.github_enabled {
@@ -615,6 +644,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "tools_chat_enabled": settings.tools_chat_enabled,
         "chat_family_token_estimate": settings.chat_family_token_estimate,
         "perception_family_token_estimate": settings.perception_family_token_estimate,
+        "actions_family_token_estimate": settings.actions_family_token_estimate,
         "local_tools_grammar_enabled": settings.local_tools_grammar_enabled,
         "github_family_token_estimate": settings.github_family_token_estimate,
         "gitlab_family_token_estimate": settings.gitlab_family_token_estimate,

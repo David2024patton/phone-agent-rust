@@ -16,6 +16,10 @@
          screen-seeing helper runs as a mediaProjection
          foreground service while the user allows it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Shizuku client permission (Phase 8): the second
+         screen (virtual display) work talks to the Shizuku
+         service through its client API. -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <!-- Package visibility for the approvals tiers list
          (Phase 7): since Android 11 an app sees only the
          packages it names here, so the bundled BLOCKED
@@ -196,5 +200,34 @@
             android:name=".PerceptionActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- Shizuku provider (Phase 8): hands this app its
+             Shizuku binder so the second screen transport can
+             reach the Shizuku service. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="net.itak.phoneagent.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <meta-data
+            android:name="moe.shizuku.client.V3_SUPPORT"
+            android:value="true" />
+        <!-- The capsule viewer and the Hands settings screen
+             (Phase 8): internal screens, opened from inside
+             the app only. -->
+        <activity
+            android:name=".CapsuleActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".HandsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- The hands emergency stop receiver (Phase 8):
+             internal only, fired by the hands notification. -->
+        <receiver
+            android:name=".HandsStopReceiver"
+            android:exported="false" />
     </application>
 </manifest>

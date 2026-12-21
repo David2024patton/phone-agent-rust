@@ -2,7 +2,10 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -90,6 +93,17 @@ public class MainActivity extends Activity {
     private final List<MediaItems.Item> pendingMedia = new ArrayList<>();
     private LinearLayout attachBar;
     private AgentRunner agentRunner;
+    /** The hands emergency stop receiver: a HANDS_STOP
+     *  broadcast stops the live run through the same path as
+     *  the on-screen Stop button. Registered in onCreate,
+     *  unregistered in onDestroy. */
+    private final BroadcastReceiver handsStopReceiver =
+        new BroadcastReceiver() {
+            @Override public void onReceive(Context context,
+                                            Intent intent) {
+                onHandsStopBroadcast();
+            }
+        };
     private boolean codeThread = false;
     private String pendingRunText = null;
     private LinearLayout runBar;
@@ -555,6 +569,16 @@ public class MainActivity extends Activity {
         if (active) setStatus(runStateLabel(runState, step));
     }
 
+    /** The HANDS_STOP broadcast settle: when a run is going,
+     *  stop it through the same call the UI Stop button and
+     *  the composer stop button make. No run going means the
+     *  broadcast changes nothing. */
+    private void onHandsStopBroadcast() {
+        if (agentRunner != null && agentRunner.isActive()) {
+            agentRunner.stop();
+        }
+    }
+
     private boolean startAgentRun(String text) {
         AgentRunner ar = ensureAgentRunner();
         AgentRunner.Options o = new AgentRunner.Options();
@@ -804,6 +828,20 @@ public class MainActivity extends Activity {
             }
         }
 
+        // The hands emergency stop: this app is the only
+        // sender, so the receiver is not exported. The
+        // three-arg form with the flag is required on API 33
+        // and up (the app targets 34); older devices take the
+        // two-arg form.
+        IntentFilter handsStopFilter =
+            new IntentFilter(HandsControl.ACTION_HANDS_STOP);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(handsStopReceiver, handsStopFilter,
+                Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(handsStopReceiver, handsStopFilter);
+        }
+
         dlBtn.setOnClickListener(v -> startDownload());
     }
 
@@ -811,6 +849,8 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         // The engine lives in App now; destroying this screen does
         // not free the loaded model.
+        try { unregisterReceiver(handsStopReceiver); }
+        catch (Throwable ignored) {}
         stopThinkAnim();
         poller.removeCallbacksAndMessages(null);
         super.onDestroy();

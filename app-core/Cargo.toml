@@ -34,6 +34,8 @@ pa-agent-loop = { path = "../core/07-agent-loop" }
 pa-approvals = { path = "../core/12-approvals" }
 pa-tools-chat = { path = "../core/08-tools-chat" }
 pa-perception = { path = "../core/09-perception" }
+pa-actions = { path = "../core/10-actions" }
+pa-virtual-display = { path = "../core/11-virtual-display" }
 pa-connector-github = { path = "../core/19-connector-github" }
 pa-connector-gitlab = { path = "../core/20-connector-gitlab" }
 pa-connector-forgejo = { path = "../core/21-connector-forgejo" }

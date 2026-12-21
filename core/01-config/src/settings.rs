@@ -896,6 +896,111 @@ pub struct Settings {
     /// tool, is 3 * 300 = 900 tokens. Core: read by
     /// the Phase 5 context assembly in app-core.
     pub perception_family_token_estimate: u64,
+    /// Actions (Phase 8): the master switch for the
+    /// whole actions family (hands that act), with
+    /// `actions_enabled = false` in the settings file
+    /// as its named opt-out. When off, no actions tool
+    /// is offered to any brain. Core: read by the
+    /// Phase 8 actions tools in app-core.
+    pub actions_enabled: bool,
+    /// Actions (Phase 8): switch for the tap tool,
+    /// which taps a target on the screen. Named
+    /// opt-out is `tool_tap_enabled = false` in the
+    /// settings file. Core: read by the Phase 8
+    /// actions tools in app-core.
+    pub tool_tap_enabled: bool,
+    /// Actions (Phase 8): switch for the long press
+    /// tool, which presses and holds a target on the
+    /// screen. Named opt-out is
+    /// `tool_long_press_enabled = false` in the
+    /// settings file. Core: read by the Phase 8
+    /// actions tools in app-core.
+    pub tool_long_press_enabled: bool,
+    /// Actions (Phase 8): switch for the scroll tool,
+    /// which scrolls the screen. Named opt-out is
+    /// `tool_scroll_enabled = false` in the settings
+    /// file. Core: read by the Phase 8 actions tools
+    /// in app-core.
+    pub tool_scroll_enabled: bool,
+    /// Actions (Phase 8): switch for the swipe tool,
+    /// which swipes across the screen. Named opt-out
+    /// is `tool_swipe_enabled = false` in the
+    /// settings file. Core: read by the Phase 8
+    /// actions tools in app-core.
+    pub tool_swipe_enabled: bool,
+    /// Actions (Phase 8): switch for the type text
+    /// tool, which types text into the focused field.
+    /// Named opt-out is `tool_type_text_enabled =
+    /// false` in the settings file. Core: read by the
+    /// Phase 8 actions tools in app-core.
+    pub tool_type_text_enabled: bool,
+    /// Actions (Phase 8): switch for the launch app
+    /// tool, which launches an app. Named opt-out is
+    /// `tool_launch_app_enabled = false` in the
+    /// settings file. Core: read by the Phase 8
+    /// actions tools in app-core.
+    pub tool_launch_app_enabled: bool,
+    /// Actions (Phase 8): switch for the system
+    /// button tool, which presses a system button.
+    /// Named opt-out is `tool_system_button_enabled =
+    /// false` in the settings file. Core: read by the
+    /// Phase 8 actions tools in app-core.
+    pub tool_system_button_enabled: bool,
+    /// Actions (Phase 8): the context-budget estimate
+    /// charged when the actions tool family is
+    /// loaded, in tokens. Arithmetic: seven tools
+    /// with schemas, at roughly 300 tokens per tool,
+    /// is 7 * 300 = 2100 tokens. Core: read by the
+    /// Phase 5 context assembly in app-core.
+    pub actions_family_token_estimate: u64,
+    /// Actions (Phase 8): wait after a gesture before
+    /// the verification read, in milliseconds. Core:
+    /// read by the Phase 8 actions tools in app-core.
+    pub actions_settle_ms: u64,
+    /// Actions (Phase 8): consecutive failed
+    /// verifications that halt the hands for a run.
+    /// Core: read by the Phase 8 actions tools in
+    /// app-core.
+    pub actions_watchdog_max_failed_verifications: u32,
+    /// Hands (Phase 8): battery percent at or below
+    /// which the hands pause, when the phone is not
+    /// charging. Core: read by the Phase 8 actions
+    /// tools in app-core.
+    pub hands_battery_floor_percent: u32,
+    /// Hands (Phase 8): battery temperature, in
+    /// tenths of a degree Celsius (450 = 45.0), at or
+    /// above which the hands pause. Core: read by the
+    /// Phase 8 actions tools in app-core.
+    pub hands_heat_pause_tenths_celsius: u32,
+    /// Hands (Phase 8): switch for background work
+    /// (virtual display sessions), with
+    /// `hands_background_work_enabled = true` in the
+    /// settings file as its named opt-in. It ships
+    /// off, and stays off until David turns it on.
+    /// Core: read by the Phase 8 virtual display
+    /// session in app-core.
+    pub hands_background_work_enabled: bool,
+    /// Hands (Phase 8): switch for the emergency stop
+    /// paths, the hardware key and the notification
+    /// stop, with `hands_emergency_stop_enabled =
+    /// false` in the settings file as its named
+    /// opt-out. Core: read by the Phase 8 actions
+    /// tools in app-core.
+    pub hands_emergency_stop_enabled: bool,
+    /// Virtual display (Phase 8): the master switch
+    /// for the virtual display session (module 11),
+    /// with `virtual_display_enabled = false` in the
+    /// settings file as its named opt-out. When off,
+    /// no virtual display session is started. Core:
+    /// read by the Phase 8 virtual display session
+    /// in app-core.
+    pub virtual_display_enabled: bool,
+    /// Virtual display (Phase 8): idle cap for a
+    /// virtual display session, in seconds; a session
+    /// idle past this cap is closed. Core: read by
+    /// the Phase 8 virtual display session in
+    /// app-core.
+    pub vd_session_idle_timeout_secs: u64,
 }
 
 impl Settings {
@@ -1142,6 +1247,23 @@ impl Default for Settings {
             perception_max_depth: 12,
             perception_capture_keep: 20,
             perception_family_token_estimate: 900,
+            actions_enabled: true,
+            tool_tap_enabled: true,
+            tool_long_press_enabled: true,
+            tool_scroll_enabled: true,
+            tool_swipe_enabled: true,
+            tool_type_text_enabled: true,
+            tool_launch_app_enabled: true,
+            tool_system_button_enabled: true,
+            actions_family_token_estimate: 2100,
+            actions_settle_ms: 700,
+            actions_watchdog_max_failed_verifications: 3,
+            hands_battery_floor_percent: 20,
+            hands_heat_pause_tenths_celsius: 450,
+            hands_background_work_enabled: false,
+            hands_emergency_stop_enabled: true,
+            virtual_display_enabled: true,
+            vd_session_idle_timeout_secs: 600,
         }
     }
 }

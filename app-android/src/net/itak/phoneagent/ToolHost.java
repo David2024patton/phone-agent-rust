@@ -135,6 +135,13 @@ public class ToolHost {
             case "current_app": return PerceptionTools.currentApp(ctx);
             case "screen_snapshot": return PerceptionTools.snapshot(ctx);
             case "screen_capture": return PerceptionTools.capture(ctx, args);
+            case "action_press": return ActionTools.press(ctx, args);
+            case "action_stroke": return ActionTools.stroke(ctx, args);
+            case "action_set_text": return ActionTools.setText(ctx, args);
+            case "action_launch": return ActionTools.launch(ctx, args);
+            case "action_global": return ActionTools.global(ctx, args);
+            case "device_status": return ActionTools.deviceStatus(ctx);
+            case "active_surface": return ActionTools.activeSurface(ctx);
             default:
                 return fail("There is no tool named " + name + ".");
         }

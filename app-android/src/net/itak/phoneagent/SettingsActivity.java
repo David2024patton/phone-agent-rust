@@ -388,6 +388,11 @@ public class SettingsActivity extends Activity {
             "Let the assistant read the screen and take screenshots, with blocked apps always masked.",
             () -> startActivity(new Intent(this,
                 PerceptionActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_hand,
+            "Hands and acting",
+            "Let the assistant tap, type, and open apps, with your permission rules",
+            () -> startActivity(new Intent(this,
+                HandsActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_brain,
             "Memory",
             "Review and manage what the assistant remembers",

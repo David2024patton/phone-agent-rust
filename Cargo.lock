@@ -406,6 +406,12 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 [[package]]
 name = "pa-actions"
 version = "0.1.0"
+dependencies = [
+ "pa-approvals",
+ "pa-perception",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pa-agent-loop"
@@ -425,6 +431,7 @@ version = "0.1.0"
 dependencies = [
  "jni",
  "libc",
+ "pa-actions",
  "pa-agent-loop",
  "pa-approvals",
  "pa-cloud-brain",
@@ -444,6 +451,7 @@ dependencies = [
  "pa-provider-router",
  "pa-telemetry",
  "pa-tools-chat",
+ "pa-virtual-display",
  "serde_json",
  "ureq",
 ]
@@ -612,6 +620,10 @@ dependencies = [
 [[package]]
 name = "pa-virtual-display"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pa-voice-in"

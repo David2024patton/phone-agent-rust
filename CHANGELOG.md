@@ -1,5 +1,43 @@
 # CHANGELOG
 
+## 0.22.0 (build 30) - 2026-12-21
+- Your assistant can act on the screen now, one verified
+  gesture at a time. A new Hands and acting screen lives
+  in Settings: turn acting on or off as a whole, or one
+  gesture at a time (tap, long press, scroll, swipe,
+  typing, opening apps, and the system buttons). Every
+  action asks under your permission rules first, and a
+  blocked app (banking, authenticators, crypto) is never
+  acted on, ever. After each action the assistant checks
+  what the screen did and reports it in plain words: what
+  appeared, what is gone. A tap that lands on a moved
+  target is reported, not retried blindly.
+- There is a test row on the same screen: a target button
+  the assistant taps through the exact path its tap tool
+  uses, so you can watch the hands work before an agent
+  run does.
+- Stopping is always within reach. While the hands are
+  working, a notification stays up with a stop action;
+  holding volume down stops them too; and a watchdog
+  stops them on its own if actions keep failing their
+  checks, the battery hits your floor, or a run loops.
+  The hands also pause on their own at your battery
+  floor (20 percent to start) or when the battery gets
+  hot (45 degrees to start). Both numbers are settings.
+- A second screen is ready for Shizuku. With the Shizuku
+  helper installed and paired, the assistant can work on
+  a screen of its own in the capsule viewer while you
+  keep yours, and you can take over at any point. If
+  Shizuku is missing, stopped, or lost in a reboot, the
+  Hands screen and the capsule say so in plain words and
+  ask for what they need; nothing stops silently.
+  Background work on the second screen has its own
+  switch, off until you turn it on.
+- Screenshots taken during a run now show inside the
+  run's own cards as small pictures, so the proof sits
+  with the step it proves, under the same masking rules
+  as every other capture.
+
 ## 0.21.0 (build 29) - 2026-12-21
 - Your assistant can look at the screen now, read-only.
   A new Eyes and screen reading screen lives in Settings:

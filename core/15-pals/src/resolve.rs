@@ -49,6 +49,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Perception (screen reading)",
         },
         KnownFamily {
+            id: "actions",
+            display: "Actions (hands that act)",
+        },
+        KnownFamily {
             id: "github_read",
             display: "GitHub read tools",
         },
@@ -135,6 +139,7 @@ mod tests {
             vec![
                 "chat_tools",
                 "perception",
+                "actions",
                 "github_read",
                 "gitlab_read",
                 "forgejo_read",

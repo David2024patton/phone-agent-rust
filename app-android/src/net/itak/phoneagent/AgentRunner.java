@@ -154,6 +154,22 @@ public class AgentRunner {
         "perception_family_token_estimate");
     volatile boolean perceptionActive = false;
 
+    /** The actions family (Phase 8 part two): the hands tools (tap,
+     *  scroll, swipe, typing, app launching) the ToolHost and
+     *  the core serve. Its FamilyState carries the begin JSON
+     *  family name and its config estimate key; the tools
+     *  flag itself is the plain "action_tools" key, set in
+     *  buildBeginJson. */
+    final FamilyState actionsFam = new FamilyState("actions",
+        "actions_family_token_estimate");
+    volatile boolean actionsActive = false;
+
+    /** True only while this run has armed the hands (see
+     *  armHandsForRun). Run local, so the disarm in the
+     *  settle path and the disarm in stop() pair with the
+     *  arming exactly once between them. */
+    private boolean handsArmed = false;
+
     /** The one ToolHost the core calls back into for intent
      *  tool work. Built and registered at construction and
      *  held here so the registration stays alive. */
@@ -278,6 +294,7 @@ public class AgentRunner {
         Core.nativeDiag("agent run: generation state set to "
             + "WORKING at run start (run-level seam, carried D)");
         ended = false;
+        handsArmed = false;
         stopSettled = false;
         injectedAction = null;
         parkMode = PARK_NONE;
@@ -285,6 +302,7 @@ public class AgentRunner {
         thoughtSeen = false;
         compactionAttempts = 0;
         setState(STATE_RUNNING, 0);
+        armHandsForRun();
         final JSONObject first = firstAction;
         Thread worker = new Thread(new Runnable() {
             @Override public void run() {
@@ -387,6 +405,9 @@ public class AgentRunner {
             perceptionFam.active = perceptionWanted(lower);
             perceptionActive = perceptionFam.active;
             perceptionFam.reset();
+            actionsFam.active = actionsWanted(lower);
+            actionsActive = actionsFam.active;
+            actionsFam.reset();
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -473,6 +494,25 @@ public class AgentRunner {
                 } else {
                     fam.put("tokens", 0);
                     Core.nativeDiag("agent run: perception family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (actionsActive) {
+                // The actions family installs under its own
+                // flag, the perception family shape: the
+                // contract key is the plain "action_tools".
+                o.put("action_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "actions");
+                long estimate = familyEstimate(
+                    "actions_family_token_estimate");
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: actions family "
                         + "estimate missing from the agent config, "
                         + "charging 0");
                 }
@@ -583,6 +623,89 @@ public class AgentRunner {
                 + t.getClass().getSimpleName());
         }
         return false;
+    }
+
+    /** Keyword set covering the actions tools' talents: a
+     *  user message asking the assistant to act on the phone
+     *  (a tap, a scroll, typing, opening an app) installs the
+     *  actions family for the run. */
+    private static final String[] ACTIONS_TOOL_KEYWORDS = {
+        "tap ", "tap the", "click", "press the", "scroll",
+        "swipe", "type ", "type in", "open the app", "launch",
+        "go back", "home screen", "on my screen", "on the screen",
+        "touch the",
+    };
+
+    /** True when the actions family installs for this run:
+     *  the user message asks for an action on the phone, or
+     *  the active Pal's resolved tool families include it. */
+    private boolean actionsWanted(String lower) {
+        if (lower != null) {
+            for (String k : ACTIONS_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return palWantsActions();
+    }
+
+    /** True when the active Pal's resolved families include
+     *  "actions". The palWantsPerception pattern, guarded the
+     *  same way: any failure degrades the install test to
+     *  keyword-only. */
+    private boolean palWantsActions() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("actions");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only actions tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    // ---- Hands arming -------------------------------------------
+
+    /** Arms the hands for this run when the actions family is
+     *  active and the actions config says the hands are
+     *  enabled: the core's hands state is reset first, then
+     *  the emergency stop control is armed. Any failure is
+     *  logged and swallowed: arming must never break a run. */
+    private void armHandsForRun() {
+        if (!actionsActive) return;
+        try {
+            String json = Core.nativeActionsConfigJson();
+            if (json == null || json.isEmpty()) return;
+            JSONObject cfg = new JSONObject(json);
+            if (!cfg.optBoolean("enabled", false)) return;
+            Core.nativeHandsReset();
+            HandsControl.arm(ctx);
+            handsArmed = true;
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: hands arming failed: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
+    /** Disarms the hands when this run armed them, exactly
+     *  once: the flag is cleared first, so the settle path
+     *  and stop() cannot both disarm for one arming. */
+    private void disarmHandsIfArmed() {
+        if (!handsArmed) return;
+        handsArmed = false;
+        try {
+            HandsControl.disarm(ctx);
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: hands disarm failed: "
+                + t.getClass().getSimpleName());
+        }
     }
 
     /** The GitHub family token estimate from the agent config
@@ -878,6 +1001,7 @@ public class AgentRunner {
 
     public void stop() {
         if (!active || handle == 0) return;
+        disarmHandsIfArmed();
         setState(STATE_STOPPING, step);
         JSONObject ans = sendCommand("stop", "");
         if (ans == null) return;
@@ -1117,6 +1241,7 @@ public class AgentRunner {
         GenerationState.set(GenerationState.State.IDLE);
         Core.nativeDiag("agent run: generation state set to "
             + "IDLE at run settle (run-level seam, carried D)");
+        disarmHandsIfArmed();
         if (handle != 0) {
             try { Core.nativeAgentEnd(handle); } catch (Throwable ignored) {}
             handle = 0;

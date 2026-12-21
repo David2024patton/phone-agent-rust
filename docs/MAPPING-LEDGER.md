@@ -37,9 +37,9 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 211 total. 42 PRESENT, 32 SLOT, 121 NOT-YET,
-  16 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
-  0.19.0 update below.)
+- Features (Part 1): 211 total. 44 PRESENT, 31 SLOT, 118 NOT-YET,
+  17 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
+  0.22.0 update below.)
 - Modules and crates (Part 2): 81 rows across the two breakdowns.
   37 mapped to a structure that exists today (real or stub crate,
   or a Java package), 44 NOT-YET. The two breakdowns overlap in
@@ -85,6 +85,11 @@ Counts, counted from the rows in this file:
   (Part 3's perception section: current_app,
   screen_summary, screen_capture), all PRESENT, so the
   registry now carries 54 PRESENT named tools in total.
+  0.22.0 adds the seven action tools of our own
+  (Part 3's action section: tap, long_press, scroll,
+  swipe, type_text, launch_app, system_button), all
+  PRESENT behind the Phase 7 fence, so the registry now
+  carries 61 PRESENT named tools in total.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -250,6 +255,35 @@ model truth on restore, the multimodal_enabled switch,
 agent runs feeding the hero emblem). The full record is
 docs/DRIFT-0.21.0.md.
 
+Update, 0.22.0 (2026-12-21): Phase 8 part two landed
+(the action executors, the virtual display session, and
+the guards, steps 4 to 6). core/10-actions is a real
+crate: the target resolver, one executor per gesture,
+change detection with post-action analysis, the guards,
+and the watchdog, all behind the Phase 7 ladder and the
+BLOCKED floor. core/11-virtual-display is a real crate:
+the session lifecycle policy in Rust, with the shell
+carrying the Shizuku shim, the app-owned virtual
+display, and the capsule viewer with takeover. The
+emergency stop shares one latch in the core across the
+notification action, the volume-down long press, and
+the watchdog. Phone control approvals is PRESENT now
+that the action half rides the same gate; Explicit
+Shizuku access is PRESENT; Background and notifications
+settings, the Shizuku compatibility runner, and Shizuku
+failure reporting are PARTIAL in the halves their rows
+name. Part 3 gains the seven action tools as PRESENT
+under our own names, and the assistant/ row in Part 2
+stays MAPPED with all three of its crates real. The
+release also closed the two carried items as far as the
+emulator allows: capture thumbnails render inside run
+tool cards, and the per-chat model restore sequence
+owed since 0.21.0 was captured end to end. The phase
+gate re-ran the Phase 7 call-graph audit over the new
+executors and the Shizuku transport; no path around the
+ladder or the floor was found. The full record is
+docs/DRIFT-0.22.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -295,7 +329,7 @@ Subtotal: 19 rows. 4 PRESENT, 2 SLOT, 9 NOT-YET, 4 PARTIAL.
 
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
-| Assistant over other apps | SLOT | Standalone settings row "Assistant over other apps", slot labeled Phase 8. HARNESS-PLAN Phase 8 builds perception and actions; the floating assistant panel itself is not a named step there. Perception itself landed in 0.21.0 (core/09-perception plus the accessibility service); the panel stays a slot. |
+| Assistant over other apps | SLOT | Standalone settings row "Assistant over other apps", slot labeled Phase 8. HARNESS-PLAN Phase 8 builds perception and actions; the floating assistant panel itself is not a named step there. Perception itself landed in 0.21.0 (core/09-perception plus the accessibility service) and the actions it would drive landed in 0.22.0 (core/10-actions); the panel stays a slot. |
 | Phones that cannot host it (role unavailable pages) | NOT-YET | Phase 8. No assistant role code exists. |
 | Read text in images (offline OCR) | NOT-YET | Phase 8, step 1 (perception). |
 
@@ -333,7 +367,7 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | Message queue | NOT-YET | Phase 5 (agent loop, steering family). |
 | Long press your own message (Retry, Copy, Edit) | NOT-YET | Phase 4. No long press menu on own messages. |
 | Agent questions mid run | PARTIAL | The plan approval half is real since 0.15.0: a plan-mode run parks in waiting_approval and presents its plan in the chat flow with Run / Do not run actions. Since 0.18.0 a second question shape is real: a tool call that needs permission parks the run and asks, and the answer is recorded honestly, including a no. Since 0.19.0 the ask is the Phase 7 approval prompt (ApprovalPrompt: what is asked, which app, what changes, rung, expiry; Allow once / Always allow / Not now / Always deny where a standing answer is offered), and the 0.18.0 interim prompt is retired. Free-form agent questions (the ask_user shape) do not exist; the question shapes stay previews. Owner: Phase 6 (ask_user tool). |
-| Phone control approvals | PARTIAL | The gate half is real since 0.19.0 (Phase 7): PermissionsSheet carries the four-rung ladder (Full access behind the device credential), every tool call passes the ladder in the agent loop, the BLOCKED floor refuses at every rung, and ApprovalsActivity reviews tiers and standing answers. Since 0.21.0 the gate also holds the read half of the hands: perception and screen capture ride the ladder, and a screenshot is a non-waivable ask at every rung (ScreenshotAsk). The action half (Phase 8 steps 4 to 6: gesture executors, virtual display, guards) is 0.22.0, so the row stays PARTIAL. |
+| Phone control approvals | PRESENT | The gate half is real since 0.19.0 (Phase 7): PermissionsSheet carries the four-rung ladder (Full access behind the device credential), every tool call passes the ladder in the agent loop, the BLOCKED floor refuses at every rung, and ApprovalsActivity reviews tiers and standing answers. Since 0.21.0 the gate also holds the read half of the hands: perception and screen capture ride the ladder, and a screenshot is a non-waivable ask at every rung (ScreenshotAsk). Since 0.22.0 the action half rides the same gate: the seven action tools are classed world-acting, so each call passes the ladder and the Jarvis caps, and every executor re-judges the foreground against the BLOCKED floor before it acts. What is not proven anywhere yet is a live supervised run: Phase 8 step 7 is David's, on his phone. |
 | Caveman reply modes | NOT-YET | No phase in HARNESS-PLAN names it. Recorded here so it is not silently missing. |
 | Chat backup | SLOT | Settings row "Backups" (slot, no phase in the plan named on the row). HARNESS-PLAN has no backup phase; the export in Phase 9 step 1 covers memory only. Recorded as a slot with no owning phase. |
 | Encrypted settings backup | SLOT | Same "Backups" settings row as chat backup. Same note: no owning phase in HARNESS-PLAN. |
@@ -433,28 +467,28 @@ Subtotal: 5 rows. 0 PRESENT, 0 SLOT, 5 NOT-YET.
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
 | Command routing by target | NOT-YET | Phase 6 (shell tool) with Phase 8 for privileged routes. |
-| Explicit Shizuku access | NOT-YET | Phase 8 (hands; Shizuku shim pieces are named there). |
+| Explicit Shizuku access | PRESENT | Phase 8 part two (0.22.0): the shell carries the Shizuku shim (ShizukuShim.java over the vendored official API and provider jars, app-android/libs), the manifest registers the Shizuku provider and the API_V23 permission, and the Hands screen requests permission and reports the installed, running, and permission states in plain words. Raw point input on the capsule display goes through Shizuku only when it is paired and ready. |
 | Wireless ADB pairing | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
 | Dhizuku Device Owner | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
 | Optional root access | NOT-YET | No phase in HARNESS-PLAN names root access. The approvals floor in Phase 7 is the closest relative. |
 | Bundled Bash by Android version | NOT-YET | Phase 6. No on device shell exists at all today. |
 | Interactive terminal | SLOT | Home Tools row "Terminal" opens the slot labeled Phase 6. Matches the tools phase family in HARNESS-PLAN Phase 6. |
 
-Subtotal: 7 rows. 0 PRESENT, 1 SLOT, 6 NOT-YET.
+Subtotal: 7 rows. 1 PRESENT, 1 SLOT, 5 NOT-YET.
 
 ### 1.10 Reliability
 
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
 | Setup without storage access | NOT-YET | Phase 4 (first run and chat home). Onboarding exists, but storage access is not part of its flow. |
-| Background and notifications settings | SLOT | Settings row "Background & notifications", slot labeled Phase 8. |
+| Background and notifications settings | PARTIAL | The Settings row is still the Phase 8 slot. The real halves live on the Hands screen since 0.22.0: the background work switch (hands_background_work_enabled, off by default) gates virtual display sessions, and a persistent notification with a stop action rides every armed hands run. A general background and notifications settings surface does not exist. |
 | App language (21 languages) | SLOT | Settings row "App language" (slot, no phase in the plan). The app ships English only. |
 | Update install route | PRESENT | Updater.java, UpdateReceiver.java, UpdatePrompt.java and the launch update pop up (0.9.2): checks the release feed, downloads in the background with resume, offers install. The route is the Android installer only; root and Shizuku install routes do not exist. |
 | Learn and tips | PRESENT | GuideActivity.java plus the "Learn AlphaAide" card at the top of SettingsActivity. Guides are ours and in English only; tip cards during a run do not exist. |
 | Foreground service | PRESENT | DownloadService.java: a foreground service with a wake lock keeps downloads alive with the screen off. There is no agent run service, because there are no agent runs. |
 | Live activities on Android 16 | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
-| Shizuku compatibility runner | NOT-YET | Phase 8. No Shizuku code. |
-| Shizuku failure reporting | NOT-YET | Phase 8. |
+| Shizuku compatibility runner | PARTIAL | Phase 8 part two (0.22.0): the Hands screen and the capsule run the session policy against live Shizuku facts (installed, running, permission, boot count) and show the resulting state in plain words. There is no dedicated self-test runner, and no Shizuku exists on the emulator, so the paired path itself is unproven until David's phone. |
+| Shizuku failure reporting | PARTIAL | Phase 8 part two (0.22.0): pairing loss, reboot loss, and a stopped Shizuku are named policy states in core/11-virtual-display, each with a user line and a diagnostics line, surfaced on the Hands screen and in the capsule; the re-pairing prompt is a planned state, never a silent stop. There is no separate failure report surface. |
 | Resume card (interrupted tasks) | PARTIAL | The honesty half landed in 0.15.0: RunStore sweeps records left mid-run by a dead process to "interrupted" at launch, and the Code list shows that state on the row instead of a stale Running. The card half (a resume offer that restarts the run) does not exist; resuming today means sending a new run in the same thread. |
 | Troubleshooting | SLOT | Settings row "Troubleshooting" (slot, no phase in the plan). The real piece today is Share debug log (DiagShare.java), reachable in Help & about. |
 | Provider request log | SLOT | Settings row "Provider request log" (slot, no phase in the plan). The surface is still a slot, but its text was reworded in 0.11.0: it no longer claims chats run only on this phone. Provider requests go to the on-device diagnostics, with secrets redacted by the redactor in core/16-cloud-brain. |
@@ -471,7 +505,7 @@ Subtotal: 7 rows. 0 PRESENT, 1 SLOT, 6 NOT-YET.
 | Remembered tool permissions | PRESENT | Real in 0.19.0 (Phase 7, step 3): standing answers (always allow / always deny) are stored per app and action, scoped to the payload fingerprint and recipient they were given for, with a named expiry; a changed recipient or payload asks again. They are created only through the approval prompt, and ApprovalsActivity lists them for review and one-by-one revoke. The non-waivable list never offers a standing answer. |
 | Shared drawer and sidebar tree | PRESENT | In flight: HomeActivity plus HomeSurface.java plus HomeRows.java (all uncommitted or modified in the current tree) build the drawer over the 07 home surface, with the project and chat tree, search, and the Tools footer. This is the work that closes drift 03 entries 1 and 2, which DRIFT-0.10.1 listed as not fixed. Wide window sidebar form is not built. |
 
-Subtotal: 24 rows. 5 PRESENT, 5 SLOT, 14 NOT-YET.
+Subtotal: 24 rows. 5 PRESENT, 4 SLOT, 12 NOT-YET, 3 PARTIAL.
 
 ### 1.11 Models and providers
 
@@ -625,7 +659,7 @@ no structure carries that job today; the owning phase is named.
 | App root files (AgentService, HarnessApp, MainActivity) | MAPPED | app-android shell: App.java, MainActivity.java, HomeActivity.java (launcher), DownloadService.java as the foreground service. |
 | agent/ | MAPPED | core/07-agent-loop is a real crate since 0.15.0: the transport-free agent session (lifecycle, loop, failure classification, context assembly, plan with proof states, grouping, compaction, the empty tool registry), driven by the shell over JNI (app-core agent_jni.rs) and rendered by AgentRunner, AgentDriver, RunStore, and RunRender. Since 0.18.0 the registry carries real families (chat tools plus the six connector families), with call validation and the ask policy in the crate. |
 | artifacts/ | NOT-YET | No crate or package. Owner: Phase 4 at the earliest. |
-| assistant/ | MAPPED | core/09-perception is a real crate in 0.21.0 (Phase 8 part one): the perception contract, filters, TierBook masking, compact summary, capture judge, and the three read tools, with the shell's PerceptionService (accessibility), PerceptionTools, and ProjectionCaptureService carrying the Android half. The action executors (10-actions) and virtual display (11-virtual-display) stay stub crates until 0.22.0. |
+| assistant/ | MAPPED | core/09-perception is a real crate in 0.21.0 (Phase 8 part one): the perception contract, filters, TierBook masking, compact summary, capture judge, and the three read tools, with the shell's PerceptionService (accessibility), PerceptionTools, and ProjectionCaptureService carrying the Android half. Since 0.22.0 the other two crates are real too: core/10-actions (resolver, seven executors, change detection, guards, watchdog) and core/11-virtual-display (session policy), with the shell's ActionTools, HandsControl, ShizukuShim, VirtualDisplaySession, and the Hands and Capsule screens carrying their Android halves. |
 | automation/ | NOT-YET | No crate. Owner: Phase 6 (see 1.4; HARNESS-PLAN has no automation crate). |
 | browser/ | NOT-YET | No structure. Owner: Phase 6. |
 | caveman/ | NOT-YET | No structure, no phase. |
@@ -889,6 +923,30 @@ the approvals TierBook before any window is summarized
 or captured; the model never sees the raw tree. The
 family rides agent runs only, and no action tools exist
 in this release at all.
+
+### Action tools (7), ours, added in 0.22.0
+
+These names are not in the feature map's 107; they are
+our own additions from Phase 8 part two, one family
+(actions) in core/10-actions, registered in the agent
+loop beside the perception family and loaded only when
+a run carries the family. All 7 are PRESENT: tap,
+long_press, scroll, swipe, type_text, launch_app,
+system_button, every one classed world-acting, so each
+call passes the Phase 7 ladder and the Jarvis caps
+before it runs. Every executor re-judges the foreground
+against the BLOCKED floor, resolves its target against
+a fresh snapshot, acts, and verifies by change
+detection over the before and after snapshots;
+post-action analysis names what appeared and what is
+gone. The shell's ActionTools carries the Android half
+through the screen reading service, with Shizuku input
+as the capsule display's road. The family rides agent
+runs only; the settings test row in the Hands screen
+runs the same tap path the agent's tool runs. No live
+agent run has called one yet: the free model declined
+every offer on the emulator (docs/DRIFT-0.22.0.md), and
+the supervised proof is Phase 8 step 7, David's.
 
 ### Browser (15), owner Phase 6
 

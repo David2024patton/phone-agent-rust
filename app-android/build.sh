@@ -56,14 +56,16 @@ echo "== aapt2 link"
     "$OUT/res.zip"
 
 echo "== javac"
-javac -source 8 -target 8 -cp "$PLATFORM" -d "$OUT/classes" \
+javac -source 8 -target 8 -cp "$PLATFORM:$APP/libs/shizuku-api.jar:$APP/libs/shizuku-provider.jar:$APP/libs/shizuku-aidl.jar:$APP/libs/shizuku-shared.jar" -d "$OUT/classes" \
     "$APP"/src/net/itak/phoneagent/*.java \
     "$APP"/src/net/itak/phoneagent/runui/*.java \
     "$OUT"/gen/net/itak/phoneagent/R.java
 
 echo "== d8"
 "$BT/d8" --lib "$PLATFORM" --output "$OUT" "$OUT"/classes/net/itak/phoneagent/*.class \
-    "$OUT"/classes/net/itak/phoneagent/runui/*.class
+    "$OUT"/classes/net/itak/phoneagent/runui/*.class \
+    "$APP/libs/shizuku-api.jar" "$APP/libs/shizuku-provider.jar" \
+    "$APP/libs/shizuku-aidl.jar" "$APP/libs/shizuku-shared.jar"
 
 echo "== package libs and dex"
 cd "$OUT"

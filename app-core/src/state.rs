@@ -15,6 +15,7 @@
 //! read its `g_step` / `g_step_path` globals.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use jni::objects::GlobalRef;
@@ -139,6 +140,28 @@ impl ToolHostSlot {
     pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<Arc<ToolHostRef>>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// The hands emergency stop latch, beside the tool host
+/// slot. Set by the shell's stop paths (the hardware key
+/// and the notification action) through the actions JNI
+/// export, read by the actions tool registry before every
+/// call so a stopped run's hands halt at the next call
+/// instead of finishing the gesture in flight, and reset
+/// when a hands run starts. It is a plain atomic: the
+/// stop must land even while an action call is running on
+/// another thread, so no lock may sit between the press
+/// and the latch.
+static HANDS_STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the hands emergency stop latch is set.
+pub fn hands_stopped() -> bool {
+    HANDS_STOPPED.load(Ordering::SeqCst)
+}
+
+/// Set or clear the hands emergency stop latch.
+pub fn set_hands_stopped(value: bool) {
+    HANDS_STOPPED.store(value, Ordering::SeqCst);
 }
 
 /// Register the shell's tool host, replacing any host

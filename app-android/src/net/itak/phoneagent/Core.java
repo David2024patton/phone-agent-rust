@@ -278,6 +278,37 @@ public final class Core {
         String packageName);
     public static native String nativePerceptionSummarize(
         String snapshotJson);
+    /** Actions and the second screen (Phase 8 part two, see
+     *  HandsActivity, CapsuleActivity, and
+     *  VirtualDisplayTools): read and save the actions
+     *  settings sheet JSON, run the tap test against a named
+     *  target, and step the virtual display session policy.
+     *  The step call takes the persisted state word, one
+     *  event word, and the platform facts JSON, and returns
+     *  {"state","user_line","diag_line","input_allowed",
+     *  "prompt_repair"}. All policy lives in Rust
+     *  (pa-virtual-display and the actions crates); the Java
+     *  side only moves strings across this seam and runs the
+     *  platform work through ShizukuShim and
+     *  VirtualDisplaySession. */
+    public static native String nativeActionsToolsJson();
+    public static native String nativeActionsSettingsJson();
+    public static native boolean nativeSaveActionsSettings(
+        String json);
+    public static native String nativeActionsConfigJson();
+    public static native String nativeActionsTestTap(String target);
+    /** Hands emergency stop (Phase 8 part two): press the
+     *  stop (the hardware key and the notification action
+     *  call this), read whether the stop latch is set, and
+     *  clear the latch when a hands run starts. The latch
+     *  lives in Rust; the actions registry reads it before
+     *  every call, so a pressed stop halts the hands at
+     *  the next call. */
+    public static native void nativeHandsStop();
+    public static native boolean nativeHandsStopped();
+    public static native void nativeHandsReset();
+    public static native String nativeVirtualDisplayStep(
+        String state, String event, String factsJson);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

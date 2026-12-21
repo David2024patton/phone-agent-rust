@@ -82,6 +82,8 @@ public final class ToolCard {
             if (!result.isEmpty()) {
                 card.addView(bodyLine(ctx, result, RESULT_MAX_LINES,
                     UiTheme.COLOR_MUTED));
+                View thumb = CaptureThumb.build(ctx, result);
+                if (thumb != null) card.addView(thumb);
             }
             final JSONObject held = event;
             final String heldTitle = title;
