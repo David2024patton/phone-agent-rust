@@ -188,6 +188,23 @@ impl ToolRegistry for MultiRegistry {
         }
         None
     }
+
+    /// The approval hook: only the GitHub family acts on
+    /// it (its write tools match approvals against prepared
+    /// writes), so the hook forwards to the GitHub registry
+    /// when one is installed. Every other family ignores
+    /// it, per the trait's default.
+    fn note_tool_approval(
+        &self,
+        name: &str,
+        arguments: &serde_json::Value,
+        rung: u32,
+        at_unix: i64,
+    ) {
+        if let Some(registry) = &self.github {
+            registry.note_tool_approval(name, arguments, rung, at_unix);
+        }
+    }
 }
 
 /// Read a bool flag out of the begin JSON. Absent or not
@@ -394,6 +411,16 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     if registry.any_installed() {
         session.set_registry(Box::new(registry));
     }
+    // The approvals fence for this run: the tier book
+    // (bundled floor and tables plus David's persisted
+    // overrides) and the persisted standing answers, both
+    // loaded from the approvals stores in app-core state.
+    // The session's own decision function governs the asks
+    // from here; this wiring only hands it the stores.
+    session.set_approvals(
+        crate::approvals_jni::tier_book(),
+        crate::approvals_jni::standing_answers(),
+    );
     let id = NEXT_AGENT_ID.fetch_add(1, Ordering::Relaxed);
     sessions().insert(id, session);
     if !log_trail(&action_json) {
@@ -438,6 +465,47 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentReportCompaction
     string_to_jstring(&mut env, &action_json)
 }
 
+/// After a `tool_ask_decision` command, persist any
+/// standing answer the session emitted. The session's
+/// action JSON carries the new answer as a
+/// `standing_update` object (one `StandingAnswer` in
+/// pa-approvals' own shape) when the user's decision was
+/// "always allow" or "always deny" for that call. The
+/// session does not expose its standing set back to
+/// app-core, so the single emitted answer is what gets
+/// persisted: it is added to the cached standing store
+/// (same id replaces, per pa-approvals) and the store
+/// file is saved. An update that does not parse as a
+/// standing answer is logged in plain words and dropped;
+/// the run itself is unaffected.
+fn persist_emitted_standing(command_text: &str, action_json: &str) {
+    let is_decision = serde_json::from_str::<serde_json::Value>(command_text)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("command")
+                .and_then(|name| name.as_str())
+                .map(str::to_owned)
+        })
+        .as_deref()
+        == Some("tool_ask_decision");
+    if !is_decision {
+        return;
+    }
+    let Some(update) = serde_json::from_str::<serde_json::Value>(action_json)
+        .ok()
+        .and_then(|value| value.get("standing_update").cloned())
+    else {
+        return;
+    };
+    match serde_json::from_value::<pa_approvals::StandingAnswer>(update) {
+        Ok(answer) => crate::approvals_jni::persist_standing_update(answer),
+        Err(_) => state::diag_log(
+            "approvals: the session emitted a standing update that could not be read, so it was not saved",
+        ),
+    }
+}
+
 /// `nativeAgentCommand(long handle, String commandJson)`:
 /// send one command (pause, resume, approve or reject the
 /// plan, and the rest) and return the loop's next action
@@ -452,6 +520,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentCommand<'local>(
 ) -> JString<'local> {
     let command_text = jstring_to_string(&mut env, &command_json);
     let action_json = next_action(handle, &command_text, AgentSession::command);
+    persist_emitted_standing(&command_text, &action_json);
     string_to_jstring(&mut env, &action_json)
 }
 

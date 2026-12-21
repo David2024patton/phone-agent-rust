@@ -21,14 +21,18 @@
 //! written to diagnostics; it leaves this file only in
 //! the request-code JSON the shell polls with.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use jni::objects::{JClass, JString};
 use jni::JNIEnv;
 use pa_agent_loop::{EmptyRegistry, ToolClass, ToolInfo, ToolOutcome, ToolRegistry};
+use pa_approvals::{ApprovalRecord, Decision};
 use pa_config::Settings;
-use pa_connector_github::Http;
+use pa_connector_github::{GithubWriteTools, Http, WriteToolClass};
 
+use crate::approvals_jni;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::state;
 
@@ -112,6 +116,60 @@ impl Http for UreqHttp {
             .set("Accept", "application/json");
         Self::body_from(request.send_form(&pairs))
     }
+
+    fn post_json(
+        &self,
+        url: &str,
+        bearer: Option<&str>,
+        body: &serde_json::Value,
+    ) -> Result<String, String> {
+        self.send_json("POST", url, bearer, body)
+    }
+
+    fn put_json(
+        &self,
+        url: &str,
+        bearer: Option<&str>,
+        body: &serde_json::Value,
+    ) -> Result<String, String> {
+        self.send_json("PUT", url, bearer, body)
+    }
+
+    fn delete_json(
+        &self,
+        url: &str,
+        bearer: Option<&str>,
+        body: &serde_json::Value,
+    ) -> Result<String, String> {
+        self.send_json("DELETE", url, bearer, body)
+    }
+}
+
+impl UreqHttp {
+    /// Send one JSON-bodied request for the write verbs:
+    /// the same User-Agent, Accept, and bearer handling as
+    /// the read verbs, the body serialized as JSON, and the
+    /// same reply mapping (`body_from`), so an HTTP error
+    /// status still yields its body for the connector's
+    /// parsers and only a transport failure is an `Err`.
+    fn send_json(
+        &self,
+        method: &str,
+        url: &str,
+        bearer: Option<&str>,
+        body: &serde_json::Value,
+    ) -> Result<String, String> {
+        let mut request = self
+            .agent
+            .request(method, url)
+            .set("User-Agent", GITHUB_USER_AGENT)
+            .set("Accept", "application/vnd.github+json")
+            .set("Content-Type", "application/json");
+        if let Some(token) = bearer.filter(|token| !token.is_empty()) {
+            request = request.set("Authorization", &format!("Bearer {token}"));
+        }
+        Self::body_from(request.send_string(&body.to_string()))
+    }
 }
 
 /// The composite tool registry installed on an agent run
@@ -130,23 +188,73 @@ pub(crate) struct GithubToolRegistry {
     http: UreqHttp,
     api_base: String,
     token: Option<String>,
+    /// The GitHub write tools runner, present only when
+    /// `github_write_tools_enabled` was on when this
+    /// registry was built. It takes `&mut self` (prepared
+    /// changes and approval grants are run state), so it
+    /// sits behind a mutex: the registry trait is `&self`.
+    writes: Option<Mutex<GithubWriteTools>>,
+}
+
+/// The counter that makes approval record ids unique
+/// within a run of the app: the id is the approval time
+/// plus this counter, so two approvals in the same second
+/// still get different ids.
+static APPROVAL_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+/// The approval stage for one GitHub write tool, from the
+/// connector crate's stage table: the comment tool's single
+/// stage, the push stage, and the open stage.
+/// `github_prepare_pull_request` never looks a grant up
+/// (preparing sends nothing), so it shares the comment
+/// tool's stage number 0; a record noted for it is inert.
+fn write_stage(name: &str) -> u8 {
+    match name {
+        "github_push_prepared" => pa_connector_github::PUSH_STAGE,
+        "github_open_pull_request" => pa_connector_github::OPEN_STAGE,
+        _ => pa_connector_github::COMMENT_STAGE,
+    }
 }
 
 impl GithubToolRegistry {
     /// Build the registry from settings and the token the
     /// begin JSON carried, if any. An empty token counts
-    /// as no token.
+    /// as no token. The write tools runner is built only
+    /// when the write tools switch is on in settings at
+    /// build time.
     pub(crate) fn new(settings: &Settings, token: Option<String>) -> Self {
         Self {
             http: UreqHttp::new(settings),
             api_base: settings.github_api_base.clone(),
             token: token.filter(|token| !token.is_empty()),
+            writes: settings
+                .github_write_tools_enabled
+                .then(|| Mutex::new(GithubWriteTools::new(true))),
         }
     }
 }
 
 impl ToolRegistry for GithubToolRegistry {
     fn lookup(&self, name: &str, arguments: &serde_json::Value) -> ToolOutcome {
+        if pa_connector_github::is_github_write_tool(name) {
+            let Some(writes) = &self.writes else {
+                // The write tools are switched off for this
+                // run, so the name is not this family's to
+                // run; the empty registry answers honestly.
+                return EmptyRegistry.lookup(name, arguments);
+            };
+            let Some(token) = self.token.as_deref() else {
+                return ToolOutcome::error(pa_connector_github::NOT_CONNECTED_TEXT);
+            };
+            let mut writes = writes.lock().unwrap_or_else(|e| e.into_inner());
+            let outcome = writes.run(&self.http, &self.api_base, token, name, arguments);
+            let base = if outcome.is_error {
+                ToolOutcome::error(outcome.text)
+            } else {
+                ToolOutcome::ok(outcome.text)
+            };
+            return base.with_proof(outcome.proof);
+        }
         if !pa_connector_github::is_github_tool(name) {
             return EmptyRegistry.lookup(name, arguments);
         }
@@ -163,10 +271,23 @@ impl ToolRegistry for GithubToolRegistry {
     }
 
     fn tool_schemas(&self) -> serde_json::Value {
-        pa_connector_github::tool_definitions()
+        if self.writes.is_some() {
+            pa_connector_github::tool_definitions_with_writes(true)
+        } else {
+            pa_connector_github::tool_definitions()
+        }
     }
 
     fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        if let Some(info) = pa_connector_github::write_tool_info(name) {
+            return Some(ToolInfo {
+                family: info.family.to_owned(),
+                class: match info.class {
+                    WriteToolClass::DraftIntent => ToolClass::DraftIntent,
+                    WriteToolClass::WorldActing => ToolClass::WorldActing,
+                },
+            });
+        }
         if pa_connector_github::is_github_tool(name) {
             Some(ToolInfo {
                 family: pa_connector_github::TOOL_FAMILY.to_owned(),
@@ -175,6 +296,53 @@ impl ToolRegistry for GithubToolRegistry {
         } else {
             None
         }
+    }
+
+    /// The agent loop's approval hook: when the user allows
+    /// a GitHub write call, build the approval record (id
+    /// from the approval time plus a counter, the crate's
+    /// stage for the tool, and the payload fingerprint's
+    /// hash and recipient), note it on the write tools
+    /// runner so the matching executor call may run, and
+    /// append it to the persisted approval log. Any other
+    /// tool name, and any run with the write tools off,
+    /// ignores the hook.
+    fn note_tool_approval(
+        &self,
+        name: &str,
+        arguments: &serde_json::Value,
+        rung: u32,
+        at_unix: i64,
+    ) {
+        if !pa_connector_github::is_github_write_tool(name) {
+            return;
+        }
+        let Some(writes) = &self.writes else {
+            return;
+        };
+        let (payload_hash, recipient) = pa_approvals::payload_fingerprint(name, arguments);
+        let record = ApprovalRecord {
+            id: format!(
+                "gh-{at_unix}-{}",
+                APPROVAL_COUNTER.fetch_add(1, Ordering::Relaxed)
+            ),
+            tool: name.to_owned(),
+            stage: write_stage(name),
+            payload_hash,
+            recipient,
+            decision: Decision::Allow,
+            rung,
+            at_unix,
+        };
+        writes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .note_approval(record.clone());
+        approvals_jni::record_approval(&record);
+        state::diag_log(&format!(
+            "github: approval noted for the write tool {name} at stage {}",
+            record.stage
+        ));
     }
 }
 
@@ -212,16 +380,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubRequestCode<'lo
         &settings.github_client_id,
         &settings.github_scopes,
     );
-    let json = match http.post_form(&settings.github_device_code_url, &fields) {
-        Err(_) => {
-            state::diag_log("github: device code request failed, GitHub could not be reached");
-            serde_json::json!({
-                "ok": false,
-                "error": "GitHub could not be reached, so sign-in cannot start. Check the connection and try again.",
-            })
-            .to_string()
-        }
-        Ok(body) => match pa_connector_github::parse_device_code_response(&body) {
+    let result = http.post_form(&settings.github_device_code_url, &fields);
+    let json =
+        match pa_connector_github::device_code_from(result.as_deref().map_err(|e| e.as_str())) {
             Ok(grant) => {
                 state::diag_log("github: device code ready, waiting for it to be entered");
                 serde_json::json!({
@@ -234,16 +395,22 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubRequestCode<'lo
                 })
                 .to_string()
             }
-            Err(_) => {
-                state::diag_log("github: device code reply could not be read");
+            Err(reply_error) => {
+                // The failure kind only (kind word, byte
+                // length, first-byte class), never body
+                // content: a form-encoded body can begin
+                // with a token.
+                state::diag_log(&format!(
+                    "github: device code request failed, {}",
+                    reply_error.diagnostic()
+                ));
                 serde_json::json!({
                     "ok": false,
-                    "error": "GitHub sent back a sign-in reply this app could not read, so sign-in cannot start.",
+                    "error": reply_error.message,
                 })
                 .to_string()
             }
-        },
-    };
+        };
     string_to_jstring(&mut env, &json)
 }
 
@@ -255,8 +422,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubRequestCode<'lo
 /// GitHub sent one.
 ///
 /// The reply body and the token itself never reach any
-/// diagnostic line, log, or pulse: the only diagnostic
-/// this call writes is the status word.
+/// diagnostic line, log, or pulse: the diagnostics this
+/// call writes are the status word and, on a failure,
+/// the failure kind (kind word, byte length, first-byte
+/// class, or the forge's own error word), never content.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubPoll<'local>(
     mut env: JNIEnv<'local>,
@@ -277,22 +446,20 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubPoll<'local>(
     let http = UreqHttp::new(&settings);
     let fields =
         pa_connector_github::build_poll_request(&settings.github_client_id, &device_code_text);
-    let outcome = match http.post_form(&settings.github_token_url, &fields) {
-        Ok(body) => Some(pa_connector_github::parse_poll_response(&body)),
-        Err(_) => None,
-    };
-    let (status, json) = match outcome {
-        Some(pa_connector_github::PollOutcome::Pending) => {
+    let result = http.post_form(&settings.github_token_url, &fields);
+    let outcome = pa_connector_github::poll_outcome_from(result.as_deref().map_err(|e| e.as_str()));
+    let (status, mut json) = match outcome {
+        pa_connector_github::PollOutcome::Pending => {
             ("pending", serde_json::json!({ "status": "pending" }))
         }
-        Some(pa_connector_github::PollOutcome::SlowDown) => {
+        pa_connector_github::PollOutcome::SlowDown => {
             ("slow_down", serde_json::json!({ "status": "slow_down" }))
         }
-        Some(pa_connector_github::PollOutcome::Done {
+        pa_connector_github::PollOutcome::Done {
             access_token,
             refresh_token,
             scope,
-        }) => {
+        } => {
             let mut object = serde_json::json!({
                 "status": "done",
                 "access_token": access_token,
@@ -303,20 +470,36 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubPoll<'local>(
             }
             ("done", object)
         }
-        Some(pa_connector_github::PollOutcome::Expired) => {
+        pa_connector_github::PollOutcome::Expired => {
             ("expired", serde_json::json!({ "status": "expired" }))
         }
-        Some(pa_connector_github::PollOutcome::Denied) => {
+        pa_connector_github::PollOutcome::Denied => {
             ("denied", serde_json::json!({ "status": "denied" }))
         }
-        Some(pa_connector_github::PollOutcome::Error(_)) | None => (
-            "error",
-            serde_json::json!({
+        pa_connector_github::PollOutcome::Failed { kind, message } => {
+            // The failure kind only (kind word, byte
+            // length, first-byte class, or the forge's
+            // error word), never body content, so a
+            // failed poll says how it failed and the
+            // sheet can tell a transient failure (keep
+            // polling) from a final one.
+            state::diag_log(&format!("github: poll failed, {}", kind.diagnostic()));
+            let mut object = serde_json::json!({
                 "status": "error",
-                "error": "GitHub could not finish the sign-in. Try the sign-in again.",
-            }),
-        ),
+                "kind": kind.name(),
+                "error": message,
+            });
+            if let Some(word) = kind.error_word() {
+                object["error_word"] = serde_json::json!(word);
+            }
+            ("error", object)
+        }
     };
+    // The sheet's consecutive-failure cap rides every
+    // poll reply, so the named setting takes effect
+    // without the sheet reading settings itself.
+    json["poll_max_consecutive_errors"] =
+        serde_json::json!(settings.github_poll_max_consecutive_errors);
     // Only the status word is ever logged for a poll.
     state::diag_log(&format!("github: poll status {status}"));
     string_to_jstring(&mut env, &json.to_string())

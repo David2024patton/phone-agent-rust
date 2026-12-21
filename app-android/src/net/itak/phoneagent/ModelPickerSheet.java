@@ -2,6 +2,7 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -474,9 +475,11 @@ public final class ModelPickerSheet {
         return row;
     }
 
-    // Switch provider: outside providers land in Phase 1, so the
-    // pill explains that on a slot page; this build is on-device.
-    // The trailing note names all providers from the Providers
+    // Switch provider: the pill opens the real provider list
+    // (ProvidersActivity, the same screen the Settings route
+    // reaches through Models and providers), where outside
+    // providers are added, signed in to, and picked. The
+    // trailing note names all providers from the Providers
     // entry, and the current provider from the chat entry.
     private static View providerRow(final State st) {
         final Activity act = st.act;
@@ -507,11 +510,8 @@ public final class ModelPickerSheet {
             @Override
             public void onClick(View v) {
                 if (st.dialog != null) st.dialog.dismiss();
-                SlotActivity.open(act, "Providers", "Phase 1",
-                    "This build runs the on-device model only. Outside "
-                    + "providers, your server door, OpenAI-style services "
-                    + "and free models, arrive in Phase 1, and this is "
-                    + "where they will be picked.");
+                Core.nativeDiag("model picker: switch provider");
+                act.startActivity(new Intent(act, ProvidersActivity.class));
             }
         });
         row.addView(pillBtn);

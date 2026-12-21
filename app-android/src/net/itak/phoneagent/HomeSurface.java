@@ -2,8 +2,10 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Outline;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -14,7 +16,7 @@ import android.widget.TextView;
  * drawer. Top bar (hamburger, model chip, thinking pill, and the
  * folder, GitHub, and overflow slots in the same shapes the chat
  * screen uses), the workspace selector row, the large AlphaAide
- * badge tile, the headline and subtitle, the 2 by 2 suggestion
+ * emblem, the headline and subtitle, the 2 by 2 suggestion
  * grid, and the bottom composer. Every action hands back to the
  * Host, which HomeActivity implements; this file only builds and
  * wires views. The reference's donation banner and Discord link
@@ -40,7 +42,6 @@ public final class HomeSurface {
     private static final int TOP_BAR_H = 48;
     private static final int THINKING_ICON = 16;
     private static final int BADGE_TILE = 96;
-    private static final int BADGE_GLYPH = 44;
     private static final int SUGGESTION_PAD = 14;
     private static final int SECTION_GAP = 22;
     // The drawer Saved chip, mirroring the Archived chip in
@@ -250,8 +251,17 @@ public final class HomeSurface {
         bar.addView(headerButton(act, R.drawable.ic_folder, v ->
             SlotActivity.open(act, "Chat files", "Phase 5",
                 "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
-        bar.addView(headerButton(act, R.drawable.ic_github, v ->
-            act.startActivity(new Intent(act, GithubActivity.class))));
+        // One door for sign-ins, same as the chat header:
+        // this button opens the integrations list (the
+        // Settings screen, whose Integrations section
+        // lists every forge the user can sign in to)
+        // titled as the sign-in list, and each row there
+        // opens its connector screen as before.
+        bar.addView(headerButton(act, R.drawable.ic_github, v -> {
+            Intent signIns = new Intent(act, SettingsActivity.class);
+            signIns.putExtra(SettingsActivity.EXTRA_TITLE, "Sign in");
+            act.startActivity(signIns);
+        }));
         bar.addView(headerButton(act, R.drawable.ic_dots_v,
             v -> host.onOpenOverflow()));
         return bar;
@@ -276,19 +286,29 @@ public final class HomeSurface {
         return row;
     }
 
+    // The hero mark: David's emblem, the same launcher art the
+    // onboarding mark carries (R.mipmap.ic_launcher), filling
+    // the slot the old plain letter tile held at the same size.
+    // An oval outline clips the square art to a circle, so the
+    // hero shows the emblem in a circle where the letter was
+    // and nothing else on the home moves.
     private static LinearLayout badge(Activity act) {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setGravity(Gravity.CENTER);
-        LinearLayout tile = new LinearLayout(act);
-        tile.setGravity(Gravity.CENTER);
-        tile.setBackground(new BlobDrawable(UiTheme.COLOR_TILE_BLOB,
-            BADGE_TILE));
+        ImageView mark = new ImageView(act);
+        mark.setImageResource(R.mipmap.ic_launcher);
+        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
         int s = UiTheme.dp(act, BADGE_TILE);
-        tile.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-        TextView glyph = UiTheme.text(act, BADGE_GLYPH, UiTheme.COLOR_TEXT, true);
-        glyph.setText("A");
-        tile.addView(glyph);
-        wrap.addView(tile);
+        mark.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        mark.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        mark.setClipToOutline(true);
+        mark.setContentDescription("AlphaAide");
+        wrap.addView(mark);
         return wrap;
     }
 

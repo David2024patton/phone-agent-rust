@@ -12,6 +12,40 @@
          approximate location and never requests the permission
          itself; the human grants it in system settings. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Package visibility for the approvals tiers list
+         (Phase 7): since Android 11 an app sees only the
+         packages it names here, so the bundled BLOCKED
+         floor is named package by package. The tiers
+         screen can then show David the banking,
+         authenticator, and crypto apps on his own phone
+         as locked rows. This list mirrors the floor in
+         core/12-approvals (floor.rs); when the floor
+         grows, this list grows with it. -->
+    <queries>
+        <package android:name="com.chase.sig.android" />
+        <package android:name="com.bankofamerica.digitalwallet" />
+        <package android:name="com.wf.wellsfargomobile" />
+        <package android:name="com.citi.citimobile" />
+        <package android:name="com.usaa.mobile.android.usaa" />
+        <package android:name="com.konylabs.capitalone" />
+        <package android:name="com.fidelity.android" />
+        <package android:name="com.vanguard" />
+        <package android:name="com.schwab.mobile" />
+        <package android:name="com.robinhood.android" />
+        <package android:name="com.squareup.cash" />
+        <package android:name="com.venmo" />
+        <package android:name="com.paypal.android.p2pmobile" />
+        <package android:name="com.google.android.apps.authenticator2" />
+        <package android:name="com.azure.authenticator" />
+        <package android:name="com.authy.authy" />
+        <package android:name="com.duosecurity.duomobile" />
+        <package android:name="com.coinbase.android" />
+        <package android:name="com.coinbase.wallet" />
+        <package android:name="io.metamask" />
+        <package android:name="com.wallet.crypto.trustapp" />
+        <package android:name="com.exodus" />
+        <package android:name="com.ledger.live" />
+    </queries>
     <!-- Cleartext is permitted at the platform level only so the
          provider doors the plan sanctions can be reached at all
          (localhost and tailnet addresses, HARNESS-PLAN Phase 1
@@ -124,6 +158,10 @@
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".PalEditActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ApprovalsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>

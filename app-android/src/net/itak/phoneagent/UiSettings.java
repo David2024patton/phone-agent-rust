@@ -3,6 +3,8 @@ package net.itak.phoneagent;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -76,6 +78,67 @@ public final class UiSettings {
 
     public static void setRung(Context ctx, int rung) {
         prefs(ctx).edit().putInt(KEY_RUNG, rung).apply();
+    }
+
+    // ---- The approvals seam (Phase 7) -------------------------
+    // The Rust core owns the approvals settings; the rung in
+    // the prefs above is only a local mirror the run begin JSON
+    // reads. Every read of the real settings goes through
+    // Core.nativeApprovalsJson, every write through
+    // Core.nativeSaveApprovalsJson (a partial JSON object: only
+    // the fields it names change), and refreshRungFromCore
+    // keeps the mirror honest so the two never disagree.
+
+    /** The approvals settings JSON from the core, or null when
+     *  the core cannot be read or does not answer. */
+    public static JSONObject approvalsJson() {
+        try {
+            String json = Core.nativeApprovalsJson();
+            if (json == null || json.isEmpty()) return null;
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("approvals: settings read failed: "
+                + t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Saves a partial approvals settings object through the
+     *  core. True only when the core says the save landed. */
+    public static boolean saveApprovals(JSONObject partial) {
+        if (partial == null) return false;
+        try {
+            return Core.nativeSaveApprovalsJson(partial.toString());
+        } catch (Throwable t) {
+            Core.nativeDiag("approvals: settings save failed: "
+                + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Refreshes the local rung mirror from the core, so the
+     *  rung the UI shows and the rung a run begins with are the
+     *  rung the core holds. A failed read leaves the mirror as
+     *  it stands rather than inventing a rung. */
+    public static void refreshRungFromCore(Context ctx) {
+        JSONObject approvals = approvalsJson();
+        if (approvals == null || !approvals.has("rung")) return;
+        int rung = approvals.optInt("rung", rung(ctx));
+        if (rung >= 0 && rung < RUNG_NAMES.length) setRung(ctx, rung);
+    }
+
+    /** Saves a new rung through the core and, only when the
+     *  core accepts it, mirrors it locally. */
+    public static boolean saveRung(Context ctx, int rung) {
+        JSONObject partial = new JSONObject();
+        try {
+            partial.put("rung", rung);
+        } catch (Exception e) {
+            return false;
+        }
+        if (!saveApprovals(partial)) return false;
+        setRung(ctx, rung);
+        return true;
     }
 
     /** The model picker's Thinking only filter, kept across opens. */

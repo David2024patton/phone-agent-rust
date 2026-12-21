@@ -48,6 +48,14 @@ public class SettingsActivity extends Activity {
 
     private static final String NO_PHASE = "No phase in the plan";
 
+    /** Intent extra carrying the title this screen opens
+     *  under. The chat toolbar's sign-in button opens this
+     *  screen (its Integrations section is the one list of
+     *  everything the user can sign in to) with the title
+     *  "Sign in"; with no extra the screen keeps its plain
+     *  "Settings" title. */
+    public static final String EXTRA_TITLE = "extra_title";
+
     /** One settings row, as data. The list is the screen. */
     private static final class RowData {
         final int iconRes;
@@ -125,7 +133,10 @@ public class SettingsActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root);
 
-        root.addView(BackBar.build(this, "Settings",
+        String title = getIntent() == null ? null
+            : getIntent().getStringExtra(EXTRA_TITLE);
+        root.addView(BackBar.build(this,
+            title == null || title.isEmpty() ? "Settings" : title,
             SettingsPalette.COLOR_TEXT));
         root.addView(guideCard());
         root.addView(searchRow());
@@ -484,6 +495,12 @@ public class SettingsActivity extends Activity {
         sections.add(look);
 
         Section device = new Section("Device & privacy", true);
+        device.rows.add(new RowData(R.drawable.ic_shield,
+            "Approvals and blocked apps",
+            "The permission rung, standing answers and the "
+                + "apps the assistant may never use",
+            () -> startActivity(new Intent(this,
+                ApprovalsActivity.class))));
         device.rows.add(new RowData(R.drawable.ic_shield,
             "Privacy & security",
             "App lock, biometrics and screenshot access",

@@ -49,8 +49,16 @@
 //!   into pa-tools-chat's config, and the per-run chat
 //!   tools registry `agent_jni` installs beside the forge
 //!   registries.
+//! - `approvals_jni` holds the approvals `Core` JNI exports
+//!   (Phase 7): the approvals settings read and save, the
+//!   tiers and standing state the approvals screens render,
+//!   per-package classification, and the override and
+//!   revoke commands, all over pa-approvals' persisted
+//!   stores (tier overrides, standing answers, approval
+//!   log) rooted under the app files dir.
 
 mod agent_jni;
+mod approvals_jni;
 mod azuredevops_jni;
 mod bitbucket_jni;
 mod bridge_jni;

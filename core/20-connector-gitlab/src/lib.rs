@@ -10,6 +10,9 @@
 //! - `device_flow`: the OAuth device authorization grant
 //!   (GitLab 17.1 and later), request building, reply parsing,
 //!   the endpoint builders, and the poll clock state machine.
+//! - `reply`: reading an OAuth reply body in either shape
+//!   it can arrive in (JSON or form-encoded), and the
+//!   failure kinds a reply or a poll can end with.
 //! - `tools`: the read-only tool definitions and their names.
 //! - `read_tools`: running one read tool and formatting the
 //!   reply as compact plain text.
@@ -30,15 +33,17 @@ mod errors;
 mod health;
 mod http;
 mod read_tools;
+mod reply;
 mod tools;
 
 pub use contract::{AuthState, Connector, GitlabConnector, HealthReport, TOOL_FAMILY};
 pub use device_flow::{
-    api_base, build_device_code_request, build_poll_request, device_code_url,
-    parse_device_code_response, parse_poll_response, token_url, DeviceCodeGrant, PollClock,
-    PollOutcome,
+    api_base, build_device_code_request, build_poll_request, device_code_from, device_code_url,
+    parse_device_code_response, parse_poll_response, poll_outcome_from, token_url, DeviceCodeGrant,
+    PollClock, PollOutcome, ReplyError,
 };
 pub use health::check_health;
 pub use http::Http;
 pub use read_tools::run_read_tool;
+pub use reply::{parse_reply_fields, FailureKind, ReplyFields};
 pub use tools::{is_gitlab_tool, tool_definitions, ReadToolOutcome, NOT_CONNECTED_TEXT};

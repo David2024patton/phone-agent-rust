@@ -53,6 +53,21 @@ public final class ToolRecordSheet {
                 root.addView(clsView, gapLp(act));
             }
 
+            String rungLine = ToolCard.rungLine(event);
+            if (rungLine != null) {
+                TextView rungView = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                    UiTheme.COLOR_MUTED, false);
+                rungView.setText(rungLine);
+                root.addView(rungView, gapLp(act));
+            }
+            String approvalLine = ToolCard.approvalLine(event);
+            if (approvalLine != null) {
+                TextView approvalView = UiTheme.text(act,
+                    UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+                approvalView.setText(approvalLine);
+                root.addView(approvalView, gapLp(act));
+            }
+
             root.addView(sectionLabel(act, "Input"), gapLp(act));
             root.addView(inputBlock(act, event));
 
@@ -142,6 +157,20 @@ public final class ToolRecordSheet {
                 UiTheme.COLOR_MUTED, false);
             proof.setText(label);
             row.addView(proof);
+        }
+        String rungLine = ToolCard.rungLine(event);
+        if (rungLine != null) {
+            TextView rung = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            rung.setText(rungLine);
+            row.addView(rung);
+        }
+        String approvalLine = ToolCard.approvalLine(event);
+        if (approvalLine != null) {
+            TextView approval = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            approval.setText(approvalLine);
+            row.addView(approval);
         }
         final String title = ToolCard.titleFor(
             event.optString("name", ""), titles);

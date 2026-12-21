@@ -235,6 +235,17 @@ pub struct Command {
     /// parked call, false denies it. Only read by the
     /// "tool_ask_decision" command; absent means false.
     pub allow: bool,
+    /// The decision word riding with a "tool_ask_decision"
+    /// command: "allow_once", "always_allow", "deny_once",
+    /// "always_deny", or "expired". Absent means the
+    /// session falls back to the `allow` bool (allow_once
+    /// when true, deny_once when false).
+    pub decision: Option<String>,
+    /// The time the driver reports for a
+    /// "tool_ask_decision" command, seconds since the
+    /// epoch, supplied by the Java driver. The loop never
+    /// reads a clock itself. Absent means 0.
+    pub at_unix: i64,
 }
 
 /// Parse one command. `None` on bad JSON.
@@ -244,6 +255,11 @@ pub fn parse_command(json: &str) -> Option<Command> {
         name: str_field(&v, "command"),
         note: str_field(&v, "note"),
         allow: bool_field(&v, "allow"),
+        decision: v
+            .get("decision")
+            .and_then(|d| d.as_str())
+            .map(str::to_owned),
+        at_unix: v.get("at_unix").and_then(|t| t.as_i64()).unwrap_or(0),
     })
 }
 
@@ -337,7 +353,19 @@ mod tests {
         let cmd = parse_command(r#"{"command":"tool_ask_decision","allow":true}"#).unwrap();
         assert_eq!(cmd.name, "tool_ask_decision");
         assert!(cmd.allow);
+        assert_eq!(cmd.decision, None);
+        assert_eq!(cmd.at_unix, 0);
         let cmd = parse_command(r#"{"command":"tool_ask_decision"}"#).unwrap();
         assert!(!cmd.allow);
+    }
+
+    #[test]
+    fn tool_ask_decision_parses_the_decision_word_and_at_unix() {
+        let cmd = parse_command(
+            r#"{"command":"tool_ask_decision","decision":"always_allow","at_unix":1700000000}"#,
+        )
+        .unwrap();
+        assert_eq!(cmd.decision.as_deref(), Some("always_allow"));
+        assert_eq!(cmd.at_unix, 1_700_000_000);
     }
 }

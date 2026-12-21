@@ -1238,6 +1238,37 @@ guide carries them as an autopsy report, not as a citation.
   theme; its toolbar row is unchanged). Step 7, the
   supervised on-phone proof with David, is still owed;
   the defaults stay off until Phase 7.
+- Phase 7 landed in 0.19.0: approvals. core/12-approvals
+  holds the four-rung ladder (Confirm everything, Confirm
+  risky actions, Full auto, Full access; Full access
+  behind the device credential), the bundled BLOCKED
+  floor (23 banking, authenticator, and crypto packages,
+  never softenable), category guesses David can re-tier
+  behind the credential, standing answers scoped to
+  payload fingerprint and recipient with named expiries,
+  the non-waivable list (the floor, the location ask,
+  memory confirms, playbook installs), and the approval
+  record log. Every classified tool call passes the
+  ladder in the agent loop; the 0.18.0 interim prompt is
+  retired; the rung in force prints on the tool card.
+  The gate passed: a scripted fence proof
+  (core/07-agent-loop/tests/fence_proof.rs) and a
+  call-graph audit found no path around the ladder (one
+  latent finding, F-1 in docs/DRIFT-0.19.0.md: the
+  session fences only classified calls). Phase 11 step 4
+  landed in the same release on top of the fence: the
+  GitHub write tools (prepare, push, open, comment),
+  two-stage, draft by default, off by default
+  (github_write_tools_enabled), every executor requiring
+  and consuming its approval record; the first live
+  write is David's, on his phone. The same release
+  carries the sign-in finish fix (both forges read
+  form-encoded OAuth replies, a bad poll no longer ends
+  a sign-in, failures log their kind only; David's retry
+  is the closing proof), one door for sign-ins (both
+  toolbar GitHub buttons open the "Sign in" list), the
+  launcher icon on a white surround, and David's emblem
+  as the workspace home hero.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

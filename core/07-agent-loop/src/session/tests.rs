@@ -1099,25 +1099,48 @@ fn location_asks_at_every_rung_and_allow_and_deny_are_honest() {
 }
 
 #[test]
-fn world_acting_asks_even_at_the_top_rung() {
-    let (mut s, lookups) = begin_counting(3);
+fn world_acting_asks_below_full_auto_and_runs_at_the_top_rungs() {
+    // Updated for Phase 7, with the reason stated: this
+    // test used to assert the Phase 6 interim rule (a
+    // world-acting call asks at every rung, the top one
+    // included). Phase 7 replaced the interim rules with
+    // the approvals ladder when approvals_enabled is on,
+    // and under the ladder Full auto and Full access let
+    // a world-acting call with no blocked app run. The
+    // interim rule itself still lives in
+    // policy::interim_ask_reason and applies when
+    // approvals are switched off.
+    let (mut s, lookups) = begin_counting(1);
     let mut script = Script::new(vec![tool_outcome(vec![call("c1", "needs_ask", "{}")])]);
     let d = script.report(&mut s);
     assert_eq!(d["action"], "await_tool_approval");
     assert_eq!(d["tool"], "needs_ask");
     assert_eq!(d["class"], "world_acting");
-    assert!(d["reason"]
-        .as_str()
-        .unwrap()
-        .contains("anything that changes the phone asks through the prompt"));
     assert_eq!(lookups.load(Ordering::SeqCst), 0);
+
+    let (mut s, lookups) = begin_counting(3);
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "needs_ask", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 1);
+    assert_eq!(d["tool_events"][0]["proof"], "executed");
+    assert_eq!(d["tool_events"][0]["approval"], "not_asked");
+    assert_eq!(d["tool_events"][0]["rung"], 3);
 }
 
 #[test]
 fn network_read_from_context_asks_but_user_words_runs() {
+    // Updated for Phase 7, with the reason stated: this
+    // test used to run at rung 0 under the Phase 6
+    // interim rules, where rung 0 had no special force.
+    // Under the Phase 7 ladder rung 0 is Confirm
+    // everything, which asks before every call, reads
+    // included, so the provenance split (context asks,
+    // user words run) is exercised at rung 1, Confirm
+    // risky actions, where the ladder draws that line.
     // Built from context: parks, because the fetch itself
     // is the leak.
-    let (mut s, lookups) = begin_counting(0);
+    let (mut s, lookups) = begin_counting(1);
     let mut script = Script::new(vec![tool_outcome(vec![call(
         "c1",
         "fetch",
@@ -1131,7 +1154,7 @@ fn network_read_from_context_asks_but_user_words_runs() {
     assert_eq!(lookups.load(Ordering::SeqCst), 0);
 
     // From the user's own words: runs without parking.
-    let (mut s, lookups) = begin_counting(0);
+    let (mut s, lookups) = begin_counting(1);
     let mut script = Script::new(vec![tool_outcome(vec![call(
         "c1",
         "fetch",
@@ -1153,6 +1176,437 @@ fn decision_with_no_ask_waiting_changes_nothing() {
         .unwrap()
         .contains("not waiting for a tool approval"));
     assert_eq!(lookups.load(Ordering::SeqCst), 0);
+}
+
+// -- Phase 7: the approvals ladder in the loop ---------
+
+/// A Phase 7 fake registry: the counting tools plus an
+/// alarm tool and open_app (both world-acting), and a
+/// counter for approval grants noted through the
+/// registry hook.
+struct Phase7Registry {
+    lookups: Arc<AtomicUsize>,
+    notes: Arc<AtomicUsize>,
+}
+
+impl Phase7Registry {
+    fn new() -> (Phase7Registry, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let lookups = Arc::new(AtomicUsize::new(0));
+        let notes = Arc::new(AtomicUsize::new(0));
+        (
+            Phase7Registry {
+                lookups: lookups.clone(),
+                notes: notes.clone(),
+            },
+            lookups,
+            notes,
+        )
+    }
+}
+
+impl ToolRegistry for Phase7Registry {
+    fn lookup(&self, name: &str, _arguments: &Value) -> ToolOutcome {
+        self.lookups.fetch_add(1, Ordering::SeqCst);
+        ToolOutcome::ok(format!("{name} ran"))
+    }
+
+    fn note_tool_approval(&self, _name: &str, _arguments: &Value, _rung: u32, _at_unix: i64) {
+        self.notes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn tool_schemas(&self) -> Value {
+        serde_json::json!([
+            {
+                "type": "function",
+                "function": {
+                    "name": "needs_ask",
+                    "parameters": { "type": "object", "properties": {} },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "locate",
+                    "parameters": { "type": "object", "properties": {} },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "calc",
+                    "parameters": {
+                        "type": "object",
+                        "properties": { "expr": { "type": "string" } },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "set_alarm",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "time": { "type": "string" },
+                            "package": { "type": "string" },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "open_app",
+                    "parameters": {
+                        "type": "object",
+                        "properties": { "target": { "type": "string" } },
+                    },
+                },
+            },
+        ])
+    }
+
+    fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        let class = match name {
+            "needs_ask" | "set_alarm" | "open_app" => ToolClass::WorldActing,
+            "locate" => ToolClass::Sensitive,
+            "calc" => ToolClass::ReadOnly,
+            _ => return None,
+        };
+        Some(ToolInfo {
+            family: "phase7".to_owned(),
+            class,
+        })
+    }
+}
+
+/// Begin a Phase 7 session at a rung with custom
+/// settings and the Phase 7 registry installed.
+fn begin_phase7(
+    rung: u32,
+    settings: &Settings,
+) -> (AgentSession, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    ))
+    .unwrap();
+    v["approval_rung"] = serde_json::json!(rung);
+    let (mut s, _) = AgentSession::begin(&v.to_string(), settings);
+    let (registry, lookups, notes) = Phase7Registry::new();
+    s.set_registry(Box::new(registry));
+    (s, lookups, notes)
+}
+
+fn decision_word(session: &mut AgentSession, word: &str, at_unix: i64) -> Value {
+    parse(
+        &session.command(
+            &serde_json::json!({
+                "command": "tool_ask_decision",
+                "decision": word,
+                "at_unix": at_unix,
+            })
+            .to_string(),
+        ),
+    )
+}
+
+/// Park one needs_ask call at rung 1 and hand back the
+/// await action.
+fn park_needs_ask(s: &mut AgentSession) -> Value {
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "needs_ask", "{}")])]);
+    let d = script.report(s);
+    assert_eq!(d["action"], "await_tool_approval");
+    d
+}
+
+#[test]
+fn await_action_carries_the_prompt_rung_and_expiry() {
+    let (mut s, lookups, _notes) = begin_phase7(1, &settings());
+    let d = park_needs_ask(&mut s);
+    assert_eq!(d["tool"], "needs_ask");
+    assert_eq!(d["class"], "world_acting");
+    assert_eq!(d["rung"], 1);
+    assert_eq!(d["expires_secs"], 180);
+    let prompt = &d["prompt"];
+    assert!(prompt["title"].as_str().unwrap().contains("needs_ask"));
+    assert!(prompt["what"].as_str().unwrap().contains("needs_ask"));
+    assert_eq!(prompt["app_label"], "No app is involved.");
+    assert!(prompt["changes"]
+        .as_str()
+        .unwrap()
+        .contains("carries the action out"));
+    assert_eq!(prompt["may_auto_continue"], false);
+    assert_eq!(prompt["standing_offered"], true);
+    assert_eq!(prompt["non_waivable"], Value::Null);
+    // The legacy reason is the prompt's what-plus-changes.
+    let reason = d["reason"].as_str().unwrap();
+    assert!(
+        reason.starts_with(prompt["what"].as_str().unwrap()),
+        "{reason}"
+    );
+    assert!(
+        reason.contains(prompt["changes"].as_str().unwrap()),
+        "{reason}"
+    );
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn allow_once_runs_the_head_and_mints_the_registry_grant() {
+    let (mut s, lookups, notes) = begin_phase7(1, &settings());
+    park_needs_ask(&mut s);
+    let d = decision_word(&mut s, "allow_once", 111);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 1);
+    assert_eq!(notes.load(Ordering::SeqCst), 1);
+    let event = &d["tool_events"][0];
+    assert_eq!(event["proof"], "executed");
+    assert_eq!(event["approval"], "allowed_once");
+    assert_eq!(event["rung"], 1);
+    assert_eq!(event["class"], "world_acting");
+    assert!(d.get("standing_update").is_none());
+}
+
+#[test]
+fn deny_once_records_the_denial_and_mints_no_grant() {
+    let (mut s, lookups, notes) = begin_phase7(1, &settings());
+    park_needs_ask(&mut s);
+    let d = decision_word(&mut s, "deny_once", 112);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+    assert_eq!(notes.load(Ordering::SeqCst), 0);
+    let event = &d["tool_events"][0];
+    assert_eq!(event["proof"], "denied");
+    assert_eq!(event["approval"], "denied_once");
+    assert_eq!(event["result"], TOOL_DENIED_TEXT);
+    assert!(d.get("standing_update").is_none());
+}
+
+#[test]
+fn always_allow_emits_a_standing_update_and_later_calls_use_it() {
+    // The once-per-request cap is switched off here by
+    // its named opt-out, so the second identical call is
+    // decided by the standing answer alone; with the cap
+    // on, the cap would (correctly) refuse the repeat
+    // before the standing answer mattered.
+    let mut st = settings();
+    st.approval_action_once_per_request = false;
+    let (mut s, lookups, _notes) = begin_phase7(1, &st);
+    park_needs_ask(&mut s);
+    let d = decision_word(&mut s, "always_allow", 222);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 1);
+    assert_eq!(d["tool_events"][0]["approval"], "always_allow");
+    let update = &d["standing_update"];
+    assert_eq!(update["id"], "standing-1-222");
+    assert_eq!(update["tool"], "needs_ask");
+    assert_eq!(update["decision"], "allow");
+    assert_eq!(update["created_at_unix"], 222);
+    assert_eq!(update["expires_at_unix"], Value::Null);
+    assert_eq!(update["app_package"], Value::Null);
+
+    // The same call again resolves by the standing
+    // answer: no park, and the event says so.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c2", "needs_ask", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 2);
+    assert_eq!(d["tool_events"][0]["proof"], "executed");
+    assert_eq!(d["tool_events"][0]["approval"], "standing_answer");
+}
+
+#[test]
+fn always_deny_saves_a_standing_deny_that_stops_later_calls() {
+    let (mut s, lookups, _notes) = begin_phase7(1, &settings());
+    park_needs_ask(&mut s);
+    let d = decision_word(&mut s, "always_deny", 333);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+    assert_eq!(d["tool_events"][0]["proof"], "denied");
+    assert_eq!(d["tool_events"][0]["approval"], "always_deny");
+    assert_eq!(d["standing_update"]["decision"], "deny");
+    assert_eq!(d["standing_update"]["id"], "standing-1-333");
+
+    // The same call again is stopped by the standing
+    // answer: proof "denied", approval "standing_answer",
+    // and no park.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c2", "needs_ask", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+    let event = &d["tool_events"][0];
+    assert_eq!(event["proof"], "denied");
+    assert_eq!(event["approval"], "standing_answer");
+    assert!(
+        event["result"]
+            .as_str()
+            .unwrap()
+            .contains("standing answer"),
+        "{}",
+        event["result"]
+    );
+}
+
+#[test]
+fn always_deny_on_a_non_waivable_park_degrades_to_deny_once() {
+    let (mut s, lookups, _notes) = begin_phase7(1, &settings());
+    // The location ask is non-waivable: its prompt offers
+    // no standing answer.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "locate", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "await_tool_approval");
+    assert_eq!(d["prompt"]["standing_offered"], false);
+    assert_eq!(d["prompt"]["non_waivable"], "location_ask");
+
+    let d = decision_word(&mut s, "always_deny", 444);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+    assert_eq!(d["tool_events"][0]["proof"], "denied");
+    assert_eq!(d["tool_events"][0]["approval"], "denied_once");
+    assert!(d.get("standing_update").is_none());
+    assert!(trail_text(&d).contains("offered no standing answer"));
+}
+
+#[test]
+fn expired_refuses_when_auto_continue_cannot_apply() {
+    let (mut s, lookups, _notes) = begin_phase7(1, &settings());
+    let d = park_needs_ask(&mut s);
+    assert_eq!(d["prompt"]["may_auto_continue"], false);
+    let d = decision_word(&mut s, "expired", 555);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+    let event = &d["tool_events"][0];
+    assert_eq!(event["proof"], "denied");
+    assert_eq!(event["approval"], "expired_unanswered");
+    assert_eq!(event["result"], TOOL_ASK_EXPIRED_TEXT);
+}
+
+#[test]
+fn expired_auto_continues_only_when_the_park_and_the_switch_allow_it() {
+    // Auto-continue on, and a read-only ask at Confirm
+    // everything, which the approvals module itself
+    // classifies as auto-continuable: the expired ask
+    // runs the call with the auto_continued word.
+    let mut st = settings();
+    st.approval_auto_continue = true;
+    let (mut s, lookups, _notes) = begin_phase7(0, &st);
+    let mut script = Script::new(vec![tool_outcome(vec![call(
+        "c1",
+        "calc",
+        "{\"expr\":\"1+1\"}",
+    )])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "await_tool_approval");
+    assert_eq!(d["prompt"]["may_auto_continue"], true);
+    let d = decision_word(&mut s, "expired", 666);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 1);
+    assert_eq!(d["tool_events"][0]["proof"], "executed");
+    assert_eq!(d["tool_events"][0]["approval"], "auto_continued");
+    assert!(trail_text(&d).contains("went ahead unanswered under auto-continue"));
+
+    // The same park with the switch off refuses instead.
+    let (mut s, lookups, _notes) = begin_phase7(0, &settings());
+    let mut script = Script::new(vec![tool_outcome(vec![call(
+        "c1",
+        "calc",
+        "{\"expr\":\"1+1\"}",
+    )])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "await_tool_approval");
+    assert_eq!(d["prompt"]["may_auto_continue"], false);
+    let d = decision_word(&mut s, "expired", 667);
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+    assert_eq!(d["tool_events"][0]["approval"], "expired_unanswered");
+}
+
+#[test]
+fn once_per_request_refuses_the_second_identical_action() {
+    let (mut s, lookups, _notes) = begin_phase7(2, &settings());
+    let mut script = Script::new(vec![tool_outcome(vec![
+        call("c1", "set_alarm", "{\"time\":\"07:00\"}"),
+        call("c2", "set_alarm", "{\"time\":\"07:00\"}"),
+    ])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 1);
+    let events = d["tool_events"].as_array().unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["proof"], "executed");
+    assert_eq!(events[0]["approval"], "not_asked");
+    assert_eq!(events[1]["proof"], "refused");
+    assert_eq!(events[1]["approval"], "blocked");
+    assert!(
+        events[1]["result"]
+            .as_str()
+            .unwrap()
+            .contains("once-per-request"),
+        "{}",
+        events[1]["result"]
+    );
+    let message = tool_message_for(&d, "c2");
+    assert!(message["content"]
+        .as_str()
+        .unwrap()
+        .contains("once-per-request"));
+}
+
+#[test]
+fn per_request_cap_refuses_the_fourth_distinct_action() {
+    let (mut s, lookups, _notes) = begin_phase7(2, &settings());
+    // The default cap is 3 action tools per request.
+    let calls: Vec<Value> = (0..4)
+        .map(|i| {
+            call(
+                &format!("c{i}"),
+                "set_alarm",
+                &format!("{{\"time\":\"0{i}:00\"}}"),
+            )
+        })
+        .collect();
+    let mut script = Script::new(vec![tool_outcome(calls)]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 3);
+    let events = d["tool_events"].as_array().unwrap();
+    assert_eq!(events.len(), 4);
+    for event in &events[..3] {
+        assert_eq!(event["proof"], "executed");
+    }
+    assert_eq!(events[3]["proof"], "refused");
+    assert_eq!(events[3]["approval"], "blocked");
+    let result = events[3]["result"].as_str().unwrap();
+    assert!(result.contains("cap of 3"), "{result}");
+    assert!(
+        result.contains("approval_max_action_tools_per_request"),
+        "{result}"
+    );
+}
+
+#[test]
+fn floor_denial_never_calls_the_registry() {
+    let (mut s, lookups, _notes) = begin_phase7(3, &settings());
+    let mut script = Script::new(vec![tool_outcome(vec![call(
+        "c1",
+        "open_app",
+        "{\"target\":\"com.venmo\"}",
+    )])]);
+    let d = script.report(&mut s);
+    // No park, no run: the floor stops it outright, even
+    // at Full access.
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(lookups.load(Ordering::SeqCst), 0);
+    let event = &d["tool_events"][0];
+    assert_eq!(event["proof"], "refused");
+    assert_eq!(event["approval"], "blocked");
+    assert_eq!(event["class"], "world_acting");
+    assert_eq!(event["rung"], 3);
+    assert!(
+        event["result"].as_str().unwrap().contains("blocked floor"),
+        "{}",
+        event["result"]
+    );
 }
 
 #[test]

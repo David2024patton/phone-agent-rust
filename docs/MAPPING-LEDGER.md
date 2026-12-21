@@ -37,9 +37,9 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 211 total. 40 PRESENT, 33 SLOT, 123 NOT-YET,
-  15 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
-  0.18.0 update below.)
+- Features (Part 1): 211 total. 42 PRESENT, 32 SLOT, 121 NOT-YET,
+  16 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
+  0.19.0 update below.)
 - Modules and crates (Part 2): 81 rows across the two breakdowns.
   36 mapped to a structure that exists today (real or stub crate,
   or a Java package), 45 NOT-YET. The two breakdowns overlap in
@@ -47,7 +47,7 @@ Counts, counted from the rows in this file:
   counted totals at the end of Part 2. (The 0.18.0 recount also
   corrects these Part 2 totals: the rows had moved to 34 mapped
   at 0.17.0 while the printed count still said 32.)
-- Tools (Part 3): 107 total. 3 PRESENT, 0 SLOT, 104 NOT-YET. The
+- Tools (Part 3): 107 total. 4 PRESENT, 0 SLOT, 103 NOT-YET. The
   first PRESENT is github_file: 0.16.0 registered the first real
   tool family in the agent loop's registry, eight GitHub read
   tools under our own names (github_list_repos, github_list_files,
@@ -72,6 +72,15 @@ Counts, counted from the rows in this file:
   web_search, draft_email, draft_sms, get_time, set_alarm,
   set_reminder, open_app, get_location), all PRESENT, so the
   registry now carries 47 PRESENT named tools in total.
+  0.19.0 adds the four GitHub write tools of our own
+  (github_prepare_pull_request, github_push_prepared,
+  github_open_pull_request, github_comment_issue), all
+  PRESENT behind the Phase 7 fence and the
+  github_write_tools_enabled switch, so the registry now
+  carries 51 PRESENT named tools in total, and their
+  github_create_pull_request counts PRESENT through our
+  prepare, push, and open tools doing its job in two
+  approved stages.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -172,6 +181,32 @@ bar is removed (MainActivity alone takes the NoActionBar
 theme; its in-app toolbar row is unchanged). The full
 record is docs/DRIFT-0.18.0.md.
 
+Update, 0.19.0 (2026-12-20): Phase 7 landed (approvals),
+with Phase 11 step 4 (GitHub write tools) riding on top
+of the fence, plus the sign-in finish fix and David's
+icon and logo orders. The rows it moved were updated in
+place and the counts above recount them: Open a pull
+request and Remembered tool permissions are PRESENT;
+Phone control approvals is PARTIAL (the gate is real;
+the hands are Phase 8). core/12-approvals is a real
+crate: the four-rung ladder, the bundled BLOCKED floor
+(23 packages), category guesses David can re-tier
+behind the device credential, standing answers scoped
+to payload and recipient with named expiries, the
+non-waivable list, and the approval record log. The
+interim prompt from 0.18.0 is retired; ApprovalPrompt
+asks in its place and the rung in force prints on the
+tool card. The GitHub write tools are two-stage
+(prepare, approve, push, approve, open as draft) and
+off by default; no write reaches GitHub without its
+approval record. The sign-in finish fix: both forges'
+reply parsers now read form-encoded replies as well as
+JSON, a bad poll no longer ends a sign-in, and failures
+log their kind only. Both toolbar GitHub buttons now
+open the sign-in list. The launcher icon surround is
+white and the workspace home hero carries David's
+emblem. The full record is docs/DRIFT-0.19.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -254,8 +289,8 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | Project memory | NOT-YET | Phase 9 (memory). |
 | Message queue | NOT-YET | Phase 5 (agent loop, steering family). |
 | Long press your own message (Retry, Copy, Edit) | NOT-YET | Phase 4. No long press menu on own messages. |
-| Agent questions mid run | PARTIAL | The plan approval half is real since 0.15.0: a plan-mode run parks in waiting_approval and presents its plan in the chat flow with Run / Do not run actions. Since 0.18.0 a second question shape is real: a tool call that needs permission parks the run and asks through the one interim prompt (Allow once / Not now), and the answer is recorded honestly, including a no. Free-form agent questions (the ask_user shape) do not exist; the question shapes stay previews. Owner: Phase 6 (ask_user tool), fence in Phase 7. |
-| Phone control approvals | SLOT | PermissionsSheet.java carries the permission rung surface. The phone control gate itself is Phase 7 (approvals) with Phase 8 hands. |
+| Agent questions mid run | PARTIAL | The plan approval half is real since 0.15.0: a plan-mode run parks in waiting_approval and presents its plan in the chat flow with Run / Do not run actions. Since 0.18.0 a second question shape is real: a tool call that needs permission parks the run and asks, and the answer is recorded honestly, including a no. Since 0.19.0 the ask is the Phase 7 approval prompt (ApprovalPrompt: what is asked, which app, what changes, rung, expiry; Allow once / Always allow / Not now / Always deny where a standing answer is offered), and the 0.18.0 interim prompt is retired. Free-form agent questions (the ask_user shape) do not exist; the question shapes stay previews. Owner: Phase 6 (ask_user tool). |
+| Phone control approvals | PARTIAL | The gate half is real since 0.19.0 (Phase 7): PermissionsSheet carries the four-rung ladder (Full access behind the device credential), every tool call passes the ladder in the agent loop, the BLOCKED floor refuses at every rung, and ApprovalsActivity reviews tiers and standing answers. The hands half (Phase 8: screen capture and accessibility control) is not built, so there is nothing yet for the gate to hold back on the control side. |
 | Caveman reply modes | NOT-YET | No phase in HARNESS-PLAN names it. Recorded here so it is not silently missing. |
 | Chat backup | SLOT | Settings row "Backups" (slot, no phase in the plan named on the row). HARNESS-PLAN has no backup phase; the export in Phase 9 step 1 covers memory only. Recorded as a slot with no owning phase. |
 | Encrypted settings backup | SLOT | Same "Backups" settings row as chat backup. Same note: no owning phase in HARNESS-PLAN. |
@@ -324,7 +359,7 @@ Subtotal: 10 rows. 0 PRESENT, 2 SLOT, 8 NOT-YET.
 
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
-| GitHub sign in | PRESENT | Real in 0.16.0: GithubActivity (connector screen) and GithubSignInSheet (device code flow sheet), reached from the Settings Integrations row, the chat header GitHub button, the home header, and the quick menu. Token in the Android Keystore vault through KeyVault; scopes repo and read:user, with the plain-words honesty line that the repo scope covers write at GitHub's side and this app builds no writing tools. Health check is GET /user on the same screen. Matches HARNESS-PLAN Phase 11 steps 1, 2, 5. |
+| GitHub sign in | PRESENT | Real in 0.16.0: GithubActivity (connector screen) and GithubSignInSheet (device code flow sheet), reached from the Settings Integrations row, the chat header GitHub button, the home header, and the quick menu. Token in the Android Keystore vault through KeyVault; scopes repo and read:user, with the plain-words honesty line that the repo scope covers write at GitHub's side and this app builds no writing tools. Health check is GET /user on the same screen. Matches HARNESS-PLAN Phase 11 steps 1, 2, 5. Since 0.19.0 both toolbar GitHub buttons open the sign-in list (the Settings screen titled "Sign in") instead of this screen directly, and the finish failure David hit on his phone is fixed: the reply parsers read form-encoded replies as well as JSON, a bad poll no longer ends the sign-in, and failures log their kind only. His retry is the closing proof. |
 | GitLab sign in | PRESENT | Real in 0.17.0: GitlabActivity and GitlabSignInSheet, the GitHub pair's shape carried to GitLab's device authorization grant (17.1 and later), scopes read_api and read_user, base address editable so a self-hosted GitLab works. Token and refresh token in the KeyVault. One honest limit: this build ships with no GitLab client ID yet because the AlphaAide app registration at GitLab is not finished, so the sheet shows that plainly instead of a code; the flow itself is built and fixture-tested, and the ID lands as the gitlab_client_id setting when the registration completes. |
 | Forgejo sign in | PRESENT | Real in 0.17.0: ForgejoActivity. One connector serves Forgejo, Gitea, and Codeberg through the instance address (default codeberg.org). Two doors: browser sign-in by authorization code with PKCE (redirect caught at alphaaide://oauth, no client secret; needs an OAuth app ID for the instance, which the screen explains and accepts) and a paste-a-token door that works on every instance today. The screen carries the no-scopes honesty line word for word: a token from this family carries everything the account can do, and this app builds no writing tools. Tokens in the KeyVault. |
 | Bitbucket sign in | PRESENT | Real in 0.17.0: BitbucketActivity, a token door only. Bitbucket's OAuth flow needs the consumer secret inside the app; this app refuses to ship a service secret, and the screen says so in plain words. The user creates an Atlassian API token and pastes it with the account email; the email is a plain preference, the token lives only in the KeyVault. Health check is GET /user on api.bitbucket.org/2.0. |
@@ -332,7 +367,7 @@ Subtotal: 10 rows. 0 PRESENT, 2 SLOT, 8 NOT-YET.
 | SourceHut sign in | PRESENT | Real in 0.17.0: SourcehutActivity, a personal token door, the family's minimal member by design: it reads the profile and the git repositories over SourceHut's GraphQL APIs and claims nothing else (no ticket, todo, or list tools). Token only in the KeyVault. |
 | Import a repository | NOT-YET | Phase 11, step 3 (read tools) and step 4 (workspace and clone). |
 | Commit and push sheet | NOT-YET | Phase 11, step 4. |
-| Open a pull request | NOT-YET | Phase 11, step 4 (two stage approval). |
+| Open a pull request | PRESENT | Real in 0.19.0 (Phase 11, step 4): github_prepare_pull_request prepares a branch and change set locally (no write), github_push_prepared pushes it after the stage one approval, github_open_pull_request opens it after the stage two approval, as a draft unless that approval says otherwise. The family is off by default (github_write_tools_enabled), every executor requires and consumes its approval record, and the first live write is David's, on his phone. Fixture and approval-record proof only so far. |
 | GitHub push presets | NOT-YET | Phase 11. Presets and their scheduling are not a named step; closest owner is Phase 11. |
 | Doctor GitHub check | NOT-YET | Phase 11 with Phase 6 tools. No doctor tool exists. |
 
@@ -390,7 +425,7 @@ Subtotal: 7 rows. 0 PRESENT, 1 SLOT, 6 NOT-YET.
 | Compaction rules | PRESENT | Landed in 0.15.0 under David's standing order: the summary call carries its own budget (compaction_summary_max_tokens), an incomplete summary retries once, then the run states plainly that compaction failed and continues with the oldest messages dropped, never the newest; trigger fraction and keep-recent are named settings, and the Recovery tab is the surface. |
 | Task wide limits | PARTIAL | The limits exist as named core settings since 0.15.0 (agent_max_steps, agent_turn_token_budget) and the Recovery tab shows the loop ceiling read live from the config. Per-task editing of them does not exist. |
 | Approvals from the notification shade | NOT-YET | Phase 7 (approvals). |
-| Remembered tool permissions | NOT-YET | Phase 7, step 3 (standing answers, reviewed and revoked one by one). |
+| Remembered tool permissions | PRESENT | Real in 0.19.0 (Phase 7, step 3): standing answers (always allow / always deny) are stored per app and action, scoped to the payload fingerprint and recipient they were given for, with a named expiry; a changed recipient or payload asks again. They are created only through the approval prompt, and ApprovalsActivity lists them for review and one-by-one revoke. The non-waivable list never offers a standing answer. |
 | Shared drawer and sidebar tree | PRESENT | In flight: HomeActivity plus HomeSurface.java plus HomeRows.java (all uncommitted or modified in the current tree) build the drawer over the 07 home surface, with the project and chat tree, search, and the Tools footer. This is the work that closes drift 03 entries 1 and 2, which DRIFT-0.10.1 listed as not fixed. Wide window sidebar form is not built. |
 
 Subtotal: 24 rows. 5 PRESENT, 5 SLOT, 14 NOT-YET.
@@ -787,10 +822,12 @@ calculate (read only, on), datetime (read only, on),
 read_url (network read, on), render_html (read only, on),
 web_search (network read, on), draft_email (draft intent,
 on), draft_sms (draft intent, on), get_time (phone read, on),
-set_alarm (world acting, OFF until Phase 7), set_reminder
-(world acting, OFF until Phase 7), open_app (world acting,
-OFF until Phase 7), get_location (sensitive, OFF until
-Phase 7; asks at every approvals rung). A plain chat loads
+set_alarm (world acting), set_reminder (world acting),
+open_app (world acting), get_location (sensitive; asks
+at every approvals rung). Since 0.19.0 the world-acting
+and sensitive tools pass the Phase 7 ladder before they
+run: their family toggles still gate availability, and
+the ladder gates each call. A plain chat loads
 zero tool schemas; the family rides agent runs only.
 
 ### Browser (15), owner Phase 6

@@ -126,6 +126,27 @@ pub trait ToolRegistry {
     fn tool_info(&self, _name: &str) -> Option<ToolInfo> {
         None
     }
+
+    /// Record an approval grant for one tool call: the
+    /// user just allowed this call at an approval ask, and
+    /// a connector that needs the grant on its side (the
+    /// GitHub write tools are the standing case) overrides
+    /// this to note it. The default does nothing.
+    ///
+    /// This is called only from the session's decision
+    /// path, after a user allow (allow_once, or
+    /// always_allow which runs the head as an allow too).
+    /// It is never called from model output, never for a
+    /// call the rung or a standing answer let through, and
+    /// never for a denied or expired ask.
+    fn note_tool_approval(
+        &self,
+        _name: &str,
+        _arguments: &serde_json::Value,
+        _rung: u32,
+        _at_unix: i64,
+    ) {
+    }
 }
 
 /// The default registry: no tools are connected, so
@@ -173,6 +194,14 @@ mod tests {
         assert_eq!(ToolClass::PhoneRead.as_str(), "phone_read");
         assert_eq!(ToolClass::WorldActing.as_str(), "world_acting");
         assert_eq!(ToolClass::Sensitive.as_str(), "sensitive");
+    }
+
+    #[test]
+    fn default_approval_hook_is_a_no_op() {
+        // The default note_tool_approval does nothing and
+        // needs no override; connectors opt in.
+        let r = EmptyRegistry;
+        r.note_tool_approval("any", &serde_json::json!({}), 1, 42);
     }
 
     #[test]

@@ -66,10 +66,11 @@ public class AgentRunner {
         void onToolEvent(JSONObject event);
         void onPlanReady(JSONArray planArray, String planText);
         /** A tool ask is parked (await_tool_approval): the UI
-         *  shows InterimPrompt for the action and answers
-         *  through answerToolAsk. Default is a no-op, so a
-         *  surface that does not show tool asks is untouched;
-         *  an unanswered ask stays parked, never allowed. */
+         *  shows ApprovalPrompt for the action and answers
+         *  through answerToolAsk with a decision word. Default
+         *  is a no-op, so a surface that does not show tool
+         *  asks is untouched; an unanswered ask stays parked,
+         *  never allowed. */
         default void onToolAsk(JSONObject action) {}
         void onRunFinished(JSONObject recordSummary);
         void onRunFailed(String className, String message);
@@ -227,6 +228,10 @@ public class AgentRunner {
         lastUserText = userText == null ? "" : userText;
 
         boolean code = RunStore.isCodeThread(ctx, thread.id);
+        // The core holds the approvals rung; refresh the local
+        // mirror before the begin JSON reads it, so the rung in
+        // force for this run is the core's rung.
+        UiSettings.refreshRungFromCore(ctx);
         startedMs = System.currentTimeMillis();
         recordId = RunStore.create(ctx, thread.id, code,
             options.mode == null ? MODE_ACT : options.mode);
@@ -805,17 +810,32 @@ public class AgentRunner {
         }
     }
 
+    /** Answers a parked tool ask with a boolean, kept for the
+     *  older callers: allow is "allow_once", deny is
+     *  "deny_once", stamped with the current time. */
+    public void answerToolAsk(boolean allow) {
+        answerToolAsk(allow
+                ? ApprovalPrompt.DECISION_ALLOW_ONCE
+                : ApprovalPrompt.DECISION_DENY_ONCE,
+            System.currentTimeMillis() / 1000);
+    }
+
     /** Answers a parked tool ask, the plan approval pattern:
      *  the tool_ask_decision command carries the human's
-     *  allow true or false, and the session's returned action
-     *  is injected for the parked driver to continue with. */
-    public void answerToolAsk(boolean allow) {
+     *  decision word (allow_once, deny_once, always_allow,
+     *  always_deny, expired) and the time it was given, in
+     *  unix seconds, and the session's returned action is
+     *  injected for the parked driver to continue with. The
+     *  decision word passes through unchanged. */
+    public void answerToolAsk(String decision, long atUnixSeconds) {
         if (!active || handle == 0) return;
         JSONObject ans = null;
         try {
             JSONObject c = new JSONObject();
             c.put("command", "tool_ask_decision");
-            c.put("allow", allow);
+            c.put("decision", decision == null
+                ? ApprovalPrompt.DECISION_DENY_ONCE : decision);
+            c.put("at_unix", atUnixSeconds);
             String out = Core.nativeAgentCommand(handle, c.toString());
             if (out != null && !out.isEmpty()) ans = new JSONObject(out);
         } catch (Exception e) {

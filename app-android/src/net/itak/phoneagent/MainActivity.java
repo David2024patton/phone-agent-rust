@@ -390,10 +390,11 @@ public class MainActivity extends Activity {
                 showPlanApproval(plan, planText);
             }
             @Override public void onToolAsk(JSONObject action) {
-                InterimPrompt.show(MainActivity.this, action,
-                    allow -> {
+                ApprovalPrompt.show(MainActivity.this, action,
+                    decision -> {
                         if (agentRunner != null) {
-                            agentRunner.answerToolAsk(allow);
+                            agentRunner.answerToolAsk(decision,
+                                System.currentTimeMillis() / 1000);
                         }
                     });
             }
@@ -828,8 +829,17 @@ public class MainActivity extends Activity {
         header.addView(headerButton(R.drawable.ic_folder, v ->
             SlotActivity.open(this, "Chat files", "Phase 5",
                 "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
-        header.addView(headerButton(R.drawable.ic_github, v ->
-            startActivity(new Intent(this, GithubActivity.class))));
+        // One door for sign-ins: this button opens the
+        // integrations list (the Settings screen, whose
+        // Integrations section lists every forge the user
+        // can sign in to) titled as the sign-in list, and
+        // each row there opens its connector screen as
+        // before.
+        header.addView(headerButton(R.drawable.ic_github, v -> {
+            Intent signIns = new Intent(this, SettingsActivity.class);
+            signIns.putExtra(SettingsActivity.EXTRA_TITLE, "Sign in");
+            startActivity(signIns);
+        }));
         header.addView(headerButton(R.drawable.ic_dots_v, v ->
             QuickMenu.show(MainActivity.this, quickHost)));
 
@@ -1273,6 +1283,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (PermissionsSheet.handleConfirmResult(this, requestCode,
+                resultCode)) {
+            refreshLockBtn();
+            return;
+        }
         if (requestCode == REQ_ONBOARDING) {
             onboardingShowing = false;
             enterFromState(true);

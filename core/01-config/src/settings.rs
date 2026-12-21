@@ -375,6 +375,15 @@ pub struct Settings {
     /// polling interval; polling faster gets `slow_down`.
     /// Core: read by the GitHub connector in app-core.
     pub github_poll_interval_floor_seconds: u64,
+    /// GitHub connector: how many poll answers in a row may
+    /// fail to arrive, or arrive in a shape the app cannot
+    /// read, before the sign-in sheet ends the sign-in, in
+    /// consecutive failures. Any readable answer resets the
+    /// count, and the code's own lifetime still bounds the
+    /// wait. Core: read by the GitHub connector in app-core,
+    /// which passes it to the sign-in sheet in the poll
+    /// reply.
+    pub github_poll_max_consecutive_errors: u32,
     /// GitHub connector: how long a device code stays valid,
     /// in seconds: the 15 minutes GitHub gives to enter the
     /// code. Core: read by the GitHub connector in app-core.
@@ -389,6 +398,14 @@ pub struct Settings {
     /// 150 tokens per tool, is 8 * 150 = 1200 tokens. Core:
     /// read by the Phase 5 context assembly in app-core.
     pub github_family_token_estimate: u64,
+    /// GitHub connector: switch for the GitHub write
+    /// tools (Phase 11 step 4), which act on the world
+    /// through GitHub. Ships off; the named opt-in is
+    /// `github_write_tools_enabled = true` in the
+    /// settings file, which is how David turns on the
+    /// first write when he wants it. Core: read by the
+    /// GitHub connector in app-core.
+    pub github_write_tools_enabled: bool,
     /// GitLab connector: the master switch for the whole
     /// GitLab connector, with `gitlab_enabled = false` in
     /// the settings file as its named opt-out. When off, no
@@ -424,6 +441,15 @@ pub struct Settings {
     /// 5 seconds per reply. Core: read by the GitLab
     /// connector in app-core.
     pub gitlab_poll_interval_floor_seconds: u64,
+    /// GitLab connector: how many poll answers in a row may
+    /// fail to arrive, or arrive in a shape the app cannot
+    /// read, before the sign-in sheet ends the sign-in, in
+    /// consecutive failures. Any readable answer resets the
+    /// count, and the code's own lifetime still bounds the
+    /// wait. Core: read by the GitLab connector in app-core,
+    /// which passes it to the sign-in sheet in the poll
+    /// reply.
+    pub gitlab_poll_max_consecutive_errors: u32,
     /// GitLab connector: how long a device code stays
     /// valid, in seconds: the 15 minute window the user has
     /// to enter the code. The server's own `expires_in` in
@@ -727,6 +753,56 @@ pub struct Settings {
     /// file. Core: read by the Phase 6 chat tools in
     /// app-core.
     pub tool_host_timeout_ms: u64,
+    /// Approvals (Phase 7): the master switch for the
+    /// Phase 7 approvals ladder, with
+    /// `approvals_enabled = false` in the settings file
+    /// as its named opt-out. When on, the approvals
+    /// ladder in core/12-approvals governs tool asks.
+    /// When off, the Phase 6 interim ask rules govern
+    /// instead: world-acting, sensitive, and
+    /// context-built network reads always ask. This is
+    /// the named opt-out for the fence. Core: read by
+    /// the approvals ladder in core/12-approvals and
+    /// by the agent loop in app-core.
+    pub approvals_enabled: bool,
+    /// Approvals (Phase 7): the standing permission
+    /// rung: 0 Confirm everything, 1 Confirm risky
+    /// actions, 2 Full auto, 3 Full access. The
+    /// default, 1, preserves the shipped default: the
+    /// Java UiSettings rung default today is Confirm
+    /// risky. Core: read by the agent loop at run
+    /// begin and by the permissions sheet.
+    pub approval_rung: u32,
+    /// Approvals (Phase 7): switch for letting an
+    /// unanswered approval ask proceed after it
+    /// expires. When on, an ask left unanswered past
+    /// its expiry may proceed only for an option
+    /// core/12-approvals itself classifies as read-only
+    /// and non-sensitive or fully in-app reversible.
+    /// When off, the default, an unanswered ask is a
+    /// no. Core: read by the approvals ladder in
+    /// core/12-approvals.
+    pub approval_auto_continue: bool,
+    /// Approvals (Phase 7): how long an approval ask,
+    /// and a read-back confirmation, stays live before
+    /// it expires unanswered, in seconds. The default
+    /// is 180 seconds. Jarvis pattern, David approved
+    /// 2026-12-20. Core: read by the approvals ladder
+    /// in core/12-approvals.
+    pub approval_confirm_expiry_secs: u64,
+    /// Approvals (Phase 7): cap on action
+    /// (world-acting) tool executions in one request.
+    /// The default is 3. Jarvis pattern. Core: read by
+    /// the approvals ladder in core/12-approvals.
+    pub approval_max_action_tools_per_request: u32,
+    /// Approvals (Phase 7): switch for the rule that
+    /// the same action tool with the same arguments may
+    /// execute at most once per request. The default,
+    /// on, holds that line; the named opt-out is
+    /// `approval_action_once_per_request = false` in
+    /// the settings file. Jarvis pattern. Core: read
+    /// by the approvals ladder in core/12-approvals.
+    pub approval_action_once_per_request: bool,
 }
 
 impl Settings {
@@ -891,9 +967,11 @@ impl Default for Settings {
             github_api_base: "https://api.github.com".to_owned(),
             github_scopes: vec!["repo".to_owned(), "read:user".to_owned()],
             github_poll_interval_floor_seconds: 5,
+            github_poll_max_consecutive_errors: 6,
             github_device_code_lifetime_seconds: 900,
             github_request_timeout_ms: 20_000,
             github_family_token_estimate: 1200,
+            github_write_tools_enabled: false,
             gitlab_enabled: true,
             gitlab_client_id:
                 "2b0ce25b8e42079dde9f9f1b099da596d5c065b827e7e2ad9853b68ab9ef0408"
@@ -901,6 +979,7 @@ impl Default for Settings {
             gitlab_base_url: "https://gitlab.com".to_owned(),
             gitlab_scopes: vec!["read_api".to_owned(), "read_user".to_owned()],
             gitlab_poll_interval_floor_seconds: 5,
+            gitlab_poll_max_consecutive_errors: 6,
             gitlab_device_code_lifetime_seconds: 900,
             gitlab_request_timeout_ms: 20_000,
             gitlab_family_token_estimate: 1200,
@@ -949,6 +1028,12 @@ impl Default for Settings {
             tools_location_coarse: true,
             local_tools_grammar_enabled: true,
             tool_host_timeout_ms: 10_000,
+            approvals_enabled: true,
+            approval_rung: 1,
+            approval_auto_continue: false,
+            approval_confirm_expiry_secs: 180,
+            approval_max_action_tools_per_request: 3,
+            approval_action_once_per_request: true,
         }
     }
 }
@@ -1189,10 +1274,20 @@ mod tests {
             vec!["repo".to_owned(), "read:user".to_owned()]
         );
         assert_eq!(s.github_poll_interval_floor_seconds, 5);
+        assert_eq!(s.github_poll_max_consecutive_errors, 6);
         assert_eq!(s.github_device_code_lifetime_seconds, 900);
         assert_eq!(s.github_request_timeout_ms, 20_000);
         // Eight read tools at roughly 150 tokens per tool.
         assert_eq!(s.github_family_token_estimate, 1200);
+    }
+
+    #[test]
+    fn github_write_tools_default_off() {
+        let s = Settings::default();
+        // The write tools ship off (Phase 11 step 4); the
+        // named opt-in is github_write_tools_enabled = true
+        // in the settings file.
+        assert!(!s.github_write_tools_enabled);
     }
 
     #[test]
@@ -1215,6 +1310,7 @@ mod tests {
             vec!["read_api".to_owned(), "read_user".to_owned()]
         );
         assert_eq!(s.gitlab_poll_interval_floor_seconds, 5);
+        assert_eq!(s.gitlab_poll_max_consecutive_errors, 6);
         assert_eq!(s.gitlab_device_code_lifetime_seconds, 900);
         assert_eq!(s.gitlab_request_timeout_ms, 20_000);
         // Eight read tools at roughly 150 tokens per tool.
@@ -1395,6 +1491,76 @@ mod tests {
             d.local_tools_grammar_enabled
         );
         assert_eq!(loaded.tool_host_timeout_ms, d.tool_host_timeout_ms);
+    }
+
+    #[test]
+    fn approvals_defaults_match_phase7_spec() {
+        let s = Settings::default();
+        // The ladder ships on; the named opt-out is
+        // approvals_enabled = false in the settings file.
+        assert!(s.approvals_enabled);
+        // Rung 1, Confirm risky actions, preserves the
+        // shipped Java UiSettings rung default.
+        assert_eq!(s.approval_rung, 1);
+        // An unanswered ask is a no by default.
+        assert!(!s.approval_auto_continue);
+        assert_eq!(s.approval_confirm_expiry_secs, 180);
+        assert_eq!(s.approval_max_action_tools_per_request, 3);
+        assert!(s.approval_action_once_per_request);
+    }
+
+    #[test]
+    fn approvals_fields_survive_json_round_trip() {
+        let s = Settings {
+            approvals_enabled: false,
+            approval_rung: 2,
+            approval_auto_continue: true,
+            approval_confirm_expiry_secs: 60,
+            approval_max_action_tools_per_request: 5,
+            approval_action_once_per_request: false,
+            github_write_tools_enabled: true,
+            ..Settings::default()
+        };
+        let text = serde_json::to_string(&s).unwrap();
+        let loaded: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(loaded, s);
+        assert!(!loaded.approvals_enabled);
+        assert_eq!(loaded.approval_rung, 2);
+        assert!(loaded.approval_auto_continue);
+        assert_eq!(loaded.approval_confirm_expiry_secs, 60);
+        assert_eq!(loaded.approval_max_action_tools_per_request, 5);
+        assert!(!loaded.approval_action_once_per_request);
+        assert!(loaded.github_write_tools_enabled);
+    }
+
+    #[test]
+    fn approvals_partial_override_keeps_other_new_defaults() {
+        // An override file naming one new field leaves
+        // every other new field at its default. This is
+        // also the backward compatibility check: a saved
+        // settings file from before Phase 7 names none of
+        // these fields and loads with the defaults below.
+        let loaded: Settings = serde_json::from_str(r#"{"approval_rung": 0}"#).unwrap();
+        let d = Settings::default();
+        assert_eq!(loaded.approval_rung, 0);
+        assert_eq!(loaded.approvals_enabled, d.approvals_enabled);
+        assert_eq!(loaded.approval_auto_continue, d.approval_auto_continue);
+        assert_eq!(
+            loaded.approval_confirm_expiry_secs,
+            d.approval_confirm_expiry_secs
+        );
+        assert_eq!(
+            loaded.approval_max_action_tools_per_request,
+            d.approval_max_action_tools_per_request
+        );
+        assert_eq!(
+            loaded.approval_action_once_per_request,
+            d.approval_action_once_per_request
+        );
+        assert_eq!(
+            loaded.github_write_tools_enabled,
+            d.github_write_tools_enabled
+        );
     }
 
     #[test]

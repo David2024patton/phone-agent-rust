@@ -1,5 +1,54 @@
 # CHANGELOG
 
+## 0.19.0 (build 27) - 2026-12-20
+- Approvals are here (Phase 7). Every tool the assistant
+  uses now passes one permission ladder, in Settings
+  under Approvals and blocked apps: Confirm everything,
+  Confirm risky actions, Full auto, or Full access (the
+  last one asks for your phone PIN or fingerprint first,
+  and shows in warning color). Banking, authenticator,
+  and crypto apps sit on a blocked floor that no setting
+  and no rung can soften; the app says so in a popup if
+  you try. Apps the app does not know always ask first.
+  When the assistant asks, the prompt says what it wants
+  to do, in which app, and what will change; you can
+  answer once, or always for that exact app, action, and
+  recipient, and review or undo those standing answers
+  one by one on the Approvals screen. Some things always
+  ask, at every rung: blocked apps, your location,
+  memory confirms, and playbook installs.
+- GitHub can now write, carefully (Phase 11). Four new
+  tools let the assistant prepare a change, push it, open
+  the pull request, and comment, in that order, and each
+  step after preparing needs its own approval from you:
+  you approve the prepared change and its diff first,
+  then approve opening the pull request, which opens as
+  a draft unless your approval says otherwise. The write
+  tools are OFF until you turn them on in Approvals, and
+  no write can happen without its approval record. This
+  build was proven against test fixtures only: the first
+  real write to GitHub is yours, on your phone, with your
+  approval.
+- Sign-in fix. The first full GitHub sign-in on a real
+  phone failed at the finish in 0.16.0 to 0.18.0: GitHub
+  had completed its side, but its answer arrived in a
+  shape the app could not read. The app now reads both
+  answer shapes, a single bad answer no longer ends a
+  sign-in (it keeps waiting until the code itself
+  expires), and when something does fail the app records
+  what kind of failure it was, never the answer itself.
+  Signing in again is the closing proof.
+- One door for sign-ins. The GitHub button in the chat
+  header and on the workspace home now opens one list of
+  everything you can sign in to, instead of jumping
+  straight to GitHub.
+- Your logo, everywhere it belongs. The launcher icon
+  now sits on white instead of black, and the workspace
+  home shows your emblem in place of the plain letter A.
+- The model picker's Switch provider row works: it opens
+  the real provider screens (it pointed at a placeholder
+  in 0.18.0).
+
 ## 0.18.0 (build 26) - 2026-12-20
 - Tools are here (Phase 6). In a code run, the assistant
   can now use twelve tools, each with its own switch in

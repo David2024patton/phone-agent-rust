@@ -9,6 +9,7 @@ import android.widget.TextView;
 
 import net.itak.phoneagent.R;
 import net.itak.phoneagent.ToolRecordSheet;
+import net.itak.phoneagent.UiSettings;
 import net.itak.phoneagent.UiTheme;
 
 import org.json.JSONArray;
@@ -62,6 +63,16 @@ public final class ToolCard {
         LinearLayout card = buildCard(ctx, title,
             proofWord(event), proofLabel(proofWord(event)));
         if (event != null) {
+            String rung = rungLine(event);
+            if (rung != null) {
+                card.addView(bodyLine(ctx, rung, INPUT_MAX_LINES,
+                    UiTheme.COLOR_MUTED));
+            }
+            String approval = approvalLine(event);
+            if (approval != null) {
+                card.addView(bodyLine(ctx, approval, INPUT_MAX_LINES,
+                    UiTheme.COLOR_MUTED));
+            }
             String input = summaryInput(event);
             if (!input.isEmpty()) {
                 card.addView(bodyLine(ctx, input, INPUT_MAX_LINES,
@@ -108,6 +119,63 @@ public final class ToolCard {
         card.setContentDescription(title + " tool records, "
             + count + " calls");
         return card;
+    }
+
+    // The approval words a tool event can carry (Phase 7),
+    // each with the plain line the card and the record sheet
+    // print for it. "not_asked" prints nothing: no ask
+    // happened, so there is nothing to report.
+    public static final String APPROVAL_NOT_ASKED = "not_asked";
+    public static final String APPROVAL_ALLOWED_ONCE = "allowed_once";
+    public static final String APPROVAL_ALWAYS_ALLOW = "always_allow";
+    public static final String APPROVAL_STANDING_ANSWER = "standing_answer";
+    public static final String APPROVAL_AUTO_CONTINUED = "auto_continued";
+    public static final String APPROVAL_DENIED_ONCE = "denied_once";
+    public static final String APPROVAL_ALWAYS_DENY = "always_deny";
+    public static final String APPROVAL_EXPIRED = "expired_unanswered";
+    public static final String APPROVAL_BLOCKED = "blocked";
+
+    /**
+     * The rung line for an event ("Rung: Confirm risky
+     * actions"), from the event's own "rung" value. Null when
+     * the event carries no usable rung (older runs), so the
+     * caller prints nothing instead of guessing.
+     */
+    public static String rungLine(JSONObject event) {
+        if (event == null || !event.has("rung")) return null;
+        int rung = event.optInt("rung", -1);
+        if (rung < 0 || rung >= UiSettings.RUNG_NAMES.length) return null;
+        return "Rung: " + UiSettings.RUNG_NAMES[rung];
+    }
+
+    /**
+     * The approval line for an event, from its "approval"
+     * word. Null when the word is absent, is "not_asked", or
+     * is not one of the fixed words, so nothing is claimed for
+     * records that do not say.
+     */
+    public static String approvalLine(JSONObject event) {
+        if (event == null) return null;
+        String word = event.optString("approval", "");
+        if (word == null || word.isEmpty()
+                || APPROVAL_NOT_ASKED.equals(word)) return null;
+        if (APPROVAL_ALLOWED_ONCE.equals(word)) return "You allowed this once";
+        if (APPROVAL_ALWAYS_ALLOW.equals(word)) return "You said always allow";
+        if (APPROVAL_STANDING_ANSWER.equals(word)) {
+            return "A standing answer decided this";
+        }
+        if (APPROVAL_AUTO_CONTINUED.equals(word)) {
+            return "No answer in time; it went ahead under auto-continue";
+        }
+        if (APPROVAL_DENIED_ONCE.equals(word)) return "You said no";
+        if (APPROVAL_ALWAYS_DENY.equals(word)) return "You said always deny";
+        if (APPROVAL_EXPIRED.equals(word)) {
+            return "No answer in time; it did not run";
+        }
+        if (APPROVAL_BLOCKED.equals(word)) {
+            return "Blocked by the safety floor";
+        }
+        return null;
     }
 
     /** The plain title for a tool name: the settings title

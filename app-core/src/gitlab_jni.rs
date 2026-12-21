@@ -252,16 +252,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabRequestCode<'lo
         &settings.gitlab_scopes,
     );
     let device_code_url = pa_connector_gitlab::device_code_url(&base);
-    let json = match http.post_form(&device_code_url, &fields) {
-        Err(_) => {
-            state::diag_log("gitlab: device code request failed, GitLab could not be reached");
-            serde_json::json!({
-                "ok": false,
-                "error": "GitLab could not be reached, so sign-in cannot start. Check the connection and try again.",
-            })
-            .to_string()
-        }
-        Ok(body) => match pa_connector_gitlab::parse_device_code_response(&body) {
+    let result = http.post_form(&device_code_url, &fields);
+    let json =
+        match pa_connector_gitlab::device_code_from(result.as_deref().map_err(|e| e.as_str())) {
             Ok(grant) => {
                 state::diag_log("gitlab: device code ready, waiting for it to be entered");
                 serde_json::json!({
@@ -274,16 +267,22 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabRequestCode<'lo
                 })
                 .to_string()
             }
-            Err(_) => {
-                state::diag_log("gitlab: device code reply could not be read");
+            Err(reply_error) => {
+                // The failure kind only (kind word, byte
+                // length, first-byte class), never body
+                // content: a form-encoded body can begin
+                // with a token.
+                state::diag_log(&format!(
+                    "gitlab: device code request failed, {}",
+                    reply_error.diagnostic()
+                ));
                 serde_json::json!({
                     "ok": false,
-                    "error": "GitLab sent back a sign-in reply this app could not read, so sign-in cannot start.",
+                    "error": reply_error.message,
                 })
                 .to_string()
             }
-        },
-    };
+        };
     string_to_jstring(&mut env, &json)
 }
 
@@ -297,8 +296,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabRequestCode<'lo
 /// GitLab sent one.
 ///
 /// The reply body and the token itself never reach any
-/// diagnostic line, log, or pulse: the only diagnostic
-/// this call writes is the status word.
+/// diagnostic line, log, or pulse: the diagnostics this
+/// call writes are the status word and, on a failure,
+/// the failure kind (kind word, byte length, first-byte
+/// class, or the forge's own error word), never content.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabPoll<'local>(
     mut env: JNIEnv<'local>,
@@ -323,22 +324,20 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabPoll<'local>(
     let fields =
         pa_connector_gitlab::build_poll_request(&settings.gitlab_client_id, &device_code_text);
     let token_url = pa_connector_gitlab::token_url(&base);
-    let outcome = match http.post_form(&token_url, &fields) {
-        Ok(body) => Some(pa_connector_gitlab::parse_poll_response(&body)),
-        Err(_) => None,
-    };
-    let (status, json) = match outcome {
-        Some(pa_connector_gitlab::PollOutcome::Pending) => {
+    let result = http.post_form(&token_url, &fields);
+    let outcome = pa_connector_gitlab::poll_outcome_from(result.as_deref().map_err(|e| e.as_str()));
+    let (status, mut json) = match outcome {
+        pa_connector_gitlab::PollOutcome::Pending => {
             ("pending", serde_json::json!({ "status": "pending" }))
         }
-        Some(pa_connector_gitlab::PollOutcome::SlowDown) => {
+        pa_connector_gitlab::PollOutcome::SlowDown => {
             ("slow_down", serde_json::json!({ "status": "slow_down" }))
         }
-        Some(pa_connector_gitlab::PollOutcome::Done {
+        pa_connector_gitlab::PollOutcome::Done {
             access_token,
             refresh_token,
             scope,
-        }) => {
+        } => {
             let mut object = serde_json::json!({
                 "status": "done",
                 "access_token": access_token,
@@ -349,20 +348,36 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabPoll<'local>(
             }
             ("done", object)
         }
-        Some(pa_connector_gitlab::PollOutcome::Expired) => {
+        pa_connector_gitlab::PollOutcome::Expired => {
             ("expired", serde_json::json!({ "status": "expired" }))
         }
-        Some(pa_connector_gitlab::PollOutcome::Denied) => {
+        pa_connector_gitlab::PollOutcome::Denied => {
             ("denied", serde_json::json!({ "status": "denied" }))
         }
-        Some(pa_connector_gitlab::PollOutcome::Error(_)) | None => (
-            "error",
-            serde_json::json!({
+        pa_connector_gitlab::PollOutcome::Failed { kind, message } => {
+            // The failure kind only (kind word, byte
+            // length, first-byte class, or the forge's
+            // error word), never body content, so a
+            // failed poll says how it failed and the
+            // sheet can tell a transient failure (keep
+            // polling) from a final one.
+            state::diag_log(&format!("gitlab: poll failed, {}", kind.diagnostic()));
+            let mut object = serde_json::json!({
                 "status": "error",
-                "error": "GitLab could not finish the sign-in. Try the sign-in again.",
-            }),
-        ),
+                "kind": kind.name(),
+                "error": message,
+            });
+            if let Some(word) = kind.error_word() {
+                object["error_word"] = serde_json::json!(word);
+            }
+            ("error", object)
+        }
     };
+    // The sheet's consecutive-failure cap rides every
+    // poll reply, so the named setting takes effect
+    // without the sheet reading settings itself.
+    json["poll_max_consecutive_errors"] =
+        serde_json::json!(settings.gitlab_poll_max_consecutive_errors);
     // Only the status word is ever logged for a poll.
     state::diag_log(&format!("gitlab: poll status {status}"));
     string_to_jstring(&mut env, &json.to_string())

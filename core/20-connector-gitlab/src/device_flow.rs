@@ -13,7 +13,7 @@
 //! `{base}/oauth/token`, so gitlab.com and a self-hosted
 //! GitLab use the same code.
 
-use serde_json::Value;
+use crate::reply::{parse_reply_fields, FailureKind};
 
 /// Seconds the poll interval grows by when GitLab says the
 /// app is polling too fast.
@@ -75,25 +75,64 @@ pub fn build_poll_request(client_id: &str, device_code: &str) -> Vec<(String, St
     ]
 }
 
-/// Parse the body of a device code reply.
-pub fn parse_device_code_response(body: &str) -> Result<DeviceCodeGrant, String> {
-    let value: Value = serde_json::from_str(body)
-        .map_err(|_| "GitLab sent a reply that could not be read.".to_string())?;
-    if let Some(error) = value.get("error").and_then(Value::as_str) {
-        return Err(error_sentence(error));
+/// A device code reply that did not yield a grant. The
+/// `kind` says how it failed, in words and numbers only;
+/// the `message` is the plain-words sentence for the
+/// user. Neither field ever carries body content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplyError {
+    /// How the reply failed: transport, unreadable,
+    /// forge, or incomplete.
+    pub kind: FailureKind,
+    /// The plain-words sentence for the user.
+    pub message: String,
+}
+
+impl ReplyError {
+    /// The diagnostic line for this failure: the kind's
+    /// own line, never body content.
+    pub fn diagnostic(&self) -> String {
+        self.kind.diagnostic()
     }
-    let text = |key: &str| -> Result<String, String> {
-        value
-            .get(key)
-            .and_then(Value::as_str)
+}
+
+impl std::fmt::Display for ReplyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl std::error::Error for ReplyError {}
+
+/// Parse the body of a device code reply, in either
+/// shape (JSON or form-encoded; see `crate::reply`).
+pub fn parse_device_code_response(body: &str) -> Result<DeviceCodeGrant, ReplyError> {
+    let fields = parse_reply_fields(body).map_err(|kind| ReplyError {
+        kind,
+        message: "GitLab sent a reply that could not be read.".to_string(),
+    })?;
+    if let Some(error) = fields.text("error") {
+        return Err(ReplyError {
+            kind: FailureKind::Forge {
+                error_word: error.to_string(),
+            },
+            message: error_sentence(error),
+        });
+    }
+    let text = |key: &'static str| -> Result<String, ReplyError> {
+        fields
+            .text(key)
             .map(str::to_string)
-            .ok_or_else(|| format!("GitLab's reply did not include the {key}."))
+            .ok_or_else(|| ReplyError {
+                kind: FailureKind::Incomplete { missing_key: key },
+                message: format!("GitLab's reply did not include the {key}."),
+            })
     };
-    let number = |key: &str| -> Result<u64, String> {
-        value
-            .get(key)
-            .and_then(Value::as_u64)
-            .ok_or_else(|| format!("GitLab's reply did not include the {key}."))
+    let number = |key: &'static str| -> Result<u64, ReplyError> {
+        fields.number(key).ok_or_else(|| ReplyError {
+            kind: FailureKind::Incomplete { missing_key: key },
+            message: format!("GitLab's reply did not include the {key}."),
+        })
     };
     Ok(DeviceCodeGrant {
         user_code: text("user_code")?,
@@ -102,6 +141,21 @@ pub fn parse_device_code_response(body: &str) -> Result<DeviceCodeGrant, String>
         expires_in: number("expires_in")?,
         interval: number("interval")?,
     })
+}
+
+/// Read a device code reply straight from the transport
+/// result: a transport failure becomes the Transport
+/// kind, and a body goes through the reply parser. This
+/// is the one call the JNI layer needs, so the kind of
+/// every failure reaches it without it reading bodies.
+pub fn device_code_from(result: Result<&str, &str>) -> Result<DeviceCodeGrant, ReplyError> {
+    match result {
+        Ok(body) => parse_device_code_response(body),
+        Err(_) => Err(ReplyError {
+            kind: FailureKind::Transport,
+            message: "GitLab could not be reached.".to_string(),
+        }),
+    }
 }
 
 /// The poll clock: how long to wait between token polls.
@@ -151,39 +205,90 @@ pub enum PollOutcome {
     Expired,
     /// The user denied the sign-in.
     Denied,
-    /// The poll failed in a way that ends the sign-in.
-    Error(String),
+    /// The poll failed. The `kind` says how, in words and
+    /// numbers only, so the caller can log it verbatim and
+    /// decide whether to keep polling (transport and
+    /// unreadable are worth retrying until the code's own
+    /// deadline) or end the sign-in. The `message` is the
+    /// plain-words sentence for the user. Neither field
+    /// ever carries body content.
+    Failed {
+        /// How the poll failed.
+        kind: FailureKind,
+        /// The plain-words sentence for the user.
+        message: String,
+    },
 }
 
-/// Read one poll reply body and say what it means.
+impl PollOutcome {
+    /// The failure kind, when this outcome is a failure.
+    pub fn failure_kind(&self) -> Option<&FailureKind> {
+        match self {
+            PollOutcome::Failed { kind, .. } => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// The diagnostic line for a failed poll: the kind's
+    /// own line, never body content. None for every other
+    /// outcome.
+    pub fn diagnostic(&self) -> Option<String> {
+        self.failure_kind().map(FailureKind::diagnostic)
+    }
+}
+
+/// Read one poll reply body and say what it means. The
+/// body may be in either shape (JSON or form-encoded;
+/// see `crate::reply`).
 pub fn parse_poll_response(body: &str) -> PollOutcome {
-    let value: Value = match serde_json::from_str(body) {
-        Ok(value) => value,
-        Err(_) => {
-            return PollOutcome::Error("GitLab sent a reply that could not be read.".to_string());
+    let fields = match parse_reply_fields(body) {
+        Ok(fields) => fields,
+        Err(kind) => {
+            return PollOutcome::Failed {
+                kind,
+                message: "GitLab sent a reply that could not be read.".to_string(),
+            };
         }
     };
-    if let Some(access_token) = value.get("access_token").and_then(Value::as_str) {
+    if let Some(access_token) = fields.text("access_token") {
         return PollOutcome::Done {
             access_token: access_token.to_string(),
-            refresh_token: value
-                .get("refresh_token")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            scope: value
-                .get("scope")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
+            refresh_token: fields.text("refresh_token").map(str::to_string),
+            scope: fields.text("scope").unwrap_or("").to_string(),
         };
     }
-    match value.get("error").and_then(Value::as_str) {
+    match fields.text("error") {
         Some("authorization_pending") => PollOutcome::Pending,
         Some("slow_down") => PollOutcome::SlowDown,
         Some("expired_token") => PollOutcome::Expired,
         Some("access_denied") => PollOutcome::Denied,
-        Some(other) => PollOutcome::Error(error_sentence(other)),
-        None => PollOutcome::Error("GitLab's reply had neither a token nor a reason.".to_string()),
+        Some(other) => PollOutcome::Failed {
+            kind: FailureKind::Forge {
+                error_word: other.to_string(),
+            },
+            message: error_sentence(other),
+        },
+        None => PollOutcome::Failed {
+            kind: FailureKind::Incomplete {
+                missing_key: "access_token",
+            },
+            message: "GitLab's reply had neither a token nor a reason.".to_string(),
+        },
+    }
+}
+
+/// Read a poll straight from the transport result: a
+/// transport failure becomes the Transport kind, and a
+/// body goes through the reply parser. This is the one
+/// call the JNI layer needs, so the kind of every failure
+/// reaches it without it reading bodies.
+pub fn poll_outcome_from(result: Result<&str, &str>) -> PollOutcome {
+    match result {
+        Ok(body) => parse_poll_response(body),
+        Err(_) => PollOutcome::Failed {
+            kind: FailureKind::Transport,
+            message: "GitLab could not be reached.".to_string(),
+        },
     }
 }
 

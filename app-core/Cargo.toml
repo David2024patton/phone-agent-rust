@@ -31,6 +31,7 @@ pa-pals = { path = "../core/15-pals" }
 pa-cloud-brain = { path = "../core/16-cloud-brain" }
 pa-provider-router = { path = "../core/18-provider-router" }
 pa-agent-loop = { path = "../core/07-agent-loop" }
+pa-approvals = { path = "../core/12-approvals" }
 pa-tools-chat = { path = "../core/08-tools-chat" }
 pa-connector-github = { path = "../core/19-connector-github" }
 pa-connector-gitlab = { path = "../core/20-connector-gitlab" }

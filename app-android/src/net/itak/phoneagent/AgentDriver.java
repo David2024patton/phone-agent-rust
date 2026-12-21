@@ -141,9 +141,11 @@ final class AgentDriver {
     /** A tool ask park, the plan park's shape: the run record
      *  and the run state both go to waiting, the action goes to
      *  the runner's UI path (Callbacks.onToolAsk, which shows
-     *  InterimPrompt), and the driver parks until the UI's
+     *  ApprovalPrompt), and the driver parks until the UI's
      *  answer comes back through AgentRunner.answerToolAsk as
-     *  the injected next action, or a stop settles the run. */
+     *  the injected next action, or a stop settles the run. The
+     *  decision word the human picked passes through the runner
+     *  to the session unchanged; the driver never rewrites it. */
     private JSONObject doAwaitToolApproval(JSONObject action) {
         try {
             r.record.put("state", RunStore.STATE_WAITING);

@@ -227,6 +227,21 @@ public final class Core {
     public static native boolean nativeSaveToolSettings(String json);
     public static native String nativeToolGrammar(String toolsJson);
     public static native String nativeParseToolCall(String text);
+    /** Approvals (Phase 7, see ApprovalsActivity and the
+     *  permissions sheet): read the approvals settings as
+     *  one JSON object, save a partial approvals settings
+     *  object, read the tiers and standing state JSON the
+     *  approvals screens render, classify a JSON array of
+     *  package names to tier words, and run one approvals
+     *  command (set_override, clear_override,
+     *  revoke_standing) returning {"ok","note"}. All
+     *  approvals logic lives in Rust (pa-approvals); the
+     *  Java side only moves strings across this seam. */
+    public static native String nativeApprovalsJson();
+    public static native boolean nativeSaveApprovalsJson(String json);
+    public static native String nativeApprovalsStateJson();
+    public static native String nativeClassifyAppsJson(String packagesJson);
+    public static native String nativeApprovalsCommand(String commandJson);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

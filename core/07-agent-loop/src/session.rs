@@ -8,7 +8,46 @@
 //! for everything it does. All limits come from
 //! `pa_config::Settings`; nothing here carries a literal
 //! threshold of its own.
+//!
+//! Tool events and approval words: every tool event
+//! carries the rung in force ("rung", a u32), the call's
+//! class ("class", the wire word, or null when the
+//! registry does not classify the tool), and one fixed
+//! "approval" word saying how the call was let through
+//! or stopped:
+//!
+//! - "not_asked": the call ran without an ask (the rung
+//!   let it run, the interim fallback let it run, or the
+//!   tool is unclassified).
+//! - "allowed_once": the user answered allow once at a
+//!   parked ask and the call ran.
+//! - "always_allow": the user answered always allow at a
+//!   parked ask, the call ran, and a standing answer was
+//!   saved (it rides the action JSON as "standing_update").
+//! - "standing_answer": a saved standing answer decided
+//!   this call, either way: with proof "executed" it let
+//!   the call run, with proof "denied" it stopped it.
+//! - "auto_continued": a parked ask expired unanswered
+//!   and the call ran under auto-continue.
+//! - "denied_once": the user answered deny once at a
+//!   parked ask; proof "denied".
+//! - "always_deny": the user answered always deny at a
+//!   parked ask and a standing answer was saved; proof
+//!   "denied".
+//! - "expired_unanswered": a parked ask expired with no
+//!   answer and no auto-continue, so the call did not
+//!   run; proof "denied".
+//! - "blocked": the call was stopped before it could
+//!   run by a rule, not by a user answer: the BLOCKED
+//!   floor and the category tier (proof "refused"), a
+//!   validation refusal (proof "refused"), or a Jarvis
+//!   cap (proof "refused").
+//!
+//! The proof word and the approval word are a pair: the
+//! proof says how far the call got, the approval word
+//! says who or what decided.
 
+use pa_approvals::{Decision, StandingAnswer, StandingAnswers, TierBook};
 use pa_config::Settings;
 use serde_json::Value;
 
@@ -21,8 +60,8 @@ use crate::compact::{
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
 use crate::plan::Plan;
-use crate::policy;
-use crate::registry::{EmptyRegistry, ToolRegistry};
+use crate::policy::{decide_call, PolicyOutcome};
+use crate::registry::{EmptyRegistry, ToolClass, ToolRegistry};
 use crate::state::RunState;
 use crate::validate::validate_call;
 use crate::wire::{
@@ -74,6 +113,28 @@ enum NextAction {
 /// no, so it did not run, said plainly for the model.
 pub const TOOL_DENIED_TEXT: &str = "The user said no to this call, so it did not run.";
 
+/// The tool message a call gets when its approval ask
+/// expired with no answer and no auto-continue: the ask
+/// timed out, so it did not run, said plainly.
+pub const TOOL_ASK_EXPIRED_TEXT: &str =
+    "The approval ask expired unanswered, so this call did not run.";
+
+/// What a parked approval ask remembers while it waits:
+/// the context the decision command needs when the
+/// answer lands (the rung in force, whether a standing
+/// answer was offered, whether the ask may proceed on
+/// its own when it expires, and the scope a standing
+/// answer would be created for).
+#[derive(Debug, Clone)]
+struct ParkedAsk {
+    rung: u32,
+    standing_offered: bool,
+    may_auto_continue: bool,
+    app_package: Option<String>,
+    payload_hash: String,
+    recipient: String,
+}
+
 /// An action held by a pause, with the state the run lands
 /// in when it is finally emitted and the pulses it earned.
 #[derive(Debug, Clone)]
@@ -117,7 +178,37 @@ pub struct AgentSession {
     trail: Vec<String>,
     pulses: Vec<String>,
     tool_events: Vec<Value>,
+    /// How many tool events earlier outputs already
+    /// carried. The events themselves stay in
+    /// `tool_events` for the whole run, because that
+    /// ledger is the source the Jarvis caps count from;
+    /// each output carries only the events past this mark.
+    tool_events_sent: usize,
     registry: Box<dyn ToolRegistry + Send>,
+    /// The app tier book the approvals policy reads. The
+    /// default is a bundled-only book (floor, category,
+    /// and known lists, no overrides); the shell installs
+    /// the owner's book with `set_approvals`.
+    tier_book: TierBook,
+    /// The standing answers the approvals policy reads
+    /// and the decision command adds to. Empty until the
+    /// shell installs the owner's set with
+    /// `set_approvals` or an "always" answer lands.
+    standing_answers: StandingAnswers,
+    /// The parked ask's remembered context, beside
+    /// `pending_tool_calls` and `pending_head_arguments`.
+    pending_ask: Option<ParkedAsk>,
+    /// The clock input for the approvals policy: the
+    /// `at_unix` of the most recent decision command, 0
+    /// until one lands. The loop never reads a clock.
+    decision_clock: i64,
+    /// A counter for standing-answer ids minted by this
+    /// session, paired with the decision's `at_unix`.
+    standing_counter: u64,
+    /// A standing answer minted by a decision, waiting to
+    /// ride the next action JSON as "standing_update" so
+    /// app-core can persist it.
+    standing_update: Option<Value>,
     /// The approval rung named at begin, handed to the
     /// ask policy for every call.
     approval_rung: u32,
@@ -170,7 +261,14 @@ impl AgentSession {
             trail: Vec::new(),
             pulses: Vec::new(),
             tool_events: Vec::new(),
+            tool_events_sent: 0,
             registry: Box::new(EmptyRegistry),
+            tier_book: TierBook::new(),
+            standing_answers: StandingAnswers::new(),
+            pending_ask: None,
+            decision_clock: 0,
+            standing_counter: 0,
+            standing_update: None,
             approval_rung: 0,
             pending_tool_calls: Vec::new(),
             pending_head_arguments: None,
@@ -478,7 +576,7 @@ impl AgentSession {
             "stop" => self.command_stop(),
             "approve_plan" => self.command_approve_plan(),
             "reject_plan" => self.command_reject_plan(&command.note),
-            "tool_ask_decision" => self.command_tool_ask_decision(command.allow),
+            "tool_ask_decision" => self.command_tool_ask_decision(&command),
             other => self.state_action(&format!(
                 "The command '{other}' is not one this run understands, so nothing changed."
             )),
@@ -492,6 +590,20 @@ impl AgentSession {
     /// exactly as before: every call gets NO_TOOLS_TEXT.
     pub fn set_registry(&mut self, registry: Box<dyn ToolRegistry + Send>) {
         self.registry = registry;
+    }
+
+    /// Install the approvals state this run decides tool
+    /// asks with: the app tier book and the standing
+    /// answers. Call it after `begin`, like
+    /// `set_registry`. When it is never called, the
+    /// defaults hold: a bundled-only `TierBook` (floor,
+    /// category, and known lists, no overrides) and an
+    /// empty `StandingAnswers` set. Standing answers the
+    /// user gives during the run are added to the set
+    /// installed here.
+    pub fn set_approvals(&mut self, book: TierBook, standing: StandingAnswers) {
+        self.tier_book = book;
+        self.standing_answers = standing;
     }
 
     /// The run's current state.
@@ -563,6 +675,7 @@ impl AgentSession {
         self.pending_pause = false;
         self.pending_tool_calls.clear();
         self.pending_head_arguments = None;
+        self.pending_ask = None;
         self.held = None;
         self.state = RunState::Stopped;
         self.pulse("agent_run_stopped");
@@ -606,43 +719,211 @@ impl AgentSession {
         self.deliver(next)
     }
 
-    /// The user's answer to a tool ask. Allow runs the
-    /// parked head call (already validated and
-    /// policy-cleared when it parked) and then processes
-    /// the rest of the queue with the full validate and
+    /// The user's answer to a tool ask, or the ask's
+    /// expiry. The command carries a "decision" word:
+    /// "allow_once", "always_allow", "deny_once",
+    /// "always_deny", or "expired". When the word is
+    /// absent, the older "allow" bool maps to allow_once
+    /// (true) or deny_once (false), so existing drivers
+    /// keep working. The command may carry "at_unix", the
+    /// driver's clock; it stamps standing answers and the
+    /// registry's approval grant, and defaults to 0.
+    ///
+    /// Allow runs the parked head call (already validated
+    /// and policy-checked when it parked) after minting
+    /// the registry's approval grant, then processes the
+    /// rest of the queue with the full validate and
     /// policy checks per call, so a later call can park
-    /// again. Deny records the head call as denied without
-    /// running it, then processes the rest the same way.
-    /// With no ask waiting, the decision changes nothing.
-    fn command_tool_ask_decision(&mut self, allow: bool) -> String {
+    /// again. "always" answers also save a standing
+    /// answer, but only when the parked prompt offered
+    /// one; otherwise they fall back to the once variant
+    /// and the log says why. An expired ask runs the head
+    /// only when the parked prompt said it may
+    /// auto-continue and the settings switch is on;
+    /// otherwise the head is refused as expired
+    /// unanswered. With no ask waiting, the decision
+    /// changes nothing.
+    fn command_tool_ask_decision(&mut self, command: &crate::wire::Command) -> String {
         if self.pending_tool_calls.is_empty() {
             return self.state_action(&format!(
                 "This run is {}, not waiting for a tool approval, so the decision changed nothing.",
                 self.state.as_str()
             ));
         }
+        self.decision_clock = command.at_unix;
+        let word = match command.decision.as_deref() {
+            Some(word) => word.to_owned(),
+            None => {
+                if command.allow {
+                    "allow_once".to_owned()
+                } else {
+                    "deny_once".to_owned()
+                }
+            }
+        };
         let calls = std::mem::take(&mut self.pending_tool_calls);
         let head_arguments = self.pending_head_arguments.take();
+        let parked = self.pending_ask.take().unwrap_or(ParkedAsk {
+            rung: self.approval_rung,
+            standing_offered: false,
+            may_auto_continue: false,
+            app_package: None,
+            payload_hash: String::new(),
+            recipient: String::new(),
+        });
         self.state = RunState::Running;
-        if allow {
-            self.log(&format!(
-                "the user allowed the tool call {}; it runs now, and the rest of its batch follows",
-                calls[0].name
-            ));
-            let next = self.process_tool_queue(calls, head_arguments);
-            self.deliver(next)
-        } else {
-            let head = calls[0].clone();
-            let arguments = head_arguments.unwrap_or_else(|| effective_arguments(&head));
-            self.log(&format!(
-                "the user said no to the tool call {}; it did not run, and the rest of its batch follows",
-                head.name
-            ));
-            self.record_denied_call(&head, &arguments);
-            let rest: Vec<ToolCall> = calls.into_iter().skip(1).collect();
-            let next = self.process_tool_queue(rest, None);
-            self.deliver(next)
+        let head = calls[0].clone();
+        let arguments = head_arguments
+            .clone()
+            .unwrap_or_else(|| effective_arguments(&head));
+        match word.as_str() {
+            "allow_once" => {
+                self.log(&format!(
+                    "the user allowed the tool call {} once; it runs now, and the rest of its batch follows",
+                    head.name
+                ));
+                self.registry.note_tool_approval(
+                    &head.name,
+                    &arguments,
+                    parked.rung,
+                    command.at_unix,
+                );
+                let next = self.process_tool_queue(calls, head_arguments, Some("allowed_once"));
+                self.deliver(next)
+            }
+            "always_allow" => {
+                if !parked.standing_offered {
+                    self.log(&format!(
+                        "the user answered always allow for {}, but this ask offered no standing answer, so it counts as allow once and no standing answer was saved",
+                        head.name
+                    ));
+                    self.registry.note_tool_approval(
+                        &head.name,
+                        &arguments,
+                        parked.rung,
+                        command.at_unix,
+                    );
+                    let next = self.process_tool_queue(calls, head_arguments, Some("allowed_once"));
+                    self.deliver(next)
+                } else {
+                    self.log(&format!(
+                        "the user answered always allow for {}; it runs now, a standing answer was saved, and the rest of its batch follows",
+                        head.name
+                    ));
+                    self.save_standing_answer(&head, &parked, Decision::Allow, command.at_unix);
+                    self.registry.note_tool_approval(
+                        &head.name,
+                        &arguments,
+                        parked.rung,
+                        command.at_unix,
+                    );
+                    let next = self.process_tool_queue(calls, head_arguments, Some("always_allow"));
+                    self.deliver(next)
+                }
+            }
+            "always_deny" if parked.standing_offered => {
+                self.log(&format!(
+                    "the user answered always deny for {}; it did not run, a standing answer was saved, and the rest of its batch follows",
+                    head.name
+                ));
+                self.save_standing_answer(&head, &parked, Decision::Deny, command.at_unix);
+                self.record_stopped_call(
+                    &head,
+                    &arguments,
+                    TOOL_DENIED_TEXT,
+                    "denied",
+                    "always_deny",
+                );
+                let rest: Vec<ToolCall> = calls.into_iter().skip(1).collect();
+                let next = self.process_tool_queue(rest, None, None);
+                self.deliver(next)
+            }
+            "deny_once" | "always_deny" => {
+                if word == "always_deny" {
+                    self.log(&format!(
+                        "the user answered always deny for {}, but this ask offered no standing answer, so it counts as deny once and no standing answer was saved",
+                        head.name
+                    ));
+                } else {
+                    self.log(&format!(
+                        "the user said no to the tool call {}; it did not run, and the rest of its batch follows",
+                        head.name
+                    ));
+                }
+                self.record_denied_call(&head, &arguments);
+                let rest: Vec<ToolCall> = calls.into_iter().skip(1).collect();
+                let next = self.process_tool_queue(rest, None, None);
+                self.deliver(next)
+            }
+            "expired" => {
+                if parked.may_auto_continue && self.settings.approval_auto_continue {
+                    self.log(&format!(
+                        "the ask for {} expired unanswered, and it went ahead unanswered under auto-continue; the rest of its batch follows",
+                        head.name
+                    ));
+                    let next =
+                        self.process_tool_queue(calls, head_arguments, Some("auto_continued"));
+                    self.deliver(next)
+                } else {
+                    self.log(&format!(
+                        "the ask for {} expired unanswered, so the call did not run; the rest of its batch follows",
+                        head.name
+                    ));
+                    self.record_stopped_call(
+                        &head,
+                        &arguments,
+                        TOOL_ASK_EXPIRED_TEXT,
+                        "denied",
+                        "expired_unanswered",
+                    );
+                    let rest: Vec<ToolCall> = calls.into_iter().skip(1).collect();
+                    let next = self.process_tool_queue(rest, None, None);
+                    self.deliver(next)
+                }
+            }
+            other => {
+                // An unknown decision word fails closed: it
+                // counts as deny once, and the log says so.
+                self.log(&format!(
+                    "the decision word '{other}' is not one this run understands, so the tool call {} counts as denied once and did not run",
+                    head.name
+                ));
+                self.record_denied_call(&head, &arguments);
+                let rest: Vec<ToolCall> = calls.into_iter().skip(1).collect();
+                let next = self.process_tool_queue(rest, None, None);
+                self.deliver(next)
+            }
         }
+    }
+
+    /// Save the standing answer an "always" decision
+    /// created: mint its id from the session counter plus
+    /// the decision time, add it to this session's
+    /// standing set, and hold it to ride the emitted
+    /// action JSON as "standing_update" so app-core can
+    /// persist it. The scope is the parked ask's: the
+    /// app, the tool, the payload hash, and the
+    /// recipient, with no expiry.
+    fn save_standing_answer(
+        &mut self,
+        head: &ToolCall,
+        parked: &ParkedAsk,
+        decision: Decision,
+        at_unix: i64,
+    ) {
+        self.standing_counter += 1;
+        let answer = StandingAnswer {
+            id: format!("standing-{}-{}", self.standing_counter, at_unix),
+            app_package: parked.app_package.clone(),
+            tool: head.name.clone(),
+            payload_hash: parked.payload_hash.clone(),
+            recipient: parked.recipient.clone(),
+            decision,
+            created_at_unix: at_unix,
+            expires_at_unix: None,
+        };
+        self.standing_answers.add(answer.clone());
+        self.standing_update = Some(serde_json::to_value(&answer).unwrap_or(Value::Null));
     }
 
     // -- step processing -------------------------------------------
@@ -732,25 +1013,28 @@ impl AgentSession {
             Value::Array(outcome.tool_calls.iter().map(|c| c.raw.clone()).collect());
         self.messages.push(assistant);
         self.tool_circled = None;
-        self.process_tool_queue(outcome.tool_calls.clone(), None)
+        self.process_tool_queue(outcome.tool_calls.clone(), None, None)
     }
 
     /// Process a batch of tool calls in order. Each call
     /// is validated first when the installed registry
     /// offers a non-empty schema set (a refusal is fed
-    /// back and the tool never runs), then checked
-    /// against the ask policy (a call that must ask parks
-    /// the rest of the batch on the session and returns
-    /// the await action), then resolved through the
+    /// back and the tool never runs), then decided by
+    /// the approvals policy (a denial is fed back and the
+    /// tool never runs; a call that must ask parks the
+    /// rest of the batch on the session and returns the
+    /// await action), then resolved through the
     /// registry. `head_arguments` carries the validated
     /// arguments of a parked head call the user just
     /// allowed: that call runs as checked, with no second
-    /// validation or policy pass. When the queue drains,
-    /// the shared tail runs.
+    /// validation or policy pass, and `head_approval` is
+    /// the approval word its event carries. When the
+    /// queue drains, the shared tail runs.
     fn process_tool_queue(
         &mut self,
         calls: Vec<ToolCall>,
         head_arguments: Option<Value>,
+        head_approval: Option<&'static str>,
     ) -> NextAction {
         let schemas = self.registry.tool_schemas();
         let has_schemas = schemas
@@ -760,7 +1044,12 @@ impl AgentSession {
         for (index, call) in calls.iter().enumerate() {
             if index == 0 {
                 if let Some(arguments) = &head_arguments {
-                    self.execute_tool_call(call, arguments);
+                    let arguments = arguments.clone();
+                    self.execute_tool_call(
+                        call,
+                        &arguments,
+                        head_approval.unwrap_or("allowed_once"),
+                    );
                     continue;
                 }
             }
@@ -774,37 +1063,116 @@ impl AgentSession {
                     }
                 }
             }
+            let mut approval = "not_asked";
             if let Some(info) = self.registry.tool_info(&call.name) {
-                if let Some(reason) = policy::ask_reason(&info, self.approval_rung, &effective) {
-                    self.pending_tool_calls = calls[index..].to_vec();
-                    self.pending_head_arguments = Some(effective.clone());
-                    self.state = RunState::WaitingApproval;
-                    self.log(&format!(
-                        "tool call {} is waiting for the user's answer: {reason}",
-                        call.name
-                    ));
-                    return NextAction::Static(serde_json::json!({
-                        "action": "await_tool_approval",
-                        "tool": call.name,
-                        "arguments": effective,
-                        "reason": reason,
-                        "class": info.class.as_str(),
-                    }));
+                match decide_call(
+                    &info,
+                    &call.name,
+                    &effective,
+                    self.approval_rung,
+                    &self.settings,
+                    &self.tier_book,
+                    &self.standing_answers,
+                    self.decision_clock,
+                ) {
+                    PolicyOutcome::Run { approval: word } => approval = word,
+                    PolicyOutcome::Block {
+                        reason,
+                        proof,
+                        approval: word,
+                    } => {
+                        self.log(&format!(
+                            "tool call {} was stopped by the approvals policy: {reason}",
+                            call.name
+                        ));
+                        self.record_stopped_call(call, &effective, &reason, proof, word);
+                        continue;
+                    }
+                    PolicyOutcome::Ask {
+                        prompt,
+                        app_package,
+                        payload_hash,
+                        recipient,
+                    } => {
+                        self.pending_tool_calls = calls[index..].to_vec();
+                        self.pending_head_arguments = Some(effective.clone());
+                        self.pending_ask = Some(ParkedAsk {
+                            rung: self.approval_rung,
+                            standing_offered: prompt.standing_offered,
+                            may_auto_continue: prompt.may_auto_continue,
+                            app_package,
+                            payload_hash,
+                            recipient,
+                        });
+                        self.state = RunState::WaitingApproval;
+                        // The legacy "reason" is the prompt's
+                        // what-plus-changes text, so the old
+                        // Java rendering still reads sensibly.
+                        let reason = format!("{} {}", prompt.what, prompt.changes);
+                        self.log(&format!(
+                            "tool call {} is waiting for the user's answer: {reason}",
+                            call.name
+                        ));
+                        return NextAction::Static(serde_json::json!({
+                            "action": "await_tool_approval",
+                            "tool": call.name,
+                            "arguments": effective,
+                            "reason": reason,
+                            "class": info.class.as_str(),
+                            "prompt": {
+                                "title": prompt.title,
+                                "what": prompt.what,
+                                "app_label": prompt.app_label,
+                                "changes": prompt.changes,
+                                "may_auto_continue": prompt.may_auto_continue,
+                                "standing_offered": prompt.standing_offered,
+                                "non_waivable": prompt
+                                    .non_waivable
+                                    .map(|marker| marker.as_str())
+                                    .map(Value::from)
+                                    .unwrap_or(Value::Null),
+                            },
+                            "rung": self.approval_rung,
+                            "expires_secs": prompt.expires_secs,
+                        }));
+                    }
                 }
             }
             if has_schemas {
-                self.execute_tool_call(call, &effective);
+                self.execute_tool_call(call, &effective, approval);
             } else {
-                self.execute_tool_call(call, &call.arguments);
+                let raw = call.arguments.clone();
+                self.execute_tool_call(call, &raw, approval);
             }
         }
         self.tool_queue_tail()
     }
 
     /// Run one call through the registry and record it:
-    /// the ledger event with its proof word, the tool
-    /// message, and the circle check.
-    fn execute_tool_call(&mut self, call: &ToolCall, arguments: &Value) {
+    /// the ledger event with its proof word, the rung,
+    /// the class, and the approval word; the tool
+    /// message; and the circle check. Every execution
+    /// path passes through here, the parked-head resume
+    /// included, so the Jarvis caps live here: before a
+    /// WorldActing call runs, this run's already-executed
+    /// WorldActing events are counted from `tool_events`
+    /// (the ledger is the source, never the model), and
+    /// the once-per-request rule and the per-request cap
+    /// can refuse the call, with the registry never
+    /// called. Unclassified calls are exempt from the
+    /// caps: no class, no count.
+    fn execute_tool_call(&mut self, call: &ToolCall, arguments: &Value, approval: &str) {
+        let info = self.registry.tool_info(&call.name);
+        let class_word = info.as_ref().map(|i| i.class.as_str());
+        if let Some(info) = info {
+            if info.class == ToolClass::WorldActing {
+                if let Some(reason) = self.cap_refusal(&call.name, arguments) {
+                    self.log(&format!("tool call refused before it ran: {reason}"));
+                    self.record_stopped_call(call, arguments, &reason, "refused", "blocked");
+                    return;
+                }
+            }
+        }
         let result = self.registry.lookup(&call.name, arguments);
         self.pulse("agent_tool_call");
         self.tool_events.push(serde_json::json!({
@@ -813,6 +1181,9 @@ impl AgentSession {
             "result": result.text,
             "is_error": result.is_error,
             "proof": result.proof,
+            "rung": self.approval_rung,
+            "class": class_word,
+            "approval": approval,
         }));
         self.tool_names.push(call.name.clone());
         self.messages.push(serde_json::json!({
@@ -844,45 +1215,98 @@ impl AgentSession {
         }
     }
 
-    /// Record a call refused by validation, before it
-    /// ran: the refusal is logged, carried on the ledger
-    /// event with proof "refused", and fed back as the
-    /// tool message so the model can read and work around
-    /// it. The registry is never called.
-    fn record_refused_call(&mut self, call: &ToolCall, reason: &str) {
-        self.log(&format!("tool call refused before it ran: {reason}"));
-        self.tool_events.push(serde_json::json!({
-            "name": call.name,
-            "arguments": call.arguments,
-            "result": reason,
-            "is_error": true,
-            "proof": "refused",
-        }));
-        self.tool_names.push(call.name.clone());
-        self.messages.push(serde_json::json!({
-            "role": "tool",
-            "tool_call_id": call.id,
-            "content": reason,
-        }));
+    /// The Jarvis cap verdict for one WorldActing call
+    /// about to run: a plain-words refusal reason when a
+    /// cap stops it, or `None` when it may run. Counts
+    /// come from the tool-event ledger: events whose
+    /// class is world_acting and whose proof is
+    /// "executed".
+    fn cap_refusal(&self, name: &str, arguments: &Value) -> Option<String> {
+        let executed: Vec<&Value> = self
+            .tool_events
+            .iter()
+            .filter(|event| {
+                event.get("class").and_then(|c| c.as_str()) == Some("world_acting")
+                    && event.get("proof").and_then(|p| p.as_str()) == Some("executed")
+            })
+            .collect();
+        if self.settings.approval_action_once_per_request {
+            let (hash, _) = pa_approvals::payload_fingerprint(name, arguments);
+            let repeated = executed.iter().any(|event| {
+                let event_name = event.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                if event_name != name {
+                    return false;
+                }
+                let event_arguments = event.get("arguments").cloned().unwrap_or(Value::Null);
+                pa_approvals::payload_fingerprint(event_name, &event_arguments).0 == hash
+            });
+            if repeated {
+                return Some(format!(
+                    "The action tool {name} with these same arguments already ran in this request, and the once-per-request rule (approval_action_once_per_request is on) lets the same action run only once per request, so it did not run again."
+                ));
+            }
+        }
+        let cap = self.settings.approval_max_action_tools_per_request;
+        if cap > 0 && executed.len() as u32 >= cap {
+            return Some(format!(
+                "This request has already run {cap} action tools, which reaches the cap of {cap} action tool executions per request (approval_max_action_tools_per_request), so this call did not run."
+            ));
+        }
+        None
     }
 
-    /// Record a call the user denied at an ask: it did
-    /// not run, the ledger event carries proof "denied",
-    /// and the denial text is its tool message.
-    fn record_denied_call(&mut self, call: &ToolCall, arguments: &Value) {
+    /// Record a call stopped before it ran, with the
+    /// proof and approval words the stop carries: the
+    /// event is logged in the trail by the caller where
+    /// the stop needs its own words, carried on the
+    /// ledger event, and fed back as the tool message so
+    /// the model can read and work around it. The
+    /// registry is never called.
+    fn record_stopped_call(
+        &mut self,
+        call: &ToolCall,
+        arguments: &Value,
+        text: &str,
+        proof: &str,
+        approval: &str,
+    ) {
+        let class_word = self
+            .registry
+            .tool_info(&call.name)
+            .map(|i| i.class.as_str());
         self.tool_events.push(serde_json::json!({
             "name": call.name,
             "arguments": arguments,
-            "result": TOOL_DENIED_TEXT,
+            "result": text,
             "is_error": true,
-            "proof": "denied",
+            "proof": proof,
+            "rung": self.approval_rung,
+            "class": class_word,
+            "approval": approval,
         }));
         self.tool_names.push(call.name.clone());
         self.messages.push(serde_json::json!({
             "role": "tool",
             "tool_call_id": call.id,
-            "content": TOOL_DENIED_TEXT,
+            "content": text,
         }));
+    }
+
+    /// Record a call refused by validation, before it
+    /// ran: proof "refused", approval "blocked", and the
+    /// refusal is logged. The registry is never called.
+    fn record_refused_call(&mut self, call: &ToolCall, reason: &str) {
+        self.log(&format!("tool call refused before it ran: {reason}"));
+        let arguments = call.arguments.clone();
+        self.record_stopped_call(call, &arguments, reason, "refused", "blocked");
+    }
+
+    /// Record a call the user denied once at an ask: it
+    /// did not run, the ledger event carries proof
+    /// "denied" and approval "denied_once", and the
+    /// denial text is its tool message.
+    fn record_denied_call(&mut self, call: &ToolCall, arguments: &Value) {
+        self.record_stopped_call(call, arguments, TOOL_DENIED_TEXT, "denied", "denied_once");
     }
 
     /// The shared tail after a batch of tool calls fully
@@ -1196,10 +1620,15 @@ impl AgentSession {
                         .collect(),
                 ),
             );
-            obj.insert(
-                "tool_events".to_owned(),
-                Value::Array(std::mem::take(&mut self.tool_events)),
-            );
+            // Only the events since the last output ride
+            // this one; the full ledger stays on the
+            // session for the Jarvis caps to count from.
+            let new_events: Vec<Value> = self.tool_events[self.tool_events_sent..].to_vec();
+            self.tool_events_sent = self.tool_events.len();
+            obj.insert("tool_events".to_owned(), Value::Array(new_events));
+            if let Some(update) = self.standing_update.take() {
+                obj.insert("standing_update".to_owned(), update);
+            }
         }
         payload.to_string()
     }

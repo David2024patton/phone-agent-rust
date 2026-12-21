@@ -29,6 +29,18 @@ import org.json.JSONObject;
  * stop at the code lifetime (900 seconds unless the response
  * says otherwise). Cancel stops polling and closes.
  *
+ * A poll that fails transiently (the call itself failed, or
+ * the answer arrived in a shape that could not be read)
+ * does not end the sign-in: the sheet keeps polling until
+ * the code's own deadline, showing a waiting line that
+ * names the trouble. Only expired and denied answers end
+ * it early, plus the consecutive failure cap from settings
+ * (gitlab_poll_max_consecutive_errors, carried in each poll
+ * reply; DEFAULT_POLL_MAX_ERRORS is the sheet's fallback
+ * copy of its default): that many transient failures in a
+ * row ends the sign-in with the UNREACHABLE_END line. Any
+ * readable answer resets the count.
+ *
  * On done, the token (and the refresh token, when one comes
  * back) goes to KeyVault only, the login is fetched with a
  * health check and saved with the granted scopes in ordinary
@@ -51,6 +63,18 @@ public final class GitlabSignInSheet {
     public static final String DENIED =
         "The sign-in was declined on GitLab's side. Nothing was "
             + "connected.";
+    public static final String WAITING_UNREACHABLE =
+        "Still waiting for you to enter the code on GitLab. "
+            + "GitLab could not be reached just now, so this "
+            + "sheet keeps checking.";
+    public static final String WAITING_UNREADABLE =
+        "Still waiting for you to enter the code on GitLab. "
+            + "The last answer from GitLab could not be read, "
+            + "so this sheet keeps checking.";
+    public static final String UNREACHABLE_END =
+        "GitLab could not be reached readably after several "
+            + "tries. Nothing was connected. Check the "
+            + "connection and try again.";
     public static final String BTN_COPY = "Copy code";
     public static final String BTN_OPEN = "Open GitLab verification page";
     public static final String BTN_CANCEL = "Cancel";
@@ -59,6 +83,10 @@ public final class GitlabSignInSheet {
     public static final String FALLBACK_VERIFY_URI =
         "https://gitlab.com/oauth/device";
 
+    /** Fallback copy of the gitlab_poll_max_consecutive_errors
+     *  settings default, used until a poll reply carries the
+     *  live value. */
+    private static final int DEFAULT_POLL_MAX_ERRORS = 6;
     private static final int MIN_INTERVAL_SECS = 5;
     private static final int SLOW_DOWN_ADD_SECS = 5;
     private static final int DEFAULT_LIFETIME_SECS = 900;
@@ -72,6 +100,11 @@ public final class GitlabSignInSheet {
     private static final class State {
         volatile boolean cancelled = false;
         volatile boolean settled = false;
+        /** Transient poll failures in a row, and the cap
+         *  from settings that ends the sign-in when they
+         *  reach it. */
+        volatile int consecutiveErrors = 0;
+        volatile int maxErrors = DEFAULT_POLL_MAX_ERRORS;
         Dialog box;
         TextView status;
         TextView codeView;
@@ -239,8 +272,35 @@ public final class GitlabSignInSheet {
                                   final Runnable onSignedIn) {
         st.cancelled = false;
         st.settled = false;
+        st.consecutiveErrors = 0;
+        st.maxErrors = DEFAULT_POLL_MAX_ERRORS;
         new Thread(() -> runFlow(activity, st, onSignedIn),
             "gitlab-signin").start();
+    }
+
+    /**
+     * Counts one transient poll failure (kind "transport"
+     * or "unreadable", the only words the core reports for
+     * these) and says whether the sign-in must end: true
+     * when the consecutive failure cap is reached, with the
+     * end state shown. Otherwise the waiting line names the
+     * trouble and polling continues. Only the kind word and
+     * the counts reach the diagnostic line, never an answer
+     * body.
+     */
+    private static boolean noteTransientFailure(
+            final Activity activity, final State st, final String kind) {
+        st.consecutiveErrors++;
+        GitlabActivity.diag("gitlab sign-in: poll kind " + kind
+            + ", failure " + st.consecutiveErrors + " of "
+            + st.maxErrors + ", still waiting");
+        if (st.consecutiveErrors >= st.maxErrors) {
+            showEnd(activity, st, UNREACHABLE_END, true);
+            return true;
+        }
+        setStatus(activity, st, "unreadable".equals(kind)
+            ? WAITING_UNREADABLE : WAITING_UNREACHABLE);
+        return false;
     }
 
     private static void runFlow(Activity activity, State st,
@@ -326,12 +386,13 @@ public final class GitlabSignInSheet {
                 pollJson = Core.nativeGitlabPoll(deviceCode,
                     GitlabActivity.savedBase(activity));
             } catch (Throwable t) {
-                GitlabActivity.diag("gitlab sign-in: poll failed: "
-                    + t.getClass().getSimpleName());
-                showEnd(activity, st,
-                    "Checking the sign-in failed. Nothing was "
-                        + "connected.", true);
-                return;
+                // The poll call itself failed: a transport
+                // failure, worth retrying until the code's
+                // deadline or the consecutive failure cap.
+                if (noteTransientFailure(activity, st, "transport")) {
+                    return;
+                }
+                continue;
             }
             String status;
             JSONObject poll;
@@ -339,15 +400,22 @@ public final class GitlabSignInSheet {
                 poll = new JSONObject(pollJson == null ? "" : pollJson);
                 status = poll.optString("status", "error");
             } catch (Exception e) {
-                showEnd(activity, st,
-                    "GitLab's answer could not be read. Nothing was "
-                        + "connected.", true);
-                return;
+                // The core's own reply did not parse: treat
+                // it as an unreadable answer and keep polling
+                // on the same terms.
+                if (noteTransientFailure(activity, st, "unreadable")) {
+                    return;
+                }
+                continue;
             }
+            int cap = poll.optInt("poll_max_consecutive_errors", 0);
+            if (cap > 0) st.maxErrors = cap;
             if ("pending".equals(status)) {
+                st.consecutiveErrors = 0;
                 continue;
             }
             if ("slow_down".equals(status)) {
+                st.consecutiveErrors = 0;
                 interval += SLOW_DOWN_ADD_SECS;
                 continue;
             }
@@ -364,6 +432,11 @@ public final class GitlabSignInSheet {
                 GitlabActivity.diag("gitlab sign-in: denied on GitLab side");
                 showEnd(activity, st, DENIED, false);
                 return;
+            }
+            String kind = poll.optString("kind", "");
+            if ("transport".equals(kind) || "unreadable".equals(kind)) {
+                if (noteTransientFailure(activity, st, kind)) return;
+                continue;
             }
             String err = poll.optString("error", "");
             showEnd(activity, st, err.isEmpty()

@@ -154,6 +154,10 @@ public class HomeActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (PermissionsSheet.handleConfirmResult(this, requestCode,
+                resultCode)) {
+            return;
+        }
         if (requestCode == REQ_ONBOARDING) {
             onboardingShowing = false;
             showPendingUpdatePrompt();

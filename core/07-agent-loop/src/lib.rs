@@ -38,8 +38,9 @@ pub use compact::{
 };
 pub use estimate::estimate_tokens;
 pub use grouping::{group_consecutive, Group, ToolCallRef};
+pub use pa_approvals::{StandingAnswer, StandingAnswers, TierBook};
 pub use plan::{Plan, PlanStep, Proof};
-pub use policy::ask_reason;
+pub use policy::{action_class, app_package, decide_call, interim_ask_reason, PolicyOutcome};
 pub use registry::{EmptyRegistry, ToolClass, ToolInfo, ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
 pub use session::AgentSession;
 pub use state::{can_move, RunState};

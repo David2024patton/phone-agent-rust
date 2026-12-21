@@ -411,6 +411,7 @@ version = "0.1.0"
 name = "pa-agent-loop"
 version = "0.1.0"
 dependencies = [
+ "pa-approvals",
  "pa-cloud-brain",
  "pa-config",
  "serde",
@@ -425,6 +426,7 @@ dependencies = [
  "jni",
  "libc",
  "pa-agent-loop",
+ "pa-approvals",
  "pa-cloud-brain",
  "pa-config",
  "pa-connector-azuredevops",
@@ -448,6 +450,10 @@ dependencies = [
 [[package]]
 name = "pa-approvals"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pa-cloud-brain"
@@ -496,6 +502,7 @@ dependencies = [
 name = "pa-connector-github"
 version = "0.1.0"
 dependencies = [
+ "pa-approvals",
  "serde",
  "serde_json",
 ]

@@ -1,8 +1,35 @@
-//! A small standard base64 decoder.
+//! A small standard base64 codec.
 //!
 //! GitHub returns file contents base64 encoded, wrapped with
-//! newlines. That is all this decoder has to handle, so the
-//! crate does not need a dependency for it.
+//! newlines, and the Contents API takes file contents base64
+//! encoded on the way in. That is all this codec has to
+//! handle, so the crate does not need a dependency for it.
+
+/// Encode bytes as standard base64, with padding and no
+/// line wrapping.
+pub(crate) fn encode(input: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let first = u32::from(chunk[0]) << 16;
+        let second = u32::from(*chunk.get(1).unwrap_or(&0)) << 8;
+        let third = u32::from(*chunk.get(2).unwrap_or(&0));
+        let n = first | second | third;
+        out.push(ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 63] as char);
+        if chunk.len() > 1 {
+            out.push(ALPHABET[(n >> 6) as usize & 63] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(ALPHABET[n as usize & 63] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
 
 /// Decode standard base64, ignoring whitespace.
 /// Returns None when the input holds a character outside the
