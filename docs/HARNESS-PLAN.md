@@ -1001,6 +1001,48 @@ shipped in 0.20.0 is already state-driven with a reserved
 level input (0 to 1) for exactly this, so Phase 13 feeds
 the level without reworking the view.
 
+Status (0.25.0, 2026-12-21): the phase is split in two,
+at the feed's size limit. The APK had about 0.40 MiB of
+headroom under the update feed's 100 MiB file limit, and
+the on-device whisper-rs road (step 2 as written) adds a
+native library that will not fit. Part one, shipped in
+0.25.0, is everything that needs no new native library:
+step 1 (capture through the shim, energy VAD and the
+speech segmenter in core/05-voice-in, the device gate and
+memory-fit check first, tap-to-talk from both composers);
+transcription by the server road (the plan's later
+transcription-roads note makes the server door the main
+road: David's own Whisper door on the tailnet, with the
+public twin as a named alternative; the road and both
+addresses are named settings in 01-config, and the
+on_device value exists and honestly refuses until part
+two; partials land per completed segment because the
+door answers request by request, it does not stream);
+step 3 (Android's own TextToSpeech through the shim,
+verified offline before it is offered, the
+thinking-stripper in core/06-voice-out in front so no
+think content is ever spoken, a speak control on replies
+plus the speak-replies switch); step 4's cascade with
+its two Gate rules (a voice session runs under a
+foreground service and a wake lock so a short exchange
+survives the screen going off, and a world-acting ask
+with the screen off waits for the screen, because spoken
+approval is not approval); step 5 (the Voice & speech
+settings screen: voice choice, speed, speak-replies,
+road, all named in 01-config); and the Settled emblem
+paragraph above (the mic level feeds the emblem while
+listening, the speech level while the app talks,
+mechanical motion only). The voice screen states the
+goal's privacy line plainly: when the brain is cloud or
+free, the transcript leaves the phone like any typed
+chat. Step 6 and the phrase-set half of the Gate are
+David's on-phone proof and part two's work. Part two is
+the on-device Whisper road: it waits on David's
+feed-host decision, and its Gate values (the eight-phrase
+set and the 10 percent word-error ceiling) are recorded
+in STATUS.md now, before its builder runs. The full
+record is docs/DRIFT-0.25.0.md.
+
 Unlocks: the harness meets David where he actually is, talking,
 and Phase 14 gets a front end worth offloading.
 

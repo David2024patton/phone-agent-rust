@@ -83,6 +83,11 @@ public class MainActivity extends Activity {
 
     private ChatEngine engine;
     private ChatRunner runner;
+    /** The composer's dictation controller (Phase 13 part
+     *  one), built with the composer and bound to its input. */
+    private VoiceController voiceController;
+    /** The mic button's glyph, tinted while dictation runs. */
+    private ImageView micIcon;
     /** The thread loaded in onCreate, kept so the plus sheet
      *  host can name the open thread before (and if) the
      *  runner holds one. */
@@ -347,6 +352,9 @@ public class MainActivity extends Activity {
                 chatLog.addMeta(info);
                 setStatus(READY_TEXT);
                 refreshSendEnabled();
+                if (ok && VoiceConfig.get().speechOutEnabled) {
+                    speakReply(finalText);
+                }
                 if (!ok) maybeOfferLocalFallback();
             });
         }
@@ -434,7 +442,32 @@ public class MainActivity extends Activity {
             @Override public void onPlanReady(JSONArray plan, String planText) {
                 showPlanApproval(plan, planText);
             }
-            @Override public void onToolAsk(JSONObject action) {
+            @Override public void onToolAsk(final JSONObject action) {
+                // Spoken approval is not approval: with the
+                // screen off the ask is held, unanswered, and
+                // shown when the screen comes back on. The
+                // ask's own expiry timer lives in
+                // ApprovalPrompt and starts only when the
+                // prompt shows, and the core acts only on the
+                // decision word this callback sends, so a held
+                // ask cannot expire unseen.
+                if (!ScreenGate.isInteractive(MainActivity.this)) {
+                    Core.nativeDiag("approval ask held: screen is"
+                        + " off, spoken approval is not approval");
+                    final AgentRunner runnerAtAsk = agentRunner;
+                    ScreenGate.whenScreenOn(MainActivity.this, () -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        ApprovalPrompt.show(MainActivity.this, action,
+                            decision -> {
+                                if (runnerAtAsk != null) {
+                                    runnerAtAsk.answerToolAsk(decision,
+                                        System.currentTimeMillis()
+                                            / 1000);
+                                }
+                            });
+                    });
+                    return;
+                }
                 ApprovalPrompt.show(MainActivity.this, action,
                     decision -> {
                         if (agentRunner != null) {
@@ -503,10 +536,12 @@ public class MainActivity extends Activity {
             ? agentRunner.thread() : null;
         JSONObject rec = recordSummary;
         if (rec == null && t != null) rec = RunStore.forThread(this, t.id);
+        String runFinalText = "";
         if (currentReply != null && t != null && !t.messages.isEmpty()) {
             ChatStore.Msg last = t.messages.get(t.messages.size() - 1);
             if (ChatRunner.ROLE_ASSISTANT.equals(last.role)) {
                 chatLog.renderReply(currentReply, last.text);
+                runFinalText = last.text;
             }
         }
         currentReply = null;
@@ -524,6 +559,35 @@ public class MainActivity extends Activity {
         refreshRunControls(0);
         refreshSendEnabled();
         setStatus(READY_TEXT);
+        if (ok && !runFinalText.isEmpty()
+                && VoiceConfig.get().speechOutEnabled) {
+            speakReply(runFinalText);
+        }
+    }
+
+    /**
+     * Speaks one reply through TtsSpeaker, the manual speak
+     * button and the speak-replies switch sharing this path.
+     * When the speaker is unavailable its plain-words reason
+     * is the answer, shown as a popup, never inline.
+     */
+    private void speakReply(final String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        TtsSpeaker speaker = TtsSpeaker.get(this);
+        speaker.ensureReady(s -> {
+            if (!s.speak(text)) {
+                String reason = s.unavailableReason();
+                if (reason == null || reason.isEmpty()) {
+                    reason = "Speech is not ready yet.";
+                }
+                if (!isFinishing()) {
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(reason)
+                        .setPositiveButton("OK", null)
+                        .show();
+                }
+            }
+        });
     }
 
     private String runStateLabel(String state, int step) {
@@ -668,9 +732,8 @@ public class MainActivity extends Activity {
 
         chatLog = new ChatLog(this);
         chatLog.setMetaListener(new ChatLog.MetaListener() {
-            @Override public void onSpeak() {
-                SlotActivity.open(MainActivity.this, "Speak reply", "Phase 6",
-                    "Reading a reply aloud arrives with voice output in Phase 6.");
+            @Override public void onSpeak(String text) {
+                speakReply(text);
             }
             @Override public void onDetails(String detail) {
                 new AlertDialog.Builder(MainActivity.this)
@@ -917,6 +980,9 @@ public class MainActivity extends Activity {
         // not free the loaded model.
         try { unregisterReceiver(handsStopReceiver); }
         catch (Throwable ignored) {}
+        if (voiceController != null && voiceController.isRecording()) {
+            voiceController.toggle();
+        }
         stopThinkAnim();
         poller.removeCallbacksAndMessages(null);
         super.onDestroy();
@@ -1091,10 +1157,33 @@ public class MainActivity extends Activity {
         bar.addView(input, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+        voiceController = new VoiceController(this, input,
+            new VoiceController.Callbacks() {
+                @Override public void onSendRequested() {
+                    // The controller settled the input to the
+                    // final transcript just before this call;
+                    // sendMessage's own guards still apply.
+                    sendMessage();
+                }
+                @Override public void onRecordingChanged(
+                        boolean recording) {
+                    if (micIcon != null) {
+                        micIcon.setColorFilter(recording
+                            ? UiTheme.COLOR_ACCENT
+                            : UiTheme.COLOR_MUTED);
+                    }
+                }
+            });
         View micBtn = iconButton(R.drawable.ic_mic, UiTheme.COLOR_MUTED,
-            UiTheme.COLOR_SURFACE, v ->
-                SlotActivity.open(this, "Voice input", "Phase 13",
-                    "Voice input and speech arrive in Phase 13. The Auto send switch in the + sheet is already saved and waiting for it."));
+            UiTheme.COLOR_SURFACE, v -> {
+                if (voiceController != null) voiceController.toggle();
+            });
+        if (micBtn instanceof LinearLayout
+                && ((LinearLayout) micBtn).getChildCount() > 0
+                && ((LinearLayout) micBtn).getChildAt(0)
+                    instanceof ImageView) {
+            micIcon = (ImageView) ((LinearLayout) micBtn).getChildAt(0);
+        }
         bar.addView(micBtn);
 
         sendBtn = iconButton(R.drawable.ic_arrow_up, UiTheme.COLOR_ON_ACCENT,
@@ -1494,6 +1583,21 @@ public class MainActivity extends Activity {
         Intent i = new Intent(this, OnboardingActivity.class);
         i.putExtra(OnboardingActivity.EXTRA_PICK_ONLY, pickOnly);
         startActivityForResult(i, REQ_ONBOARDING);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode,
+            String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions,
+            grantResults);
+        if (voiceController != null) {
+            voiceController.onRequestPermissionsResult(requestCode,
+                permissions, grantResults);
+        }
+        // The home surface's controller shares this process;
+        // HomeActivity forwards its own result the same way.
+        HomeSurface.forwardPermissionResult(requestCode, permissions,
+            grantResults);
     }
 
     @Override

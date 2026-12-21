@@ -68,7 +68,8 @@ public class ChatLog {
     }
 
     public interface MetaListener {
-        void onSpeak();
+        /** Speak this reply aloud: the reply's own text. */
+        void onSpeak(String text);
         void onDetails(String detail);
     }
 
@@ -431,7 +432,10 @@ public class ChatLog {
             Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show();
         }));
         row.addView(metaButton(R.drawable.ic_speak, v -> {
-            if (metaListener != null) metaListener.onSpeak();
+            if (metaListener != null) {
+                metaListener.onSpeak(info.copyText == null
+                    ? "" : info.copyText);
+            }
         }));
         row.addView(metaButton(R.drawable.ic_dots_h, v -> {
             if (metaListener != null) {

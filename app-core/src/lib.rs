@@ -98,6 +98,13 @@
 //!   hands a state word, an event word, and the shell's
 //!   measured facts to pa-virtual-display's session
 //!   policy and hands its step back as JSON.
+//! - `voice_config` builds the voice config JSON from
+//!   pa-config settings, `voice_config_jni` holds its
+//!   `Core` JNI exports plus the voice setting saves and
+//!   the device gate read, and `voice_jni` holds the
+//!   voice session, transcription door, and speech text
+//!   `Core` JNI exports (Phase 13 part one), all thin
+//!   wires over pa-voice-in and pa-voice-out.
 
 mod actions_jni;
 mod agent_jni;
@@ -134,3 +141,6 @@ mod threads_jni;
 mod tools_jni;
 mod update_info;
 mod virtual_display_jni;
+mod voice_config;
+mod voice_config_jni;
+mod voice_jni;

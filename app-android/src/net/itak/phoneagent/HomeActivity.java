@@ -221,6 +221,19 @@ public class HomeActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode,
+            String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions,
+            grantResults);
+        // The home surface's voice controller asked for the
+        // microphone from this activity; hand the answer back
+        // so a granted dictation resumes instead of waiting
+        // for the next mic tap.
+        HomeSurface.forwardPermissionResult(requestCode, permissions,
+            grantResults);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (body != null) rebuildBody();

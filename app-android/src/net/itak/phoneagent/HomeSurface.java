@@ -112,6 +112,29 @@ public final class HomeSurface {
     private static ImageView lockIcon;
     private static View lockBtn;
 
+    // The composer's dictation controller (Phase 13 part one),
+    // rebuilt with the surface and bound to its input. Static
+    // because the surface builders are static; a rebuild
+    // replaces it, stopping any dictation the old one was
+    // running first.
+    private static VoiceController voiceController;
+    private static ImageView micIcon;
+
+    /**
+     * The permission-result seam for the surface's controller:
+     * the hosting activity forwards its
+     * onRequestPermissionsResult here. HomeActivity, which
+     * hosts this surface, forwards its result, and so does
+     * MainActivity, so a microphone grant resumes the
+     * dictation that asked for it on either surface.
+     */
+    public static boolean forwardPermissionResult(int requestCode,
+            String[] permissions, int[] grantResults) {
+        return voiceController != null
+            && voiceController.onRequestPermissionsResult(
+                requestCode, permissions, grantResults);
+    }
+
     /** Rebuild the permission lock face after the sheet changes the rung. */
     public static void refreshLock(Activity act) {
         if (lockBtn == null || lockIcon == null) return;
@@ -339,7 +362,7 @@ public final class HomeSurface {
     }
 
     // The bottom composer, in the chat screen's shape: plus sheet,
-    // permission lock, text field, the Phase 13 mic slot, and send.
+    // permission lock, text field, the dictation mic, and send.
     private static LinearLayout composer(final Activity act, final Host host) {
         LinearLayout bar = new LinearLayout(act);
         bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -382,9 +405,42 @@ public final class HomeSurface {
         bar.addView(input, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        bar.addView(iconButton(act, R.drawable.ic_mic, UiTheme.COLOR_MUTED,
-            v -> SlotActivity.open(act, "Voice input", "Phase 13",
-                "Voice input and speech arrive in Phase 13. The Auto send switch in the + sheet is already saved and waiting for it.")));
+        if (voiceController != null && voiceController.isRecording()) {
+            voiceController.toggle();
+        }
+        voiceController = new VoiceController(act, input,
+            new VoiceController.Callbacks() {
+                @Override public void onSendRequested() {
+                    // The send button's own route: the settled
+                    // transcript starts a new chat through the
+                    // Host, and the input clears as it goes.
+                    String text = input.getText().toString().trim();
+                    if (text.isEmpty()) return;
+                    input.setText("");
+                    host.onComposerSend(text);
+                }
+                @Override public void onRecordingChanged(
+                        boolean recording) {
+                    if (micIcon != null) {
+                        micIcon.setColorFilter(recording
+                            ? UiTheme.COLOR_ACCENT
+                            : UiTheme.COLOR_MUTED);
+                    }
+                }
+            });
+        View micBtn = iconButton(act, R.drawable.ic_mic,
+            UiTheme.COLOR_MUTED, v -> {
+                if (voiceController != null) {
+                    voiceController.toggle();
+                }
+            });
+        if (micBtn instanceof LinearLayout
+                && ((LinearLayout) micBtn).getChildCount() > 0
+                && ((LinearLayout) micBtn).getChildAt(0)
+                    instanceof ImageView) {
+            micIcon = (ImageView) ((LinearLayout) micBtn).getChildAt(0);
+        }
+        bar.addView(micBtn);
 
         View sendBtn = iconButton(act, R.drawable.ic_arrow_up,
             UiTheme.COLOR_ON_ACCENT, v -> {

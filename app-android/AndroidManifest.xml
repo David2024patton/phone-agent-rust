@@ -16,6 +16,12 @@
          screen-seeing helper runs as a mediaProjection
          foreground service while the user allows it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Voice (Phase 13 part one): the microphone for
+         dictation, and the microphone foreground service
+         type so a dictation or a spoken reply survives the
+         screen going off mid-exchange. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Shizuku client permission (Phase 8): the second
          screen (virtual display) work talks to the Shizuku
          service through its client API. -->
@@ -96,6 +102,10 @@
             android:name=".ProjectionCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+        <service
+            android:name=".VoiceSessionService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <activity
             android:name=".CaptureConsentActivity"
             android:exported="false"
@@ -134,6 +144,10 @@
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SkillsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".VoiceActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity

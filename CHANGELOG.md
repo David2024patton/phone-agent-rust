@@ -1,5 +1,43 @@
 # CHANGELOG
 
+## 0.25.0 (build 33) - 2026-12-21
+- You can talk to it now. Tap the microphone in the
+  message box, speak, tap again to stop. Your words are
+  recorded on the phone, cut into spoken pieces by the
+  app itself, and sent as sound to your own transcription
+  door on your server, which sends text back. The text
+  lands in the message box as each piece finishes, so a
+  long dictation fills in as you go, and it stays as the
+  chat record like anything you typed. If you have Auto
+  send on, a finished dictation sends itself.
+- It can talk back. Every reply carries a speak button,
+  and a Speak replies switch in the new Voice & speech
+  settings reads answers aloud on its own. The voice is
+  the phone's own speech engine, checked first to be one
+  that works without the internet; if the only voice on
+  a phone needed the network, the app would say so and
+  keep quiet instead. The app's thinking is stripped out
+  before anything is spoken, so it never reads its own
+  reasoning aloud.
+- The emblem on the workspace home moves with the
+  sound: while you dictate it follows your voice, and
+  while the app speaks it follows the speech, in the
+  same stepped, mechanical way it already moved.
+- A short voice exchange keeps working with the screen
+  off. An approval the app needs from you while the
+  screen is off waits for the screen instead: spoken
+  approval does not count as approval.
+- Voice & speech settings: the master voice switch, the
+  transcription road (your server door, with the public
+  door as an alternative you can sign into; on-device
+  transcription is honestly marked as arriving in part
+  two), a button that checks the door answers, the
+  speech voice and speed, and the speak-replies switch.
+  One thing stated plainly on that screen: when the
+  brain answering you is a cloud or free model, your
+  words leave the phone as text, like any typed chat.
+  The audio itself goes only to your own door.
+
 ## 0.24.0 (build 32) - 2026-12-21
 - Playbooks arrive. A playbook is a short guide for one
   app or one kind of job. Ten ship with the app, one each

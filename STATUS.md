@@ -1,5 +1,26 @@
 # STATUS
 
+2026-12-21 (Phase 13 part two gate, set before the builder):
+the on-device transcription road (Phase 13 part two, gated on
+David's feed-host decision) will be judged on David's TCL with
+the on-device model part two chooses, against this fixed
+phrase set, at a ceiling of 10 percent word error rate (the
+named setting voice_wer_ceiling_percent in 01-config). The
+set is eight dictation-style lines, recorded verbatim:
+
+1. "Open my GitHub and check the phone agent repo for new
+   issues."
+2. "Remind me to call Skyler about the Meta leads tomorrow
+   morning."
+3. "What is on my screen right now?"
+4. "Draft a text to Liz saying I am running fifteen minutes
+   late."
+5. "Search the web for the weather in Mount Washington
+   Kentucky."
+6. "Remember that I take my coffee black and I hate seafood."
+7. "Set an alarm for six thirty tomorrow morning."
+8. "Read me the last message I got from Chris."
+
 2026-12-15 (Rust rebuild): 0.7.0 built and published. Everything
 that is ours is Rust now: pa-config, pa-model-store, pa-downloader,
 pa-inference (hand-rolled FFI on the pinned llama.cpp 4530d1c; the

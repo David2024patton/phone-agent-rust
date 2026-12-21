@@ -607,6 +607,8 @@ dependencies = [
  "pa-telemetry",
  "pa-tools-chat",
  "pa-virtual-display",
+ "pa-voice-in",
+ "pa-voice-out",
  "serde_json",
  "ureq",
 ]
@@ -799,10 +801,18 @@ dependencies = [
 [[package]]
 name = "pa-voice-in"
 version = "0.1.0"
+dependencies = [
+ "pa-config",
+ "serde_json",
+ "ureq",
+]
 
 [[package]]
 name = "pa-voice-out"
 version = "0.1.0"
+dependencies = [
+ "pa-inference",
+]
 
 [[package]]
 name = "pbkdf2"

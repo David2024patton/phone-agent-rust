@@ -15,6 +15,8 @@ import android.view.View;
 
 import org.json.JSONObject;
 
+import java.lang.ref.WeakReference;
+
 /**
  * The workspace hero emblem as a living mechanical mark.
  *
@@ -40,12 +42,18 @@ import org.json.JSONObject;
  * lock back. The tap does nothing else; no action hides behind
  * it.
  *
- * Voice level is RESERVED in this release. setLevel(float)
- * stores a 0..1 level and level() exposes it, and nothing in
- * this release lets it move the mark; Phase 13 (voice) will
- * feed it and drive the mark through the onLevelReserved hook.
- * It is here now so that phase plugs into a finished seam
- * instead of reopening this view.
+ * Voice level (Phase 13 part one). setLevel(float) stores a
+ * 0..1 level and level() exposes it, and the level now drives
+ * the mark mechanically through the onLevelReserved hook:
+ * while the level sits above a small floor, the ring's step
+ * cadence and the seam scan's advance scale with the level
+ * (higher level, faster steps and scan, still in discrete
+ * servo steps, never a smooth drift), and a level peak
+ * triggers one plate lock pulse. When the level falls back
+ * under the floor the view returns to its GenerationState
+ * cadence. The static feedVoiceLevel entry point lets the
+ * microphone capture and the speech player reach whichever
+ * instance is currently attached, without holding it.
  *
  * Motion runs only behind two gates, either of which stills
  * the mark completely. The first is the named setting
@@ -113,6 +121,22 @@ public class HeroEmblemView extends View {
 
     private static final String CONFIG_KEY_HERO_MOTION = "heroMotionEnabled";
 
+    // Voice level drive (Phase 13 part one): the level must
+    // clear the floor before it moves the mark at all, and a
+    // peak is an upward crossing of the peak line. The
+    // speedup is capped so the fastest cadence stays a
+    // stepped mechanical one, never a blur.
+    private static final float VOICE_LEVEL_FLOOR = 0.03f;
+    private static final float VOICE_PEAK_LEVEL = 0.85f;
+    private static final float VOICE_PEAK_REARM = 0.5f;
+    private static final float VOICE_MAX_SPEEDUP = 6.0f;
+    private static final long VOICE_MIN_STEP_MS = 60;
+    private static final long VOICE_MIN_SCAN_MS = 20;
+
+    /** The attached instance, held weakly so the static feed
+     *  never keeps a dead surface alive. */
+    private static WeakReference<HeroEmblemView> attachedInstance;
+
     private final Bitmap emblem;
     private final Paint emblemPaint = new Paint(Paint.ANTI_ALIAS_FLAG
         | Paint.FILTER_BITMAP_FLAG);
@@ -146,9 +170,11 @@ public class HeroEmblemView extends View {
     // Plate press: press start time, or -1 at rest.
     private long platePressStartMs = -1;
 
-    // Reserved for Phase 13 voice: stored and exposed, and in
-    // this release it drives nothing. See the class doc.
+    // The voice level, 0..1: stored by setLevel and read by
+    // the frame loop's cadence decisions and by the peak
+    // check in onLevelReserved. See the class doc.
     private volatile float voiceLevel = 0f;
+    private boolean voicePeakArmed = true;
 
     private final GenerationState.Listener stateListener =
         new GenerationState.Listener() {
@@ -200,9 +226,12 @@ public class HeroEmblemView extends View {
     }
 
     /**
-     * Reserved voice level input, 0..1, for Phase 13. Stored
-     * and exposed through level(); in this release it moves
-     * nothing. Out-of-range values are clamped.
+     * Voice level input, 0..1, from Phase 13: the microphone
+     * capture feeds it while dictating and the speech player
+     * feeds it while a reply is spoken. Stored, exposed
+     * through level(), and acted on by onLevelReserved and
+     * the frame loop's cadence decisions. Out-of-range
+     * values are clamped.
      */
     public void setLevel(float level) {
         float clamped = level < 0f ? 0f : (level > 1f ? 1f : level);
@@ -210,22 +239,54 @@ public class HeroEmblemView extends View {
         onLevelReserved(clamped);
     }
 
-    /** The reserved voice level, 0..1. See setLevel. */
+    /** The voice level, 0..1. See setLevel. */
     public float level() {
         return voiceLevel;
     }
 
     /**
-     * The hook Phase 13 will drive the mark from when voice
-     * lands. Deliberately empty in this release: the level is
-     * stored, never acted on.
+     * Feeds a voice level to the attached instance, if one
+     * is attached. The feed lands on the view's own thread;
+     * with no instance attached the level is simply dropped,
+     * since a mark that is not on screen has nothing to move.
+     */
+    public static void feedVoiceLevel(final float level) {
+        WeakReference<HeroEmblemView> ref = attachedInstance;
+        final HeroEmblemView view = ref == null ? null : ref.get();
+        if (view == null) return;
+        view.post(new Runnable() {
+            @Override public void run() {
+                view.setLevel(level);
+            }
+        });
+    }
+
+    /**
+     * The voice drive hook: a level peak (an upward crossing
+     * of VOICE_PEAK_LEVEL) locks the plates once, the same
+     * mechanical answer a tap gets. The peak rearms only
+     * after the level falls back under VOICE_PEAK_REARM, so
+     * one loud passage is one pulse, not a rattle. The
+     * cadence scaling itself lives in the frame loop, which
+     * reads voiceLevel when it schedules each step and scan.
      */
     protected void onLevelReserved(float level) {
+        if (level >= VOICE_PEAK_LEVEL && voicePeakArmed) {
+            voicePeakArmed = false;
+            if (motionEnabled) {
+                platePressStartMs = SystemClock.uptimeMillis();
+                Core.nativeDiag("hero emblem: voice peak plate lock");
+                invalidate();
+            }
+        } else if (level < VOICE_PEAK_REARM) {
+            voicePeakArmed = true;
+        }
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        attachedInstance = new WeakReference<>(this);
         readGate();
         state = GenerationState.current();
         GenerationState.addListener(stateListener);
@@ -234,6 +295,10 @@ public class HeroEmblemView extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        WeakReference<HeroEmblemView> ref = attachedInstance;
+        if (ref != null && ref.get() == this) {
+            attachedInstance = null;
+        }
         GenerationState.removeListener(stateListener);
         stopLoop();
         super.onDetachedFromWindow();
@@ -363,17 +428,49 @@ public class HeroEmblemView extends View {
     }
 
     private long ringStepPeriodMs() {
-        return state == GenerationState.State.WORKING
+        long base = state == GenerationState.State.WORKING
             ? WORKING_RING_STEP_PERIOD_MS : IDLE_RING_STEP_PERIOD_MS;
+        return voiceScaled(base, VOICE_MIN_STEP_MS);
     }
 
     private long scanPeriodMs() {
-        return state == GenerationState.State.WORKING
+        long base = state == GenerationState.State.WORKING
             ? WORKING_SCAN_PAUSE_MS : IDLE_SCAN_PERIOD_MS;
+        return voiceScaled(base, VOICE_MIN_STEP_MS);
+    }
+
+    private long scanStepMs() {
+        return voiceScaled(SCAN_STEP_MS, VOICE_MIN_SCAN_MS);
+    }
+
+    /**
+     * Scales a cadence by the live voice level: at or under
+     * the floor the state's own cadence stands; above it the
+     * period divides by a speedup that grows with the level
+     * and caps at VOICE_MAX_SPEEDUP, never below the given
+     * minimum, so the mark steps faster but always in steps.
+     */
+    private long voiceScaled(long baseMs, long minMs) {
+        float level = voiceLevel;
+        if (level <= VOICE_LEVEL_FLOOR) return baseMs;
+        float speedup = 1f + level * (VOICE_MAX_SPEEDUP - 1f);
+        long scaled = Math.round(baseMs / speedup);
+        return Math.max(minMs, scaled);
     }
 
     /** Advances every scheduled mechanism to time now. */
     private void advance(long now) {
+        if (voiceLevel > VOICE_LEVEL_FLOOR) {
+            // A live voice pulls the next step and the next
+            // scan in to the voice cadence, instead of waiting
+            // out a schedule set while the room was quiet.
+            nextRingStepAtMs = Math.min(nextRingStepAtMs,
+                now + ringStepPeriodMs());
+            if (scanHead < 0) {
+                nextScanAtMs = Math.min(nextScanAtMs,
+                    now + scanPeriodMs());
+            }
+        }
         if (now >= nextRingStepAtMs) {
             ringFromDeg = ringToDeg;
             ringToDeg += STEP_DEGREES;
@@ -382,11 +479,11 @@ public class HeroEmblemView extends View {
         }
         if (scanHead < 0 && now >= nextScanAtMs) {
             scanHead = 0;
-            scanNextStepAtMs = now + SCAN_STEP_MS;
+            scanNextStepAtMs = now + scanStepMs();
         }
         if (scanHead >= 0 && now >= scanNextStepAtMs) {
             scanHead++;
-            scanNextStepAtMs = now + SCAN_STEP_MS;
+            scanNextStepAtMs = now + scanStepMs();
             if (scanHead - SCAN_TRAIL >= RING_SEGMENTS) {
                 scanHead = -1;
                 nextScanAtMs = now + scanPeriodMs();

@@ -76,6 +76,39 @@ public final class Core {
     public static native String nativeCompanionFor(String fileName,
         String[] existingFileNames);
     public static native String nativeLibraryJson(long totalRamBytes);
+    /** Voice (Phase 13 part one, see the voice config, the
+     *  recording session, and VoiceConfig): the voice
+     *  settings as one JSON object, the device gate verdict
+     *  for the shell's measured free RAM, the voice setting
+     *  saves (each persists the settings and returns true
+     *  when they were written; the road save refuses a road
+     *  the core does not recognize and the URL saves refuse
+     *  an empty URL), the recording session lifecycle
+     *  (start, push little-endian 16-bit PCM frames, stop),
+     *  the transcription door calls (transcribe one WAV,
+     *  door health), and the speech text prep for a reply.
+     *  All voice logic lives in Rust; the Java side only
+     *  moves strings and bytes across this seam. */
+    public static native String nativeVoiceConfigJson();
+    public static native String nativeVoiceGateJson(long freeRamMb);
+    public static native boolean nativeSetVoiceEnabled(boolean enabled);
+    public static native boolean nativeSetTranscriptionRoad(String road);
+    public static native boolean nativeSetTranscriptionUsePublic(
+        boolean usePublic);
+    public static native boolean nativeSetTranscriptionServerUrl(
+        String url);
+    public static native boolean nativeSetTranscriptionPublicUrl(
+        String url);
+    public static native boolean nativeSetSpeechOutEnabled(boolean enabled);
+    public static native boolean nativeSetVoiceTtsRate(double rate);
+    public static native boolean nativeSetVoiceTtsVoice(String voice);
+    public static native String nativeVoiceSessionStartJson();
+    public static native String nativeVoiceSessionPushJson(byte[] pcmLe16);
+    public static native String nativeVoiceSessionStopJson();
+    public static native String nativeVoiceTranscribeJson(String wavPath,
+        String doorAuth);
+    public static native String nativeVoiceDoorHealthJson(String doorAuth);
+    public static native String nativeVoiceSpeakTextJson(String replyText);
     /** Chat thread store (see ChatStore): summaries JSON, one
      *  thread's full JSON, save, and delete. */
     public static native String nativeListThreads();

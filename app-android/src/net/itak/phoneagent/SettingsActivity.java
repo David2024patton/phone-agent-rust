@@ -406,10 +406,8 @@ public class SettingsActivity extends Activity {
         assistant.rows.add(new RowData(R.drawable.ic_mic,
             "Voice & speech",
             "Speech recognition, text-to-speech and voice providers",
-            () -> SlotActivity.open(this, "Voice & speech",
-                "Phase 13",
-                "Speech recognition, text-to-speech and voice "
-                    + "providers arrive with voice in Phase 13.")));
+            () -> startActivity(new Intent(this,
+                VoiceActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_wave,
             "Live Mode",
             "Hands-free voice planning on a fast model",

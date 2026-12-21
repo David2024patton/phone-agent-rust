@@ -37,12 +37,12 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 211 total. 49 PRESENT, 29 SLOT, 113 NOT-YET,
-  20 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
-  0.24.0 update below.)
+- Features (Part 1): 211 total. 53 PRESENT, 26 SLOT, 111 NOT-YET,
+  21 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
+  0.25.0 update below.)
 - Modules and crates (Part 2): 81 rows across the two breakdowns.
-  40 mapped to a structure that exists today (real or stub crate,
-  or a Java package), 41 NOT-YET. The two breakdowns overlap in
+  41 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 40 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2. (The 0.18.0 recount also
   corrects these Part 2 totals: the rows had moved to 34 mapped
@@ -104,6 +104,9 @@ Counts, counted from the rows in this file:
   so the registry now carries 71 PRESENT named tools in
   total, and their three skills names count PRESENT
   through them.
+  0.25.0 adds no agent tools (voice is a composer and
+  settings surface, not a tool family), so the registry
+  still carries 71 PRESENT named tools in total.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -343,6 +346,30 @@ release-notes fix: release.sh now refuses to publish
 with empty or placeholder notes. The full record is
 docs/DRIFT-0.24.0.md.
 
+Update, 0.25.0 (2026-12-21): Phase 13 part one landed.
+core/05-voice-in is a real crate (energy VAD, the speech
+segmenter, the WAV writer, the transcription door client
+for David's own Whisper door, the road choice, the device
+and memory-fit gate) and core/06-voice-out is a real
+crate (the thinking-stripper and the sentence chunker in
+front of Android's own TextToSpeech through the shim,
+verified offline before it is offered). Dictation is
+tap-to-talk from both composers; the transcript lands in
+the input per completed segment and stays as the chat
+record; the Voice & speech settings screen is real
+(master switch, road, public-door choice and sign-in,
+door check, speak-replies, voice picker, speed). The
+hero emblem takes the voice level while listening and
+speaking. Voice input and Read replies aloud are
+PRESENT; the §1.12 voice rows move as their notes say
+(listening and speaking providers PARTIAL: the server
+door and Android speech are real, the on-device Whisper
+road and ONNX voices are Phase 13 part two, gated on
+the feed-host decision); the data/audio/ row in Part 2
+is MAPPED. Live Mode stays SLOT: dictation is
+tap-to-talk, not a full-duplex live conversation mode.
+The full record is docs/DRIFT-0.25.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -414,8 +441,8 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | Tool call rollup and full screen reader | PARTIAL | The rollup half is real since 0.15.0: run tool events render as grouped rows in the chat flow, consecutive calls of the same tool folding into one box under the CHAT_TOOL_CALL_GROUPING setting, computed in core/07-agent-loop and rendered from RunStore records (RunRender). Since 0.18.0 the rows are proof-state cards (runui/ToolCard) and tapping one opens the full record (name, class, full input, full result, proof sentence) in the record sheet (ToolRecordSheet). A separate full-screen reader surface does not exist; the record sheet is the reader. Owner: Phase 6. |
 | Inline Writing and Edit rows | SLOT | Run shape preview family in `runui/` (Phase 6 slot family). No file tools exist. |
 | Verification cards | PRESENT | `runui/VerificationCard.java` renders in the run flow since 0.15.0, driven by the run record's verification string. No checks run yet (checks are Phase 6 and 7), so the card honestly reads "Checks not run" until they do. |
-| Voice input | SLOT | Mic row in MainActivity opens the slot labeled Phase 6 in the app; the HARNESS-PLAN owner is Phase 13 (voice in and out). The app label and the plan disagree; the plan wins here. |
-| Read replies aloud | SLOT | "Speak reply" row in MainActivity opens the slot labeled Phase 6 in the app; the HARNESS-PLAN owner is Phase 13. Same label disagreement as voice input. |
+| Voice input | PRESENT | Real since 0.25.0 (Phase 13 part one): the mic buttons in both composers run tap-to-talk dictation, capture and Rust segmentation in 05-voice-in, transcription at David's own server door. The on-device Whisper road is Phase 13 part two; the road setting refuses it honestly until then. |
+| Read replies aloud | PRESENT | Real since 0.25.0: the speak control on a reply and the speak-replies switch run Android's own TextToSpeech through the shim, verified offline before it is offered, with the thinking-stripper in 06-voice-out in front so think content is never spoken. |
 | Fork a turn | NOT-YET | Phase 4. ChatStore threads exist, forking does not. |
 | Resume and long chat paging | PRESENT | ChatStore.java plus app-core threads.rs and threads_jni.rs (in flight changes included): threads persist, the last thread resumes, history is held per thread. Paging of very long chats in complete turns is not separately proven. |
 | Workspaces and projects | PARTIAL | The run's home half landed in 0.15.0: Code threads are their own list on the home, run records and state live in RunStore, and the workspace surface starts code runs. The workspace model itself (named workspaces, a picker per chat) still does not exist, and the drawer row still opens its slot. Owner: Phase 6 with the file tools. |
@@ -599,11 +626,11 @@ Subtotal: 22 rows. 9 PRESENT, 3 SLOT, 8 NOT-YET, 2 PARTIAL.
 
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
-| Providers for listening and speaking | NOT-YET | Phase 13 (voice in and out). Crates 05-voice-in and 06-voice-out are 6 line stubs. |
-| Edge speech is free | NOT-YET | Phase 13, step 3 (speech out; Android TextToSpeech may land first, ONNX voices after). |
-| Listening, auto send, reading aloud controls | SLOT | Settings row "Voice & speech", slot labeled Phase 13. One piece is real today: the Auto send switch in PlusSheet (UiSettings.autoSend), a saved setting used by voice later. |
+| Providers for listening and speaking | PARTIAL | Part real since 0.25.0 (Phase 13 part one): listening runs through David's own Whisper door (the client in 05-voice-in) and speaking through Android's own TextToSpeech (06-voice-out in front of the shim). Not yet: the on-device Whisper provider and ONNX voices, both Phase 13 part two. |
+| Edge speech is free | PRESENT | Real since 0.25.0: speech out is Android's own on-device TextToSpeech, verified offline before it is offered, so it costs nothing and needs no network. ONNX voices remain a later option in Phase 13's step 3. |
+| Listening, auto send, reading aloud controls | PRESENT | Real since 0.25.0: the Voice & speech settings screen (master switch, transcription road, door choice and check, speak-replies switch, voice picker, speed) is a real screen, and dictation honors the Auto send switch when a dictation settles. |
 
-Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
+Subtotal: 3 rows. 2 PRESENT, 0 SLOT, 0 NOT-YET, 1 PARTIAL.
 
 ### 1.13 Personalization
 
@@ -726,7 +753,7 @@ no structure carries that job today; the owning phase is named.
 | config/ (workspace harness.json) | NOT-YET | core/01-config holds app settings, not workspace harness.json documents. Owner: Phase 6. |
 | core/ including core/response/ | MAPPED | app-core (wiring, threads, chooser, state) plus core/ message and session shapes in ChatStore and threads.rs. The rich response model does not exist; that part is Phase 4. |
 | data/ (all of it) | MAPPED | Split on purpose: core/01-config (settings store), core/02-model-store, ChatStore.java and app-core threads.rs (sessions), UiSettings.java and ProviderSettings.java (shell side settings). No single data crate exists; see divergence note 1. |
-| data/audio/ | NOT-YET | Stub crates core/05-voice-in and core/06-voice-out. Owner: Phase 13. |
+| data/audio/ | MAPPED | Real crates since 0.25.0: core/05-voice-in (VAD, segmenter, WAV writer, door client, road and gate) and core/06-voice-out (thinking-stripper, sentence chunker). Owner: Phase 13. |
 | data/db/ | MAPPED | ChatStore.java (file backed thread store) plus app-core threads.rs, and since 0.23.0 the rusqlite store in core/14-memory (memories, exports, checkpoints, scratchpad, todos). |
 | data/env/ including data/env/adb/ | NOT-YET | No structure. Owners: Phase 6 (shell policy family), Phase 8 (privileged routes). |
 | data/storage/ | NOT-YET | No structure. The Storage settings row is a slot with no phase. |

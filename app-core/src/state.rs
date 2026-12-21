@@ -44,6 +44,10 @@ pub struct AppState {
     pub android_release: String,
     /// Whether the most recent generate saw a think block.
     pub last_thought: bool,
+    /// The live voice recording session (Phase 13 part
+    /// one), or `None` when no session is recording. The
+    /// session type lives in `crate::voice_jni`.
+    pub voice_session: Option<crate::voice_jni::VoiceSession>,
 }
 
 static STATE: OnceLock<Mutex<AppState>> = OnceLock::new();
@@ -280,15 +284,20 @@ fn build_state(
         device,
         android_release,
         last_thought: false,
+        voice_session: None,
     }
 }
 
 /// Full init from `Core.nativeSetup`. Idempotent: the first call
 /// builds the state; a later call refreshes the settings, diag,
 /// telemetry, and Android facts in place (keeping
-/// `last_thought`), so both the activity and the download
-/// service can call setup on start, as the Java `Core.setup`
-/// documents.
+/// `last_thought` and any live voice session), so both the
+/// activity and the services can call setup on start, as the
+/// Java `Core.setup` documents. The voice session is live
+/// only in this state, so a refresh must carry it over: the
+/// voice session service calls setup when it starts, which
+/// happens after the session was opened, and dropping the
+/// session there would orphan the recording.
 pub fn init_full(
     files_dir: PathBuf,
     utc_offset_secs: i64,
@@ -310,8 +319,10 @@ pub fn init_full(
         Some(lock) => {
             let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
             let last_thought = guard.last_thought;
+            let voice_session = guard.voice_session.take();
             *guard = AppState {
                 last_thought,
+                voice_session,
                 ..fresh
             };
         }

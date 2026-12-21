@@ -846,14 +846,120 @@ pub struct Settings {
     /// `Core.nativeMultimodalConfigJson` by the shell,
     /// which stills the emblem when it is off.
     pub hero_motion_enabled: bool,
-    /// Speech out (0.20.0): switch for spoken replies.
-    /// Reserved for the voice phase: no surface consumes
-    /// it in this release, and turning it on changes
-    /// nothing yet. It exists now so the voice phase
-    /// lands behind a named switch that is already in
-    /// the settings file. Java: read through
+    /// Speech out (0.20.0, wired in Phase 13 part one):
+    /// switch for spoken replies. This phase wires it as
+    /// the speak-replies switch: when on, replies are
+    /// prepared for speech by core/06-voice-out (think
+    /// content stripped, text chunked) and spoken by the
+    /// shell. It ships off; the named opt-in is
+    /// `speech_out_enabled = true` in the settings file.
+    /// Java: read through
     /// `Core.nativeMultimodalConfigJson` by the shell.
     pub speech_out_enabled: bool,
+    /// Voice (Phase 13 part one): the master switch for
+    /// the whole voice phase (voice in and voice out),
+    /// with `voice_enabled = false` in the settings file
+    /// as its named opt-out. When off, the voice gate in
+    /// core/05-voice-in refuses recording and
+    /// transcription in plain words. Core: read by the
+    /// voice gate in core/05-voice-in.
+    pub voice_enabled: bool,
+    /// Voice (Phase 13 part one): which transcription
+    /// road runs. Documented values are "server" (the
+    /// whisper.cpp door below) and "on_device" (the
+    /// offline Whisper road, Phase 13 part two, not
+    /// built in this release; the voice gate refuses it
+    /// with that reason). An unknown value falls back
+    /// to the server road and the road parser reports
+    /// it was not recognized. Core: read by the road
+    /// parser in core/05-voice-in.
+    pub transcription_road: String,
+    /// Voice (Phase 13 part one): David's own whisper.cpp
+    /// door on the tailnet, proven in the Omi build.
+    /// Core: read by the transcriber in core/05-voice-in
+    /// when `transcription_use_public` is off.
+    pub transcription_server_url: String,
+    /// Voice (Phase 13 part one): the public twin of the
+    /// same whisper.cpp door, behind basic auth. Core:
+    /// read by the transcriber in core/05-voice-in when
+    /// `transcription_use_public` is on.
+    pub transcription_public_url: String,
+    /// Voice (Phase 13 part one): use the public twin of
+    /// the transcription door instead of the tailnet
+    /// door. Named opt-in is
+    /// `transcription_use_public = true` in the settings
+    /// file. Core: read by the road helper in
+    /// core/05-voice-in.
+    pub transcription_use_public: bool,
+    /// Voice (Phase 13 part one): sample rate of the
+    /// recorded audio the voice pipeline works in, in
+    /// hertz. Core: read by the segmenter and the WAV
+    /// encoder in core/05-voice-in.
+    pub voice_sample_rate_hz: u32,
+    /// Voice (Phase 13 part one): cap on one recording,
+    /// in seconds. Core: read by the voice capture
+    /// surface that drives core/05-voice-in.
+    pub voice_max_record_seconds: u32,
+    /// Voice (Phase 13 part one): voice activity energy
+    /// threshold, as RMS over i16 samples; a frame at or
+    /// above this RMS counts as speech. Core: read by
+    /// the segmenter in core/05-voice-in through
+    /// `VadConfig::from_settings`.
+    pub voice_vad_energy_threshold: u32,
+    /// Voice (Phase 13 part one): silence that closes a
+    /// speech segment, in milliseconds. Core: read by
+    /// the segmenter in core/05-voice-in through
+    /// `VadConfig::from_settings`.
+    pub voice_vad_silence_ms: u32,
+    /// Voice (Phase 13 part one): speech that must be
+    /// heard before a segment opens, in milliseconds.
+    /// Core: read by the segmenter in core/05-voice-in
+    /// through `VadConfig::from_settings`.
+    pub voice_vad_min_speech_ms: u32,
+    /// Voice (Phase 13 part one): longest single speech
+    /// segment, in milliseconds; a segment still running
+    /// at this length is cut and a new one may open at
+    /// once. Core: read by the segmenter in
+    /// core/05-voice-in through `VadConfig::from_settings`.
+    pub voice_vad_max_segment_ms: u32,
+    /// Voice (Phase 13 part one): the RMS that maps to
+    /// level 1.0 on the recording level meter. Core:
+    /// read by the segmenter in core/05-voice-in through
+    /// `VadConfig::from_settings`.
+    pub voice_vad_full_scale_rms: u32,
+    /// Voice (Phase 13 part one): free memory floor for
+    /// the voice gate, in megabytes; below this much
+    /// free memory the gate refuses voice work and names
+    /// both numbers. Core: read by the voice gate in
+    /// core/05-voice-in.
+    pub voice_memory_fit_min_free_mb: u64,
+    /// Voice (Phase 13 part two): the word error rate
+    /// ceiling, in percent, that the on-device Whisper
+    /// road must beat at its part-two gate. Named here
+    /// per the plan; nothing measures against it in
+    /// this release. Core: read by the part-two gate in
+    /// core/05-voice-in when that road lands.
+    pub voice_wer_ceiling_percent: u32,
+    /// Voice out (Phase 13 part one): character cap on
+    /// the first spoken chunk of a reply, kept small so
+    /// the first sound comes fast. Core: read by the
+    /// speech chunker in core/06-voice-out.
+    pub voice_speech_first_chunk_chars: usize,
+    /// Voice out (Phase 13 part one): character cap on
+    /// each later spoken chunk of a reply. Core: read
+    /// by the speech chunker in core/06-voice-out.
+    pub voice_speech_max_chunk_chars: usize,
+    /// Voice out (Phase 13 part one): speech rate for
+    /// the text to speech engine, where 1.0 is the
+    /// engine's normal rate. Java: read through the
+    /// voice out surface by the shell, which hands it
+    /// to the Android speech engine.
+    pub voice_tts_rate: f64,
+    /// Voice out (Phase 13 part one): the named voice
+    /// for the text to speech engine. Empty means the
+    /// engine default voice. Java: read through the
+    /// voice out surface by the shell.
+    pub voice_tts_voice: String,
     /// Perception (Phase 8): the master switch for the
     /// whole perception family (screen reading), with
     /// `perception_enabled = false` in the settings file
@@ -1338,6 +1444,24 @@ impl Default for Settings {
             media_max_image_edge_px: 2048,
             hero_motion_enabled: true,
             speech_out_enabled: false,
+            voice_enabled: true,
+            transcription_road: "server".to_owned(),
+            transcription_server_url: "http://100.69.46.95:19417".to_owned(),
+            transcription_public_url: "https://omi.itak.live".to_owned(),
+            transcription_use_public: false,
+            voice_sample_rate_hz: 16_000,
+            voice_max_record_seconds: 180,
+            voice_vad_energy_threshold: 350,
+            voice_vad_silence_ms: 900,
+            voice_vad_min_speech_ms: 240,
+            voice_vad_max_segment_ms: 30_000,
+            voice_vad_full_scale_rms: 4000,
+            voice_memory_fit_min_free_mb: 256,
+            voice_wer_ceiling_percent: 10,
+            voice_speech_first_chunk_chars: 60,
+            voice_speech_max_chunk_chars: 240,
+            voice_tts_rate: 1.0,
+            voice_tts_voice: "".to_owned(),
             perception_enabled: true,
             tool_current_app_enabled: true,
             tool_screen_summary_enabled: true,
@@ -1926,9 +2050,68 @@ mod tests {
         // The hero emblem motion ships on; its named
         // opt-out is hero_motion_enabled = false.
         assert!(s.hero_motion_enabled);
-        // Speech out is reserved for the voice phase and
-        // ships off; nothing consumes it in this release.
+        // Speech out is the speak-replies switch wired in
+        // Phase 13 part one and ships off; the named opt-in
+        // is speech_out_enabled = true in the settings file.
         assert!(!s.speech_out_enabled);
+    }
+
+    #[test]
+    fn voice_defaults_match_phase13_part_one_spec() {
+        let s = Settings::default();
+        // The voice phase ships on; the named opt-out is
+        // voice_enabled = false in the settings file.
+        assert!(s.voice_enabled);
+        // The server road is the shipped road; on_device is
+        // Phase 13 part two and the gate refuses it for now.
+        assert_eq!(s.transcription_road, "server");
+        assert_eq!(s.transcription_server_url, "http://100.69.46.95:19417");
+        assert_eq!(s.transcription_public_url, "https://omi.itak.live");
+        // The tailnet door is the default; the public twin is
+        // the named opt-in.
+        assert!(!s.transcription_use_public);
+        assert_eq!(s.voice_sample_rate_hz, 16_000);
+        assert_eq!(s.voice_max_record_seconds, 180);
+        assert_eq!(s.voice_vad_energy_threshold, 350);
+        assert_eq!(s.voice_vad_silence_ms, 900);
+        assert_eq!(s.voice_vad_min_speech_ms, 240);
+        assert_eq!(s.voice_vad_max_segment_ms, 30_000);
+        assert_eq!(s.voice_vad_full_scale_rms, 4000);
+        assert_eq!(s.voice_memory_fit_min_free_mb, 256);
+        assert_eq!(s.voice_wer_ceiling_percent, 10);
+        assert_eq!(s.voice_speech_first_chunk_chars, 60);
+        assert_eq!(s.voice_speech_max_chunk_chars, 240);
+        assert_eq!(s.voice_tts_rate, 1.0);
+        // Empty means the speech engine default voice.
+        assert_eq!(s.voice_tts_voice, "");
+    }
+
+    #[test]
+    fn voice_fields_survive_json_round_trip() {
+        let s = Settings {
+            voice_enabled: false,
+            transcription_road: "on_device".to_owned(),
+            transcription_server_url: "http://100.69.46.95:9999".to_owned(),
+            transcription_public_url: "https://example.invalid".to_owned(),
+            transcription_use_public: true,
+            voice_sample_rate_hz: 8000,
+            voice_max_record_seconds: 60,
+            voice_vad_energy_threshold: 500,
+            voice_vad_silence_ms: 500,
+            voice_vad_min_speech_ms: 120,
+            voice_vad_max_segment_ms: 10_000,
+            voice_vad_full_scale_rms: 8000,
+            voice_memory_fit_min_free_mb: 512,
+            voice_wer_ceiling_percent: 5,
+            voice_speech_first_chunk_chars: 40,
+            voice_speech_max_chunk_chars: 120,
+            voice_tts_rate: 1.25,
+            voice_tts_voice: "en-US".to_owned(),
+            ..Settings::default()
+        };
+        let text = serde_json::to_string(&s).unwrap();
+        let loaded: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(loaded, s);
     }
 
     #[test]
