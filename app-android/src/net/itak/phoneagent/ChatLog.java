@@ -21,7 +21,7 @@ import java.util.Locale;
 
 /**
  * The chat message list: a scrolling column of messages. User
- * messages sit right in a neutral grey bubble; assistant replies
+ * messages sit right in a blue bubble; assistant replies
  * are plain full width text under a small caps app name label,
  * with no bubble fill and no inset. This class owns only the
  * message views; MainActivity owns what goes in them.
@@ -120,13 +120,13 @@ public class ChatLog {
         int gap = UiTheme.dp(ctx, 4);
         LinearLayout.LayoutParams lp;
         if (user) {
-            // Neutral grey bubble, dark theme surface with the
-            // primary text color. The accent color is reserved
-            // for controls, never for the user bubble fill.
+            // David ordered blue user bubbles in 0.29.0 so his
+            // own messages stand apart from replies at a glance.
+            t.setTextColor(UiTheme.COLOR_ON_ACCENT);
             t.setPadding(UiTheme.dp(ctx, 12), UiTheme.dp(ctx, 9),
                          UiTheme.dp(ctx, 12), UiTheme.dp(ctx, 9));
             t.setBackground(UiTheme.rounded(ctx,
-                UiTheme.COLOR_SURFACE, UiTheme.RADIUS_BUBBLE));
+                UiTheme.COLOR_USER_BUBBLE, UiTheme.RADIUS_BUBBLE));
             lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -567,7 +567,7 @@ public class ChatLog {
         boolean user = bubbleIsUser.get(i);
         if (user) {
             bubbles.get(i).setBackground(UiTheme.rounded(ctx,
-                UiTheme.COLOR_SURFACE, UiTheme.RADIUS_BUBBLE));
+                UiTheme.COLOR_USER_BUBBLE, UiTheme.RADIUS_BUBBLE));
         } else {
             // Assistant replies are plain text with no fill.
             bubbles.get(i).setBackground(null);

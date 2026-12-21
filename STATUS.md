@@ -1,5 +1,31 @@
 # STATUS
 
+2026-12-21 (0.29.0): two fixes from David's first
+real AlphaSi chat through his own server door. His
+messages are blue now: ChatLog fills the user bubble
+with UiTheme.COLOR_USER_BUBBLE (0xFF2563EB, the named
+value that sat unused in the palette) and white
+COLOR_ON_ACCENT text, and the find-in-chat restore
+path matches. ChatLog is the single renderer for
+both the Chat and Code surfaces, so one change covers
+both. The standing identity core in pa-config now
+ends with the no em dash rule ("Never use em dashes
+or double hyphens; use commas, periods, or colons
+instead."), one sentence, prompt rule only, no output
+filter. The core went from 356 to 435 chars (89 to
+109 tokens by the house estimate); the assembled
+identity the assembly charges (core plus armor line)
+went from 170 to 190 tokens, still well under the
+400 local identity cap, and a session test pins the
+190 with no identity refusal. Because an installed
+app saves its full settings set to settings.json, the
+config loader upgrades a stored identity core that
+still equals the pre-0.29.0 default to the new text;
+a core the user edited is left alone. Emulator proof
+in app-captures 171 (a stored two exchange thread
+rendered by this build, blue bubbles sampled at
+#2563EB). Details in docs/DRIFT-0.29.0.md.
+
 2026-12-21 (0.28.0): the hero is the emblem alone.
 David corrected the hero twice this morning: the logo
 was not supposed to have stuff around it move, the

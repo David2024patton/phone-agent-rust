@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 0.29.0 (build 37) - 2026-12-21
+- Your own messages are blue now. In a chat, your
+  words sit in a blue bubble with white text on the
+  right, and the replies stay plain text under the
+  AlphaAide label, so you can tell who is talking at
+  a glance. The blue is the named user bubble color
+  in the app palette.
+- The standing instructions the app gives the model
+  now carry your punctuation rule: never use em
+  dashes or double hyphens; use commas, periods, or
+  colons instead. It is a prompt rule, not a filter
+  on the reply text, so code and quoted text are
+  never mangled. Replies written before this build
+  keep the marks they already have.
+
 ## 0.28.0 (build 36) - 2026-12-21
 - The circle around the logo is gone. The workspace
   hero is now just your emblem, the artwork itself,

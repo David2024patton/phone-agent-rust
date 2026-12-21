@@ -1756,6 +1756,41 @@ fn chat_only_loads_zero_tool_schemas() {
     assert_eq!(message["content"], NO_TOOLS_TEXT);
 }
 
+#[test]
+fn default_identity_core_loads_190_tokens_with_no_identity_refusal() {
+    // A begin with no identity of its own charges the
+    // settings identity core with the armor line stapled
+    // on: 435 chars of core plus one newline plus the
+    // armor line estimates to 190 tokens, under the local
+    // identity cap, so no refusal names the identity part.
+    let st = Settings::default();
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "just chatting" }]),
+    ))
+    .unwrap();
+    v["identity"] = serde_json::json!("");
+    let (_s, out) = AgentSession::begin(&v.to_string(), &st);
+    let first = parse(&out);
+    assert_eq!(first["action"], "call_model");
+    let assembly = &first["assembly"];
+    assert_eq!(assembly["ok"], true);
+    let identity = assembly["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "identity")
+        .expect("identity part in the assembly record");
+    assert_eq!(identity["loaded"], 190);
+    let refusals = assembly["refusals"].as_array().unwrap();
+    assert!(
+        refusals
+            .iter()
+            .all(|r| !r.as_str().unwrap().contains("identity")),
+        "{refusals:?}"
+    );
+}
+
 // -- Phase 9: provenance stamping, checkpoints, resume ---
 
 #[test]
