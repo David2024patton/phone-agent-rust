@@ -309,6 +309,47 @@ public final class Core {
     public static native void nativeHandsReset();
     public static native String nativeVirtualDisplayStep(
         String state, String event, String factsJson);
+    /** Memory (Phase 9, see MemoryActivity and MemoryKey):
+     *  open and close the encrypted memory store with the
+     *  key the shell holds in KeyVault, the memory screen
+     *  seam (list, add, edit, forget preview and forget,
+     *  clear), the encrypted export and import under a
+     *  password the owner sets, the recall block for one
+     *  plain chat turn, the checkpoint reads behind the
+     *  resume dialog, and the two memory switch saves. All
+     *  memory logic lives in Rust (pa-memory); the Java
+     *  side only moves strings across this seam. Memory
+     *  text crosses this seam only into the memory screen's
+     *  own list read; it is never logged. */
+    public static native boolean nativeMemoryOpen(String keyBase64);
+    public static native void nativeMemoryClose();
+    public static native String nativeMemoryListJson();
+    public static native long nativeMemoryAdd(String text,
+        String sourceChat);
+    public static native boolean nativeMemoryUpdate(long id,
+        String text);
+    public static native String nativeMemoryForgetPreview(long id);
+    public static native String nativeMemoryForget(long id);
+    public static native long nativeMemoryClear();
+    public static native String nativeMemoryExport(String path,
+        String password);
+    public static native String nativeMemoryImport(String path,
+        String password);
+    public static native String nativeMemoryRecallBlock(
+        String threadId, String query, String brainClass);
+    public static native String nativeMemoryCheckpointJson(
+        String threadId);
+    public static native void nativeMemoryDiscardCheckpoint(
+        String threadId);
+    /** Set the personalization switch (off means chats load
+     *  the off notice instead of saved memories) and persist
+     *  the settings; true when the settings were written. */
+    public static native boolean nativeMemorySetPersonalization(
+        boolean on);
+    /** Set the memory module switch (off means nothing is
+     *  saved or loaded) and persist the settings; true when
+     *  the settings were written. */
+    public static native boolean nativeMemorySetEnabled(boolean on);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

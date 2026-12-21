@@ -73,8 +73,9 @@ public class HandsActivity extends Activity {
     public static final String EMERGENCY_TITLE =
         "Emergency stop";
     public static final String EMERGENCY_LINE =
-        "Stop the hands at once and keep them stopped until "
-            + "you turn this off.";
+        "While this is on, the hands stop at once and stay "
+            + "stopped. Every hand action is refused until "
+            + "you turn this switch off.";
 
     public static final String TARGET_LABEL = "Hands test target";
     public static final String TARGET_TAPPED_LABEL =

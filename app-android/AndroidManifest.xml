@@ -61,6 +61,11 @@
          plaintext anywhere else before an address can be saved,
          and the form shows a plain-words warning for the allowed
          plaintext doors. -->
+    <!-- The memory store (files/memory/, Phase 9) is excluded
+         from cloud backup and device transfer by the two rule
+         files below: it is encrypted under a key that lives in
+         the Android Keystore on this phone, and the owner's
+         password encrypted export is the move path. -->
     <application
         android:name=".App"
         android:label="AlphaAide"
@@ -68,6 +73,8 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:largeHeap="true"
         android:usesCleartextTraffic="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:theme="@android:style/Theme.Material">
         <service
             android:name=".DownloadService"
@@ -119,6 +126,10 @@
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SignInListActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".MemoryActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity

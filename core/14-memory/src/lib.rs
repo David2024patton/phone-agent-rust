@@ -1,6 +1,37 @@
-//! Module 14-memory: Experience store, recall, session checkpoints, todo and scratchpad state (rusqlite).
+//! Module 14-memory: the experience store, recall, session
+//! checkpoints, and the todo and scratchpad state (rusqlite).
 //!
-//! Phase 0 scaffold. This crate is an empty shell that names the
-//! module, its job, and its place in the flow. Behavior lands one
-//! module at a time, each behind its switch in 01-config, each with
-//! diagnostics, lint gates, and telemetry from birth.
+//! Phase 9. The harness remembers what David tells it to
+//! remember, recalls it inside the budget, and shows him
+//! everything it holds. Every text-bearing field is sealed
+//! with AES-256-GCM under a key that lives only in the
+//! [`Store`] struct (zeroized on drop); the key itself comes
+//! from the shell (Android Keystore) and is never stored
+//! beside the database.
+//!
+//! The wrong-key rule: opening an existing store with the
+//! wrong key may succeed, because the schema alone proves
+//! nothing. The first call that has to open a sealed field
+//! ([`Store::list`] is the proving call) fails with a
+//! plain-words error instead of returning garbage.
+//!
+//! This crate depends on no other pa-* crate. Its settings
+//! (switches, caps, wording) live in core/01-config and are
+//! passed in as plain values by the caller.
+
+mod checkpoint;
+mod crypto;
+mod error;
+mod export;
+mod forget;
+mod model;
+mod recall;
+mod scrub;
+mod store;
+mod tools;
+
+pub use error::MemoryError;
+pub use model::{Checkpoint, ExportInfo, ForgetReport, ImportReport, Memory, Recall};
+pub use recall::select_recall;
+pub use store::Store;
+pub use tools::{is_memory_tool, memory_tool_class, memory_tool_schemas};

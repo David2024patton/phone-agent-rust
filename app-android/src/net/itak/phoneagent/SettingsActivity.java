@@ -395,11 +395,9 @@ public class SettingsActivity extends Activity {
                 HandsActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_brain,
             "Memory",
-            "Review and manage what the assistant remembers",
-            () -> SlotActivity.open(this, "Memory", "Phase 9",
-                "Memory arrives in Phase 9: what the assistant "
-                    + "remembers, shown honestly and under your "
-                    + "control. Nothing is remembered yet.")));
+            "What the assistant remembers, recalls, and can forget",
+            () -> startActivity(new Intent(this,
+                MemoryActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_mic,
             "Voice & speech",
             "Speech recognition, text-to-speech and voice providers",

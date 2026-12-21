@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Memory store exclusion (Phase 9): the encrypted memory
+     store under files/memory/ never rides a full backup.
+     The owner's password encrypted export is the move path
+     to a new phone. -->
+<full-backup-content>
+    <exclude domain="file" path="memory/" />
+</full-backup-content>

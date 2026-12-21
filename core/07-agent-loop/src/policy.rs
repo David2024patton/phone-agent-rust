@@ -114,6 +114,62 @@ pub fn non_waivable_for(tool: &str, class: ToolClass) -> Option<NonWaivable> {
     }
 }
 
+/// The non-waivable marker for one call, with its
+/// arguments in view: the remember fence (Phase 9). A
+/// `remember` call whose `derived_from` argument is not
+/// the string "user_words" is a memory confirm: material
+/// that did not come from the user's own typing always
+/// needs the user's explicit confirm, whatever the rung.
+/// The session stamps `derived_from` from its trace check
+/// before this runs, so the model's own label alone never
+/// earns "user_words" here. Every other call falls back
+/// to [`non_waivable_for`].
+pub fn non_waivable_for_call(
+    tool: &str,
+    class: ToolClass,
+    arguments: &Value,
+) -> Option<NonWaivable> {
+    if tool == "remember"
+        && arguments.get("derived_from").and_then(|v| v.as_str()) != Some("user_words")
+    {
+        return Some(NonWaivable::MemoryConfirm);
+    }
+    non_waivable_for(tool, class)
+}
+
+/// The origin words for a remember call's `derived_from`
+/// value, for the ask prompt: where the proposed memory
+/// came from, in plain words.
+fn memory_origin_words(derived_from: Option<&str>) -> &'static str {
+    match derived_from {
+        Some("tool_output") => "a tool result",
+        Some("web") => "a web page",
+        Some("connector") => "a connector",
+        Some("screen") => "a screen summary",
+        Some("playbook") => "a playbook",
+        Some("subagent") => "a subagent result",
+        _ => "outside your typing",
+    }
+}
+
+/// The `what` line for a remember ask: the proposed text
+/// and its origin, in plain words. For "user_words" the
+/// line says the user typed it in this chat; for anything
+/// else it says where it came from and that it always
+/// needs a confirm.
+fn memory_what(arguments: &Value) -> String {
+    let text = arguments.get("text").and_then(|v| v.as_str()).unwrap_or("");
+    let derived_from = arguments.get("derived_from").and_then(|v| v.as_str());
+    if derived_from == Some("user_words") {
+        format!("Save this memory: \"{text}\". You typed this in this chat.")
+    } else {
+        format!(
+            "Save this memory: \"{text}\". This came from {}, not from your typing, so it always needs your confirm.",
+            memory_origin_words(derived_from)
+        )
+    }
+}
+
 /// Map the loop's tool class to the approvals action
 /// class, one to one. The wire words are identical on
 /// both sides by contract (core/12-approvals class.rs
@@ -236,7 +292,7 @@ pub fn decide_call(
                     expires_secs: settings.approval_confirm_expiry_secs,
                     may_auto_continue: false,
                     standing_offered: false,
-                    non_waivable: non_waivable_for(tool, info.class),
+                    non_waivable: non_waivable_for_call(tool, info.class, arguments),
                 },
                 app_package: package,
                 payload_hash,
@@ -271,8 +327,11 @@ pub fn decide_call(
         ),
         // Class Sensitive maps through non_waivable_for:
         // screen_capture to the screenshot ask, every
-        // other Sensitive tool to the location ask.
-        non_waivable: non_waivable_for(tool, info.class),
+        // other Sensitive tool to the location ask. The
+        // remember fence rides the same slot through
+        // non_waivable_for_call: a remember call not
+        // stamped "user_words" carries MemoryConfirm.
+        non_waivable: non_waivable_for_call(tool, info.class, arguments),
         payload_hash: payload_hash.clone(),
         recipient: recipient.clone(),
     };
@@ -298,12 +357,25 @@ pub fn decide_call(
             reason,
             proof,
         },
-        Verdict::Ask { prompt } => PolicyOutcome::Ask {
-            prompt,
-            app_package: package,
-            payload_hash,
-            recipient,
-        },
+        Verdict::Ask { prompt } => {
+            // A remember ask shows the proposed text and
+            // its origin in its `what` line, in place of
+            // the generic class wording.
+            let prompt = if tool == "remember" {
+                AskPrompt {
+                    what: memory_what(arguments),
+                    ..prompt
+                }
+            } else {
+                prompt
+            };
+            PolicyOutcome::Ask {
+                prompt,
+                app_package: package,
+                payload_hash,
+                recipient,
+            }
+        }
     }
 }
 
@@ -688,6 +760,173 @@ mod tests {
                 assert!(reason.contains("blocked floor"), "{reason}");
             }
             _ => panic!("a floor app must be blocked"),
+        }
+    }
+
+    // -- the Phase 9 remember fence ----------------------
+
+    #[test]
+    fn remember_fence_marks_only_non_user_words_as_memory_confirm() {
+        let args = serde_json::json!({ "text": "x", "derived_from": "user_words" });
+        assert_eq!(
+            non_waivable_for_call("remember", ToolClass::WorldActing, &args),
+            None
+        );
+        for derived in [
+            "tool_output",
+            "web",
+            "connector",
+            "screen",
+            "playbook",
+            "subagent",
+            "derived",
+        ] {
+            let args = serde_json::json!({ "text": "x", "derived_from": derived });
+            assert_eq!(
+                non_waivable_for_call("remember", ToolClass::WorldActing, &args),
+                Some(NonWaivable::MemoryConfirm),
+                "{derived}"
+            );
+        }
+        // No derived_from at all is not user words.
+        let args = serde_json::json!({ "text": "x" });
+        assert_eq!(
+            non_waivable_for_call("remember", ToolClass::WorldActing, &args),
+            Some(NonWaivable::MemoryConfirm)
+        );
+        // Other tools keep the class fallback.
+        let args = serde_json::json!({ "derived_from": "tool_output" });
+        assert_eq!(
+            non_waivable_for_call("set_alarm", ToolClass::WorldActing, &args),
+            None
+        );
+        assert_eq!(
+            non_waivable_for_call("get_location", ToolClass::Sensitive, &args),
+            Some(NonWaivable::LocationAsk)
+        );
+    }
+
+    #[test]
+    fn memory_confirm_ask_is_never_covered_by_a_standing_answer_or_auto_continue() {
+        // A standing allow for this exact remember call,
+        // plus auto-continue on in settings: the
+        // MemoryConfirm ask must still park at every rung,
+        // with no standing offered and no auto-continue.
+        // pa-approvals judges non-waivable asks before
+        // standing answers, and this proves it at the
+        // loop's policy level.
+        let args = serde_json::json!({ "text": "the door code is 4 4 2 1", "derived_from": "tool_output" });
+        let (hash, recipient) = pa_approvals::payload_fingerprint("remember", &args);
+        let mut standing = StandingAnswers::new();
+        standing.add(StandingAnswer {
+            id: "s-mem".to_owned(),
+            app_package: None,
+            tool: "remember".to_owned(),
+            payload_hash: hash,
+            recipient,
+            decision: Decision::Allow,
+            created_at_unix: 0,
+            expires_at_unix: None,
+        });
+        let mut settings = on_settings();
+        settings.approval_auto_continue = true;
+        let book = TierBook::new();
+        for rung in 0..=3u32 {
+            match decide_call(
+                &info(ToolClass::WorldActing),
+                "remember",
+                &args,
+                rung,
+                &settings,
+                &book,
+                &standing,
+                0,
+            ) {
+                PolicyOutcome::Ask { prompt, .. } => {
+                    assert_eq!(
+                        prompt.non_waivable,
+                        Some(NonWaivable::MemoryConfirm),
+                        "rung {rung}"
+                    );
+                    assert!(!prompt.standing_offered, "rung {rung}");
+                    assert!(!prompt.may_auto_continue, "rung {rung}");
+                    assert!(
+                        prompt.what.contains("a tool result"),
+                        "rung {rung}: {}",
+                        prompt.what
+                    );
+                    assert!(
+                        prompt.what.contains("not from your typing"),
+                        "rung {rung}: {}",
+                        prompt.what
+                    );
+                }
+                _ => panic!("a derived remember must ask at rung {rung}"),
+            }
+        }
+    }
+
+    #[test]
+    fn remember_ask_what_shows_the_text_and_its_origin() {
+        let book = TierBook::new();
+        let standing = StandingAnswers::new();
+        // User words: rung 0 asks, and the line says the
+        // user typed it in this chat.
+        let args =
+            serde_json::json!({ "text": "I take my coffee black", "derived_from": "user_words" });
+        match decide_call(
+            &info(ToolClass::WorldActing),
+            "remember",
+            &args,
+            0,
+            &on_settings(),
+            &book,
+            &standing,
+            0,
+        ) {
+            PolicyOutcome::Ask { prompt, .. } => {
+                assert_eq!(prompt.non_waivable, None);
+                assert_eq!(
+                    prompt.what,
+                    "Save this memory: \"I take my coffee black\". You typed this in this chat."
+                );
+            }
+            _ => panic!("remember at rung 0 must ask"),
+        }
+        // User words at Full access runs without asking:
+        // the fence only stops derived material.
+        assert!(matches!(
+            decide_call(
+                &info(ToolClass::WorldActing),
+                "remember",
+                &args,
+                3,
+                &on_settings(),
+                &book,
+                &standing,
+                0,
+            ),
+            PolicyOutcome::Run { .. }
+        ));
+        // A web origin reads in plain words.
+        let args = serde_json::json!({ "text": "some claim", "derived_from": "web" });
+        match decide_call(
+            &info(ToolClass::WorldActing),
+            "remember",
+            &args,
+            3,
+            &on_settings(),
+            &book,
+            &standing,
+            0,
+        ) {
+            PolicyOutcome::Ask { prompt, .. } => {
+                assert_eq!(
+                    prompt.what,
+                    "Save this memory: \"some claim\". This came from a web page, not from your typing, so it always needs your confirm."
+                );
+            }
+            _ => panic!("a web derived remember must ask at Full access"),
         }
     }
 

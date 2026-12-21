@@ -1753,3 +1753,230 @@ fn chat_only_loads_zero_tool_schemas() {
     let message = tool_message_for(&d, "c1");
     assert_eq!(message["content"], NO_TOOLS_TEXT);
 }
+
+// -- Phase 9: provenance stamping, checkpoints, resume ---
+
+#[test]
+fn trace_check_finds_exact_quotes_and_paraphrases_only() {
+    let messages = vec![serde_json::json!({
+        "role": "user",
+        "content": "Remember this: I take my coffee black.",
+    })];
+    // An exact quote of part of the user's typing traces.
+    assert!(traces_to_user_words("I take my coffee black", &messages));
+    // A paraphrase sharing at least 80 percent of its
+    // distinct words traces, even in a different order.
+    let plain = vec![serde_json::json!({
+        "role": "user",
+        "content": "remember this I take my coffee black",
+    })];
+    assert!(traces_to_user_words("my coffee I take black", &plain));
+    // Unrelated text does not trace.
+    assert!(!traces_to_user_words(
+        "the gate code is four four two one",
+        &messages
+    ));
+    // Empty text never traces.
+    assert!(!traces_to_user_words("", &messages));
+    // Array content parts count as the user's typing.
+    let part_messages = vec![serde_json::json!({
+        "role": "user",
+        "content": [{ "type": "text", "text": "I take my coffee black." }],
+    })];
+    assert!(traces_to_user_words(
+        "I take my coffee black",
+        &part_messages
+    ));
+    // Assistant text is not the user's typing.
+    let assistant_messages = vec![serde_json::json!({
+        "role": "assistant",
+        "content": "I take my coffee black.",
+    })];
+    assert!(!traces_to_user_words(
+        "I take my coffee black",
+        &assistant_messages
+    ));
+}
+
+#[test]
+fn stamp_only_the_trace_check_can_produce_user_words() {
+    let messages = vec![serde_json::json!({
+        "role": "user",
+        "content": "Remember this: I take my coffee black.",
+    })];
+    // Traced text is stamped user_words.
+    let mut args = serde_json::json!({ "text": "I take my coffee black" });
+    stamp_remember_provenance(&mut args, &messages);
+    assert_eq!(args["derived_from"], "user_words");
+    // The model lying with derived_from user_words on
+    // untraced text is overwritten with "derived".
+    let mut args = serde_json::json!({
+        "text": "the gate code is four four two one",
+        "derived_from": "user_words",
+    });
+    stamp_remember_provenance(&mut args, &messages);
+    assert_eq!(args["derived_from"], "derived");
+    // A known outside source label survives stamping.
+    let mut args = serde_json::json!({
+        "text": "the gate code is four four two one",
+        "derived_from": "tool_output",
+    });
+    stamp_remember_provenance(&mut args, &messages);
+    assert_eq!(args["derived_from"], "tool_output");
+    // An unknown label falls back to "derived".
+    let mut args = serde_json::json!({
+        "text": "the gate code is four four two one",
+        "derived_from": "telepathy",
+    });
+    stamp_remember_provenance(&mut args, &messages);
+    assert_eq!(args["derived_from"], "derived");
+}
+
+fn begin_thread_json(thread_id: &str, extra: Value) -> String {
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    ))
+    .unwrap();
+    v["thread_id"] = serde_json::json!(thread_id);
+    if let Value::Object(map) = extra {
+        for (k, val) in map {
+            v[k] = val;
+        }
+    }
+    v.to_string()
+}
+
+#[test]
+fn checkpoint_rides_every_action_and_clears_at_the_end() {
+    let settings = settings();
+    let (mut s, first) =
+        AgentSession::begin(&begin_thread_json("t1", serde_json::json!({})), &settings);
+    let first = parse(&first);
+    let cp = &first["checkpoint"];
+    assert_eq!(cp["thread_id"], "t1");
+    assert_eq!(cp["state"], "running");
+    assert_eq!(cp["current_step"], 1);
+    assert_eq!(cp["steps_used"], 0);
+    assert_eq!(cp["messages"].as_array().unwrap().len(), 1);
+
+    let mut script = Script::new(vec![text_outcome("all done")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    // A terminal run's checkpoint is the clear marker.
+    assert_eq!(
+        d["checkpoint"],
+        serde_json::json!({ "thread_id": "t1", "clear": true })
+    );
+}
+
+#[test]
+fn no_checkpoint_when_the_switch_is_off_or_the_thread_is_empty() {
+    let mut off = settings();
+    off.memory_checkpoint_enabled = false;
+    let (_s, first) = AgentSession::begin(&begin_thread_json("t1", serde_json::json!({})), &off);
+    assert!(parse(&first).get("checkpoint").is_none());
+
+    let settings = settings();
+    let (_s, first) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    assert!(first.get("checkpoint").is_none());
+}
+
+#[test]
+fn resume_continues_step_counts_and_the_ceiling_still_binds() {
+    let mut st = settings();
+    st.agent_max_steps = 2;
+    // Run 1: one tool step, then take its checkpoint.
+    let (mut s, first) = AgentSession::begin(&begin_thread_json("t1", serde_json::json!({})), &st);
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{\"i\":1}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["step"], 2);
+    let cp = d["checkpoint"].clone();
+    assert_eq!(cp["steps_used"], 1);
+    assert_eq!(cp["current_step"], 2);
+
+    // Run 2: a new session resumed from that checkpoint,
+    // carrying the checkpoint's messages.
+    let resume = serde_json::json!({
+        "steps_used": cp["steps_used"],
+        "current_step": cp["current_step"],
+        "plan_text": cp["plan_text"],
+    });
+    let mut v: Value = serde_json::from_str(&begin_thread_json(
+        "t1",
+        serde_json::json!({ "resume": resume }),
+    ))
+    .unwrap();
+    v["messages"] = cp["messages"].clone();
+    let (mut s2, first2) = AgentSession::begin(&v.to_string(), &st);
+    let first2 = parse(&first2);
+    assert_eq!(first2["action"], "call_model");
+    // The next step number and the used count continue.
+    assert_eq!(first2["step"], 2);
+    assert_eq!(first2["checkpoint"]["steps_used"], 1);
+    assert_eq!(first2["checkpoint"]["current_step"], 2);
+    assert!(
+        trail_text(&first2)
+            .contains("run resumed from a checkpoint at step 2 with 1 steps already used"),
+        "{}",
+        trail_text(&first2)
+    );
+
+    // The ceiling still stops the resumed run: one more
+    // step lands at the ceiling, the next report crosses
+    // it and finishes with the ceiling report.
+    let mut script = Script::new(vec![
+        tool_outcome(vec![call("c2", "read", "{\"i\":2}")]),
+        tool_outcome(vec![call("c3", "read", "{\"i\":3}")]),
+    ]);
+    let d = script.report(&mut s2);
+    assert_eq!(d["action"], "call_model");
+    let d = script.report(&mut s2);
+    assert_eq!(d["action"], "finished");
+    assert!(
+        d["report"]
+            .as_str()
+            .unwrap()
+            .contains("step ceiling of 2 steps"),
+        "{}",
+        d["report"]
+    );
+}
+
+#[test]
+fn resume_at_the_ceiling_clamps_steps_used() {
+    let mut st = settings();
+    st.agent_max_steps = 2;
+    let extra = serde_json::json!({
+        "resume": { "steps_used": 99, "current_step": 3, "plan_text": "1. Only step" },
+    });
+    let (mut s, first) = AgentSession::begin(&begin_thread_json("t1", extra), &st);
+    let first = parse(&first);
+    assert_eq!(first["checkpoint"]["steps_used"], 2);
+    // The resumed plan rides along in the checkpoint.
+    assert_eq!(first["checkpoint"]["plan_text"], "1. Only step");
+    assert_eq!(
+        first["checkpoint"]["plan_claimed"],
+        serde_json::json!([false])
+    );
+    // Its first step report crosses the clamped ceiling
+    // and finishes honestly.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{\"i\":1}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert!(
+        d["report"]
+            .as_str()
+            .unwrap()
+            .contains("step ceiling of 2 steps"),
+        "{}",
+        d["report"]
+    );
+}

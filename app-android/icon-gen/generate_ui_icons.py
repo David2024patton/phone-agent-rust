@@ -410,6 +410,17 @@ def draw_g_hand(d):
     garc(d, (0.20, 0.46, 0.40, 0.72), 90, 260)
 
 
+def draw_g_hands_stop(d):
+    # Stop octagon outline with a bar across the middle: the
+    # hands notification's stop glyph (Phase 9 carried item,
+    # drawn first as a one-off in the same style, folded in
+    # here so a regeneration keeps it).
+    gline(d, [(0.38, 0.20), (0.62, 0.20), (0.80, 0.38),
+              (0.80, 0.62), (0.62, 0.80), (0.38, 0.80),
+              (0.20, 0.62), (0.20, 0.38), (0.38, 0.20)])
+    gline(d, [(0.33, 0.50), (0.67, 0.50)], width=gw(0.07))
+
+
 def draw_g_shield(d):
     gpoly(d, [(0.50, 0.14), (0.79, 0.23), (0.79, 0.50), (0.50, 0.87),
               (0.21, 0.50), (0.21, 0.23)], closed=True)
@@ -600,6 +611,7 @@ GLYPHS = {
     "ic_nodes": draw_g_nodes,
     "ic_router": draw_g_router,
     "ic_hand": draw_g_hand,
+    "ic_hands_stop": draw_g_hands_stop,
     "ic_shield": draw_g_shield,
     "ic_bolt": draw_g_bolt,
     "ic_brain": draw_g_brain,

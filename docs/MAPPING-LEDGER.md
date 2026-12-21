@@ -37,17 +37,17 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 211 total. 44 PRESENT, 31 SLOT, 118 NOT-YET,
-  17 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
-  0.22.0 update below.)
+- Features (Part 1): 211 total. 46 PRESENT, 29 SLOT, 116 NOT-YET,
+  20 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
+  0.23.0 update below.)
 - Modules and crates (Part 2): 81 rows across the two breakdowns.
-  37 mapped to a structure that exists today (real or stub crate,
-  or a Java package), 44 NOT-YET. The two breakdowns overlap in
+  38 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 43 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2. (The 0.18.0 recount also
   corrects these Part 2 totals: the rows had moved to 34 mapped
   at 0.17.0 while the printed count still said 32.)
-- Tools (Part 3): 107 total. 4 PRESENT, 0 SLOT, 103 NOT-YET. The
+- Tools (Part 3): 107 total. 10 PRESENT, 0 SLOT, 97 NOT-YET. The
   first PRESENT is github_file: 0.16.0 registered the first real
   tool family in the agent loop's registry, eight GitHub read
   tools under our own names (github_list_repos, github_list_files,
@@ -90,6 +90,14 @@ Counts, counted from the rows in this file:
   swipe, type_text, launch_app, system_button), all
   PRESENT behind the Phase 7 fence, so the registry now
   carries 61 PRESENT named tools in total.
+  0.23.0 adds the seven memory tools of our own
+  (Part 3's memory section: remember, forget, memory_list,
+  scratchpad_write, scratchpad_read, todo_set, todo_list),
+  all PRESENT behind the Phase 7 fence, so the registry now
+  carries 68 PRESENT named tools in total, and their five
+  memory names plus todo_write count PRESENT through our
+  tools doing their jobs (recall as begin-time loading,
+  not a tool).
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -284,6 +292,23 @@ executors and the Shizuku transport; no path around the
 ladder or the floor was found. The full record is
 docs/DRIFT-0.22.0.md.
 
+Update, 0.23.0 (2026-12-21): Phase 9 landed whole. The
+Settings Memory row is a real screen now (switches, the
+full list, add, edit, forget, clear, export, import);
+Universal memory is PRESENT in both its rows; Project
+memory is PARTIAL in the half its row names; the
+memory-core row in Part 2 is MAPPED now that
+core/14-memory is a real crate, and the data/db/ row
+names the rusqlite store beside the thread store. Part 3
+gains the seven memory tools as PRESENT under our own
+names, and their memory group plus todo_write count
+PRESENT through them. The release also closed the three
+carried items: restored chats name the recorded model
+after a re-pin, the Emergency stop subtitle says what
+the switch does, and the hands notification carries a
+drawn stop glyph. The full record is
+docs/DRIFT-0.23.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -321,9 +346,9 @@ theirs, shortened.
 | Instructions and recall (search_chats and friends) | PARTIAL | The instructions half is present since 0.14.0: a Pal's system prompt is stored on the thread and reaches the model on every path (remote system message, routed turns, the local session's system slot). Recall (search_chats and friends) stays Phase 9 (memory). |
 | Continue in Code (offer_code_handoff) | NOT-YET | Phase 5 landed the run engine in 0.15.0; the handoff offer itself (a chat answer offering to continue as a Code run) was not part of the shipped scope and stays named. Closest owner: Phase 6. |
 | Start screen and section settings | PARTIAL | Steps 1 and 5 are largely real: the model chip tops the chat with the picker behind it, and the settings screen is sectioned, searchable, and explained in plain words (0.10.1 on, Pals row added 0.14.0). Not built: the device-credential gate for dangerous values, changed-from-default markers, and per-setting reset from step 5. |
-| Universal memory (Chat view) | SLOT | Settings row "Memory", slot labeled Phase 9. Matches HARNESS-PLAN Phase 9. |
+| Universal memory (Chat view) | PRESENT | 0.23.0, Phase 9: the Settings row "Memory" opens the real memory screen (switches, the full list, add, edit, forget, clear, export, import). |
 
-Subtotal: 19 rows. 4 PRESENT, 2 SLOT, 9 NOT-YET, 4 PARTIAL.
+Subtotal: 19 rows. 5 PRESENT, 1 SLOT, 9 NOT-YET, 4 PARTIAL.
 
 ### 1.2 Digital assistant
 
@@ -363,7 +388,7 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | The project screen | NOT-YET | Phase 5. No project screen. |
 | The app workspace (reset) | NOT-YET | Phase 5. No workspace store to reset. |
 | Project chats (name patterns, workspace picker) | PARTIAL | Code chats are real since 0.15.0: the Code mode list shows code threads (RunStore marks), with run state on the rows. Project name patterns and the workspace picker do not exist. |
-| Project memory | NOT-YET | Phase 9 (memory). |
+| Project memory | PARTIAL | 0.23.0, Phase 9: every memory records its source chat, and recall loads per request across chats. Recall is not scoped per project or workspace; that half does not exist. |
 | Message queue | NOT-YET | Phase 5 (agent loop, steering family). |
 | Long press your own message (Retry, Copy, Edit) | NOT-YET | Phase 4. No long press menu on own messages. |
 | Agent questions mid run | PARTIAL | The plan approval half is real since 0.15.0: a plan-mode run parks in waiting_approval and presents its plan in the chat flow with Run / Do not run actions. Since 0.18.0 a second question shape is real: a tool call that needs permission parks the run and asks, and the answer is recorded honestly, including a no. Since 0.19.0 the ask is the Phase 7 approval prompt (ApprovalPrompt: what is asked, which app, what changes, rung, expiry; Allow once / Always allow / Not now / Always deny where a standing answer is offered), and the 0.18.0 interim prompt is retired. Free-form agent questions (the ask_user shape) do not exist; the question shapes stay previews. Owner: Phase 6 (ask_user tool). |
@@ -410,10 +435,10 @@ Subtotal: 9 rows. 0 PRESENT, 2 SLOT, 7 NOT-YET.
 | CodeGraph | NOT-YET | No phase in HARNESS-PLAN names it. Our repo map equivalent is also not built. |
 | Subagents (task tool and controls) | NOT-YET | Phase 5, step 6. Not built in 0.15.0: the loop shipped single-run by design this cycle; delegation stays named here. |
 | Subagent settings | NOT-YET | Phase 5, step 6. Not built in 0.15.0, same reason as the row above. |
-| Skills, todos, and memory (core tools) | NOT-YET | Phase 10 (skills), Phase 9 (memory), Phase 5 (todo list inside the loop). Crates 13-skills and 14-memory are stubs. |
-| Universal memory (full) | SLOT | Settings row "Memory", slot labeled Phase 9. The tool pair remember / recall does not exist. Owner: Phase 9. |
+| Skills, todos, and memory (core tools) | PARTIAL | Memory and todos landed in 0.23.0 (Phase 9): core/14-memory is a real crate and the loop carries remember, forget, memory_list, scratchpad and todo tools. Skills stay Phase 10; crate 13-skills is still a stub. |
+| Universal memory (full) | PRESENT | 0.23.0, Phase 9: the remember and forget tools exist behind the Phase 7 fence, recall loads per request under the memory cap, and the store is encrypted on-device with a password export. |
 
-Subtotal: 16 rows. 0 PRESENT, 1 SLOT, 15 NOT-YET.
+Subtotal: 16 rows. 1 PRESENT, 0 SLOT, 13 NOT-YET, 2 PARTIAL.
 
 ### 1.6 Files and editor
 
@@ -619,7 +644,7 @@ One row per numbered item in feature-map section 3.
 | 7. Snippets as their own store | NOT-YET | Phase 10 (skills family). |
 | 8. A 75 chapter repo wiki | NOT-YET | Not a product feature. Our equivalent documentation is docs/MAP.md and docs/relational-map/. No wiki exists. |
 | 9. ChatGPT is its own protocol stack | NOT-YET | Phase 12 at the earliest. See the Connected accounts slot in 1.11. |
-| 10. Two memory systems, not one | NOT-YET | Phase 9 builds one experience store with recall; the core file plus topic files split from their design is not copied as two systems. |
+| 10. Two memory systems, not one | NOT-YET | Phase 9 landed in 0.23.0 as one experience store with recall, as this row said it would; the core file plus topic files split from their design is still not copied as two systems. |
 | 11. Extra tools FEATURES.md never names | NOT-YET | Phase 6 (tools) and Phase 5 (subagent controls). Every one of these tools is also in Part 3. |
 | 12. Deferred tool loading | NOT-YET | Phase 6, step 1 (tools registered by family, schemas loaded per family; the budget depends on it). |
 | 13. A second Rumble file | NOT-YET | Structure note, not a feature: we have no Rumble code at all. See the AH Rumble slot in 1.13. |
@@ -668,7 +693,7 @@ no structure carries that job today; the owning phase is named.
 | core/ including core/response/ | MAPPED | app-core (wiring, threads, chooser, state) plus core/ message and session shapes in ChatStore and threads.rs. The rich response model does not exist; that part is Phase 4. |
 | data/ (all of it) | MAPPED | Split on purpose: core/01-config (settings store), core/02-model-store, ChatStore.java and app-core threads.rs (sessions), UiSettings.java and ProviderSettings.java (shell side settings). No single data crate exists; see divergence note 1. |
 | data/audio/ | NOT-YET | Stub crates core/05-voice-in and core/06-voice-out. Owner: Phase 13. |
-| data/db/ | MAPPED | ChatStore.java (file backed thread store) plus app-core threads.rs. No database; rusqlite arrives with Phase 9 memory. |
+| data/db/ | MAPPED | ChatStore.java (file backed thread store) plus app-core threads.rs, and since 0.23.0 the rusqlite store in core/14-memory (memories, exports, checkpoints, scratchpad, todos). |
 | data/env/ including data/env/adb/ | NOT-YET | No structure. Owners: Phase 6 (shell policy family), Phase 8 (privileged routes). |
 | data/storage/ | NOT-YET | No structure. The Storage settings row is a slot with no phase. |
 | data/transfer/ | NOT-YET | No structure. FTP rows are slots with no phase. |
@@ -725,7 +750,7 @@ Non Kotlin parts from feature-map section 2:
 | scripts/ | MAPPED | Repo root build.sh and release.sh habits in app-android, plus shared/lint-gates. |
 | .github/workflows/ | NOT-YET | No CI workflows in the repo. Our gates run locally (cargo test, clippy, fmt, readelf sweep). |
 
-Subtotal: 63 rows. 27 MAPPED, 36 NOT-YET. One of the NOT-YET rows
+Subtotal: 63 rows. 28 MAPPED, 35 NOT-YET. One of the NOT-YET rows
 is a deliberate divergence where the structure will never match
 theirs in shape (editor-tools). The router row counted above is
 MAPPED by job in 0.12.0 and stays a deliberate divergence in
@@ -748,7 +773,7 @@ job, not by name. That numbering difference is divergence note 3.
 | text-search | NOT-YET | No crate. Owner: Phase 6. |
 | config-doc | NOT-YET | No crate. Owner: Phase 6 (harness.json). |
 | repo-map | NOT-YET | No crate. Owner: Phase 5. |
-| memory-core | NOT-YET | Stub crate core/14-memory. Owner: Phase 9. |
+| memory-core | MAPPED | core/14-memory is a real crate in 0.23.0 (Phase 9): encrypted rusqlite store, recall selection, forget cascade, checkpoints, password export and import. |
 | backup-core | NOT-YET | No crate, no phase in HARNESS-PLAN. The Backups settings row is a slot. |
 | provider-core | MAPPED | core/16-cloud-brain is a real crate in 0.11.0 (see the llm/ row in 2.1), working behind the Provider seam with the shell provider surface. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), with the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes; the router half has landed. |
 | skill-plugin-core | NOT-YET | Stub crate core/13-skills. Owner: Phase 10; plugins have no phase. |
@@ -970,13 +995,21 @@ Phase 7). All NOT-YET.
 ### Memory (5), owner Phase 9
 
 memory_read, memory_search, memory_write, remember, recall.
-All NOT-YET.
+All PRESENT in 0.23.0 through our own names: memory_read and
+memory_search through memory_list (the whole list, decrypted,
+for the model to read), memory_write and remember through
+remember, and recall as the begin-time loading under the
+memory cap rather than a tool. Our family adds forget,
+scratchpad_write, scratchpad_read, todo_set and todo_list
+beside them.
 
 ### Skills and tasks (9), owners Phase 10 and Phase 5
 
 skill_view, skills_list, skill_manage (Phase 10), todo_write,
 task, subagent_status, subagent_wait, subagent_stop (Phase 5),
-tool_search (Phase 6, deferred loading). All NOT-YET.
+tool_search (Phase 6, deferred loading). todo_write is PRESENT
+in 0.23.0 through our todo_set and todo_list; the rest are
+NOT-YET.
 
 ### CodeGraph and language server (6), no owning phase
 

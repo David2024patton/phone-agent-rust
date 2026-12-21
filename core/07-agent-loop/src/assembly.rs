@@ -29,6 +29,10 @@ pub struct AssemblyInput {
     pub tool_families: Vec<(String, u64)>,
     /// Memory recall tokens on offer.
     pub memory_recall_tokens: u64,
+    /// The memory ids on offer for recall. They ride the
+    /// report only when some recall actually loads; ids
+    /// are logged, never memory text.
+    pub memory_ids: Vec<u64>,
     /// Perception tokens on offer.
     pub perception_tokens: u64,
     /// Conversation tokens already spent, for the report.
@@ -77,6 +81,11 @@ pub struct AssemblyReport {
     /// False when the assembly refused (unknown brain class
     /// or a floor that does not fit the window).
     pub ok: bool,
+    /// The memory ids offered, except emptied when the
+    /// memory_recall part ends up loaded at 0 tokens:
+    /// shed away or capped out means not loaded, so the
+    /// record does not claim those ids rode along.
+    pub memory_ids: Vec<u64>,
 }
 
 impl AssemblyReport {
@@ -86,12 +95,22 @@ impl AssemblyReport {
             .parts
             .iter()
             .map(|p| {
-                serde_json::json!({
-                    "name": p.name,
-                    "requested": p.requested,
-                    "loaded": p.loaded,
-                    "cap": p.cap,
-                })
+                if p.name == "memory_recall" {
+                    serde_json::json!({
+                        "name": p.name,
+                        "requested": p.requested,
+                        "loaded": p.loaded,
+                        "cap": p.cap,
+                        "memory_ids": self.memory_ids,
+                    })
+                } else {
+                    serde_json::json!({
+                        "name": p.name,
+                        "requested": p.requested,
+                        "loaded": p.loaded,
+                        "cap": p.cap,
+                    })
+                }
             })
             .collect();
         serde_json::json!({
@@ -160,6 +179,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
             shed,
             refusals,
             ok: false,
+            memory_ids: Vec::new(),
         };
     };
 
@@ -305,6 +325,20 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         .saturating_sub(standing_total)
         .saturating_sub(caps.reserve_answer);
 
+    // The ids ride the record only when recall actually
+    // loaded: a part shed or capped to 0 loaded tokens
+    // means those memories were not in the context.
+    let memory_loaded_final = parts
+        .iter()
+        .find(|p| p.name == "memory_recall")
+        .map(|p| p.loaded)
+        .unwrap_or(0);
+    let memory_ids = if memory_loaded_final == 0 {
+        Vec::new()
+    } else {
+        input.memory_ids.clone()
+    };
+
     AssemblyReport {
         window_tokens: input.window_tokens,
         parts,
@@ -314,6 +348,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         shed,
         refusals,
         ok,
+        memory_ids,
     }
 }
 
@@ -365,6 +400,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            memory_ids: vec![],
             perception_tokens: 0,
             conversation_tokens: 0,
         };
@@ -388,6 +424,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![("files".to_owned(), 5000)],
             memory_recall_tokens: 250,
+            memory_ids: vec![7, 9],
             perception_tokens: 300,
             conversation_tokens: 0,
         };
@@ -447,6 +484,7 @@ mod tests {
             skills_index: text_of_tokens(10),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            memory_ids: vec![],
             perception_tokens: 0,
             conversation_tokens: 0,
         };
@@ -461,6 +499,82 @@ mod tests {
     }
 
     #[test]
+    fn memory_ids_ride_only_when_recall_loads() {
+        let settings = settings_with_local(plan_local_caps());
+        // Recall loads: the ids ride the report and the
+        // memory_recall part's JSON.
+        let input = AssemblyInput {
+            brain_class: "local".to_owned(),
+            window_tokens: 8192,
+            identity: text_of_tokens(10),
+            environment: text_of_tokens(10),
+            skills_index: text_of_tokens(10),
+            tool_families: vec![],
+            memory_recall_tokens: 100,
+            memory_ids: vec![4, 8],
+            perception_tokens: 0,
+            conversation_tokens: 0,
+        };
+        let report = assemble(&input, &settings);
+        assert!(report.ok);
+        assert_eq!(report.memory_ids, vec![4, 8]);
+        let v: serde_json::Value = serde_json::from_str(&report.to_json()).unwrap();
+        let part = v["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == "memory_recall")
+            .unwrap();
+        assert_eq!(part["memory_ids"], serde_json::json!([4, 8]));
+        // No recall on offer: the part loads at 0 and the
+        // ids are emptied, even when some were offered.
+        let input = AssemblyInput {
+            memory_recall_tokens: 0,
+            ..input.clone()
+        };
+        let report = assemble(&input, &settings);
+        assert!(report.memory_ids.is_empty());
+        let v: serde_json::Value = serde_json::from_str(&report.to_json()).unwrap();
+        let part = v["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == "memory_recall")
+            .unwrap();
+        assert_eq!(part["memory_ids"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn memory_ids_empty_when_recall_is_shed_away() {
+        // The maxed load sheds memory recall to 0, so its
+        // offered ids must not ride the report.
+        let mut caps = plan_local_caps();
+        caps.reserve_conversation = 200;
+        caps.reserve_answer = 200;
+        let settings = settings_with_local(caps);
+        let input = AssemblyInput {
+            brain_class: "local".to_owned(),
+            window_tokens: 2048,
+            identity: text_of_tokens(400),
+            environment: text_of_tokens(75),
+            skills_index: text_of_tokens(150),
+            tool_families: vec![("files".to_owned(), 5000)],
+            memory_recall_tokens: 250,
+            memory_ids: vec![7, 9],
+            perception_tokens: 300,
+            conversation_tokens: 0,
+        };
+        let report = assemble(&input, &settings);
+        let part = report
+            .parts
+            .iter()
+            .find(|p| p.name == "memory_recall")
+            .unwrap();
+        assert_eq!(part.loaded, 0);
+        assert!(report.memory_ids.is_empty());
+    }
+
+    #[test]
     fn floor_over_the_window_refuses() {
         let settings = settings_with_local(plan_local_caps());
         let input = AssemblyInput {
@@ -471,6 +585,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            memory_ids: vec![],
             perception_tokens: 0,
             conversation_tokens: 0,
         };

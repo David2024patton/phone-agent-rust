@@ -164,6 +164,33 @@ public class AgentRunner {
         "actions_family_token_estimate");
     volatile boolean actionsActive = false;
 
+    /** The memory family (Phase 9): the remember, forget,
+     *  memory list, scratchpad, and todo tools the core
+     *  serves from the memory store. Its FamilyState carries
+     *  the begin JSON family name and its config estimate
+     *  key; the tools flag itself is the plain "memory_tools"
+     *  key, set in buildBeginJson. */
+    final FamilyState memoryFam = new FamilyState("memory",
+        "memory_family_token_estimate");
+    volatile boolean memoryActive = false;
+
+    /** The thread whose next begin should resume from its
+     *  stored checkpoint (Phase 9): set by the resume seam
+     *  (resumeNextForThread, called from the thread-open
+     *  dialog's Resume button) and consumed exactly once by
+     *  buildBeginJson when that thread's next run begins. */
+    private static volatile String resumeThreadId = null;
+
+    /** Ask that the next run begun on the given thread
+     *  resume from its stored checkpoint. One shot: the
+     *  flag is cleared when that thread's begin is built,
+     *  whether or not a checkpoint is still held (the core
+     *  answers honestly when none is). */
+    public static void resumeNextForThread(String threadId) {
+        if (threadId == null || threadId.isEmpty()) return;
+        resumeThreadId = threadId;
+    }
+
     /** True only while this run has armed the hands (see
      *  armHandsForRun). Run local, so the disarm in the
      *  settle path and the disarm in stop() pair with the
@@ -373,6 +400,18 @@ public class AgentRunner {
             }
             o.put("messages", msgs);
             lastMessages = msgs;
+            // Phase 9: the run's thread id (the memory tools'
+            // source chat and the checkpoint key) and the
+            // begin time (the checkpoint clock), plus the
+            // one-shot resume ask when the resume seam set
+            // it for this thread.
+            o.put("thread_id", threadId());
+            o.put("now_unix", System.currentTimeMillis() / 1000L);
+            if (thread != null && thread.id != null
+                    && thread.id.equals(resumeThreadId)) {
+                o.put("resume_checkpoint", true);
+                resumeThreadId = null;
+            }
             o.put("mode", options.mode == null ? MODE_ACT : options.mode);
             o.put("approval_rung", UiSettings.rung(ctx));
             o.put("identity", "");
@@ -408,6 +447,9 @@ public class AgentRunner {
             actionsFam.active = actionsWanted(lower);
             actionsActive = actionsFam.active;
             actionsFam.reset();
+            memoryFam.active = memoryToolsWanted(lower);
+            memoryActive = memoryFam.active;
+            memoryFam.reset();
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -513,6 +555,25 @@ public class AgentRunner {
                 } else {
                     fam.put("tokens", 0);
                     Core.nativeDiag("agent run: actions family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (memoryActive) {
+                // The memory family installs under its own
+                // flag, the chat family shape: the contract
+                // key is the plain "memory_tools".
+                o.put("memory_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "memory");
+                long estimate = familyEstimate(
+                    memoryFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: memory family "
                         + "estimate missing from the agent config, "
                         + "charging 0");
                 }
@@ -646,6 +707,51 @@ public class AgentRunner {
             }
         }
         return palWantsActions();
+    }
+
+    /** Keyword set covering the memory tools' talents: a
+     *  user message mentioning remembering, forgetting,
+     *  notes, or a todo list installs the memory family for
+     *  the run. */
+    private static final String[] MEMORY_TOOL_KEYWORDS = {
+        "remember", "forget", "memory", "memories",
+        "scratchpad", "note to self", "todo", "to-do",
+        "checklist", "my notes",
+    };
+
+    /** True when the memory family installs for this run:
+     *  the user message names one of its talents, or the
+     *  active Pal's resolved tool families include it. */
+    private boolean memoryToolsWanted(String lower) {
+        if (lower != null) {
+            for (String k : MEMORY_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return palWantsMemory();
+    }
+
+    /** True when the active Pal's resolved families include
+     *  "memory". The palWantsChatTools pattern, guarded the
+     *  same way: any failure degrades the install test to
+     *  keyword-only. */
+    private boolean palWantsMemory() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("memory");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only memory tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
     }
 
     /** True when the active Pal's resolved families include

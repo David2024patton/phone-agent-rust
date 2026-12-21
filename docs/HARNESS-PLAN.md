@@ -730,6 +730,33 @@ memory ids, never memory text, plus checkpoints, scratchpad,
 and diagnostics); nothing
 memory-shaped leaves the device in any pulse.
 
+Status (0.23.0, 2026-12-21): the phase shipped whole. The
+experience store is core/14-memory (rusqlite, bundled
+SQLite): every text field is AES-256-GCM encrypted under a
+store key wrapped by Android Keystore and never stored
+beside the database, the memory folder is excluded from
+cloud backup and device transfer, and the export envelope
+(PBKDF2-SHA256 at the named iteration setting, AES-GCM)
+restores under its own password on a store holding a
+different key, proven in tests and again on the emulator
+(add, export, clear all, import, restored). Recall selects
+per request under the brain class memory cap with the
+saved-facts heading; the remember and forget tools ride
+the Phase 7 fence, and a memory the session cannot trace
+to David's own typed words always parks at the
+non-waivable memory confirm, whatever the rung. Forgetting
+cascades through checkpoints, scratchpad, and todos, and
+the confirmation names exports that still hold the text.
+Checkpoints ride every session action, and reopening a
+chat with a live checkpoint offers resume or discard. The
+Gate is proven in core/07-agent-loop/tests/memory_phase9.rs
+(500-memory cap, forget erasure against the assembly
+record, checkpoints, scratchpad, diagnostics, and pulses)
+and on the emulator at the store and screen level; the
+resume dialog's positive case and the teach, recall,
+forget drive through a live model are David's on his
+phone. The full record is docs/DRIFT-0.23.0.md.
+
 Unlocks: skills (Phase 10) get a memory to stand on, and long
 jobs get continuity.
 

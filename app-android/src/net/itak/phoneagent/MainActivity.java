@@ -812,6 +812,7 @@ public class MainActivity extends Activity {
                 refreshRunControls(0);
             }
         }
+        maybeOfferCheckpointResume(thread);
 
         // A reopened thread's per-chat override restores first:
         // it is the effective pick for this chat, ahead of the
@@ -843,6 +844,71 @@ public class MainActivity extends Activity {
         }
 
         dlBtn.setOnClickListener(v -> startDownload());
+    }
+
+    /** Phase 9: when the opened thread holds a live run
+     *  checkpoint (a job stopped mid-run, most often because
+     *  the app was killed), offer to resume it where it
+     *  stopped or to throw the saved state away. Only the
+     *  checkpoint's step and state are read here, never its
+     *  message text. A live runner for the thread, or an
+     *  explicit new run riding the intent, skips the offer:
+     *  both already say what happens next. */
+    private void maybeOfferCheckpointResume(
+            ChatStore.ThreadData thread) {
+        if (thread == null || thread.id == null
+            || thread.id.isEmpty() || agentRunner != null
+            || (pendingRunText != null
+                && !pendingRunText.isEmpty())) {
+            return;
+        }
+        String payload;
+        try {
+            payload = Core.nativeMemoryCheckpointJson(thread.id);
+        } catch (Throwable t) {
+            return;
+        }
+        if (payload == null || payload.isEmpty()) {
+            return;
+        }
+        long step = -1;
+        String stateWord = "";
+        try {
+            JSONObject o = new JSONObject(payload);
+            step = o.optLong("current_step", -1);
+            stateWord = o.optString("state", "");
+        } catch (Exception e) {
+            return;
+        }
+        if ("done".equals(stateWord) || "failed".equals(stateWord)
+            || "stopped".equals(stateWord)) {
+            return;
+        }
+        String message = step > 0
+            ? "A job in this chat stopped mid-run, at step "
+                + step + ". Resume picks it up where it "
+                + "stopped. Discard throws the saved state "
+                + "away."
+            : "A job in this chat stopped mid-run. Resume "
+                + "picks it up where it stopped. Discard "
+                + "throws the saved state away.";
+        final String threadId = thread.id;
+        new AlertDialog.Builder(this)
+            .setTitle("Unfinished job")
+            .setMessage(message)
+            .setPositiveButton("Resume", (d, w) -> {
+                AgentRunner.resumeNextForThread(threadId);
+                Core.nativeDiag("memory: resume accepted for "
+                    + "thread " + threadId);
+                setStatus("This job will resume where it "
+                    + "stopped on your next message.");
+            })
+            .setNegativeButton("Discard", (d, w) -> {
+                Core.nativeMemoryDiscardCheckpoint(threadId);
+                setStatus("The saved state for the "
+                    + "interrupted job was thrown away.");
+            })
+            .show();
     }
 
     @Override
@@ -1134,13 +1200,55 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    private String modelTitleFor(String fileName) {
-        if (fileName != null) {
-            for (ModelEntry e : models) {
-                if (e.fileName.equals(fileName)) return e.title;
+    /**
+     * The display name of the model a thread recorded for
+     * itself, for restored history. The record is the per-chat
+     * (providerId, modelId) pair the picker writes (ModelScope
+     * is its one reader), not the thread's modelFile: that field
+     * names the model the chat was created with and is never
+     * updated when the chat is re-pinned, so reading it showed
+     * the old model, and a remote re-pin never matched a local
+     * file name at all. The pair resolves through ModelScope
+     * into the same entries the picker offers (a local library
+     * entry by file name, a provider entry rebuilt from its
+     * provider record). When the named entry is gone, the
+     * recorded model id itself is shown in readable form rather
+     * than a blank verdict, and "Unknown model" remains only
+     * for a thread that recorded nothing.
+     */
+    private String modelTitleFor(ChatStore.ThreadData thread) {
+        if (thread == null) return "Unknown model";
+        if (ModelScope.hasOverride(thread)) {
+            ModelEntry e = ModelScope.entryFor(this, thread, models);
+            if (e != null && e.title != null && !e.title.isEmpty()) {
+                return e.title;
             }
+            String recorded = readableModelId(thread.modelId);
+            if (!recorded.isEmpty()) return recorded;
         }
+        String fileName = thread.modelFile;
+        if (fileName != null && !fileName.isEmpty()) {
+            for (ModelEntry e : models) {
+                if (e != null && fileName.equals(e.fileName)) {
+                    return e.title;
+                }
+            }
+            return readableModelId(fileName);
+        }
+        String recorded = readableModelId(thread.modelId);
+        if (!recorded.isEmpty()) return recorded;
         return "Unknown model";
+    }
+
+    /** A recorded model id in readable form: the id itself,
+     *  with a local file name's .gguf ending dropped. */
+    private static String readableModelId(String recorded) {
+        if (recorded == null) return "";
+        String s = recorded.trim();
+        if (s.toLowerCase(Locale.US).endsWith(".gguf")) {
+            s = s.substring(0, s.length() - ".gguf".length());
+        }
+        return s;
     }
 
     private void renderThread(ChatStore.ThreadData thread) {
@@ -1169,7 +1277,7 @@ public class MainActivity extends Activity {
                 // Restored replies get the same rich rendering
                 // a reply gets when it completes live.
                 chatLog.renderReply(v, m.text);
-                String title = modelTitleFor(thread.modelFile);
+                String title = modelTitleFor(thread);
                 String time = timeText(m.tsMs);
                 ChatLog.MetaInfo info = new ChatLog.MetaInfo();
                 // Restored messages store no duration, so the

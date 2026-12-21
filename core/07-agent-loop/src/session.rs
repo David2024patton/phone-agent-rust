@@ -61,7 +61,7 @@ use crate::compact::{
 };
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
-use crate::plan::Plan;
+use crate::plan::{Plan, Proof};
 use crate::policy::{decide_call, PolicyOutcome};
 use crate::registry::{EmptyRegistry, ToolClass, ToolRegistry};
 use crate::state::RunState;
@@ -225,6 +225,10 @@ pub struct AgentSession {
     /// A circle noticed while resolving calls in the
     /// current batch, acted on when the batch drains.
     tool_circled: Option<(String, u32)>,
+    /// The chat thread this run belongs to, from the
+    /// begin call's "thread_id" (Phase 9). Empty means
+    /// no thread, so no session checkpoint is emitted.
+    thread_id: String,
 }
 
 impl AgentSession {
@@ -275,6 +279,7 @@ impl AgentSession {
             pending_tool_calls: Vec::new(),
             pending_head_arguments: None,
             tool_circled: None,
+            thread_id: String::new(),
         };
         session.pulse("agent_run_started");
 
@@ -317,12 +322,46 @@ impl AgentSession {
         session.window_tokens = input.window_tokens;
         session.approval_rung = input.approval_rung;
         session.messages = input.messages.clone();
+        session.thread_id = input.thread_id.clone();
         session.plan_auto_approved = input.plan_auto_approved;
         session.phase = if input.mode == "plan" {
             Phase::Planning
         } else {
             Phase::Executing
         };
+
+        // Resume from a session checkpoint (Phase 9): the
+        // earlier run's step counts and plan ride in, so
+        // this run continues where that one stopped. The
+        // step ceiling still binds: steps_used is clamped
+        // to it here, and the tail checks it again after
+        // every step, so a resume at the ceiling finishes
+        // honestly on its next step instead of running
+        // past the cap. Plan mode state follows the normal
+        // flow above; an act-mode run resumed with a plan
+        // text keeps that plan.
+        let mut first_step: u32 = 1;
+        if let Some(resume) = &input.resume {
+            let max_steps = settings.agent_max_steps as u64;
+            let clamped = if max_steps > 0 {
+                resume.steps_used.min(max_steps)
+            } else {
+                resume.steps_used
+            };
+            session.steps_used = clamped.min(u32::MAX as u64) as u32;
+            session.current_step = resume.current_step.min(u32::MAX as u64) as u32;
+            if session.current_step > 0 {
+                first_step = session.current_step;
+            }
+            if !resume.plan_text.is_empty() {
+                session.plan = Some(Plan::parse(&resume.plan_text));
+                session.plan_text = resume.plan_text.clone();
+            }
+            session.log(&format!(
+                "run resumed from a checkpoint at step {} with {} steps already used",
+                session.current_step, session.steps_used
+            ));
+        }
 
         // The identity the assembly charges for: the begin
         // call's identity, or the settings' identity core
@@ -350,6 +389,7 @@ impl AgentSession {
                 skills_index: input.skills_index.clone(),
                 tool_families: input.tool_families.clone(),
                 memory_recall_tokens: input.memory_recall_tokens,
+                memory_ids: input.memory_ids.clone(),
                 perception_tokens: input.perception_tokens,
                 conversation_tokens,
             },
@@ -381,7 +421,7 @@ impl AgentSession {
 
         session.state = RunState::Running;
         let next = NextAction::CallModel {
-            step: 1,
+            step: first_step,
             note: None,
         };
         if needs_compaction(conversation_tokens, input.window_tokens, settings) {
@@ -1065,6 +1105,18 @@ impl AgentSession {
                     }
                 }
             }
+            // Provenance stamping (Phase 9): a remember
+            // call's derived_from is set here, from the
+            // trace check against this run's user
+            // messages, before the policy decides it. The
+            // stamped arguments are what decide_call sees
+            // (so the fingerprint covers them) and what
+            // execute_tool_call runs with. The model's own
+            // label never earns "user_words"; only the
+            // trace check can produce it.
+            if call.name == "remember" {
+                stamp_remember_provenance(&mut effective, &self.messages);
+            }
             // F-1 fence: an executable name with no
             // classification is a registry contract
             // violation when the registry offers any
@@ -1240,6 +1292,33 @@ impl AgentSession {
                 "the tool answered, and its text was fed back to the model as the tool message"
             }
         ));
+        // Memory trail and pulses (Phase 9): ids and the
+        // stamped source only, never the memory text, and
+        // no other pulses. A remember trail line needs the
+        // "[memory:<id>]" marker in the outcome text; with
+        // no marker there is no trail line beyond the
+        // existing ones.
+        if call.name == "remember" && result.proof == "executed" {
+            self.pulse("memory_saved");
+            if let Some(id) = memory_id_marker(&result.text) {
+                let source = arguments
+                    .get("derived_from")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                self.log(&format!("memory: saved memory {id} (source {source})"));
+            }
+        }
+        if call.name == "forget" && result.proof == "executed" {
+            self.pulse("memory_forgotten");
+            let id_word = match arguments.get("id").or_else(|| arguments.get("memory_id")) {
+                Some(Value::Number(n)) => Some(n.to_string()),
+                Some(Value::String(s)) => Some(s.clone()),
+                _ => None,
+            };
+            if let Some(id_word) = id_word {
+                self.log(&format!("memory: forgot memory {id_word}"));
+            }
+        }
         // Circle detection: the same name plus arguments
         // pair, over and over, consecutively.
         let key = format!("{}:{}", call.name, arguments);
@@ -1669,6 +1748,44 @@ impl AgentSession {
             if let Some(update) = self.standing_update.take() {
                 obj.insert("standing_update".to_owned(), update);
             }
+            // The session checkpoint (Phase 9): every
+            // action this funnel emits carries one when
+            // the switch is on and the run has a thread.
+            // A terminal run's checkpoint is the clear
+            // marker instead, so a stale resume point is
+            // never kept. When the switch is off or the
+            // thread is empty, no checkpoint key appears
+            // at all.
+            if self.settings.memory_checkpoint_enabled && !self.thread_id.is_empty() {
+                let checkpoint = if self.state.is_terminal() {
+                    serde_json::json!({
+                        "thread_id": self.thread_id,
+                        "clear": true,
+                    })
+                } else {
+                    let plan_claimed: Vec<bool> = self
+                        .plan
+                        .as_ref()
+                        .map(|plan| {
+                            plan.steps
+                                .iter()
+                                .map(|step| step.proof != Proof::Open)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    serde_json::json!({
+                        "thread_id": self.thread_id,
+                        "state": self.state.as_str(),
+                        "current_step": self.current_step,
+                        "steps_used": self.steps_used,
+                        "spent_tokens": self.spent_tokens,
+                        "plan_text": self.plan_text,
+                        "plan_claimed": plan_claimed,
+                        "messages": self.messages,
+                    })
+                };
+                obj.insert("checkpoint".to_owned(), checkpoint);
+            }
         }
         payload.to_string()
     }
@@ -1680,6 +1797,15 @@ impl AgentSession {
     fn pulse(&mut self, name: &str) {
         self.pulses.push(name.to_owned());
     }
+}
+
+/// The memory id in an outcome text's "[memory:<id>]"
+/// marker, or `None` when the text carries no marker.
+fn memory_id_marker(text: &str) -> Option<u64> {
+    let start = text.find("[memory:")? + "[memory:".len();
+    let rest = &text[start..];
+    let end = rest.find(']')?;
+    rest[..end].trim().parse::<u64>().ok()
 }
 
 /// A plain-words report string carried by a finished
@@ -1704,6 +1830,116 @@ fn effective_arguments(call: &ToolCall) -> Value {
 
 fn is_system(message: &Value) -> bool {
     message.get("role").and_then(|r| r.as_str()) == Some("system")
+}
+
+/// Normalize text for the remember trace check:
+/// lowercase, every whitespace run collapsed to a single
+/// space, trimmed. Splitting on whitespace and rejoining
+/// does all three at once.
+fn normalize_trace_text(text: &str) -> String {
+    text.to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The text of one message's content: a plain string, or
+/// the text parts of an array content (a part is a string,
+/// or an object carrying "text", or "content").
+fn message_text(message: &Value) -> String {
+    match message.get("content") {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Array(parts)) => {
+            let mut out = String::new();
+            for part in parts {
+                let piece = match part {
+                    Value::String(text) => Some(text.as_str()),
+                    other => other
+                        .get("text")
+                        .and_then(|t| t.as_str())
+                        .or_else(|| other.get("content").and_then(|t| t.as_str())),
+                };
+                if let Some(piece) = piece {
+                    if !out.is_empty() {
+                        out.push(' ');
+                    }
+                    out.push_str(piece);
+                }
+            }
+            out
+        }
+        _ => String::new(),
+    }
+}
+
+/// Whether a proposed memory text traces to the user's
+/// own typing in this run's messages. True when, after
+/// normalization, the proposed text is a substring of
+/// some user message, or some user message is a substring
+/// of it, or at least 80 percent of the proposed text's
+/// distinct words appear in the union of the user
+/// messages' words. Empty texts never trace.
+fn traces_to_user_words(proposed: &str, messages: &[Value]) -> bool {
+    let proposed = normalize_trace_text(proposed);
+    if proposed.is_empty() {
+        return false;
+    }
+    let user_texts: Vec<String> = messages
+        .iter()
+        .filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user"))
+        .map(|m| normalize_trace_text(&message_text(m)))
+        .filter(|t| !t.is_empty())
+        .collect();
+    for user in &user_texts {
+        if user.contains(&proposed) || proposed.contains(user.as_str()) {
+            return true;
+        }
+    }
+    let user_words: std::collections::HashSet<&str> =
+        user_texts.iter().flat_map(|t| t.split(' ')).collect();
+    let proposed_words: std::collections::HashSet<&str> = proposed.split(' ').collect();
+    if proposed_words.is_empty() {
+        return false;
+    }
+    let hits = proposed_words
+        .iter()
+        .filter(|w| user_words.contains(*w))
+        .count();
+    // At least 80 percent, in integer form: hits / total >= 4 / 5.
+    hits * 5 >= proposed_words.len() * 4
+}
+
+/// Stamp a remember call's `derived_from` from the trace
+/// check: "user_words" only when the proposed text traces
+/// to the user's typing in this run; otherwise the
+/// model's own label when it names a known outside
+/// source, else "derived". A non-object arguments value
+/// cannot be stamped and is left as is (validation is
+/// the path that refuses those when schemas are offered).
+fn stamp_remember_provenance(arguments: &mut Value, messages: &[Value]) {
+    let Some(object) = arguments.as_object_mut() else {
+        return;
+    };
+    let text = object
+        .get("text")
+        .and_then(|t| t.as_str())
+        .unwrap_or("")
+        .to_owned();
+    let stamped = if traces_to_user_words(&text, messages) {
+        "user_words"
+    } else {
+        object
+            .get("derived_from")
+            .and_then(|v| v.as_str())
+            .filter(|label| {
+                matches!(
+                    *label,
+                    "tool_output" | "web" | "connector" | "screen" | "playbook" | "subagent"
+                )
+            })
+            .unwrap_or("derived")
+    };
+    object.insert("derived_from".to_owned(), Value::String(stamped.to_owned()));
 }
 
 /// Estimate the tokens of a message list: each message's

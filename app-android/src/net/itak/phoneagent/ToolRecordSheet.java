@@ -89,6 +89,29 @@ public final class ToolRecordSheet {
                 root.addView(resultView);
             }
 
+            // A remember call's record carries the saved
+            // memory's id in its result as "[memory:<id>]";
+            // the same card that saved it offers the forget
+            // (Phase 9), through the same preview then
+            // confirm dialog the memory screen runs.
+            if ("remember".equals(event.optString("name", ""))) {
+                long memoryId = memoryIdIn(result);
+                if (memoryId > 0) {
+                    TextView forgetBtn = UiTheme.text(act,
+                        UiTheme.TEXT_BODY, UiTheme.COLOR_ACCENT,
+                        true);
+                    forgetBtn.setText("Forget this memory");
+                    forgetBtn.setContentDescription(
+                        "Forget this memory");
+                    int h = UiTheme.dp(act, UiTheme.GAP);
+                    forgetBtn.setPadding(h, h, h, h);
+                    final long forgetId = memoryId;
+                    forgetBtn.setOnClickListener(v ->
+                        confirmForget(act, forgetId));
+                    root.addView(forgetBtn, gapLp(act));
+                }
+            }
+
             String proofLine = proofLine(event);
             if (proofLine != null) {
                 TextView proofView = UiTheme.text(act, UiTheme.TEXT_SMALL,
@@ -104,6 +127,85 @@ public final class ToolRecordSheet {
         holder[0] = SheetUi.bottomSheet(act, scrollWrap(act, root));
         Core.nativeDiag("tool record shown: "
             + (event == null ? "" : event.optString("name", "")));
+    }
+
+    /** The memory id named in a remember result's
+     *  "[memory:<id>]" marker, or -1 when the result names
+     *  none. */
+    private static long memoryIdIn(String result) {
+        if (result == null) return -1;
+        int at = result.indexOf("[memory:");
+        if (at < 0) return -1;
+        int start = at + "[memory:".length();
+        int end = start;
+        while (end < result.length()
+                && Character.isDigit(result.charAt(end))) {
+            end++;
+        }
+        if (end == start) return -1;
+        try {
+            return Long.parseLong(result.substring(start, end));
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /**
+     * The forget confirmation for the record sheet: the
+     * same preview then confirm shape the memory screen
+     * runs, duplicated here on purpose (the lane split
+     * keeps the two surfaces independent). The preview
+     * names any export that still holds the memory,
+     * because the app cannot reach into a file the owner
+     * already took away.
+     */
+    private static void confirmForget(final Activity act,
+                                      final long id) {
+        JSONArray exports = new JSONArray();
+        try {
+            String preview = Core.nativeMemoryForgetPreview(id);
+            if (preview != null && !preview.isEmpty()) {
+                exports = new JSONObject(preview)
+                    .optJSONArray("exports");
+                if (exports == null) exports = new JSONArray();
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("memory: forget preview failed: "
+                + t.getClass().getSimpleName());
+        }
+        StringBuilder msg = new StringBuilder(
+            "Forget this memory for good?");
+        if (exports.length() > 0) {
+            JSONObject first = exports.optJSONObject(0);
+            long when = first == null ? 0
+                : first.optLong("created_unix", 0);
+            java.text.SimpleDateFormat fmt =
+                new java.text.SimpleDateFormat("yyyy-MM-dd",
+                    java.util.Locale.US);
+            fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            msg.append("\n\nIt is also inside the export you "
+                + "made on ")
+                .append(fmt.format(new java.util.Date(when * 1000L)))
+                .append(". That file stays as it is; this app "
+                + "cannot reach into it.");
+        }
+        msg.append("\n\nCopies inside saved checkpoints and "
+            + "notes are removed too.");
+        new android.app.AlertDialog.Builder(act)
+            .setMessage(msg.toString())
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Forget", (dialog, which) -> {
+                try {
+                    Core.nativeMemoryForget(id);
+                } catch (Throwable t) {
+                    Core.nativeDiag("memory: forget failed: "
+                        + t.getClass().getSimpleName());
+                }
+                android.widget.Toast.makeText(act,
+                    "Memory forgotten.",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            })
+            .show();
     }
 
     /** Show the calls folded into one group, one row per call. */

@@ -2,8 +2,11 @@ package net.itak.phoneagent;
 
 import android.content.Context;
 
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The run layer: schedules turns for one chat thread and owns its
@@ -129,7 +132,76 @@ public class ChatRunner {
             }
             history.add(new String[]{m.role, t});
         }
+        applyMemoryRecall(history);
         return history;
+    }
+
+    /**
+     * The plain chat memory recall (Phase 9): buildHistory
+     * is the one assembly point both provider paths pass
+     * through (the local provider reduces the history, the
+     * remote provider sends it in full), so the recall
+     * block from the core is inserted here, once, for both.
+     * The block rides as its own system message right after
+     * the lead system prompt when the thread has no lead,
+     * it is appended to the lead instead: the local
+     * provider lifts only the last system entry it sees,
+     * so a second system entry would silently replace the
+     * Pal's prompt there. Any failure leaves the history
+     * exactly as it was; recall never blocks a chat.
+     */
+    private void applyMemoryRecall(List<String[]> history) {
+        if (thread == null || thread.id == null) return;
+        String lastUser = "";
+        for (String[] pair : history) {
+            if (ROLE_USER.equals(pair[0])) lastUser = pair[1];
+        }
+        try {
+            String json = Core.nativeMemoryRecallBlock(
+                thread.id, lastUser, brainClassFor(selected));
+            if (json == null || json.isEmpty()) return;
+            String block = new JSONObject(json)
+                .optString("block", "");
+            if (block == null || block.isEmpty()) return;
+            if (!history.isEmpty()
+                    && "system".equals(history.get(0)[0])) {
+                String lead = history.get(0)[1];
+                history.set(0, new String[]{"system",
+                    (lead == null ? "" : lead) + "\n\n" + block});
+            } else {
+                history.add(0, new String[]{"system", block});
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("chat: memory recall skipped: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
+    /** The brain class for one entry, the AgentRunner
+     *  rule: "local" for a local entry, "free" for a remote
+     *  entry on a free door (Kilo or Pollinations preset),
+     *  else "cloud". */
+    private String brainClassFor(ModelEntry e) {
+        if (e == null || !e.isRemote()) return "local";
+        try {
+            ProviderStore.Record rec =
+                ProviderStore.get(ctx, e.providerId);
+            String preset = rec == null ? ""
+                : (rec.presetId == null ? "" : rec.presetId);
+            String name = rec == null ? ""
+                : (rec.name == null ? "" : rec.name);
+            String probe = (preset + " " + name + " "
+                + (e.providerName == null ? "" : e.providerName))
+                .toLowerCase(Locale.US);
+            if (probe.contains("kilo")
+                    || probe.contains("pollination")) {
+                return "free";
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("chat: brain class read failed, "
+                + "using cloud: " + t.getClass().getSimpleName());
+        }
+        return "cloud";
     }
 
     /**

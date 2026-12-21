@@ -1,5 +1,46 @@
 # CHANGELOG
 
+## 0.23.0 (build 31) - 2026-12-21
+- Your assistant has a memory now. Facts it saves live in
+  an encrypted store on your phone only, each one with
+  the chat it came from and the date. A new Memory screen
+  in Settings shows every saved memory: read them, edit
+  them, forget one, or clear them all. Two switches sit
+  at the top: Memory turns the whole thing off, and Use
+  my memories turns recall off while keeping what is
+  saved (chats then load a short notice saying so,
+  instead of your memories).
+- The assistant can save a memory during a chat with the
+  remember tool, and forget one from the same card the
+  save appeared on. A memory that comes from something
+  you typed can save under your normal permission rules.
+  A memory the assistant worked out from a tool result,
+  a web page, or anything else you did not type always
+  asks you first, whatever your rules say, so text from
+  outside cannot plant a standing fact. Forgetting
+  reaches everywhere: saved checkpoints, the run's notes
+  and todo list, and later chats all lose it, and the
+  forget confirmation names any exports that still hold
+  a copy, because the app cannot reach into a file you
+  already took.
+- Long jobs survive the app being killed. Runs keep a
+  checkpoint plus their todo list and scratchpad, and
+  reopening a chat with an unfinished job offers to
+  resume it where it stopped or throw the saved state
+  away.
+- You can take your memories with you. Export writes one
+  file encrypted under a password you set for the export
+  (never the phone's own key), so it opens on a new
+  phone with that password. Import reads it back and
+  skips anything already saved.
+- Three fixes from the last build: a restored chat now
+  names the model that actually answered, even after the
+  chat was re-pinned to a different model (it said
+  Unknown model before); the Emergency stop switch on
+  the Hands screen says plainly what it does; and the
+  hands notification carries a proper stop icon drawn in
+  the app's own style instead of a borrowed system glyph.
+
 ## 0.22.0 (build 30) - 2026-12-21
 - Your assistant can act on the screen now, one verified
   gesture at a time. A new Hands and acting screen lives

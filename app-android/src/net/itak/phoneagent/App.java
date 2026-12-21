@@ -24,6 +24,15 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         Core.setup(this);
+        // Open the memory store (Phase 9) right after setup,
+        // guarded so a key or store failure never blocks the
+        // app starting: memory is simply unavailable then.
+        try {
+            MemoryKey.open(this);
+        } catch (Throwable t) {
+            Core.nativeDiag("memory: store open at app start "
+                + "failed: " + t.getClass().getSimpleName());
+        }
         CatalogStore.refreshIfStale(this);
         RunStore.sweepInterrupted(this);
         // Track the activity in front inside this app so the

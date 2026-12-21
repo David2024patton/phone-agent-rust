@@ -1,0 +1,68 @@
+//! The one error type for the memory store. Every message is
+//! plain words, carries ids and reasons where they help, and
+//! never carries memory text: an error may land in diagnostics,
+//! and memory text never does.
+
+use std::fmt;
+
+/// What went wrong in the memory store.
+#[derive(Debug)]
+pub enum MemoryError {
+    /// The database could not be opened or its schema created.
+    OpenFailed(String),
+    /// A database read or write failed.
+    StoreFailed(String),
+    /// A sealed field did not open under this store's key.
+    /// This is how a wrong key shows itself.
+    WrongKey,
+    /// A sealed blob was not shaped like nonce plus ciphertext.
+    CorruptSealed,
+    /// The password does not open this export file. One plain
+    /// message for every export-open failure, so nothing about
+    /// the file's insides leaks through the error.
+    ExportPassword,
+    /// The export file could not be read, written, or parsed.
+    ExportFile(String),
+    /// A checkpoint payload was not valid JSON where JSON was
+    /// required (the forget cascade walks JSON payloads).
+    BadPayload(String),
+}
+
+impl fmt::Display for MemoryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MemoryError::OpenFailed(why) => {
+                write!(f, "the memory store could not be opened: {why}")
+            }
+            MemoryError::StoreFailed(why) => {
+                write!(f, "the memory store failed: {why}")
+            }
+            MemoryError::WrongKey => write!(
+                f,
+                "this memory store does not open with the key provided; \
+                 the key does not match the one the store was sealed with"
+            ),
+            MemoryError::CorruptSealed => write!(
+                f,
+                "a saved entry in the memory store is damaged and cannot be read"
+            ),
+            MemoryError::ExportPassword => {
+                write!(f, "the password does not open this export file")
+            }
+            MemoryError::ExportFile(why) => {
+                write!(f, "the export file could not be used: {why}")
+            }
+            MemoryError::BadPayload(why) => {
+                write!(f, "a saved checkpoint could not be read: {why}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for MemoryError {}
+
+impl From<rusqlite::Error> for MemoryError {
+    fn from(e: rusqlite::Error) -> Self {
+        MemoryError::StoreFailed(e.to_string())
+    }
+}

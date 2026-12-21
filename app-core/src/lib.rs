@@ -77,6 +77,14 @@
 //!   in its composite registry, the settings sheet reads
 //!   and saves, the test tap, and the hands emergency
 //!   stop latch exports.
+//! - `memory_jni` holds the memory `Core` JNI exports
+//!   (Phase 9): the store open and close, the memory
+//!   screen seam (list, add, edit, forget, clear, export,
+//!   import), the recall block for the plain chat seam,
+//!   the checkpoint reads for the resume seam, the two
+//!   memory switch saves, and the per-run memory tools
+//!   registry `agent_jni` installs beside the other
+//!   family registries in its composite registry.
 //! - `virtual_display_jni` holds the virtual display
 //!   `Core` JNI export (Phase 8): one thin wire that
 //!   hands a state word, an event word, and the shell's
@@ -98,6 +106,7 @@ mod github_jni;
 mod gitlab_jni;
 mod json_help;
 mod library;
+mod memory_jni;
 mod multimodal_config;
 mod multimodal_config_jni;
 mod multimodal_jni;

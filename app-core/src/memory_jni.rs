@@ -1,0 +1,1020 @@
+//! The memory `Core` JNI exports (Phase 9): the native
+//! memory methods declared in
+//! `app-android/src/net/itak/phoneagent/Core.java`.
+//!
+//! Every export is a thin wire like the ones in
+//! `crate::perception_jni`: gather the arguments, call
+//! pa-memory (module 14-memory, which owns the behavior),
+//! and hand the result back. The logic that lives here is
+//! only what this crate owns by design: the store slot in
+//! `crate::state`, the base64 key decode at open, the
+//! settings switches read and saved through pa-config,
+//! the recall block shape the plain chat seam consumes,
+//! and the per-run memory tool registry `agent_jni`
+//! installs beside the other family registries.
+//!
+//! Memory text handling, stated once for the whole file:
+//! memory text appears only in the return value of
+//! `nativeMemoryListJson` (which renders the owner's own
+//! memory screen) and in the memory_list tool outcome
+//! (whose job is to let the model read the owner's saved
+//! facts). No diagnostic line, pulse, or log built here
+//! ever carries memory text: diagnostics carry memory ids
+//! and counts only.
+
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use jni::objects::{JClass, JString};
+use jni::sys::{jboolean, jlong, JNI_FALSE, JNI_TRUE};
+use jni::JNIEnv;
+use pa_agent_loop::{ToolClass, ToolInfo, ToolOutcome, ToolRegistry};
+use pa_memory::Store;
+
+use crate::json_help::{jstring_to_string, string_to_jstring};
+use crate::state;
+
+// ----------------------------------------------------------------
+// Small helpers
+// ----------------------------------------------------------------
+
+/// The current unix time in seconds, or 0 when the clock
+/// cannot be read.
+fn now_unix() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// The rough token estimate used across the app for a
+/// plain text block: one token per four characters.
+fn estimate_tokens(text: &str) -> u64 {
+    (text.chars().count() / 4) as u64
+}
+
+/// Format a unix timestamp as a YYYY-MM-DD date in UTC.
+/// The civil-from-days conversion is the standard
+/// algorithm (Howard Hinnant's), worked in plain
+/// arithmetic so no date crate is needed for one format.
+fn date_word(unix: i64) -> String {
+    let days = unix.div_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if month <= 2 { y + 1 } else { y };
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Decode a standard base64 string (with or without
+/// padding) into bytes. `None` on any character outside
+/// the alphabet or a malformed tail. Written locally:
+/// no base64 helper exists elsewhere in this crate.
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    fn value_of(byte: u8) -> Option<u32> {
+        match byte {
+            b'A'..=b'Z' => Some((byte - b'A') as u32),
+            b'a'..=b'z' => Some((byte - b'a') as u32 + 26),
+            b'0'..=b'9' => Some((byte - b'0') as u32 + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let cleaned: Vec<u8> = text.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let mut out = Vec::with_capacity(cleaned.len() * 3 / 4 + 3);
+    let mut at = 0usize;
+    while at + 4 <= cleaned.len() {
+        let chunk = &cleaned[at..at + 4];
+        let mut vals = [0u32; 4];
+        let mut pad = 0usize;
+        for (i, byte) in chunk.iter().enumerate() {
+            if *byte == b'=' {
+                pad += 1;
+                vals[i] = 0;
+            } else {
+                if pad > 0 {
+                    return None;
+                }
+                vals[i] = value_of(*byte)?;
+            }
+        }
+        if pad > 2 {
+            return None;
+        }
+        let triple = (vals[0] << 18) | (vals[1] << 12) | (vals[2] << 6) | vals[3];
+        out.push((triple >> 16) as u8);
+        if pad < 2 {
+            out.push((triple >> 8) as u8);
+        }
+        if pad < 1 {
+            out.push(triple as u8);
+        }
+        at += 4;
+    }
+    let rem = &cleaned[at..];
+    if !rem.is_empty() {
+        if rem.len() < 2 {
+            return None;
+        }
+        let mut vals = [0u32; 4];
+        let mut pad = 0usize;
+        for (i, byte) in rem.iter().enumerate() {
+            if *byte == b'=' {
+                pad += 1;
+            } else {
+                vals[i] = value_of(*byte)?;
+            }
+        }
+        let triple = (vals[0] << 18) | (vals[1] << 12) | (vals[2] << 6) | vals[3];
+        out.push((triple >> 16) as u8);
+        if rem.len() == 3 && pad < 1 {
+            out.push((triple >> 8) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// Run `f` against the open memory store. `None` when the
+/// store is not open, so every caller answers honestly
+/// instead of panicking.
+fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> Option<R> {
+    let mut guard = state::MEMORY.lock();
+    let store = guard.as_mut()?;
+    Some(f(store))
+}
+
+/// The exports JSON array shape shared by the forget
+/// preview, the forget report, and the export answer.
+fn exports_json(exports: &[pa_memory::ExportInfo]) -> serde_json::Value {
+    serde_json::Value::Array(
+        exports
+            .iter()
+            .map(|info| {
+                serde_json::json!({
+                    "id": info.id,
+                    "created_unix": info.created_unix,
+                    "memory_count": info.memory_count,
+                })
+            })
+            .collect(),
+    )
+}
+
+/// The plain error JSON every string export answers with
+/// when the store is not open.
+fn not_open_json() -> String {
+    serde_json::json!({
+        "ok": false,
+        "error": "The memory store is not open.",
+    })
+    .to_string()
+}
+
+// ----------------------------------------------------------------
+// Store open and close
+// ----------------------------------------------------------------
+
+/// `nativeMemoryOpen(String keyBase64)`: decode the store
+/// key (32 bytes, base64) the shell holds in its key
+/// vault, open the store at files_dir/memory/memory.db
+/// (creating the folder), and hold it in the state slot.
+/// False with a plain diag line when the key does not
+/// decode to 32 bytes or the store refuses to open; the
+/// key itself never reaches a diag line.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryOpen<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    key_base64: JString<'local>,
+) -> jboolean {
+    let text = jstring_to_string(&mut env, &key_base64);
+    let Some(bytes) = base64_decode(&text) else {
+        state::diag_log("memory: store open refused, the key did not decode");
+        return JNI_FALSE;
+    };
+    let Ok(key) = <[u8; 32]>::try_from(bytes.as_slice()) else {
+        state::diag_log("memory: store open refused, the key is not 32 bytes");
+        return JNI_FALSE;
+    };
+    let Some(files_dir) = state::with_state(|s| s.files_dir.clone()) else {
+        state::diag_log("memory: store open refused, setup has not run");
+        return JNI_FALSE;
+    };
+    let dir = files_dir.join("memory");
+    if std::fs::create_dir_all(&dir).is_err() {
+        state::diag_log("memory: store open refused, the memory folder could not be made");
+        return JNI_FALSE;
+    }
+    match Store::open(&dir.join("memory.db"), &key) {
+        Ok(store) => match store.list() {
+            Ok(memories) => {
+                let count = memories.len();
+                *state::MEMORY.lock() = Some(store);
+                state::diag_log(&format!("memory: store opened, {count} memories held"));
+                JNI_TRUE
+            }
+            Err(_) => {
+                state::diag_log(
+                    "memory: store open failed, the store could not be read with this key",
+                );
+                JNI_FALSE
+            }
+        },
+        Err(_) => {
+            state::diag_log("memory: store open failed, the store refused to open");
+            JNI_FALSE
+        }
+    }
+}
+
+/// `nativeMemoryClose()`: drop the open store, if any.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryClose(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    *state::MEMORY.lock() = None;
+    state::diag_log("memory: store closed");
+}
+
+// ----------------------------------------------------------------
+// The memory screen seam
+// ----------------------------------------------------------------
+
+/// `nativeMemoryListJson()`: every memory plus the two
+/// memory switches, as one JSON object for the memory
+/// screen. Memory text appears in this return value only:
+/// it renders the owner's own screen and is never written
+/// to diag or pulses. When the store is not open the
+/// answer is the honest ok:false shape, still carrying
+/// the switch states so the screen can render its header.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    let json = match with_store(|store| store.list()) {
+        Some(Ok(memories)) => {
+            let rows: Vec<serde_json::Value> = memories
+                .iter()
+                .map(|m| {
+                    serde_json::json!({
+                        "id": m.id,
+                        "kind": m.kind,
+                        "text": m.text,
+                        "source_chat": m.source_chat,
+                        "source_kind": m.source_kind,
+                        "created_unix": m.created_unix,
+                        "updated_unix": m.updated_unix,
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "ok": true,
+                "memories": rows,
+                "memory_enabled": settings.memory_enabled,
+                "personalization_enabled": settings.personalization_enabled,
+            })
+            .to_string()
+        }
+        _ => serde_json::json!({
+            "ok": false,
+            "error": "The memory store is not open, or it could not be read.",
+            "memories": [],
+            "memory_enabled": settings.memory_enabled,
+            "personalization_enabled": settings.personalization_enabled,
+        })
+        .to_string(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryAdd(String text, String sourceChat)`: save
+/// one memory typed on the memory screen (source kind
+/// "owner_form"). The new id, or -1 when the store is not
+/// open or the save fails.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryAdd<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+    source_chat: JString<'local>,
+) -> jlong {
+    let text = jstring_to_string(&mut env, &text);
+    let source_chat = jstring_to_string(&mut env, &source_chat);
+    let now = now_unix();
+    match with_store(|store| store.add("fact", &text, &source_chat, "owner_form", now)) {
+        Some(Ok(id)) => {
+            state::diag_log(&format!(
+                "memory: memory #{id} saved from the memory screen"
+            ));
+            id as jlong
+        }
+        Some(Err(_)) => {
+            state::diag_log("memory: add failed, the store could not save it");
+            -1
+        }
+        None => {
+            state::diag_log("memory: add refused, the store is not open");
+            -1
+        }
+    }
+}
+
+/// `nativeMemoryUpdate(long id, String text)`: replace one
+/// memory's text. False when the store is not open or no
+/// memory carries that id.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryUpdate<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    id: jlong,
+    text: JString<'local>,
+) -> jboolean {
+    let text = jstring_to_string(&mut env, &text);
+    let now = now_unix();
+    match with_store(|store| store.update_text(id as u64, &text, now)) {
+        Some(Ok(true)) => {
+            state::diag_log(&format!("memory: memory #{id} edited"));
+            JNI_TRUE
+        }
+        Some(Ok(false)) => {
+            state::diag_log(&format!("memory: edit refused, no memory #{id}"));
+            JNI_FALSE
+        }
+        Some(Err(_)) => {
+            state::diag_log(&format!("memory: edit of #{id} failed in the store"));
+            JNI_FALSE
+        }
+        None => {
+            state::diag_log("memory: edit refused, the store is not open");
+            JNI_FALSE
+        }
+    }
+}
+
+/// `nativeMemoryForgetPreview(long id)`: the exports that
+/// name this memory, as {"exports":[...]} for the forget
+/// confirmation. The store closed shape carries an empty
+/// exports array plus ok:false.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryForgetPreview<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    id: jlong,
+) -> JString<'local> {
+    let json = match with_store(|store| store.exports_naming(id as u64)) {
+        Some(Ok(exports)) => serde_json::json!({ "exports": exports_json(&exports) }).to_string(),
+        _ => serde_json::json!({
+            "ok": false,
+            "error": "The memory store is not open.",
+            "exports": [],
+        })
+        .to_string(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryForget(long id)`: forget one memory
+/// everywhere the store holds it, and answer the report
+/// as JSON: the forgotten flag, the scrub counts for
+/// checkpoints, scratchpad, and todos, and the exports
+/// that still name it. The diag line carries counts only.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryForget<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    id: jlong,
+) -> JString<'local> {
+    let json = match with_store(|store| store.forget(id as u64)) {
+        Some(Ok(report)) => {
+            state::diag_log(&format!(
+                "memory: forget of #{id} done, forgotten {}, {} checkpoints scrubbed, {} scratchpad notes scrubbed, {} todo lists scrubbed, {} exports still name it",
+                report.forgotten,
+                report.checkpoints_scrubbed,
+                report.scratchpad_scrubbed,
+                report.todos_scrubbed,
+                report.exports.len()
+            ));
+            serde_json::json!({
+                "forgotten": report.forgotten,
+                "checkpoints_scrubbed": report.checkpoints_scrubbed,
+                "scratchpad_scrubbed": report.scratchpad_scrubbed,
+                "todos_scrubbed": report.todos_scrubbed,
+                "exports": exports_json(&report.exports),
+            })
+            .to_string()
+        }
+        Some(Err(_)) => serde_json::json!({
+            "ok": false,
+            "error": "The forget could not be done in the store.",
+        })
+        .to_string(),
+        None => not_open_json(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryClear()`: remove every memory and answer
+/// how many were removed, or -1 when the store is not
+/// open.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryClear(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jlong {
+    match with_store(|store| store.clear()) {
+        Some(Ok(count)) => {
+            state::diag_log(&format!("memory: all memories cleared, {count} removed"));
+            count as jlong
+        }
+        Some(Err(_)) => {
+            state::diag_log("memory: clear failed in the store");
+            -1
+        }
+        None => {
+            state::diag_log("memory: clear refused, the store is not open");
+            -1
+        }
+    }
+}
+
+/// `nativeMemoryExport(String path, String password)`:
+/// write the encrypted export to the given path under a
+/// password the owner sets, with the KDF iteration count
+/// from settings. The answer names the export id, its
+/// creation time, and its memory count, or the plain
+/// error shape. The password never reaches a diag line.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryExport<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+    password: JString<'local>,
+) -> JString<'local> {
+    let path = jstring_to_string(&mut env, &path);
+    let password = jstring_to_string(&mut env, &password);
+    let settings = state::settings_or_default();
+    let now = now_unix();
+    let json = match with_store(|store| {
+        store.export_to_file(
+            Path::new(&path),
+            &password,
+            settings.memory_export_kdf_iterations,
+            now,
+        )
+    }) {
+        Some(Ok(info)) => {
+            state::diag_log(&format!(
+                "memory: export {} written with {} memories",
+                info.id, info.memory_count
+            ));
+            serde_json::json!({
+                "ok": true,
+                "id": info.id,
+                "created_unix": info.created_unix,
+                "memory_count": info.memory_count,
+            })
+            .to_string()
+        }
+        Some(Err(_)) => serde_json::json!({
+            "ok": false,
+            "error": "The export could not be written to the place you picked.",
+        })
+        .to_string(),
+        None => not_open_json(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryImport(String path, String password)`:
+/// read an encrypted export from the given path and add
+/// its memories, skipping ones already held. The answer
+/// names how many were added and how many were skipped
+/// as duplicates, or the plain error shape.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryImport<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+    password: JString<'local>,
+) -> JString<'local> {
+    let path = jstring_to_string(&mut env, &path);
+    let password = jstring_to_string(&mut env, &password);
+    let now = now_unix();
+    let json = match with_store(|store| store.import_from_file(Path::new(&path), &password, now)) {
+        Some(Ok(report)) => {
+            state::diag_log(&format!(
+                "memory: import done, {} added, {} duplicates skipped",
+                report.added, report.skipped_duplicates
+            ));
+            serde_json::json!({
+                "ok": true,
+                "added": report.added,
+                "skipped_duplicates": report.skipped_duplicates,
+            })
+            .to_string()
+        }
+        Some(Err(_)) => serde_json::json!({
+            "ok": false,
+            "error": "The import could not be read. The password may be wrong, or the file is not a memory export.",
+        })
+        .to_string(),
+        None => not_open_json(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+// ----------------------------------------------------------------
+// Recall for the plain chat seam
+// ----------------------------------------------------------------
+
+/// Build the recall answer shared by the plain chat seam
+/// export below and (in shape) the agent begin prep in
+/// `crate::agent_jni`: the block text, its token estimate,
+/// and the memory ids it carries, honoring both switches.
+/// The disabled shape answers when memory is off, the
+/// store is closed, or the brain class has no caps row
+/// even after the local fallback; the off shape answers
+/// with the off notice when personalization is off. No
+/// memory text reaches a diag line here either.
+pub(crate) fn recall_block_json(thread_id: &str, query: &str, brain_class: &str) -> String {
+    let settings = state::settings_or_default();
+    if !settings.memory_enabled {
+        state::diag_log(&format!(
+            "memory: recall skipped for thread {thread_id}, memory is switched off"
+        ));
+        return serde_json::json!({
+            "block": "", "tokens": 0, "ids": [], "off": false, "disabled": true,
+        })
+        .to_string();
+    }
+    if !settings.personalization_enabled {
+        let notice = settings.memory_off_notice.clone();
+        let tokens = estimate_tokens(&notice);
+        state::diag_log(&format!(
+            "memory: recall for thread {thread_id} is the off notice, personalization is off"
+        ));
+        return serde_json::json!({
+            "block": notice, "tokens": tokens, "ids": [], "off": true,
+        })
+        .to_string();
+    }
+    let caps = settings
+        .context_caps_for(brain_class)
+        .or_else(|| settings.context_caps_for("local"));
+    let Some(caps) = caps else {
+        state::diag_log(&format!(
+            "memory: recall skipped for thread {thread_id}, no context caps for its brain class"
+        ));
+        return serde_json::json!({
+            "block": "", "tokens": 0, "ids": [], "off": false, "disabled": true,
+        })
+        .to_string();
+    };
+    match with_store(|store| {
+        pa_memory::select_recall(
+            store,
+            query,
+            &settings.memory_recall_heading,
+            caps.memory_recall,
+            settings.memory_recall_max_items,
+        )
+    }) {
+        Some(Ok(recall)) => {
+            let ids: Vec<u64> = recall.memories.iter().map(|m| m.id).collect();
+            let id_list = ids
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<String>>()
+                .join(",");
+            state::diag_log(&format!(
+                "memory: recall loaded {} memories (ids {id_list}) for thread {thread_id}, {} tokens under a {} cap",
+                ids.len(),
+                recall.token_estimate,
+                caps.memory_recall
+            ));
+            serde_json::json!({
+                "block": recall.block_text,
+                "tokens": recall.token_estimate,
+                "ids": ids,
+                "off": false,
+            })
+            .to_string()
+        }
+        Some(Err(_)) => {
+            state::diag_log(&format!(
+                "memory: recall failed for thread {thread_id}, the store could not be read"
+            ));
+            serde_json::json!({
+                "block": "", "tokens": 0, "ids": [], "off": false, "disabled": true,
+            })
+            .to_string()
+        }
+        None => {
+            state::diag_log(&format!(
+                "memory: recall skipped for thread {thread_id}, the store is not open"
+            ));
+            serde_json::json!({
+                "block": "", "tokens": 0, "ids": [], "off": false, "disabled": true,
+            })
+            .to_string()
+        }
+    }
+}
+
+/// `nativeMemoryRecallBlock(String threadId, String query,
+/// String brainClass)`: the recall block for one plain
+/// chat turn, as {"block","tokens","ids","off"} JSON (see
+/// `recall_block_json` for the switch shapes).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryRecallBlock<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    thread_id: JString<'local>,
+    query: JString<'local>,
+    brain_class: JString<'local>,
+) -> JString<'local> {
+    let thread_id = jstring_to_string(&mut env, &thread_id);
+    let query = jstring_to_string(&mut env, &query);
+    let brain_class = jstring_to_string(&mut env, &brain_class);
+    let json = recall_block_json(&thread_id, &query, &brain_class);
+    string_to_jstring(&mut env, &json)
+}
+
+// ----------------------------------------------------------------
+// Checkpoints for the resume seam
+// ----------------------------------------------------------------
+
+/// `nativeMemoryCheckpointJson(String threadId)`: the
+/// stored checkpoint payload for one thread, or "" when
+/// none is held or the store is not open.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryCheckpointJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    thread_id: JString<'local>,
+) -> JString<'local> {
+    let thread_id = jstring_to_string(&mut env, &thread_id);
+    let payload = with_store(|store| store.load_checkpoint(&thread_id))
+        .and_then(|result| result.ok())
+        .flatten()
+        .map(|checkpoint| checkpoint.payload_json)
+        .unwrap_or_default();
+    string_to_jstring(&mut env, &payload)
+}
+
+/// `nativeMemoryDiscardCheckpoint(String threadId)`: drop
+/// one thread's stored checkpoint, if any.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryDiscardCheckpoint<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    thread_id: JString<'local>,
+) {
+    let thread_id = jstring_to_string(&mut env, &thread_id);
+    let _ = with_store(|store| store.clear_checkpoint(&thread_id));
+    state::diag_log(&format!(
+        "memory: checkpoint for thread {thread_id} discarded"
+    ));
+}
+
+// ----------------------------------------------------------------
+// The two switches
+// ----------------------------------------------------------------
+
+/// Save one memory switch through the same settings save
+/// path the multimodal switch uses: set the field on the
+/// live settings in place and write files_dir/settings.json.
+/// True when the settings were written.
+fn save_memory_switch(personalization: bool, flag: bool) -> bool {
+    let saved = state::with_state(|state| {
+        if personalization {
+            state.settings.personalization_enabled = flag;
+        } else {
+            state.settings.memory_enabled = flag;
+        }
+        state
+            .settings
+            .save(&state.files_dir.join("settings.json"))
+            .is_ok()
+    });
+    match saved {
+        Some(true) => {
+            state::diag_log(if personalization {
+                "memory: personalization_enabled saved"
+            } else {
+                "memory: memory_enabled saved"
+            });
+            true
+        }
+        _ => {
+            state::diag_log("memory: switch save failed, the settings could not be written");
+            false
+        }
+    }
+}
+
+/// `nativeMemorySetPersonalization(boolean on)`: set the
+/// personalization switch and persist the settings; true
+/// when the settings were written.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemorySetPersonalization(
+    _env: JNIEnv,
+    _class: JClass,
+    on: jboolean,
+) -> jboolean {
+    if save_memory_switch(true, on == JNI_TRUE) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+/// `nativeMemorySetEnabled(boolean on)`: set the memory
+/// module switch and persist the settings; true when the
+/// settings were written.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemorySetEnabled(
+    _env: JNIEnv,
+    _class: JClass,
+    on: jboolean,
+) -> jboolean {
+    if save_memory_switch(false, on == JNI_TRUE) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+// ----------------------------------------------------------------
+// The per-run memory tool registry
+// ----------------------------------------------------------------
+
+/// The agent loop class for one class word from the
+/// memory crate's tool table. Copied from
+/// `crate::perception_jni` (the house pattern for this
+/// tiny mapper): an unknown word falls back to the safest
+/// class, read only.
+fn class_from_word(word: &str) -> ToolClass {
+    match word {
+        "network_read" => ToolClass::NetworkRead,
+        "draft_intent" => ToolClass::DraftIntent,
+        "phone_read" => ToolClass::PhoneRead,
+        "world_acting" => ToolClass::WorldActing,
+        "sensitive" => ToolClass::Sensitive,
+        _ => ToolClass::ReadOnly,
+    }
+}
+
+/// The memory registry installed on an agent run that
+/// asked for this family: the remember, forget,
+/// memory_list, scratchpad, and todo tools the memory
+/// crate owns, run over the state memory slot, stamped
+/// with the run's thread id and begin time. Every other
+/// name falls through to the empty registry's answer.
+pub(crate) struct MemoryRegistry {
+    /// The run's thread id: the source chat for memories
+    /// the run saves, and the key for its scratchpad and
+    /// todo state.
+    pub(crate) thread_id: String,
+    /// The run's begin time, stamped on what it saves.
+    pub(crate) now_unix: i64,
+}
+
+impl MemoryRegistry {
+    /// The honest error outcome every memory tool answers
+    /// with while its door is closed: the store is not
+    /// open, or memory is switched off in settings.
+    fn closed_reason(&self) -> Option<String> {
+        let settings = state::settings_or_default();
+        if !settings.memory_enabled {
+            return Some(
+                "Memory is switched off in settings, so this call could not run.".to_owned(),
+            );
+        }
+        if state::MEMORY.lock().is_none() {
+            return Some("The memory store is not open, so this call could not run.".to_owned());
+        }
+        None
+    }
+
+    fn remember(&self, arguments: &serde_json::Value) -> ToolOutcome {
+        let Some(text) = arguments.get("text").and_then(|v| v.as_str()) else {
+            return ToolOutcome::error("The remember call carried no text to save.");
+        };
+        let kind = arguments
+            .get("kind")
+            .and_then(|v| v.as_str())
+            .unwrap_or("fact");
+        let source_kind = arguments
+            .get("derived_from")
+            .and_then(|v| v.as_str())
+            .unwrap_or("derived");
+        let thread_id = self.thread_id.clone();
+        let now = self.now_unix;
+        match with_store(|store| store.add(kind, text, &thread_id, source_kind, now)) {
+            Some(Ok(id)) => {
+                state::diag_log(&format!(
+                    "memory: memory #{id} saved by a run for thread {thread_id}"
+                ));
+                ToolOutcome::ok(format!("Saved to memory as #{id}.\n[memory:{id}]"))
+            }
+            Some(Err(_)) => ToolOutcome::error("The memory store could not save that memory."),
+            None => ToolOutcome::error("The memory store is not open, so nothing was saved."),
+        }
+    }
+
+    fn forget(&self, arguments: &serde_json::Value) -> ToolOutcome {
+        let Some(id) = arguments.get("memory_id").and_then(|v| v.as_u64()) else {
+            return ToolOutcome::error("The forget call carried no memory_id to forget.");
+        };
+        match with_store(|store| store.forget(id)) {
+            Some(Ok(report)) => {
+                if !report.forgotten {
+                    return ToolOutcome::error(format!("There is no memory #{id} to forget."));
+                }
+                state::diag_log(&format!(
+                    "memory: memory #{id} forgotten by a run, {} checkpoints scrubbed, {} scratchpad notes scrubbed, {} todo lists scrubbed, {} exports still name it",
+                    report.checkpoints_scrubbed,
+                    report.scratchpad_scrubbed,
+                    report.todos_scrubbed,
+                    report.exports.len()
+                ));
+                let mut text = format!(
+                    "Forgot memory #{id}. It was also removed from {} saved checkpoints and {} scratchpad notes.",
+                    report.checkpoints_scrubbed, report.scratchpad_scrubbed
+                );
+                if !report.exports.is_empty() {
+                    let dates: Vec<String> = report
+                        .exports
+                        .iter()
+                        .map(|info| date_word(info.created_unix))
+                        .collect();
+                    let joined = if dates.len() == 1 {
+                        dates[0].clone()
+                    } else {
+                        let (last, rest) = dates.split_last().expect("non-empty dates");
+                        format!("{} (and {})", rest.join(", "), last)
+                    };
+                    text.push_str(&format!(
+                        " Exports made on {joined} still contain it; this app cannot reach into files you already exported."
+                    ));
+                }
+                ToolOutcome::ok(text)
+            }
+            Some(Err(_)) => ToolOutcome::error("The memory store could not forget that memory."),
+            None => ToolOutcome::error("The memory store is not open, so nothing was forgotten."),
+        }
+    }
+
+    fn memory_list(&self) -> ToolOutcome {
+        match with_store(|store| store.list()) {
+            Some(Ok(memories)) => {
+                if memories.is_empty() {
+                    return ToolOutcome::ok("No memories are saved.");
+                }
+                let lines: Vec<String> = memories
+                    .iter()
+                    .map(|m| {
+                        format!(
+                            "#{} ({}, {}) {}",
+                            m.id,
+                            m.kind,
+                            date_word(m.created_unix),
+                            m.text
+                        )
+                    })
+                    .collect();
+                ToolOutcome::ok(lines.join("\n"))
+            }
+            Some(Err(_)) => ToolOutcome::error("The memory store could not read the memory list."),
+            None => ToolOutcome::error("The memory store is not open, so no list can be read."),
+        }
+    }
+
+    fn scratchpad_write(&self, arguments: &serde_json::Value) -> ToolOutcome {
+        let Some(text) = arguments.get("text").and_then(|v| v.as_str()) else {
+            return ToolOutcome::error("The scratchpad write carried no text.");
+        };
+        let append = arguments
+            .get("append")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let thread_id = self.thread_id.clone();
+        let now = self.now_unix;
+        let text = text.to_owned();
+        let outcome = with_store(|store| {
+            let combined = if append {
+                match store.scratchpad_get(&thread_id) {
+                    Ok(existing) if !existing.is_empty() => format!("{existing}\n{text}"),
+                    _ => text.clone(),
+                }
+            } else {
+                text.clone()
+            };
+            store.scratchpad_set(&thread_id, &combined, now)
+        });
+        match outcome {
+            Some(Ok(())) => ToolOutcome::ok("Scratchpad updated."),
+            Some(Err(_)) => ToolOutcome::error("The memory store could not write the scratchpad."),
+            None => ToolOutcome::error("The memory store is not open, so nothing was written."),
+        }
+    }
+
+    fn scratchpad_read(&self) -> ToolOutcome {
+        let thread_id = self.thread_id.clone();
+        match with_store(|store| store.scratchpad_get(&thread_id)) {
+            Some(Ok(text)) if !text.is_empty() => ToolOutcome::ok(text),
+            Some(Ok(_)) => ToolOutcome::ok("The scratchpad is empty."),
+            Some(Err(_)) => ToolOutcome::error("The memory store could not read the scratchpad."),
+            None => ToolOutcome::error("The memory store is not open, so nothing can be read."),
+        }
+    }
+
+    fn todo_set(&self, arguments: &serde_json::Value) -> ToolOutcome {
+        let Some(items) = arguments.get("items").and_then(|v| v.as_array()) else {
+            return ToolOutcome::error("The todo call carried no items array.");
+        };
+        let parsed: Vec<(String, bool)> = items
+            .iter()
+            .filter_map(|item| {
+                let text = item.get("text").and_then(|v| v.as_str())?;
+                let done = item.get("done").and_then(|v| v.as_bool()).unwrap_or(false);
+                Some((text.to_owned(), done))
+            })
+            .collect();
+        let count = parsed.len();
+        let thread_id = self.thread_id.clone();
+        let now = self.now_unix;
+        match with_store(|store| store.todos_replace(&thread_id, &parsed, now)) {
+            Some(Ok(())) => ToolOutcome::ok(format!("Todo list saved with {count} items.")),
+            Some(Err(_)) => ToolOutcome::error("The memory store could not save the todo list."),
+            None => ToolOutcome::error("The memory store is not open, so nothing was saved."),
+        }
+    }
+
+    fn todo_list(&self) -> ToolOutcome {
+        let thread_id = self.thread_id.clone();
+        match with_store(|store| store.todos_list(&thread_id)) {
+            Some(Ok(items)) => {
+                if items.is_empty() {
+                    return ToolOutcome::ok("The todo list is empty.");
+                }
+                let lines: Vec<String> = items
+                    .iter()
+                    .map(|(text, done)| {
+                        if *done {
+                            format!("- [x] {text}")
+                        } else {
+                            format!("- [ ] {text}")
+                        }
+                    })
+                    .collect();
+                ToolOutcome::ok(lines.join("\n"))
+            }
+            Some(Err(_)) => ToolOutcome::error("The memory store could not read the todo list."),
+            None => ToolOutcome::error("The memory store is not open, so no list can be read."),
+        }
+    }
+}
+
+impl ToolRegistry for MemoryRegistry {
+    fn lookup(&self, name: &str, arguments: &serde_json::Value) -> ToolOutcome {
+        if !pa_memory::is_memory_tool(name) {
+            return pa_agent_loop::EmptyRegistry.lookup(name, arguments);
+        }
+        if let Some(reason) = self.closed_reason() {
+            return ToolOutcome::error(reason);
+        }
+        match name {
+            "remember" => self.remember(arguments),
+            "forget" => self.forget(arguments),
+            "memory_list" => self.memory_list(),
+            "scratchpad_write" => self.scratchpad_write(arguments),
+            "scratchpad_read" => self.scratchpad_read(),
+            "todo_set" => self.todo_set(arguments),
+            "todo_list" => self.todo_list(),
+            _ => pa_agent_loop::EmptyRegistry.lookup(name, arguments),
+        }
+    }
+
+    fn tool_schemas(&self) -> serde_json::Value {
+        pa_memory::memory_tool_schemas()
+    }
+
+    fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        pa_memory::memory_tool_class(name).map(|(family, class_word)| ToolInfo {
+            family: family.to_string(),
+            class: class_from_word(class_word),
+        })
+    }
+}

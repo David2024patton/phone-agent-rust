@@ -7,6 +7,19 @@
 
 use serde_json::Value;
 
+/// The resume state carried by a begin call, from a
+/// session checkpoint (Phase 9): where the earlier run
+/// stopped, so this run continues from there.
+#[derive(Debug, Clone, Default)]
+pub struct ResumeInput {
+    /// Steps the earlier run already used.
+    pub steps_used: u64,
+    /// The step the earlier run was on.
+    pub current_step: u64,
+    /// The earlier run's plan text, or "".
+    pub plan_text: String,
+}
+
 /// The parsed begin call.
 #[derive(Debug, Clone)]
 pub struct BeginInput {
@@ -36,6 +49,16 @@ pub struct BeginInput {
     /// ladder; Phase 6 stores it and hands it to the ask
     /// policy). Absent in the call means rung 0.
     pub approval_rung: u32,
+    /// The chat thread this run belongs to, from
+    /// "thread_id". Absent means "" (no thread, so no
+    /// session checkpoint is emitted).
+    pub thread_id: String,
+    /// The memory ids on offer for recall, from the
+    /// "memory_ids" JSON array. Absent means empty.
+    pub memory_ids: Vec<u64>,
+    /// Resume state from a session checkpoint, from the
+    /// optional "resume" object. Absent means a fresh run.
+    pub resume: Option<ResumeInput>,
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -67,6 +90,19 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
                 .collect()
         })
         .unwrap_or_default();
+    let memory_ids = v
+        .get("memory_ids")
+        .and_then(|m| m.as_array())
+        .map(|arr| arr.iter().filter_map(|x| x.as_u64()).collect())
+        .unwrap_or_default();
+    let resume = v
+        .get("resume")
+        .filter(|r| r.is_object())
+        .map(|r| ResumeInput {
+            steps_used: u64_field(r, "steps_used"),
+            current_step: u64_field(r, "current_step"),
+            plan_text: str_field(r, "plan_text"),
+        });
     let mode = str_field(&v, "mode");
     Some(BeginInput {
         mode: if mode.is_empty() {
@@ -92,6 +128,9 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         perception_tokens: u64_field(&v, "perception_tokens"),
         plan_auto_approved: bool_field(&v, "plan_auto_approved"),
         approval_rung: u64_field(&v, "approval_rung") as u32,
+        thread_id: str_field(&v, "thread_id"),
+        memory_ids,
+        resume,
     })
 }
 
@@ -338,6 +377,24 @@ mod tests {
         assert_eq!(cmd.name, "stop");
         assert_eq!(cmd.note, "enough");
         assert!(!cmd.allow);
+    }
+
+    #[test]
+    fn begin_parses_thread_memory_ids_and_resume_with_defaults() {
+        let b = parse_begin(
+            r#"{"thread_id":"t1","memory_ids":[3,5],"resume":{"steps_used":2,"current_step":3,"plan_text":"1. A"}}"#,
+        )
+        .unwrap();
+        assert_eq!(b.thread_id, "t1");
+        assert_eq!(b.memory_ids, vec![3, 5]);
+        let resume = b.resume.expect("resume parses");
+        assert_eq!(resume.steps_used, 2);
+        assert_eq!(resume.current_step, 3);
+        assert_eq!(resume.plan_text, "1. A");
+        let b = parse_begin("{}").unwrap();
+        assert_eq!(b.thread_id, "");
+        assert!(b.memory_ids.is_empty());
+        assert!(b.resume.is_none());
     }
 
     #[test]

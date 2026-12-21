@@ -137,13 +137,13 @@ public final class HandsControl {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(ctx, CHANNEL_ID)
             : new Notification.Builder(ctx);
-        builder.setSmallIcon(android.R.drawable.ic_media_pause)
+        builder.setSmallIcon(R.drawable.ic_hands_stop)
             .setContentTitle("AlphaAide is using its hands")
             .setContentText("Working on the phone. Tap Stop to "
                 + "halt the hands at once.")
             .setOngoing(true)
             .setContentIntent(openPending)
-            .addAction(android.R.drawable.ic_media_pause, "Stop",
+            .addAction(R.drawable.ic_hands_stop, "Stop",
                 stopPending);
         nm.notify(NOTIFICATION_ID, builder.build());
     }

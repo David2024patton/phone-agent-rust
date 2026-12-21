@@ -112,6 +112,30 @@ impl CatalogSlot {
     }
 }
 
+/// The memory store slot (Phase 9), beside the catalog slot.
+/// `Store` owns a database connection and its key material,
+/// so it is not `Send` on its own; every access goes through
+/// this mutex and the store is only ever used on the calling
+/// thread while the lock is held, exactly like the session
+/// slot above.
+pub struct MemorySlot(Mutex<Option<pa_memory::Store>>);
+
+// SAFETY: the mutex serializes all access, and the store is
+// never moved to or used from another thread outside the lock.
+unsafe impl Sync for MemorySlot {}
+
+/// The global memory slot: `None` until the shell opens the
+/// store through `nativeMemoryOpen`.
+pub static MEMORY: MemorySlot = MemorySlot(Mutex::new(None));
+
+impl MemorySlot {
+    /// Lock the slot. A poisoned lock still yields its contents;
+    /// one bad memory call must not wedge the rest.
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<pa_memory::Store>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 /// The registered Java tool host (Phase 6): the JavaVM it
 /// can be reached through, plus a global reference to the
 /// `net.itak.phoneagent.ToolHost` object the shell built.

@@ -34,6 +34,7 @@ use crate::forgejo_jni::ForgejoToolRegistry;
 use crate::github_jni::GithubToolRegistry;
 use crate::gitlab_jni::GitlabToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
+use crate::memory_jni::MemoryRegistry;
 use crate::perception_jni::PerceptionRegistry;
 use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
@@ -63,6 +64,7 @@ static NEXT_AGENT_ID: AtomicI64 = AtomicI64::new(1);
 /// in an action JSON or a trail line, and dropped with
 /// the registry when the session ends.
 struct MultiRegistry {
+    memory: Option<MemoryRegistry>,
     chat: Option<ChatToolsRegistry>,
     perception: Option<PerceptionRegistry>,
     actions: Option<ActionsRegistry>,
@@ -79,7 +81,8 @@ impl MultiRegistry {
     /// installed, so the composite is worth installing on
     /// the session at all.
     fn any_installed(&self) -> bool {
-        self.chat.is_some()
+        self.memory.is_some()
+            || self.chat.is_some()
             || self.perception.is_some()
             || self.actions.is_some()
             || self.github.is_some()
@@ -100,7 +103,8 @@ impl ToolRegistry for MultiRegistry {
         // family lookup never runs for it. Names matching
         // no installed family keep falling through to
         // EmptyRegistry below, exactly as before.
-        let matches_installed_family = (pa_tools_chat::is_chat_tool(name) && self.chat.is_some())
+        let matches_installed_family = (pa_memory::is_memory_tool(name) && self.memory.is_some())
+            || (pa_tools_chat::is_chat_tool(name) && self.chat.is_some())
             || (pa_perception::is_perception_tool(name) && self.perception.is_some())
             || (pa_actions::contract::is_action_tool(name) && self.actions.is_some())
             || (pa_connector_github::is_github_tool(name) && self.github.is_some())
@@ -115,7 +119,11 @@ impl ToolRegistry for MultiRegistry {
             ))
             .with_proof("refused");
         }
-        if pa_tools_chat::is_chat_tool(name) {
+        if pa_memory::is_memory_tool(name) {
+            if let Some(registry) = &self.memory {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_tools_chat::is_chat_tool(name) {
             if let Some(registry) = &self.chat {
                 return registry.lookup(name, arguments);
             }
@@ -162,6 +170,9 @@ impl ToolRegistry for MultiRegistry {
                 merged.extend(rows);
             }
         };
+        if let Some(registry) = &self.memory {
+            extend(registry.tool_schemas());
+        }
         if let Some(registry) = &self.chat {
             extend(registry.tool_schemas());
         }
@@ -193,6 +204,11 @@ impl ToolRegistry for MultiRegistry {
     }
 
     fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        if let Some(registry) = &self.memory {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
         if let Some(registry) = &self.chat {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
@@ -291,6 +307,299 @@ fn sessions() -> std::sync::MutexGuard<'static, HashMap<jlong, AgentSession>> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
+/// Begin times by agent handle (Phase 9): the `now_unix`
+/// the shell stamped on the begin call, updated by any
+/// later command that carries its own `at_unix`. The
+/// checkpoint persist helper reads it, because a
+/// checkpoint needs a real updated time for the resume
+/// dialog's date line and the report and command calls do
+/// not reliably carry one.
+static HANDLE_NOW: OnceLock<Mutex<HashMap<jlong, i64>>> = OnceLock::new();
+
+/// Thread ids by agent handle (Phase 9): the begin call's
+/// `thread_id`, which the checkpoint persist helper keys
+/// saved checkpoints by. An absent thread id records an
+/// empty string and checkpoint persistence skips the run.
+static HANDLE_THREAD: OnceLock<Mutex<HashMap<jlong, String>>> = OnceLock::new();
+
+/// Lock the handle times map, building it on first use.
+fn handle_now_map() -> std::sync::MutexGuard<'static, HashMap<jlong, i64>> {
+    HANDLE_NOW
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Lock the handle thread map, building it on first use.
+fn handle_thread_map() -> std::sync::MutexGuard<'static, HashMap<jlong, String>> {
+    HANDLE_THREAD
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// The best known time for one handle: its begin time,
+/// updated by any command that carried an `at_unix`.
+fn handle_now(handle: jlong) -> i64 {
+    handle_now_map().get(&handle).copied().unwrap_or(0)
+}
+
+/// Note a time a report or command carried for one
+/// handle, when it carried one at all.
+fn note_handle_time(handle: jlong, input_text: &str) {
+    if let Some(at) = serde_json::from_str::<serde_json::Value>(input_text)
+        .ok()
+        .and_then(|value| value.get("at_unix").and_then(|v| v.as_i64()))
+    {
+        handle_now_map().insert(handle, at);
+    }
+}
+
+/// Persist one action's checkpoint object (Phase 9),
+/// beside `persist_emitted_standing`: when an action JSON
+/// from begin, report, or command carries a "checkpoint"
+/// object, the run's saved state moves with it. A
+/// checkpoint with "clear": true drops the thread's saved
+/// checkpoint; any other checkpoint is saved under the
+/// run's thread id with its "state" word and the best
+/// known time for the handle. Persistence is skipped in
+/// plain diag words when the checkpoint switch is off,
+/// memory is off, the run named no thread, or the store
+/// is not open: a skipped checkpoint never blocks the run.
+fn persist_checkpoint(handle: jlong, action_json: &str) {
+    let Some(checkpoint) = serde_json::from_str::<serde_json::Value>(action_json)
+        .ok()
+        .and_then(|value| value.get("checkpoint").cloned())
+        .filter(|value| value.is_object())
+    else {
+        return;
+    };
+    let settings = state::settings_or_default();
+    if !settings.memory_checkpoint_enabled {
+        state::diag_log("memory: checkpoint not saved, memory_checkpoint_enabled is false");
+        return;
+    }
+    if !settings.memory_enabled {
+        state::diag_log("memory: checkpoint not saved, memory is switched off");
+        return;
+    }
+    let thread_id = handle_thread_map()
+        .get(&handle)
+        .cloned()
+        .unwrap_or_default();
+    if thread_id.is_empty() {
+        state::diag_log("memory: checkpoint not saved, the run named no thread");
+        return;
+    }
+    let now = handle_now(handle);
+    let clear = checkpoint
+        .get("clear")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let mut guard = state::MEMORY.lock();
+    let Some(store) = guard.as_mut() else {
+        state::diag_log("memory: checkpoint not saved, the store is not open");
+        return;
+    };
+    if clear {
+        let _ = store.clear_checkpoint(&thread_id);
+        state::diag_log(&format!(
+            "memory: checkpoint cleared for thread {thread_id}"
+        ));
+        return;
+    }
+    let state_word = checkpoint
+        .get("state")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_owned();
+    match store.save_checkpoint(&thread_id, &checkpoint.to_string(), &state_word, now) {
+        Ok(()) => state::diag_log(&format!(
+            "memory: checkpoint saved for thread {thread_id} with state {state_word}"
+        )),
+        Err(_) => state::diag_log(&format!(
+            "memory: checkpoint save failed for thread {thread_id} in the store"
+        )),
+    }
+}
+
+/// The text of the last user message in a begin messages
+/// array: a string content as it stands, or the text
+/// parts of an array content joined. Empty when the
+/// messages carry no user message.
+fn last_user_text(messages: &serde_json::Value) -> String {
+    let Some(rows) = messages.as_array() else {
+        return String::new();
+    };
+    let mut text = String::new();
+    for row in rows {
+        if row.get("role").and_then(|v| v.as_str()) != Some("user") {
+            continue;
+        }
+        match row.get("content") {
+            Some(serde_json::Value::String(s)) => text = s.clone(),
+            Some(serde_json::Value::Array(parts)) => {
+                let joined: Vec<String> = parts
+                    .iter()
+                    .filter_map(|part| part.get("text").and_then(|v| v.as_str()).map(str::to_owned))
+                    .collect();
+                if !joined.is_empty() {
+                    text = joined.join("\n");
+                }
+            }
+            _ => {}
+        }
+    }
+    text
+}
+
+/// Prepare a resume from a stored checkpoint (Phase 9):
+/// when the begin JSON carries "resume_checkpoint": true
+/// and a thread id and the store holds a checkpoint for
+/// it, the begin messages are replaced by the payload's
+/// messages and a "resume" object (steps_used,
+/// current_step, plan_text) from the payload rides
+/// along. Any other shape begins unchanged, with the
+/// reason in plain diag words; a resume problem never
+/// blocks the run.
+fn prepare_resume(begin_value: &mut serde_json::Value) {
+    if !begin_flag(begin_value, "resume_checkpoint") {
+        return;
+    }
+    let settings = state::settings_or_default();
+    if !settings.memory_checkpoint_enabled {
+        state::diag_log("memory: run resume skipped, memory_checkpoint_enabled is false");
+        return;
+    }
+    let Some(thread_id) = begin_string(begin_value, "thread_id") else {
+        state::diag_log("memory: run resume skipped, the begin named no thread");
+        return;
+    };
+    let checkpoint = {
+        let mut guard = state::MEMORY.lock();
+        match guard.as_mut() {
+            Some(store) => store.load_checkpoint(&thread_id).ok().flatten(),
+            None => None,
+        }
+    };
+    let Some(checkpoint) = checkpoint else {
+        state::diag_log(&format!(
+            "memory: no checkpoint held for thread {thread_id}, the run begins fresh"
+        ));
+        return;
+    };
+    let payload: serde_json::Value = match serde_json::from_str(&checkpoint.payload_json) {
+        Ok(value) => value,
+        Err(_) => {
+            state::diag_log(&format!(
+                "memory: the checkpoint for thread {thread_id} could not be read, the run begins fresh"
+            ));
+            return;
+        }
+    };
+    let Some(messages) = payload.get("messages").cloned() else {
+        state::diag_log(&format!(
+            "memory: the checkpoint for thread {thread_id} carried no messages, the run begins fresh"
+        ));
+        return;
+    };
+    let current_step = payload
+        .get("current_step")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let step_word = current_step
+        .as_i64()
+        .map(|n| n.to_string())
+        .unwrap_or_else(|| "an unknown step".to_owned());
+    let resume = serde_json::json!({
+        "steps_used": payload.get("steps_used").cloned().unwrap_or(serde_json::json!(0)),
+        "current_step": current_step,
+        "plan_text": payload.get("plan_text").cloned().unwrap_or(serde_json::json!("")),
+    });
+    if let Some(obj) = begin_value.as_object_mut() {
+        obj.insert("messages".to_owned(), messages);
+        obj.insert("resume".to_owned(), resume);
+    }
+    state::diag_log(&format!(
+        "memory: run resume prepared for thread {thread_id} from checkpoint at step {step_word}"
+    ));
+}
+
+/// Prepare the recall block for a begin (Phase 9): when
+/// memory is enabled and the store is open, the recall
+/// for the last user message (or the off notice when
+/// personalization is off, both through
+/// `crate::memory_jni::recall_block_json`, which logs
+/// its own diag line with ids and counts only) is
+/// inserted as a system message right after the first
+/// system message, or at the head when there is none,
+/// and the begin JSON handed to the loop carries the
+/// recall's token estimate and memory ids. An empty
+/// block changes nothing; any failure in the prep is
+/// logged in plain words and the run begins unchanged,
+/// never blocked on memory.
+fn prepare_recall(begin_value: &mut serde_json::Value) {
+    let settings = state::settings_or_default();
+    if !settings.memory_enabled {
+        return;
+    }
+    if state::MEMORY.lock().is_none() {
+        return;
+    }
+    let thread_id = begin_string(begin_value, "thread_id").unwrap_or_default();
+    let brain_class = begin_string(begin_value, "brain_class")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "local".to_owned());
+    let query = begin_value
+        .get("messages")
+        .map(last_user_text)
+        .unwrap_or_default();
+    let recall_json = crate::memory_jni::recall_block_json(&thread_id, &query, &brain_class);
+    let recall: serde_json::Value = match serde_json::from_str(&recall_json) {
+        Ok(value) => value,
+        Err(_) => {
+            state::diag_log("memory: recall prep failed, the recall answer did not parse; the run begins unchanged");
+            return;
+        }
+    };
+    let block = recall
+        .get("block")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_owned();
+    if block.is_empty() {
+        return;
+    }
+    let tokens = recall
+        .get("tokens")
+        .cloned()
+        .unwrap_or(serde_json::json!(0));
+    let ids = recall.get("ids").cloned().unwrap_or(serde_json::json!([]));
+    let Some(obj) = begin_value.as_object_mut() else {
+        state::diag_log(
+            "memory: recall prep failed, the begin was not an object; the run begins unchanged",
+        );
+        return;
+    };
+    let mut messages = obj
+        .get("messages")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let insert_at = messages
+        .iter()
+        .position(|row| row.get("role").and_then(|v| v.as_str()) == Some("system"))
+        .map(|idx| idx + 1)
+        .unwrap_or(0);
+    messages.insert(
+        insert_at,
+        serde_json::json!({ "role": "system", "content": block }),
+    );
+    obj.insert("messages".to_owned(), serde_json::Value::Array(messages));
+    obj.insert("memory_recall_tokens".to_owned(), tokens);
+    obj.insert("memory_ids".to_owned(), ids);
+}
+
 /// Drain an action JSON's "trail" lines into the
 /// diagnostic log, one diag line per trail entry. Returns
 /// false when the action JSON does not parse; the caller
@@ -325,6 +634,7 @@ fn next_action(handle: jlong, input: &str, call: fn(&mut AgentSession, &str) -> 
         }
     };
     log_trail(&action_json);
+    persist_checkpoint(handle, &action_json);
     action_json
 }
 
@@ -369,8 +679,31 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
 ) -> JString<'local> {
     let begin_text = jstring_to_string(&mut env, &begin_json);
     let settings = state::settings_or_default();
-    let begin_value: serde_json::Value =
+    let mut begin_value: serde_json::Value =
         serde_json::from_str(&begin_text).unwrap_or(serde_json::Value::Null);
+    // Phase 9 begin prep, before the session begins: a
+    // resume from a stored checkpoint replaces the begin
+    // messages first, then the recall block is inserted
+    // into the (possibly resumed) messages. Both preps
+    // mutate only the parsed begin value; the text handed
+    // to the loop is re-serialized from it. When the begin
+    // did not parse at all, both preps are skipped and the
+    // raw text goes to the loop exactly as before.
+    if begin_value.is_object() {
+        prepare_resume(&mut begin_value);
+        prepare_recall(&mut begin_value);
+    }
+    let effective_begin_text = if begin_value.is_object() {
+        begin_value.to_string()
+    } else {
+        begin_text.clone()
+    };
+    let memory_tools = begin_flag(&begin_value, "memory_tools");
+    let thread_id = begin_string(&begin_value, "thread_id").unwrap_or_default();
+    let now_unix = begin_value
+        .get("now_unix")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
     let chat_tools = begin_flag(&begin_value, "chat_tools");
     let perception_tools = begin_flag(&begin_value, "perception_tools");
     let action_tools = begin_flag(&begin_value, "action_tools");
@@ -380,8 +713,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let bitbucket_tools = begin_flag(&begin_value, "bitbucket_tools");
     let azure_tools = begin_flag(&begin_value, "azure_tools");
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
-    let (mut session, action_json) = AgentSession::begin(&begin_text, &settings);
+    let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
+        memory: None,
         chat: None,
         perception: None,
         actions: None,
@@ -392,6 +726,17 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         azure: None,
         sourcehut: None,
     };
+    if memory_tools && settings.memory_enabled {
+        registry.memory = Some(MemoryRegistry {
+            thread_id: thread_id.clone(),
+            now_unix,
+        });
+        state::diag_log("agent: memory tool family installed for this run");
+    } else if memory_tools {
+        state::diag_log(
+            "agent: memory tools were asked for but memory_enabled is false, so no memory registry was installed",
+        );
+    }
     if chat_tools && settings.tools_chat_enabled {
         registry.chat = Some(ChatToolsRegistry::new(&settings));
         state::diag_log("agent: chat tools family installed for this run");
@@ -501,6 +846,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     );
     let id = NEXT_AGENT_ID.fetch_add(1, Ordering::Relaxed);
     sessions().insert(id, session);
+    handle_now_map().insert(id, now_unix);
+    handle_thread_map().insert(id, thread_id);
+    // A run killed before its first report still leaves
+    // its checkpoint: the begin action is persisted too.
+    persist_checkpoint(id, &action_json);
     if !log_trail(&action_json) {
         return string_to_jstring(&mut env, &action_json);
     }
@@ -522,6 +872,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentReport<'local>(
     outcome_json: JString<'local>,
 ) -> JString<'local> {
     let outcome_text = jstring_to_string(&mut env, &outcome_json);
+    note_handle_time(handle, &outcome_text);
     let action_json = next_action(handle, &outcome_text, AgentSession::report);
     string_to_jstring(&mut env, &action_json)
 }
@@ -597,6 +948,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentCommand<'local>(
     command_json: JString<'local>,
 ) -> JString<'local> {
     let command_text = jstring_to_string(&mut env, &command_json);
+    note_handle_time(handle, &command_text);
     let action_json = next_action(handle, &command_text, AgentSession::command);
     persist_emitted_standing(&command_text, &action_json);
     string_to_jstring(&mut env, &action_json)
@@ -643,6 +995,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "compaction_keep_recent_messages": settings.compaction_keep_recent_messages,
         "tools_chat_enabled": settings.tools_chat_enabled,
         "chat_family_token_estimate": settings.chat_family_token_estimate,
+        "memory_family_token_estimate": settings.memory_family_token_estimate,
         "perception_family_token_estimate": settings.perception_family_token_estimate,
         "actions_family_token_estimate": settings.actions_family_token_estimate,
         "local_tools_grammar_enabled": settings.local_tools_grammar_enabled,
@@ -666,4 +1019,6 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentEnd(
     handle: jlong,
 ) {
     sessions().remove(&handle);
+    handle_now_map().remove(&handle);
+    handle_thread_map().remove(&handle);
 }
