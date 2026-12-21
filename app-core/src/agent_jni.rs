@@ -27,6 +27,7 @@ use jni::sys::jlong;
 use jni::JNIEnv;
 use pa_agent_loop::AgentSession;
 
+use crate::github_jni::GithubToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::state;
 
@@ -93,6 +94,19 @@ fn next_action(handle: jlong, input: &str, call: fn(&mut AgentSession, &str) -> 
 /// "action":..}` where the action is the loop's first
 /// action JSON object. If that action JSON does not parse,
 /// it is handed back raw, the router begin pattern.
+///
+/// The begin JSON may also carry `"github_tools"` (bool)
+/// and `"github_token"` (string, may be absent). When
+/// `github_tools` is true and the GitHub connector is
+/// switched on in settings, a composite registry is
+/// installed on the session before the first action is
+/// handed back: GitHub tool names run through
+/// pa-connector-github, and every other name falls
+/// through to the empty registry's answer. The token
+/// lives only in that registry's memory for the run; it
+/// is never logged and never put in an action JSON or a
+/// trail line. When `github_tools` is absent or false,
+/// behavior is exactly as before.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     mut env: JNIEnv<'local>,
@@ -101,7 +115,25 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
 ) -> JString<'local> {
     let begin_text = jstring_to_string(&mut env, &begin_json);
     let settings = state::settings_or_default();
-    let (session, action_json) = AgentSession::begin(&begin_text, &settings);
+    let begin_value: serde_json::Value =
+        serde_json::from_str(&begin_text).unwrap_or(serde_json::Value::Null);
+    let github_tools = begin_value
+        .get("github_tools")
+        .and_then(|flag| flag.as_bool())
+        .unwrap_or(false);
+    let github_token = begin_value
+        .get("github_token")
+        .and_then(|token| token.as_str())
+        .map(str::to_owned);
+    let (mut session, action_json) = AgentSession::begin(&begin_text, &settings);
+    if github_tools && settings.github_enabled {
+        session.set_registry(Box::new(GithubToolRegistry::new(&settings, github_token)));
+        state::diag_log("agent: github tool family installed for this run");
+    } else if github_tools {
+        state::diag_log(
+            "agent: github tools were asked for but github_enabled is false, so no github registry was installed",
+        );
+    }
     let id = NEXT_AGENT_ID.fetch_add(1, Ordering::Relaxed);
     sessions().insert(id, session);
     if !log_trail(&action_json) {
@@ -202,6 +234,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "compaction_trigger_fraction": settings.compaction_trigger_fraction,
         "compaction_summary_max_tokens": settings.compaction_summary_max_tokens,
         "compaction_keep_recent_messages": settings.compaction_keep_recent_messages,
+        "github_family_token_estimate": settings.github_family_token_estimate,
     })
     .to_string();
     string_to_jstring(&mut env, &json)

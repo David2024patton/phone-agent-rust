@@ -109,6 +109,7 @@ pub struct AgentSession {
     trail: Vec<String>,
     pulses: Vec<String>,
     tool_events: Vec<Value>,
+    registry: Box<dyn ToolRegistry + Send>,
 }
 
 impl AgentSession {
@@ -147,6 +148,7 @@ impl AgentSession {
             trail: Vec::new(),
             pulses: Vec::new(),
             tool_events: Vec::new(),
+            registry: Box::new(EmptyRegistry),
         };
         session.pulse("agent_run_started");
 
@@ -455,6 +457,15 @@ impl AgentSession {
         }
     }
 
+    /// Install the tool registry this run resolves tool
+    /// calls through. Call it after `begin` and before
+    /// the run advances. The default is `EmptyRegistry`,
+    /// so a session with nothing installed behaves
+    /// exactly as before: every call gets NO_TOOLS_TEXT.
+    pub fn set_registry(&mut self, registry: Box<dyn ToolRegistry + Send>) {
+        self.registry = registry;
+    }
+
     /// The run's current state.
     pub fn state(&self) -> RunState {
         self.state
@@ -642,9 +653,9 @@ impl AgentSession {
     fn advance_tool_calls(&mut self, outcome: &Outcome) -> NextAction {
         // The assistant message carrying the calls, then
         // one tool message per call, resolved through the
-        // registry (Phase 5: the empty registry, whose
-        // answer is the honest no-tools text).
-        let registry = EmptyRegistry;
+        // installed registry (the empty registry by
+        // default, whose answer is the honest no-tools
+        // text).
         let mut assistant = serde_json::json!({
             "role": "assistant",
             "content": outcome.text,
@@ -655,7 +666,7 @@ impl AgentSession {
 
         let mut circled: Option<(String, u32)> = None;
         for call in &outcome.tool_calls {
-            let result = registry.lookup(&call.name);
+            let result = self.registry.lookup(&call.name, &call.arguments);
             self.pulse("agent_tool_call");
             self.tool_events.push(serde_json::json!({
                 "name": call.name,
@@ -672,9 +683,9 @@ impl AgentSession {
                 "tool call {} resolved: {}",
                 call.name,
                 if result.is_error {
-                    "no tool is connected, so the call got the honest no-tools answer"
+                    "the tool returned an error, and its text was fed back to the model as the tool message"
                 } else {
-                    "the tool answered"
+                    "the tool answered, and its text was fed back to the model as the tool message"
                 }
             ));
             // Circle detection: the same name plus arguments

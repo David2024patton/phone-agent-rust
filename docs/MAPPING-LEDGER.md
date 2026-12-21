@@ -37,21 +37,27 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 206 total. 32 PRESENT, 34 SLOT, 127 NOT-YET,
+- Features (Part 1): 206 total. 33 PRESENT, 33 SLOT, 127 NOT-YET,
   13 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
-  0.15.0 update below.)
+  0.16.0 update below.)
 - Modules and crates (Part 2): 75 rows across the two breakdowns.
   26 mapped to a structure that exists today (real or stub crate,
   or a Java package), 49 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2.
-- Tools (Part 3): 107 total. 0 PRESENT, 0 SLOT, 107 NOT-YET. This
-  is accurate, not generous: since 0.15.0 the agent loop exists
-  and its tool registry is real but honestly empty, so the model
-  still cannot call any of the 107 tools yet; a call is answered
-  with the plain no-tools result and fed back. Run shapes for
-  tool rows render for real in the run flow now, but a shape for
-  tool rows in general is not a slot for any one named tool.
+- Tools (Part 3): 107 total. 1 PRESENT, 0 SLOT, 106 NOT-YET. The
+  one PRESENT is github_file: 0.16.0 registered the first real
+  tool family in the agent loop's registry, eight GitHub read
+  tools under our own names (github_list_repos, github_list_files,
+  github_read_file, github_list_issues, github_read_issue,
+  github_list_pull_requests, github_read_pull_request,
+  github_workflow_runs), which do the read job of their
+  github_file row. Their other three GitHub names (github_api as
+  a generic door, github_search, github_create_pull_request)
+  stay NOT-YET: no generic API door or search tool was built,
+  and creating a pull request is a write that stays locked
+  until the approvals stage. Every other named tool still gets
+  the plain no-tools result, fed back honestly.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -99,6 +105,21 @@ delegation (Phase 5 step 6) was not built and its rows stay
 named NOT-YET; the message queue, steering, /btw, and the
 Continue in Code offer stay named with their reasons. The
 full record is docs/DRIFT-0.15.0.md.
+
+Update, 0.16.0 (2026-12-20): GitHub sign-in landed, pulled to
+the front of the line by David's direct order ahead of
+Phases 6 to 10 (HARNESS-PLAN Phase 11, steps 1, 2, 3, 5, 6
+and the read half of its gate). The rows it moved were
+updated in place and the counts above recount them: GitHub
+sign in is PRESENT (device code flow, token in the Keystore
+vault, connector screen with health check); the github/ and
+ui/github/ rows in Part 2 are MAPPED now that
+core/19-connector-github, GithubActivity, and
+GithubSignInSheet are real; github_file in Part 3 is PRESENT
+through the eight shipped read tools named in the tools
+count above. Write tools (Phase 11 step 4) stay NOT-YET
+behind the approvals stage. The full record is
+docs/DRIFT-0.16.0.md.
 
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
@@ -252,14 +273,14 @@ Subtotal: 10 rows. 0 PRESENT, 2 SLOT, 8 NOT-YET.
 
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
-| GitHub sign in | SLOT | Settings row "GitHub", slot labeled Phase 11. Also a GitHub row in the chat header menu (MainActivity) opening the same Phase 11 slot. Matches HARNESS-PLAN Phase 11. |
+| GitHub sign in | PRESENT | Real in 0.16.0: GithubActivity (connector screen) and GithubSignInSheet (device code flow sheet), reached from the Settings Integrations row, the chat header GitHub button, the home header, and the quick menu. Token in the Android Keystore vault through KeyVault; scopes repo and read:user, with the plain-words honesty line that the repo scope covers write at GitHub's side and this app builds no writing tools. Health check is GET /user on the same screen. Matches HARNESS-PLAN Phase 11 steps 1, 2, 5. |
 | Import a repository | NOT-YET | Phase 11, step 3 (read tools) and step 4 (workspace and clone). |
 | Commit and push sheet | NOT-YET | Phase 11, step 4. |
 | Open a pull request | NOT-YET | Phase 11, step 4 (two stage approval). |
 | GitHub push presets | NOT-YET | Phase 11. Presets and their scheduling are not a named step; closest owner is Phase 11. |
 | Doctor GitHub check | NOT-YET | Phase 11 with Phase 6 tools. No doctor tool exists. |
 
-Subtotal: 6 rows. 0 PRESENT, 1 SLOT, 5 NOT-YET.
+Subtotal: 6 rows. 1 PRESENT, 0 SLOT, 5 NOT-YET.
 
 ### 1.8 Remote development over SSH
 
@@ -484,7 +505,7 @@ no structure carries that job today; the owning phase is named.
 | data/storage/ | NOT-YET | No structure. The Storage settings row is a slot with no phase. |
 | data/transfer/ | NOT-YET | No structure. FTP rows are slots with no phase. |
 | data/update/ | MAPPED | app-android Updater.java, UpdateReceiver.java, UpdatePrompt.java, plus app-core update_info.rs. |
-| github/ | NOT-YET | No crate yet. HARNESS-PLAN Phase 11 creates 19-connector-github; the crate does not exist in the tree today. |
+| github/ | MAPPED | core/19-connector-github is a real crate in 0.16.0: the connector contract (identity, tool family, auth state, health check), the device flow client logic (code response parse, poll state machine), the eight GitHub read tools with their schemas and result formatting, and the health check, all transport-free over an Http trait; app-core github_jni.rs carries the ureq transport and the JNI exports, and the agent begin path installs the family into the loop's registry. |
 | llm/ including llm/debug/ | MAPPED | Split, as before, but the Rust half is real now: core/16-cloud-brain is a working crate in 0.11.0 (preset catalog, chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier, secret redactor, plaintext URL rule, /models parser), and in 0.13.0 it also carries the models.dev catalog client (tolerant parser with the window sanity rule, lookup, search, list-price cost estimation, and the bundled free-shelf snapshot), reached from the shell through app-core catalog_jni.rs and the shell Catalog and CatalogStore classes, and the shell carries Provider.java, ProviderStore.java, KeyVault.java, ProviderPresets.java, RemoteProvider.java, LocalProvider.java and ChatEngine.java behind the Provider seam. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), reached from the shell through the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. The debug subpackage question is answered: none was built; provider diagnostics ride the existing diag and pulse channels. |
 | local/ | MAPPED | core/02-model-store, core/03-downloader, core/04-inference, app-core chooser.rs, shell ModelCatalog.java, UserModels.java and OnboardingActivity. |
 | plugins/ | NOT-YET | No structure, no named phase. Closest owner: Phase 12. |
@@ -501,7 +522,7 @@ no structure carries that job today; the owning phase is named.
 | ui/chat/ including components and rich | MAPPED | MainActivity.java, ChatLog.java, ChatEngine.java, ChatRunner.java, ContextSheet.java, PlusSheet.java, ModelPickerSheet.java, FindBar.java, runui/. The rich subpackage equivalent does not exist (Phase 4). |
 | ui/common/ | MAPPED | UiTheme.java, SheetUi.java, BackBar.java, BackArrowView.java, SlotNote.java, StepDots.java and the drawn icon set in res/drawable. |
 | ui/files/ | NOT-YET | No structure. Owner: Phase 6. |
-| ui/github/ | NOT-YET | SlotActivity screens only. Owner: Phase 11. |
+| ui/github/ | MAPPED | GithubActivity.java (connector screen: signed-out explainer with the scope honesty line, signed-in account, scopes, health result with time, disconnect with the plain statement of what disconnect does and does not revoke) and GithubSignInSheet.java (device code sheet in the SheetUi family: code large, copy, open github.com/login/device, self-polling waiting state, cancel, plain-words expired and denied states). Real in 0.16.0. |
 | ui/learn/ | MAPPED | GuideActivity.java. |
 | ui/projects/ | NOT-YET | Home drawer rows only. Owner: Phase 5. |
 | ui/settings/ | MAPPED | SettingsActivity.java, ModelsProvidersActivity.java, ProvidersActivity.java, AddProviderSheet.java, PermissionsSheet.java, SettingsPalette.java. Their 90 files against our single activity plus sheets is divergence note 2. |
@@ -530,7 +551,7 @@ Non Kotlin parts from feature-map section 2:
 | scripts/ | MAPPED | Repo root build.sh and release.sh habits in app-android, plus shared/lint-gates. |
 | .github/workflows/ | NOT-YET | No CI workflows in the repo. Our gates run locally (cargo test, clippy, fmt, readelf sweep). |
 
-Subtotal: 57 rows. 19 MAPPED, 38 NOT-YET. One of the NOT-YET rows
+Subtotal: 57 rows. 21 MAPPED, 36 NOT-YET. One of the NOT-YET rows
 is a deliberate divergence where the structure will never match
 theirs in shape (editor-tools). The router row counted above is
 MAPPED by job in 0.12.0 and stays a deliberate divergence in
@@ -566,9 +587,9 @@ job, not by name. That numbering difference is divergence note 3.
 Subtotal: 18 rows. 5 MAPPED, 13 NOT-YET.
 
 Part 2 totals: the task asks for modules mapped / not-yet across
-both breakdowns. Section 2.1 has 57 rows (19 mapped, 38 not-yet)
+both breakdowns. Section 2.1 has 57 rows (21 mapped, 36 not-yet)
 and section 2.2 has 18 rows (5 mapped, 13 not-yet). Combined that
-is 75 rows, 24 mapped and 51 not-yet. The two breakdowns overlap
+is 75 rows, 26 mapped and 49 not-yet. The two breakdowns overlap
 in job, so the combined number double counts some jobs (repo-map
 appears in both, for example). That overlap is theirs and the
 architecture plan's, not an error in the mapping.
@@ -639,8 +660,13 @@ doctor also rides Phase 11 for its GitHub check.
 git_status, git_diff, git_commit, git_log, git_show, git_branch,
 git_branch_manage, git_checkout, git_push, git_pull (Phase 6
 tools family; the workspace they act on lands in Phase 5 and 6).
-github_api, github_search, github_file,
-github_create_pull_request (Phase 11). All NOT-YET.
+All NOT-YET. github_api, github_search, and
+github_create_pull_request (Phase 11) stay NOT-YET.
+github_file is PRESENT in 0.16.0 through our own read family
+(github_list_files and github_read_file among the eight GitHub
+read tools registered in the agent loop), which does its read
+job under different names; see the Part 3 count note at the
+top of this ledger.
 
 ### Web (3), owner Phase 6
 

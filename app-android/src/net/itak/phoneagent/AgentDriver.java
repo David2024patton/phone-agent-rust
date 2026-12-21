@@ -168,11 +168,16 @@ final class AgentDriver {
     }
 
     private StepOut runStep(String messagesJson, int maxTokens) {
+        return runStep(messagesJson, maxTokens, null);
+    }
+
+    private StepOut runStep(String messagesJson, int maxTokens,
+                            String toolsJson) {
         final StepOut out = new StepOut();
         final CountDownLatch latch = new CountDownLatch(1);
         final StringBuilder full = new StringBuilder();
         r.stepInFlight = true;
-        r.engine.executeStep(messagesJson, maxTokens,
+        r.engine.executeStep(messagesJson, maxTokens, toolsJson,
             new ChatEngine.StepListener() {
                 @Override public void onPiece(String piece) {
                     if (piece == null) return;
@@ -273,7 +278,12 @@ final class AgentDriver {
         int maxTokens = action.has("max_tokens")
             ? action.optInt("max_tokens", Core.nativeMaxTokens())
             : Core.nativeMaxTokens();
-        StepOut out = runStep(msgs == null ? "[]" : msgs.toString(), maxTokens);
+        // GitHub tool definitions ride model steps only when
+        // this run's user message mentioned GitHub; compaction
+        // steps and reroutes carry none.
+        String toolsJson = r.githubActive ? r.githubToolsJson() : null;
+        StepOut out = runStep(msgs == null ? "[]" : msgs.toString(),
+            maxTokens, toolsJson);
         if (isStopSettled()) {
             // The stop command already settled the session; still
             // hand the report in, per the stop contract, and let

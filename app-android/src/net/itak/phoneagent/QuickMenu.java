@@ -50,9 +50,11 @@ public final class QuickMenu {
         content.addView(divider(act));
 
         content.addView(row(act, R.drawable.ic_github, UiTheme.COLOR_TEXT,
-            "GitHub", null, false,
-            slot(act, box, "GitHub", "Phase 11",
-                "The GitHub connector arrives in Phase 11. This button is its home, and it does nothing until then.")));
+            "GitHub", null, false, v -> {
+                dismiss(box);
+                act.startActivity(new android.content.Intent(act,
+                    GithubActivity.class));
+            }));
         content.addView(switchRow(act, R.drawable.ic_plan,
             "Plan mode", "Applies to Code runs",
             UiSettings.planMode(act), on -> {

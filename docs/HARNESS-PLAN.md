@@ -1142,6 +1142,27 @@ guide carries them as an autopsy report, not as a citation.
   live against the Kilo door, 2026-12-20). Subagent
   delegation (Phase 5 step 6) stays not built; its ledger
   rows stay named.
+- GitHub sign-in pulled to the front (David, 2026-12-20:
+  "We need to make sure we can login with GitHub. That's the
+  whole point of this"). The Phase 11 sign-in stage shipped
+  as 0.16.0, ahead of Phases 6 to 10: the connector contract
+  and the device code flow in core/19-connector-github, the
+  token in the Android Keystore vault, the connector screen
+  with its health check, and the eight read tools registered
+  in the agent loop when a job mentions GitHub (Phase 11
+  steps 1, 2, 3, 5, 6 and the read half of the gate). The
+  OAuth app "AlphaAide" is registered under the AlphaFlux-llc
+  org with Device Flow enabled; its client ID
+  (Ov23li6UbplK4q3TxVWx) is public, ships as the named
+  editable setting github_client_id, and no client secret
+  exists or may be created. Scopes are repo and read:user,
+  with the honesty line on the sign-in screen: GitHub's repo
+  scope covers write at their side, and our fence is that no
+  write tools are built until the approvals stage (Phase 11
+  step 4 stays in its place, behind Phase 7). Disconnect
+  deletes the phone's copy and says plainly that the
+  authorization itself is removed at
+  github.com/settings/applications.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

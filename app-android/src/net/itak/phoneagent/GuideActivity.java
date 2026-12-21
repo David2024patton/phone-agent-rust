@@ -28,7 +28,7 @@ public class GuideActivity extends Activity {
         "Phase 8: Hands. See screen, act verified, background virtual display.",
         "Phase 9: Memory. Remembers what you approve, shown and forgettable.",
         "Phase 10: Skills. Playbooks loaded on demand, one folder each.",
-        "Phase 11: GitHub connector. Read repos, prepare pull requests with approval.",
+        "Phase 11: GitHub connector. Sign-in and read tools are here; writing stays locked until approvals.",
         "Phase 12: Later connectors. Shelf grows one proven door at a time.",
         "Phase 13: Voice in and out. Dictate on device, hear answers spoken aloud.",
         "Phase 14: Cloud brain. Server offload for big jobs, results return.",
@@ -63,7 +63,9 @@ public class GuideActivity extends Activity {
         root.addView(block("Working today",
             "On-device chat with three models sized for your "
                 + "phone. A home screen with your saved chats. "
-                + "The model picker with favourites. Updates that "
+                + "The model picker with favourites. GitHub sign-in "
+                + "with read tools, and writing locked until the "
+                + "approvals stage. Updates that "
                 + "announce themselves. A permissions ladder saved "
                 + "and waiting for tools. Diagnostic pulses you "
                 + "can switch off in Settings."));

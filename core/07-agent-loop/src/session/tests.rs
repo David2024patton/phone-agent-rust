@@ -5,7 +5,7 @@
 //! sequence the shell would see.
 
 use super::*;
-use crate::registry::NO_TOOLS_TEXT;
+use crate::registry::{ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
 use pa_config::ContextCaps;
 use std::collections::VecDeque;
 
@@ -236,6 +236,140 @@ fn loop_tool_calls_feed_back_and_finish_with_groups() {
         ])
     );
     assert_eq!(d["pulses"], serde_json::json!(["agent_run_done"]));
+}
+
+/// A fake real registry: one test tool that echoes the
+/// name and arguments it was called with.
+struct EchoRegistry;
+
+impl ToolRegistry for EchoRegistry {
+    fn lookup(&self, name: &str, arguments: &Value) -> ToolOutcome {
+        let args_text = match arguments {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        ToolOutcome {
+            text: format!("{name} answered with {args_text}"),
+            is_error: false,
+        }
+    }
+}
+
+/// A fake registry whose tool answers with an error, the
+/// way a real family does when its service is not
+/// connected.
+struct NotConnectedRegistry;
+
+impl ToolRegistry for NotConnectedRegistry {
+    fn lookup(&self, _name: &str, _arguments: &Value) -> ToolOutcome {
+        ToolOutcome {
+            text: "GitHub is not connected yet.".to_owned(),
+            is_error: true,
+        }
+    }
+}
+
+#[test]
+fn installed_registry_resolves_calls_with_their_arguments() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "look things up" }]),
+    );
+    s.set_registry(Box::new(EchoRegistry));
+    let mut script = Script::new(vec![
+        tool_outcome(vec![
+            call("c1", "echo", "{\"a\":1}"),
+            call("c2", "echo", "{\"a\":2}"),
+        ]),
+        text_outcome("all done"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["step"], 2);
+    // The outcome text is fed back as the tool messages,
+    // one per call, carrying each call's own arguments.
+    let messages = d["messages"].as_array().unwrap();
+    let tool_messages: Vec<&Value> = messages.iter().filter(|m| m["role"] == "tool").collect();
+    assert_eq!(tool_messages.len(), 2);
+    assert_eq!(tool_messages[0]["content"], "echo answered with {\"a\":1}");
+    assert_eq!(tool_messages[1]["content"], "echo answered with {\"a\":2}");
+    // The tool events are recorded with name, arguments,
+    // and result.
+    assert_eq!(d["tool_events"].as_array().unwrap().len(), 2);
+    assert_eq!(d["tool_events"][0]["name"], "echo");
+    assert_eq!(d["tool_events"][0]["arguments"], "{\"a\":1}");
+    assert_eq!(
+        d["tool_events"][0]["result"],
+        "echo answered with {\"a\":1}"
+    );
+    assert!(trail_text(&d).contains("the tool answered"));
+
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "all done");
+    // Grouping still folds the consecutive same-name
+    // calls into one group of two.
+    assert_eq!(
+        d["groups"],
+        serde_json::json!([{ "name": "echo", "count": 2 }])
+    );
+}
+
+#[test]
+fn installed_registry_error_is_a_real_answer_not_the_no_tools_text() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "check github" }]),
+    );
+    s.set_registry(Box::new(NotConnectedRegistry));
+    let mut script = Script::new(vec![tool_outcome(vec![call(
+        "c1",
+        "github_list_repos",
+        "{}",
+    )])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    // The tool's own error text is what the model reads.
+    let messages = d["messages"].as_array().unwrap();
+    let tool_message = messages
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .expect("tool message");
+    assert_eq!(tool_message["content"], "GitHub is not connected yet.");
+    assert_eq!(
+        d["tool_events"][0]["result"],
+        "GitHub is not connected yet."
+    );
+    // The trail says the tool returned an error; it does
+    // not claim no tool is connected.
+    let trail = trail_text(&d);
+    assert!(trail.contains("the tool returned an error"), "{trail}");
+    assert!(!trail.contains("no tool is connected"), "{trail}");
+}
+
+#[test]
+fn default_registry_still_answers_no_tools_text() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "look things up" }]),
+    );
+    // No registry installed: the empty default answers.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let messages = d["messages"].as_array().unwrap();
+    let tool_message = messages
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .expect("tool message");
+    assert_eq!(tool_message["content"], NO_TOOLS_TEXT);
+    assert_eq!(d["tool_events"][0]["result"], NO_TOOLS_TEXT);
 }
 
 #[test]

@@ -379,6 +379,7 @@ dependencies = [
  "pa-agent-loop",
  "pa-cloud-brain",
  "pa-config",
+ "pa-connector-github",
  "pa-diagnostics",
  "pa-downloader",
  "pa-inference",
@@ -406,6 +407,14 @@ dependencies = [
 
 [[package]]
 name = "pa-config"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-connector-github"
 version = "0.1.0"
 dependencies = [
  "serde",

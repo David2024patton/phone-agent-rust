@@ -12,8 +12,10 @@
 //! consecutive tool calls for the chat view, and keeps
 //! plan steps with proof states (open, claimed hollow,
 //! proven). Every limit comes from `pa_config::Settings`.
-//! Tools land in Phase 6; until then the registry is the
-//! honest empty one.
+//! A real tool family registers through the `ToolRegistry`
+//! trait and is installed with `AgentSession::set_registry`;
+//! with nothing installed the registry is the honest empty
+//! one.
 
 pub mod assembly;
 pub mod classify;

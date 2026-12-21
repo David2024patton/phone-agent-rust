@@ -323,9 +323,9 @@ public class SettingsActivity extends Activity {
             "Connect your ChatGPT account",
             () -> SlotActivity.open(this, "Connected accounts",
                 "Phase 12",
-                "Accounts connect one connector at a time, starting "
-                    + "with GitHub in Phase 11 and the rest in "
-                    + "Phase 12. Nothing is connected yet.")));
+                "Accounts connect one connector at a time. GitHub "
+                    + "sign-in is here, under Integrations below; "
+                    + "the rest arrive in Phase 12.")));
         ai.rows.add(new RowData(R.drawable.ic_chip,
             "Local models",
             "Choose and manage models that run on your phone",
@@ -407,11 +407,10 @@ public class SettingsActivity extends Activity {
                     + "so this row is a slot until one does.")));
         integrations.rows.add(new RowData(R.drawable.ic_github,
             "GitHub",
-            "Sign in, import repositories and publish changes",
-            () -> SlotActivity.open(this, "GitHub", "Phase 11",
-                "The GitHub connector arrives in Phase 11: sign "
-                    + "in, read repositories, and prepare changes "
-                    + "that only publish with your approval.")));
+            "Sign-in and read tools are here. Writing stays "
+                + "locked until approvals.",
+            () -> startActivity(new Intent(this,
+                GithubActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_plane,
             "Telegram",
             "Continue chats and edit projects from your paired bot",

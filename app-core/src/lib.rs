@@ -32,6 +32,11 @@
 //!   and its `Core` JNI exports.
 //! - `pals_jni` holds the Pals `Core` JNI exports; the Pal
 //!   logic and built-in data live in pa-pals.
+//! - `github_jni` holds the GitHub connector `Core` JNI
+//!   exports, the ureq `Http` transport the connector runs
+//!   over, and the composite tool registry that routes
+//!   GitHub tool names to pa-connector-github during an
+//!   agent run.
 
 mod agent_jni;
 mod bridge_jni;
@@ -39,6 +44,7 @@ mod catalog_jni;
 mod chooser;
 mod core_jni;
 mod download_jni;
+mod github_jni;
 mod json_help;
 mod pals_jni;
 mod poster;

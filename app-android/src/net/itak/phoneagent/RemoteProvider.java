@@ -186,7 +186,7 @@ public class RemoteProvider implements Provider {
     @Override
     public void generate(final List<String[]> messages,
                          final GenListener l) {
-        generate(messagesJson(messages), Core.nativeMaxTokens(), l);
+        generate(messagesJson(messages), Core.nativeMaxTokens(), null, l);
     }
 
     /**
@@ -205,7 +205,21 @@ public class RemoteProvider implements Provider {
     public void generateRaw(final String messagesJson,
                             final int maxTokens, final GenListener l) {
         generate(messagesJson == null ? "[]" : messagesJson,
-            maxTokens, l);
+            maxTokens, null, l);
+    }
+
+    /**
+     * generateRaw with tool definitions: a non-empty toolsJson
+     * (a JSON array of tool definitions) is added as the
+     * request body's top-level tools array, the same field the
+     * core's build_body_with_tools writes. Everything else is
+     * generateRaw exactly.
+     */
+    public void generateRaw(final String messagesJson,
+                            final int maxTokens, final String toolsJson,
+                            final GenListener l) {
+        generate(messagesJson == null ? "[]" : messagesJson,
+            maxTokens, toolsJson, l);
     }
 
     /**
@@ -215,7 +229,8 @@ public class RemoteProvider implements Provider {
      * and settles the listener exactly once.
      */
     private void generate(final String messagesJson,
-                          final int maxTokens, final GenListener l) {
+                          final int maxTokens, final String toolsJson,
+                          final GenListener l) {
         new Thread(() -> {
             String key = null;
             boolean done = false;
@@ -235,6 +250,18 @@ public class RemoteProvider implements Provider {
                 key = KeyVault.get(appCtx, rec.id);
                 String body = Core.nativeProviderBuildRequestJson(
                     messagesJson, modelId, maxTokens);
+                if (toolsJson != null && !toolsJson.isEmpty()
+                        && body != null && !body.isEmpty()) {
+                    try {
+                        JSONObject bodyObj = new JSONObject(body);
+                        bodyObj.put("tools", new JSONArray(toolsJson));
+                        body = bodyObj.toString();
+                    } catch (Exception e) {
+                        Core.nativeDiag("remote generate: tools not "
+                            + "carried, the request body or the tool "
+                            + "definitions did not parse");
+                    }
+                }
                 HttpURLConnection conn =
                     open("chat/completions", key);
                 inFlight = conn;

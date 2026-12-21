@@ -84,6 +84,14 @@ public class AgentRunner {
     JSONArray lastMessages = new JSONArray();
     int compactionAttempts = 0;
 
+    /** True when this run's user message mentions GitHub: the
+     *  begin JSON then carries the GitHub family and token, and
+     *  the driver offers the GitHub tool definitions on its
+     *  model steps. Set in buildBeginJson from lastUserText. */
+    volatile boolean githubActive = false;
+    private String githubToolsCache = null;
+    private boolean githubToolsTried = false;
+
     volatile boolean active = false;
     volatile boolean ended = false;
     volatile String state = STATE_RUNNING;
@@ -263,7 +271,39 @@ public class AgentRunner {
                 + (eff == null ? "No model" : eff.title);
             o.put("environment", env);
             o.put("skills_index", "");
-            o.put("tool_families", new JSONArray());
+            githubActive = lastUserText != null
+                && lastUserText.toLowerCase(Locale.US).contains("github");
+            githubToolsCache = null;
+            githubToolsTried = false;
+            if (githubActive) {
+                o.put("github_tools", true);
+                // The token rides the begin JSON to the core
+                // only; it is never logged and never shown.
+                String ghToken = KeyVault.get(ctx,
+                    GithubActivity.TOKEN_RECORD);
+                if (ghToken != null && !ghToken.isEmpty()) {
+                    o.put("github_token", ghToken);
+                }
+                JSONArray families = new JSONArray();
+                JSONObject fam = new JSONObject();
+                fam.put("name", "github");
+                long estimate = githubFamilyEstimate();
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    // The config JSON carries no estimate in
+                    // this build: charge 0 rather than invent
+                    // a number, and say so in the diagnostics.
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: github family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+                o.put("tool_families", families);
+            } else {
+                o.put("tool_families", new JSONArray());
+            }
             o.put("memory_recall_tokens", 0);
             o.put("perception_tokens", 0);
             o.put("brain_class", brainClassFor(eff));
@@ -274,6 +314,48 @@ public class AgentRunner {
             Core.nativeDiag("agent run: begin JSON build failed: " + e);
             return "{}";
         }
+    }
+
+    /** The GitHub family token estimate from the agent config
+     *  JSON, or -1 when the config carries no such value. */
+    private long githubFamilyEstimate() {
+        try {
+            String json = Core.nativeAgentConfigJson();
+            if (json == null || json.isEmpty()) return -1;
+            JSONObject cfg = new JSONObject(json);
+            if (!cfg.has("github_family_token_estimate")) return -1;
+            return cfg.optLong("github_family_token_estimate", -1);
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: github family estimate read "
+                + "failed: " + t.getClass().getSimpleName());
+            return -1;
+        }
+    }
+
+    /**
+     * The GitHub tool definitions JSON for this run, fetched
+     * once from the core and cached, or null when this run does
+     * not mention GitHub or the core returns nothing usable.
+     * Only the driver calls this, for remote model steps.
+     */
+    String githubToolsJson() {
+        if (!githubActive) return null;
+        if (githubToolsTried) return githubToolsCache;
+        githubToolsTried = true;
+        try {
+            String json = Core.nativeGithubToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                githubToolsCache = json;
+            } else {
+                Core.nativeDiag("agent run: github tools JSON empty, "
+                    + "offering no GitHub tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: github tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return githubToolsCache;
     }
 
     /** "local" for a local entry, "free" for a remote entry on a

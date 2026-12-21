@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## 0.16.0 (build 24) - 2026-12-20
+- GitHub sign-in, pulled to the front of the line by David's
+  order ("login with GitHub, that's the whole point"). The
+  GitHub button (chat header, home header, quick menu, and
+  Settings under Integrations) now opens a real connector
+  screen instead of a labeled slot.
+- Sign-in is GitHub's device code flow, the same one the
+  GitHub CLI uses: the app shows a short code, you enter it
+  at github.com/login/device and approve, and the app picks
+  up the sign-in on its own. No secret lives in the app,
+  only the public client ID of the registered AlphaAide
+  OAuth app (owned by the AlphaFlux-llc org, Device Flow
+  enabled), carried as the named editable setting
+  github_client_id. The token is stored only in the Android
+  Keystore vault.
+- Scopes are repo and read:user. The sign-in screen says
+  plainly that GitHub grants one repo scope covering reading
+  and writing, that this app builds no writing tools, and
+  that writing stays locked until the approvals stage. The
+  fence is our code, never a claim about the token.
+- The connector screen shows the connected account, the
+  scopes granted, and a health check (GitHub's /user) with
+  its time. Disconnect deletes the copy on the phone and
+  says plainly that the authorization itself is removed at
+  github.com/settings/applications.
+- Eight read tools are registered in the agent loop as the
+  GitHub family (list repos, list and read files, list and
+  read issues, list and read pull requests, workflow runs).
+  Their schemas load only when a job mentions GitHub; when
+  GitHub is not connected they answer with that plain fact,
+  fed back to the model. There are no write tools of any
+  kind in this build.
+- Not yet device-verified: the first full sign-in on
+  David's phone, completed with his own GitHub approval, is
+  the remaining proof. The code request and the polling
+  states are proven live (from this build machine and from
+  the emulator running this build); the approval step needs
+  a human and was not attempted by the build.
+
 ## 0.15.0 (build 23) - 2026-12-20
 - Phase 5: the agent loop. A Code chat is now an agent run:
   the model can take several steps in one turn, and the run

@@ -19,6 +19,7 @@ members = [
   "core/16-cloud-brain",
   "core/17-local-api",
   "core/18-provider-router",
+  "core/19-connector-github",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

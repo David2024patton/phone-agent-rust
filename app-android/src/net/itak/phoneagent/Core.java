@@ -148,6 +148,18 @@ public final class Core {
      *  was serving), one model's facts JSON, search hits JSON,
      *  and a cost estimate. All catalog logic lives in Rust;
      *  the Java side only moves strings across this seam. */
+    /** GitHub connector (see GithubActivity and
+     *  GithubSignInSheet): Device Flow sign-in, a health check
+     *  for a stored token, and the read tool definitions the
+     *  agent loop offers when a run mentions GitHub. All GitHub
+     *  HTTP and OAuth logic lives in Rust; the Java side only
+     *  moves strings across this seam. Tokens cross this seam
+     *  only into KeyVault or into the agent begin JSON, and are
+     *  never logged and never shown. */
+    public static native String nativeGithubRequestCode();
+    public static native String nativeGithubPoll(String deviceCode);
+    public static native String nativeGithubHealth(String token);
+    public static native String nativeGithubToolsJson();
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

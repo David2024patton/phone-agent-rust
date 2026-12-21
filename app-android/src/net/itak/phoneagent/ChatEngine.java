@@ -479,6 +479,23 @@ public class ChatEngine {
     public void executeStep(final String messagesJson,
                             final int maxTokens,
                             final StepListener l) {
+        executeStep(messagesJson, maxTokens, null, l);
+    }
+
+    /**
+     * executeStep with tool definitions: a non-empty toolsJson
+     * (a JSON array of tool definitions) is offered to a remote
+     * provider, whose request builder path carries a top-level
+     * tools array. A local provider cannot carry tool
+     * definitions at all: its engine takes one prompt and
+     * produces text only, so the tools are dropped there with a
+     * diagnostic line saying why, and the step runs as a plain
+     * generate. That is a named gap, not a silent one.
+     */
+    public void executeStep(final String messagesJson,
+                            final int maxTokens,
+                            final String toolsJson,
+                            final StepListener l) {
         if (busy) {
             Core.nativeDiag("step refused: engine already busy");
             safeStepDone(l, false, "", "", "", 0);
@@ -541,8 +558,14 @@ public class ChatEngine {
             };
             if (remote) {
                 ((RemoteProvider) p).generateRaw(messagesJson, maxTokens,
-                    genListener);
+                    toolsJson, genListener);
             } else {
+                if (toolsJson != null && !toolsJson.isEmpty()) {
+                    Core.nativeDiag("step tools not carried: the "
+                        + "local provider takes one prompt and "
+                        + "produces text only, so tool definitions "
+                        + "cannot be offered on this path");
+                }
                 ((LocalProvider) p).generateRaw(messagesJson, maxTokens,
                     genListener);
             }

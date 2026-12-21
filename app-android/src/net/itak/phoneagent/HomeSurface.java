@@ -251,8 +251,7 @@ public final class HomeSurface {
             SlotActivity.open(act, "Chat files", "Phase 5",
                 "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
         bar.addView(headerButton(act, R.drawable.ic_github, v ->
-            SlotActivity.open(act, "GitHub", "Phase 11",
-                "The GitHub connector arrives in Phase 11. This button is its home, and it does nothing until then.")));
+            act.startActivity(new Intent(act, GithubActivity.class))));
         bar.addView(headerButton(act, R.drawable.ic_dots_v,
             v -> host.onOpenOverflow()));
         return bar;
