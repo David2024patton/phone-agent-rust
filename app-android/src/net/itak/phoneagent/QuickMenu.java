@@ -11,7 +11,8 @@ import android.widget.TextView;
 /**
  * The header overflow menu, as a floating card anchored top-right
  * under the header (drift 07 entry E1): quick-open entries for
- * later phases, live rows for thinking, permission, find in chat,
+ * later phases, live connection rows for the signed-in forges
+ * (ForgeConnections), live rows for thinking, permission, find in chat,
  * the plan mode and dual planning switches (stored in
  * UiSettings), and the real Context & limits sheet. Slot rows dismiss the menu
  * first, then open their placeholder screen; live rows hand back
@@ -49,12 +50,26 @@ public final class QuickMenu {
 
         content.addView(divider(act));
 
-        content.addView(row(act, R.drawable.ic_logo_github, UiTheme.COLOR_TEXT,
-            "GitHub", null, false, v -> {
-                dismiss(box);
-                act.startActivity(new android.content.Intent(act,
-                    GithubActivity.class));
-            }));
+        // Live connection rows take the old static GitHub
+        // row's spot: one row per signed-in forge, carrying
+        // that forge's logo and the account signed in on
+        // it, read from stored state at open time (never a
+        // network call). With nothing signed in, a single
+        // Sign in row opens the sign-in list instead.
+        java.util.List<ForgeConnections.Link> links =
+            ForgeConnections.signedIn(act);
+        if (links.isEmpty()) {
+            content.addView(row(act, R.drawable.ic_person,
+                UiTheme.COLOR_TEXT, "Sign in", null, true, v -> {
+                    dismiss(box);
+                    act.startActivity(new android.content.Intent(act,
+                        SignInListActivity.class));
+                }));
+        } else {
+            for (final ForgeConnections.Link link : links) {
+                content.addView(connectionRow(act, link, box));
+            }
+        }
         content.addView(switchRow(act, R.drawable.ic_plan,
             "Plan mode", "Applies to Code runs",
             UiSettings.planMode(act), on -> {
@@ -192,6 +207,50 @@ public final class QuickMenu {
         row.addView(toggle);
         row.setOnClickListener(v -> toggle.setChecked(
             !toggle.isChecked()));
+        return row;
+    }
+
+    /**
+     * A connection row: the forge's logo, the signed-in
+     * account as the main line, and the forge name under
+     * it. When no account label is stored for the forge,
+     * the forge name alone is the main line; an account
+     * is never guessed. Tapping opens that forge's own
+     * screen.
+     */
+    private static View connectionRow(final Activity act,
+                                      final ForgeConnections.Link link,
+                                      final Dialog[] box) {
+        LinearLayout row = rowLayout(act);
+        android.widget.ImageView icon = UiTheme.iconView(act,
+            link.iconRes, UiTheme.ICON_GLYPH, UiTheme.COLOR_TEXT);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+            UiTheme.dp(act, UiTheme.ICON_GLYPH),
+            UiTheme.dp(act, UiTheme.ICON_GLYPH));
+        ilp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
+        icon.setLayoutParams(ilp);
+        row.addView(icon);
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        boolean hasLogin = !link.login.isEmpty();
+        TextView t = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        t.setText(hasLogin ? link.login : link.forgeName);
+        col.addView(t);
+        if (hasLogin) {
+            TextView sub = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            sub.setText(link.forgeName);
+            col.addView(sub);
+        }
+        row.addView(col);
+        row.setOnClickListener(v -> {
+            dismiss(box);
+            act.startActivity(new android.content.Intent(act,
+                link.target));
+        });
         return row;
     }
 

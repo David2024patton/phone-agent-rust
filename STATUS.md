@@ -1,5 +1,19 @@
 # STATUS
 
+2026-12-21 (0.27.0): the QuickMenu's static GitHub row
+is now live connection rows built by ForgeConnections:
+one row per signed-in forge with its real logo and the
+stored account label, or a single Sign in row when
+nothing is signed in. Labels were already captured at
+sign-in and on health checks into each forge's own
+preferences; this release adds the reader, not new
+plumbing. No per-chat repo attachment exists anywhere
+in the app, so the second line carries the forge name
+and no repo line was invented. Emulator proof in
+app-captures 166 (signed out) and 167 (seeded fake
+GitHub state, disclosed in DRIFT-0.27.0.md, seed
+removed after). Details in docs/DRIFT-0.27.0.md.
+
 2026-12-21 (0.26.0): two fixes from David's phone
 screenshots that morning. The six forge rows in the
 sign-in list (and the Settings Integrations rows, the

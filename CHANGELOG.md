@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0.27.0 (build 35) - 2026-12-21
+- The right-hand task menu now shows who you are
+  signed in as. The plain GitHub row is replaced by
+  one row per signed-in forge, with that forge's own
+  logo and your account name on it, read from the
+  sign-in already stored on the phone. Tapping a row
+  opens that forge's screen. When nothing is signed
+  in, the row reads Sign in and opens the sign-in
+  list. The menu never waits on the network to tell
+  you this; it reads what the sign-in saved.
+
 ## 0.26.0 (build 34) - 2026-12-21
 - The sign-in list now shows the real logos. GitHub,
   GitLab, Forgejo, Bitbucket, Azure DevOps, and
