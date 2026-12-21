@@ -13,11 +13,11 @@ use crate::contract::{SessionEvent, SessionState};
 use crate::host::ProbeFacts;
 
 const LINE_OFF: &str = "Background work on a second screen is turned off in settings.";
-const LINE_NO_SHIZUKU: &str = "Shizuku is not installed, so there is no second screen yet. Shizuku is the helper that lets AlphaAide work on a screen of its own.";
+const LINE_NO_SHIZUKU: &str = "Shizuku is not installed, so there is no second screen yet. Shizuku is the helper that lets Alpha83 work on a screen of its own.";
 const LINE_STOPPED_PLAIN: &str =
     "Shizuku is installed but not running. Start it to bring the second screen back.";
 const LINE_STOPPED_REBOOT: &str = "The phone has restarted since Shizuku was last set up, and Shizuku does not survive a restart. Start Shizuku again (the re-pairing step) to bring the second screen back.";
-const LINE_NEEDS_PERMISSION: &str = "Shizuku is running. AlphaAide needs your go-ahead in Shizuku before it can use the second screen.";
+const LINE_NEEDS_PERMISSION: &str = "Shizuku is running. Alpha83 needs your go-ahead in Shizuku before it can use the second screen.";
 const LINE_READY: &str =
     "The second screen is ready. A long job can run there while you keep this screen.";
 const LINE_ACTIVE: &str =

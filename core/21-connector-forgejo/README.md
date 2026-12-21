@@ -1,6 +1,6 @@
 # 21-connector-forgejo
 
-Forgejo, Gitea, and Codeberg connector for AlphaAide: the
+Forgejo, Gitea, and Codeberg connector for Alpha83: the
 connector contract, the OAuth authorization code flow with
 PKCE, the personal token door, and the read-only tools.
 

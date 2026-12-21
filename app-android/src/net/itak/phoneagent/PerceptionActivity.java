@@ -55,10 +55,10 @@ public class PerceptionActivity extends Activity {
     public static final String TITLE = "Eyes and screen reading";
 
     public static final String STATUS_OFF_LINE =
-        "AlphaAide cannot read the screen yet. Android keeps "
+        "Alpha83 cannot read the screen yet. Android keeps "
             + "this switch in the phone's accessibility settings.";
     public static final String STATUS_ON_LINE =
-        "The eyes are on. AlphaAide can read the screen as a "
+        "The eyes are on. Alpha83 can read the screen as a "
             + "short summary; blocked apps are always masked.";
 
     public static final String MASTER_TITLE = "Screen reading";
@@ -67,10 +67,10 @@ public class PerceptionActivity extends Activity {
             + "family off here.";
 
     public static final String GRANT_HELD_LINE =
-        "AlphaAide can see other apps' screens right now, "
+        "Alpha83 can see other apps' screens right now, "
             + "while the screen grant is held.";
     public static final String GRANT_NONE_LINE =
-        "AlphaAide cannot see other apps' screens. Seeing "
+        "Alpha83 cannot see other apps' screens. Seeing "
             + "another app needs a screen grant from Android.";
     public static final String GRANT_NOTE =
         "Screenshots always ask first, at every permission "
@@ -320,7 +320,7 @@ public class PerceptionActivity extends Activity {
         card.addView(line);
 
         Button grant = UiTheme.secondaryButton(this,
-            "Let AlphaAide see other apps' screens");
+            "Let Alpha83 see other apps' screens");
         grant.setOnClickListener(v -> {
             Core.nativeDiag("perception settings: screen grant requested");
             try {

@@ -52,7 +52,7 @@ public class VoiceActivity extends Activity {
         + " road: the phone refuses it rather than guessing.";
 
     public static final String SAMPLE_LINE =
-        "This is AlphaAide speaking. Your replies can be read"
+        "This is Alpha83 speaking. Your replies can be read"
         + " aloud, right on this phone.";
 
     /** The speech speeds the speed row cycles through. */

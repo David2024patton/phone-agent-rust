@@ -50,11 +50,11 @@ public class GuideActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root);
 
-        root.addView(BackBar.build(this, "Learn AlphaAide",
+        root.addView(BackBar.build(this, "Learn Alpha83",
             UiTheme.COLOR_TEXT));
 
-        root.addView(block("What AlphaAide is",
-            "AlphaAide is an aide that lives on your phone. The "
+        root.addView(block("What Alpha83 is",
+            "Alpha83 is an aide that lives on your phone. The "
                 + "model runs on the device, and chats are saved "
                 + "on the device. It is built to do real work for "
                 + "you, one proven step at a time, without sending "

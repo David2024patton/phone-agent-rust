@@ -19,7 +19,7 @@ public class UpdateReceiver extends BroadcastReceiver {
                 context.startActivity(confirm);
             }
         } else if (status == PackageInstaller.STATUS_SUCCESS) {
-            Toast.makeText(context, "AlphaAide updated", Toast.LENGTH_LONG).show();
+            Toast.makeText(context, "Alpha83 updated", Toast.LENGTH_LONG).show();
         } else {
             Toast.makeText(context, "Update install: " + msg, Toast.LENGTH_LONG).show();
         }

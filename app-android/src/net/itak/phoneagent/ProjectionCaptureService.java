@@ -166,8 +166,8 @@ public class ProjectionCaptureService extends Service {
         }
         Notification notification = new Notification.Builder(this,
                 CHANNEL_ID)
-            .setContentTitle("AlphaAide")
-            .setContentText("AlphaAide can see other apps' screens "
+            .setContentTitle("Alpha83")
+            .setContentText("Alpha83 can see other apps' screens "
                 + "while you allow it. Stop it from the Eyes and "
                 + "screen reading screen.")
             .setSmallIcon(android.R.drawable.ic_menu_view)

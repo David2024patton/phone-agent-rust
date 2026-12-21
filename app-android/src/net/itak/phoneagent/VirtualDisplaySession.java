@@ -36,7 +36,7 @@ import java.nio.ByteBuffer;
 public final class VirtualDisplaySession {
 
     /** The display name shown by the system. */
-    private static final String DISPLAY_NAME = "AlphaAide capsule";
+    private static final String DISPLAY_NAME = "Alpha83 capsule";
 
     private static VirtualDisplay display;
     private static ImageReader reader;

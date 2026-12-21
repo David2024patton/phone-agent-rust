@@ -1,6 +1,6 @@
 # 23-connector-azuredevops
 
-Azure DevOps connector for AlphaAide: the connector contract,
+Azure DevOps connector for Alpha83: the connector contract,
 the personal access token door, and the read-only Azure DevOps
 tools.
 

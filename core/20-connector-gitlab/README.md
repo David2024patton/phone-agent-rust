@@ -1,6 +1,6 @@
 # 20-connector-gitlab
 
-GitLab connector for AlphaAide: the connector contract, the
+GitLab connector for Alpha83: the connector contract, the
 OAuth device flow client logic, and the read-only GitLab tools.
 
 This crate does no network work itself. Callers pass in an

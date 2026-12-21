@@ -1,5 +1,27 @@
 # STATUS
 
+2026-12-21 (0.31.0): brand-only rename, AlphaAide
+to Alpha83, David's coinage (Alpha plus his birth
+year). Inventory method: grep for AlphaAide and
+ALPHAAIDE across the repo, every hit sorted into
+changed, plumbing left alone, and fence items
+listed in docs/DRIFT-0.31.0.md. Changed is the
+user-visible brand only: launcher label, speaker
+label, settings and About, guide, sign-in and
+connector screens, notifications, and the standing
+identity core. The identity core change is the name
+only: the core went from 435 to 433 chars, the token
+estimate is unchanged at 109, and the assembled
+identity is 189 of the 400 cap (was 190; the two
+fewer chars cross one rounding step of the assembly
+estimate, recorded in docs/DRIFT-0.31.0.md). The store
+upgrade chain is extended so installs holding
+either earlier default core receive the Alpha83
+core, while user-edited cores are untouched.
+Plumbing left alone on purpose: package name,
+signing key, update feed address, saved sign-ins
+and keys, and the alphaaide://oauth scheme.
+
 2026-12-21 (0.30.0): the vector twin hero, at
 David's order ("Build the vector twin"). The hero
 no longer draws his flat logo picture; it renders

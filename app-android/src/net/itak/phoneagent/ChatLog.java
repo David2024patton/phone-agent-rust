@@ -34,7 +34,7 @@ import java.util.Locale;
  */
 public class ChatLog {
 
-    private static final String ASSISTANT_LABEL = "AlphaAide";
+    private static final String ASSISTANT_LABEL = "Alpha83";
     private static final int PILL_ICON_DP = 16;
     private static final int PILL_PAD_H_DP = 10;
     private static final int PILL_PAD_V_DP = 4;

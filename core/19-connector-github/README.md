@@ -1,6 +1,6 @@
 # 19-connector-github
 
-GitHub connector for AlphaAide: the connector contract, the
+GitHub connector for Alpha83: the connector contract, the
 OAuth device flow client logic, the read-only GitHub tools,
 and the GitHub write tools behind approvals.
 

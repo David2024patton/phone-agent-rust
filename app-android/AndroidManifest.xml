@@ -74,7 +74,7 @@
          password encrypted export is the move path. -->
     <application
         android:name=".App"
-        android:label="AlphaAide"
+        android:label="Alpha83"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:largeHeap="true"
@@ -88,7 +88,7 @@
             android:foregroundServiceType="dataSync" />
         <service
             android:name=".PerceptionService"
-            android:label="AlphaAide eyes"
+            android:label="Alpha83 eyes"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="false">
             <intent-filter>

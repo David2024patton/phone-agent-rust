@@ -402,8 +402,8 @@ public class HandsActivity extends Activity {
             ? "Shizuku is running."
             : "Shizuku is not running."));
         card.addView(lineView(granted
-            ? "AlphaAide has Shizuku permission."
-            : "AlphaAide does not have Shizuku permission yet."));
+            ? "Alpha83 has Shizuku permission."
+            : "Alpha83 does not have Shizuku permission yet."));
 
         Button open = UiTheme.secondaryButton(this, "Open the capsule");
         open.setLayoutParams(withGap());

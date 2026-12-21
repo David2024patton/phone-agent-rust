@@ -138,7 +138,7 @@ public final class HandsControl {
             ? new Notification.Builder(ctx, CHANNEL_ID)
             : new Notification.Builder(ctx);
         builder.setSmallIcon(R.drawable.ic_hands_stop)
-            .setContentTitle("AlphaAide is using its hands")
+            .setContentTitle("Alpha83 is using its hands")
             .setContentText("Working on the phone. Tap Stop to "
                 + "halt the hands at once.")
             .setOngoing(true)

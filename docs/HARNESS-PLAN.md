@@ -1650,6 +1650,23 @@ guide carries them as an autopsy report, not as a citation.
   honestly. Nothing in 0.11.0 is device-verified yet;
   David's phone is the first on-device check. Full record:
   docs/DRIFT-0.11.0.md.
+- **The name is Alpha83** (David's coinage, decided
+  2026-12-21): Alpha plus his birth year, 83. This
+  supersedes the AlphaAide name settled 2026-12-20.
+  David directed dropping the Alpha prefix, then
+  supplied Nova and AlphaNova himself; both were
+  killed by the sweep, and he then coined Alpha83.
+  The 27-name sweep verdict for Alpha83 was MUDDY on
+  exactly two doors David does not need:
+  github.com/alpha83 is a dormant stranger's account,
+  and alpha83.com has been registered since about
+  2015 with no for-sale sign. There is no store app,
+  no company, and no AI or software product on the
+  name. The rename is brand only: package name,
+  signing key, update feed, KeyVault record names,
+  and the alphaaide://oauth scheme are unchanged.
+  A formal USPTO trademark search is still owed
+  before any public launch.
 
 ### Open (David's calls, with the trade in one line each)
 

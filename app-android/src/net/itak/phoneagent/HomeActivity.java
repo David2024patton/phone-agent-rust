@@ -384,7 +384,7 @@ public class HomeActivity extends Activity {
         mark.setLayoutParams(new LinearLayout.LayoutParams(s, s));
         header.addView(mark);
         TextView name = UiTheme.text(this, UiTheme.TEXT_TITLE, UiTheme.COLOR_TEXT, true);
-        name.setText("AlphaAide");
+        name.setText("Alpha83");
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         nlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);

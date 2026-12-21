@@ -113,8 +113,8 @@ public class VoiceSessionService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, CHANNEL_ID)
             : new Notification.Builder(this);
-        return b.setContentTitle("AlphaAide")
-            .setContentText("AlphaAide is listening or speaking. "
+        return b.setContentTitle("Alpha83")
+            .setContentText("Alpha83 is listening or speaking. "
                 + "It stops when this exchange ends.")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)

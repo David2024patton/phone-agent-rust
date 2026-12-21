@@ -1,6 +1,6 @@
 # 22-connector-bitbucket
 
-Bitbucket connector for AlphaAide: the connector contract, the
+Bitbucket connector for Alpha83: the connector contract, the
 API token sign-in shape, and the read-only Bitbucket tools.
 
 This crate does no network work itself. Callers pass in an

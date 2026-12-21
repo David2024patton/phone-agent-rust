@@ -158,7 +158,7 @@ public class DownloadService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, channelId)
             : new Notification.Builder(this);
-        return b.setContentTitle("AlphaAide")
+        return b.setContentTitle("Alpha83")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)

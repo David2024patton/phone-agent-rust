@@ -241,7 +241,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabRequestCode<'lo
         let json = serde_json::json!({
             "ok": false,
             "no_client_id": true,
-            "error": "GitLab sign-in is still being set up: the AlphaAide app registration at GitLab is not finished yet, so there is no client ID to sign in with.",
+            "error": "GitLab sign-in is still being set up: the Alpha83 app registration at GitLab is not finished yet, so there is no client ID to sign in with.",
         })
         .to_string();
         return string_to_jstring(&mut env, &json);

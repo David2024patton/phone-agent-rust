@@ -1757,11 +1757,11 @@ fn chat_only_loads_zero_tool_schemas() {
 }
 
 #[test]
-fn default_identity_core_loads_190_tokens_with_no_identity_refusal() {
+fn default_identity_core_loads_189_tokens_with_no_identity_refusal() {
     // A begin with no identity of its own charges the
     // settings identity core with the armor line stapled
-    // on: 435 chars of core plus one newline plus the
-    // armor line estimates to 190 tokens, under the local
+    // on: 433 chars of core plus one newline plus the
+    // armor line estimates to 189 tokens, under the local
     // identity cap, so no refusal names the identity part.
     let st = Settings::default();
     let mut v: Value = serde_json::from_str(&begin_json(
@@ -1781,7 +1781,7 @@ fn default_identity_core_loads_190_tokens_with_no_identity_refusal() {
         .iter()
         .find(|p| p["name"] == "identity")
         .expect("identity part in the assembly record");
-    assert_eq!(identity["loaded"], 190);
+    assert_eq!(identity["loaded"], 189);
     let refusals = assembly["refusals"].as_array().unwrap();
     assert!(
         refusals

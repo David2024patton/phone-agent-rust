@@ -201,7 +201,7 @@ public class SettingsActivity extends Activity {
 
         TextView headline = UiTheme.text(this, 24f,
             SettingsPalette.COLOR_TEXT, true);
-        headline.setText("Learn AlphaAide");
+        headline.setText("Learn Alpha83");
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -635,7 +635,7 @@ public class SettingsActivity extends Activity {
                 .getPackageInfo(getPackageName(), 0);
             if (info.versionName != null
                     && !info.versionName.isEmpty()) {
-                version = " This build is AlphaAide "
+                version = " This build is Alpha83 "
                     + info.versionName + ".";
             }
         } catch (Exception ignored) {}
@@ -779,7 +779,7 @@ public class SettingsActivity extends Activity {
             @Override public void onUpToDate() {
                 Core.nativeDiag("update check: up to date");
                 Toast.makeText(SettingsActivity.this,
-                    "AlphaAide is up to date",
+                    "Alpha83 is up to date",
                     Toast.LENGTH_SHORT).show();
             }
             @Override public void onUpdateReady(File apk,
@@ -795,7 +795,7 @@ public class SettingsActivity extends Activity {
                 if (!available) {
                     Core.nativeDiag("update check: up to date");
                     Toast.makeText(SettingsActivity.this,
-                        "AlphaAide is up to date",
+                        "Alpha83 is up to date",
                         Toast.LENGTH_SHORT).show();
                     return;
                 }

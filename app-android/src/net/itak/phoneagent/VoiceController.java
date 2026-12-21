@@ -124,7 +124,7 @@ public final class VoiceController {
         } else {
             showNote("The microphone permission was not given, so"
                 + " dictation cannot run. You can allow it in your"
-                + " phone's settings, under Apps, AlphaAide,"
+                + " phone's settings, under Apps, Alpha83,"
                 + " Permissions.");
         }
         return true;

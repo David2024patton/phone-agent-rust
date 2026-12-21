@@ -2,7 +2,7 @@
 
 ## What it connects
 
-AlphaAide to the user's Bitbucket Cloud account, through the
+Alpha83 to the user's Bitbucket Cloud account, through the
 Bitbucket 2.0 API at `https://api.bitbucket.org/2.0`. The
 connector crate is `core/22-connector-bitbucket`
 (`pa-connector-bitbucket`). It does no network work itself:

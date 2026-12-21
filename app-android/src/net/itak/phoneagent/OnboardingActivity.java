@@ -355,7 +355,7 @@ public class OnboardingActivity extends Activity {
         mark.setLayoutParams(markLp);
         page.addView(mark);
 
-        TextView head = headline("Welcome to AlphaAide");
+        TextView head = headline("Welcome to Alpha83");
         head.setGravity(Gravity.CENTER);
         page.addView(head);
 
@@ -385,7 +385,7 @@ public class OnboardingActivity extends Activity {
         cardTitle.setText("Start fresh");
         col.addView(cardTitle);
         TextView cardBody = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
-        cardBody.setText("Set up a brand new AlphaAide on this phone.");
+        cardBody.setText("Set up a brand new Alpha83 on this phone.");
         col.addView(cardBody);
         cardRow.addView(col);
         cardRow.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
@@ -686,7 +686,7 @@ public class OnboardingActivity extends Activity {
         }
         if (notifGranted) {
             rows.addView(doneRow(true, "Notifications on",
-                "AlphaAide can tell you when a download or a long run finishes."));
+                "Alpha83 can tell you when a download or a long run finishes."));
         } else {
             rows.addView(doneRow(false, "Notifications off",
                 "You can turn them on later in the system settings for this app."));
@@ -1540,7 +1540,7 @@ public class OnboardingActivity extends Activity {
 
         if (formatTab == FORMAT_SAFETENSORS) {
             page.addView(slotCard("Safetensors",
-                "This tab is a labeled slot. AlphaAide loads GGUF models "
+                "This tab is a labeled slot. Alpha83 loads GGUF models "
                     + "today; there is no Safetensors catalog or loader in "
                     + "this build."));
             return;

@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class PerceptionTools {
 
     static final String EYES_OFF =
-        "The eyes are off. AlphaAide's screen reading is not "
+        "The eyes are off. Alpha83's screen reading is not "
         + "switched on in the phone's accessibility settings, "
         + "so nothing on the screen can be read.";
 
@@ -66,7 +66,7 @@ public final class PerceptionTools {
             o.put("ok", true);
             o.put("service_on", on);
             o.put("text", on
-                ? "The eyes are on. AlphaAide can read what is "
+                ? "The eyes are on. Alpha83 can read what is "
                     + "on the screen."
                 : EYES_OFF);
             return o.toString();

@@ -321,7 +321,7 @@ public final class HomeSurface {
         HeroEmblemView mark = new HeroEmblemView(act);
         int s = UiTheme.dp(act, BADGE_TILE);
         mark.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-        mark.setContentDescription("AlphaAide");
+        mark.setContentDescription("Alpha83");
         wrap.addView(mark);
         return wrap;
     }

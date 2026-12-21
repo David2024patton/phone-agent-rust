@@ -275,7 +275,7 @@ public class ToolHost {
                 // sentence names the one place it can be given.
                 return fail("Location permission is not granted. "
                     + "It can be allowed in the system settings "
-                    + "for AlphaAide.");
+                    + "for Alpha83.");
             }
             LocationManager lm = (LocationManager)
                 ctx.getSystemService(Context.LOCATION_SERVICE);

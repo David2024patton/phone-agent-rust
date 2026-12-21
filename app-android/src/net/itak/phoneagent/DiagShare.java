@@ -21,7 +21,7 @@ public final class DiagShare {
             + "\n\n" + readFile(diagFile(act));
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "AlphaAide debug log");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Alpha83 debug log");
         send.putExtra(Intent.EXTRA_TEXT, body);
         act.startActivity(Intent.createChooser(send, "Send debug log"));
     }

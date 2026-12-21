@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 0.31.0 (build 39) - 2026-12-21
+- The app is called Alpha83 now. The name is your
+  own coinage: Alpha plus 83, your birth year. You
+  picked it on 2026-12-21 after the name hunt.
+- The new name shows everywhere a person sees it:
+  the launcher label, the speaker label over
+  replies, settings and About, the guide, the
+  sign-in and connector screens, notifications,
+  and the standing identity the model is given.
+- What did not change, on purpose: the Android
+  package name, the signing key (same key, so
+  updates install over the top), the update feed
+  address, your saved sign-ins and keys, and the
+  alphaaide://oauth sign-in return address. Nothing
+  you have set up breaks.
+
 ## 0.30.0 (build 38) - 2026-12-21
 - The workspace hero is a vector twin of your emblem
   now. Your logo used to sit there as one flat
