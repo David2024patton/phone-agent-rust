@@ -1,5 +1,62 @@
 # STATUS
 
+2026-12-21 (0.32.0): three fixes from David's
+phone session (his phone still on 0.28.0). One,
+the update installer failure: the root cause is
+provenance, not the size check. His 0.31.0
+download resumed a leftover update.apk.part from
+an interrupted earlier update (0.29.0's head)
+and appended 0.31.0's tail; the mixed file's
+length matched the feed exactly, so the exact
+size gate passed and Android refused the corrupt
+file at install with
+INSTALL_PARSE_FAILED_UNEXPECTED_EXCEPTION.
+Fixes: the part file is version-bound
+(update-{versionCode}-{expectedBytes}.apk.part)
+and stale parts are deleted with a diagnostics
+line before each update download; the engine
+refuses an update whose expected size is
+unknown; an oversized part is discarded and
+restarted; the engine logs expecting, resuming,
+complete, and stopped lines with byte counts;
+and Updater verifies the finished file (exact
+length, then PackageManager parse as this app's
+own package) before the install prompt, deletes
+a refused file, and shows plain words instead of
+the raw installer error. The same parse guard
+sits at the top of install(). Two, suggestion
+cards send: the card text and the home composer's
+first message now ride MainActivity.EXTRA_RUN_TEXT
+and go through the real send path
+(ChatRunner.send, or the agent run on a Code
+thread) when the model is ready; the unread
+EXTRA_DRAFT_TEXT handoff is deleted, and the
+composer path no longer pre-saves an unsent
+message. Three, the hero emblem is bigger: new
+named setting hero_emblem_size_dp (default 192,
+double the old hard-coded 96), read by the shell
+through Core.nativeMultimodalConfigJson key
+heroEmblemSizeDp; the twin and its motion
+contracts are untouched. Gates: 987 workspace
+tests, clippy and fmt clean, readelf sweep clean
+(six libraries), signer 175b1863, APK
+104,581,014 bytes. Emulator proof, captures
+184 to 187: the home with the bigger emblem; a
+card tap landing in chat with the card text as
+the blue user bubble and a full reply under it;
+and a local proof feed serving a right-size but
+corrupt file, which downloaded, failed the parse
+check, and was refused with the plain-words
+status and the diag line "update file refused:
+the file does not parse as an app package", the
+updates folder left empty. Detail in
+docs/DRIFT-0.32.0.md. David's phone is the
+closing proof for all three, and note his phone
+still runs the OLD updater: its first install of
+0.32.0 rides the old code path, so if that
+install fails the same way, the fallback is
+handing him the APK directly.
+
 2026-12-21 (0.31.0): brand-only rename, AlphaAide
 to Alpha83, David's coinage (Alpha plus his birth
 year). Inventory method: grep for AlphaAide and

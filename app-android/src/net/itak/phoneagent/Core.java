@@ -132,7 +132,7 @@ public final class Core {
         long expectedBytes, ProgressCallback cb);
     public static native String nativeFetchUpdateInfo(int currentVersionCode);
     public static native String nativeDownloadUpdate(String apkUrl,
-        long expectedBytes, ProgressCallback cb);
+        long expectedBytes, int versionCode, ProgressCallback cb);
     /** External provider data layer (see ProviderPresets,
      *  ProviderStore, KeyVault): preset and config JSON, request
      *  building, streaming decode, model list parsing, error

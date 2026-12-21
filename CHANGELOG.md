@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## 0.32.0 (build 40) - 2026-12-21
+- The update installer failure is fixed. Your
+  0.31.0 download was declared ready even though
+  the file on disk was a mix of two different
+  updates: an earlier download had stopped partway,
+  and the new update quietly resumed from those
+  leftover bytes, so the finished file matched the
+  expected size but was corrupt inside, and Android
+  refused it. Now each update downloads into its own
+  part file named for that update, leftover parts
+  from other updates are thrown away first, the
+  finished file only counts when its size matches
+  the feed exactly, and before the install prompt
+  the app checks the file really is this app's
+  package. A file that fails any check is deleted
+  and you get a plain message instead of a raw
+  installer error.
+- Suggestion cards send now. Tapping a card on the
+  workspace home ("Create a Python hello world and
+  run it" and the other three) starts the new chat
+  with the card's text sent as the first message,
+  the same as typing it and hitting send. Typing in
+  the home composer and sending works the same way;
+  before, the first message sat in the new room
+  unsent until you sent something else.
+- The emblem on the workspace home is bigger,
+  about double its old size. Its size is a named
+  setting (hero_emblem_size_dp, shipped at 192),
+  so it can be tuned without a code change. The
+  twin's motion is unchanged.
+
 ## 0.31.0 (build 39) - 2026-12-21
 - The app is called Alpha83 now. The name is your
   own coinage: Alpha plus 83, your birth year. You

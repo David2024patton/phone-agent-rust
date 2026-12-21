@@ -34,14 +34,6 @@ import java.util.List;
  * Colors and sizes come from UiTheme; choices go through UiSettings.
  */
 public class HomeActivity extends Activity {
-    /**
-     * Draft text for a new chat, carried on the launch intent
-     * when a suggestion card is tapped: the text belongs in the
-     * new chat's composer, not auto-sent. MainActivity does not
-     * read this extra yet; it is the named handoff point for it.
-     */
-    public static final String EXTRA_DRAFT_TEXT = "draft_text";
-
     private static final int REQ_ONBOARDING = 7;
     private static final int HEADER_ICON = 36;
     private static final int PRIMARY_H = 56;
@@ -697,35 +689,14 @@ public class HomeActivity extends Activity {
             QuickMenu.show(HomeActivity.this, homeQuickHost);
         }
         @Override public void onSuggestion(String text) {
-            // A new chat with the text as a composer draft,
-            // carried on the intent under EXTRA_DRAFT_TEXT.
-            Intent i = new Intent(HomeActivity.this, MainActivity.class);
-            i.putExtra(EXTRA_DRAFT_TEXT, text);
-            startActivity(i);
+            // A suggestion tap is a send: the card's text starts
+            // a new chat as its first message, for real.
+            openNewChatSending(text);
         }
         @Override public void onComposerSend(String text) {
-            // A new chat carrying the typed message as its first
-            // user message, opened on that thread.
-            ModelEntry current = currentModelEntry();
-            ChatStore.ThreadData t = ChatStore.create(
-                current == null ? "" : current.fileName);
-            // The active Pal lands on a thread born here too,
-            // the same guarded apply ChatRunner does on its
-            // create site; a Pals failure changes nothing.
-            try {
-                Pals.applyActive(HomeActivity.this, t);
-            } catch (Throwable e) {
-                Core.nativeDiag("pals: apply on home new chat skipped: "
-                    + e.getClass().getSimpleName());
-            }
-            t.title = ChatStore.titleFor(text);
-            t.messages.add(new ChatStore.Msg(ChatRunner.ROLE_USER, text,
-                System.currentTimeMillis()));
-            ChatStore.save(HomeActivity.this, t);
-            UiSettings.setLastOpenedThread(HomeActivity.this, t.id);
-            Intent i = new Intent(HomeActivity.this, MainActivity.class);
-            i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
-            startActivity(i);
+            // The typed message starts a new chat the same way:
+            // sent, not parked in the thread unsent.
+            openNewChatSending(text);
         }
         @Override public String modelShortName() {
             ModelEntry current = currentModelEntry();
@@ -733,6 +704,51 @@ public class HomeActivity extends Activity {
         }
         @Override public boolean hasModel() { return hasAnyModel(); }
     };
+
+    /**
+     * Starts a brand-new chat whose first user message is
+     * `text`, sent for real. The thread is created empty here:
+     * the current model pick, the active Pal applied the same
+     * guarded way ChatRunner applies it, and in Code mode the
+     * Code thread marking the New Code chat button uses. The
+     * text itself rides MainActivity.EXTRA_RUN_TEXT, and
+     * MainActivity runs it through the exact send path a typed
+     * message takes (ChatRunner.send, or the agent run on a
+     * Code thread) as soon as its model is ready, so the
+     * message is appended, titled, and answered by the same
+     * code that answers typing. Before 0.32.0 a suggestion tap
+     * carried its text as a draft extra nothing read, and the
+     * composer path saved its message into the thread without
+     * ever starting the reply; both left David in a room where
+     * nothing had been sent.
+     */
+    private void openNewChatSending(String text) {
+        ModelEntry current = currentModelEntry();
+        ChatStore.ThreadData t = ChatStore.create(
+            current == null ? "" : current.fileName);
+        // The active Pal lands on a thread born here too,
+        // the same guarded apply ChatRunner does on its
+        // create site; a Pals failure changes nothing.
+        try {
+            Pals.applyActive(HomeActivity.this, t);
+        } catch (Throwable e) {
+            Core.nativeDiag("pals: apply on home new chat skipped: "
+                + e.getClass().getSimpleName());
+        }
+        ChatStore.save(HomeActivity.this, t);
+        boolean code = mode == UiSettings.MODE_CODE;
+        if (code) {
+            RunStore.markCodeThread(HomeActivity.this, t.id);
+        }
+        UiSettings.setLastOpenedThread(HomeActivity.this, t.id);
+        Intent i = new Intent(HomeActivity.this, MainActivity.class);
+        i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
+        if (code) {
+            i.putExtra(MainActivity.EXTRA_CODE_THREAD, true);
+        }
+        i.putExtra(MainActivity.EXTRA_RUN_TEXT, text);
+        startActivity(i);
+    }
 
     private LinearLayout buildDoors() {
         LinearLayout row = new LinearLayout(this);

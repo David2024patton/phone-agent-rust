@@ -266,14 +266,13 @@ fn fetch_text_follows_redirect_and_rejects_404() {
 }
 
 #[test]
-fn update_with_unknown_size_completes_at_stream_end() {
+fn update_with_unknown_size_is_refused() {
     let dir = test_dir("update-unknown");
     let part = dir.join("update.apk.part");
     let fin = dir.join("update.apk");
-    let apk = payload();
 
-    let fake = Fake::new(vec![respond(200, apk.clone())]);
-    let outcome = download_update(
+    let fake = Fake::new(vec![]);
+    let err = download_update(
         &fake,
         &settings(),
         "https://example.test/update.apk",
@@ -283,10 +282,116 @@ fn update_with_unknown_size_completes_at_stream_end() {
         &no_log,
         &mut |_, _| {},
     )
+    .expect_err("an update with an unknown size is refused");
+
+    assert_eq!(err.to_string(), "update download incomplete");
+    assert!(!fin.exists(), "no final file for a refused update");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn update_short_stream_resumes_and_completes_at_exact_size() {
+    let dir = test_dir("update-resume-exact");
+    let part = dir.join("update.apk.part");
+    let fin = dir.join("update.apk");
+    let full = payload();
+
+    let logs: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    let log = |line: &str| logs.borrow_mut().push(line.to_string());
+
+    let fake = Fake::new(vec![
+        respond(200, full[..100].to_vec()),
+        respond(206, full[100..].to_vec()),
+    ]);
+    let outcome = download_update(
+        &fake,
+        &settings(),
+        "https://example.test/update.apk",
+        &part,
+        &fin,
+        full.len() as u64,
+        &log,
+        &mut |_, _| {},
+    )
     .expect("update download runs");
 
     assert_eq!(outcome, Outcome::Done);
-    assert_eq!(std::fs::read(&fin).expect("read final"), apk);
+    assert_eq!(std::fs::read(&fin).expect("read final"), full);
+    assert_eq!(fake.ranges(), vec![None, Some(100)]);
+    assert!(
+        logs.borrow()
+            .iter()
+            .any(|line| line.contains("resuming at 100 of 250")),
+        "log lines include the resume line: {:?}",
+        logs.borrow()
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn update_short_on_every_attempt_never_completes() {
+    let dir = test_dir("update-always-short");
+    let part = dir.join("update.apk.part");
+    let fin = dir.join("update.apk");
+    let full = payload();
+
+    let mut s = settings();
+    s.update_max_attempts = 2;
+    let fake = Fake::new(vec![
+        respond(200, full[..100].to_vec()),
+        respond(206, full[100..150].to_vec()),
+    ]);
+    let err = download_update(
+        &fake,
+        &s,
+        "https://example.test/update.apk",
+        &part,
+        &fin,
+        full.len() as u64,
+        &no_log,
+        &mut |_, _| {},
+    )
+    .expect_err("a short update on every attempt is an error");
+
+    assert!(matches!(err, DlError::Incomplete));
+    assert!(!fin.exists(), "no final file for an incomplete update");
+    assert_eq!(
+        std::fs::read(&part).expect("part preserved"),
+        full[..150].to_vec(),
+        "part file is preserved at 150 bytes for a later resume"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn update_oversized_part_is_discarded_and_restarted() {
+    let dir = test_dir("update-oversized-part");
+    let part = dir.join("update.apk.part");
+    let fin = dir.join("update.apk");
+    let full = payload();
+    // A stale part from a different, larger download.
+    std::fs::write(&part, vec![9u8; 300]).expect("seed part file");
+
+    let fake = Fake::new(vec![respond(200, full.clone())]);
+    let outcome = download_update(
+        &fake,
+        &settings(),
+        "https://example.test/update.apk",
+        &part,
+        &fin,
+        full.len() as u64,
+        &no_log,
+        &mut |_, _| {},
+    )
+    .expect("update download runs");
+
+    assert_eq!(outcome, Outcome::Done);
+    assert_eq!(std::fs::read(&fin).expect("read final"), full);
+    assert_eq!(
+        fake.ranges(),
+        vec![None],
+        "no Range sent, because the oversized part was discarded first"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 

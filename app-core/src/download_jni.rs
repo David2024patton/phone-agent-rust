@@ -152,19 +152,37 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeFetchUpdateInfo<'loca
 }
 
 /// `nativeDownloadUpdate(String apkUrl, long expectedBytes,
-/// ProgressCallback cb)`: blocking update APK download into
-/// `files_dir/updates/update.apk`. Returns "" on success, else
-/// the failure detail.
+/// int versionCode, ProgressCallback cb)`: blocking update APK
+/// download into `files_dir/updates/update.apk`. Returns "" on
+/// success, else the failure detail.
+///
+/// The `.part` file is bound to the one update it belongs to:
+/// its name carries the target version code and the expected
+/// byte count, so bytes left over from an earlier update can
+/// never be resumed into a later one. (That mix is what shipped
+/// a corrupt 0.31.0 update file on 2026-12-21: a partial 0.29.0
+/// download was resumed with 0.31.0's tail, the total length
+/// matched exactly, and Android refused the mixed file at
+/// install.) Part files from any other update, including the
+/// old unversioned `update.apk.part`, are deleted before the
+/// download starts, each with a diagnostics line.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeDownloadUpdate<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     apk_url: JString<'local>,
     expected_bytes: jlong,
+    version_code: jint,
     progress_cb: JObject<'local>,
 ) -> JString<'local> {
     let apk_url_text = jstring_to_string(&mut env, &apk_url);
-    let result = run_update_download(&mut env, apk_url_text, expected_bytes, &progress_cb);
+    let result = run_update_download(
+        &mut env,
+        apk_url_text,
+        expected_bytes,
+        version_code,
+        &progress_cb,
+    );
     string_to_jstring(&mut env, &result)
 }
 
@@ -174,6 +192,7 @@ fn run_update_download(
     env: &mut JNIEnv<'_>,
     apk_url: String,
     expected_bytes: jlong,
+    version_code: jint,
     progress_cb: &JObject<'_>,
 ) -> String {
     let Some((files_dir, settings)) = snapshot() else {
@@ -183,8 +202,26 @@ fn run_update_download(
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return e.to_string();
     }
-    let part_path = dir.join("update.apk.part");
+    let expected = expected_bytes.max(0) as u64;
+    let part_name = format!("update-{version_code}-{expected}.apk.part");
+    let part_path = dir.join(&part_name);
     let final_path = dir.join("update.apk");
+    // Provenance sweep: a part file that is not this update's
+    // own can only hold another update's bytes. Delete each
+    // with a diagnostics line naming what was thrown away.
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name != part_name && name.starts_with("update") && name.ends_with(".apk.part") {
+                let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                if std::fs::remove_file(entry.path()).is_ok() {
+                    state::diag_log(&format!(
+                        "update download: discarded stale part {name} ({len} bytes) from an earlier update"
+                    ));
+                }
+            }
+        }
+    }
     let env_ptr = env.get_native_interface();
     let cb_raw = progress_cb.as_raw();
     let mut progress = |done: u64, total: u64| {
@@ -199,7 +236,7 @@ fn run_update_download(
         &apk_url,
         &part_path,
         &final_path,
-        expected_bytes.max(0) as u64,
+        expected,
         &log,
         &mut progress,
     ) {

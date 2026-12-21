@@ -846,6 +846,13 @@ pub struct Settings {
     /// `Core.nativeMultimodalConfigJson` by the shell,
     /// which stills the emblem when it is off.
     pub hero_motion_enabled: bool,
+    /// Hero emblem: size in dp of the square the hero
+    /// emblem (the vector twin in HeroEmblemView) draws
+    /// in on the workspace home badge. Java: read
+    /// through `Core.nativeMultimodalConfigJson` key
+    /// `heroEmblemSizeDp` by the shell, which sizes the
+    /// badge from it. It ships at 192.
+    pub hero_emblem_size_dp: u32,
     /// Speech out (0.20.0, wired in Phase 13 part one):
     /// switch for spoken replies. This phase wires it as
     /// the speak-replies switch: when on, replies are
@@ -1443,6 +1450,7 @@ impl Default for Settings {
             media_max_audio_seconds: 300,
             media_max_image_edge_px: 2048,
             hero_motion_enabled: true,
+            hero_emblem_size_dp: 192,
             speech_out_enabled: false,
             voice_enabled: true,
             transcription_road: "server".to_owned(),
@@ -2052,6 +2060,8 @@ mod tests {
         // The hero emblem motion ships on; its named
         // opt-out is hero_motion_enabled = false.
         assert!(s.hero_motion_enabled);
+        // The hero emblem badge ships at 192 dp.
+        assert_eq!(s.hero_emblem_size_dp, 192);
         // Speech out is the speak-replies switch wired in
         // Phase 13 part one and ships off; the named opt-in
         // is speech_out_enabled = true in the settings file.
@@ -2124,6 +2134,7 @@ mod tests {
             media_max_audio_seconds: 120,
             media_max_image_edge_px: 1024,
             hero_motion_enabled: false,
+            hero_emblem_size_dp: 128,
             speech_out_enabled: true,
             ..Settings::default()
         };
@@ -2135,6 +2146,7 @@ mod tests {
         assert_eq!(loaded.media_max_audio_seconds, 120);
         assert_eq!(loaded.media_max_image_edge_px, 1024);
         assert!(!loaded.hero_motion_enabled);
+        assert_eq!(loaded.hero_emblem_size_dp, 128);
         assert!(loaded.speech_out_enabled);
     }
 
@@ -2152,6 +2164,7 @@ mod tests {
         assert_eq!(loaded.media_max_image_bytes, d.media_max_image_bytes);
         assert_eq!(loaded.media_max_image_edge_px, d.media_max_image_edge_px);
         assert_eq!(loaded.hero_motion_enabled, d.hero_motion_enabled);
+        assert_eq!(loaded.hero_emblem_size_dp, d.hero_emblem_size_dp);
         assert_eq!(loaded.speech_out_enabled, d.speech_out_enabled);
     }
 

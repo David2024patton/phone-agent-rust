@@ -99,22 +99,26 @@ pub fn download(
 ///
 /// Same resume engine as [`download`], with the differences the
 /// Java had: up to `settings.update_max_attempts` attempts,
-/// `settings.update_retry_sleep_ms` between them, a failure on the
-/// last attempt is returned to the caller instead of swallowed,
-/// and when `expected_bytes` is known (greater than 0) a final
-/// size mismatch is an error. When `expected_bytes` is 0 the size
-/// is unknown and completion is the body stream ending, so a
-/// cleanly finished transfer renames and succeeds. An existing
-/// file at `final_path` is deleted before the rename, like the
-/// Java. Use a transport built with the update timeouts
-/// ([`crate::UreqTransport::new_update`]).
+/// `settings.update_retry_sleep_ms` between them, and a failure
+/// on the last attempt is returned to the caller instead of
+/// swallowed. Completion is the exact byte count, never the
+/// stream ending: the `.part` file is renamed only when its
+/// length is exactly `expected_bytes`. When `expected_bytes` is
+/// 0 the size is unknown, so the update cannot be checked and
+/// the download is refused with [`DlError::Incomplete`]; an
+/// update is never declared ready without an exact known size.
+/// A `.part` file longer than `expected_bytes` cannot belong to
+/// this download, so it is discarded and the download starts
+/// over from zero. An existing file at `final_path` is deleted
+/// before the rename, like the Java. Use a transport built with
+/// the update timeouts ([`crate::UreqTransport::new_update`]).
 ///
 /// # Errors
 ///
 /// Returns the last attempt's [`DlError`] when every attempt
-/// failed, [`DlError::Incomplete`] when a known expected size was
-/// not reached, and [`DlError::RenameFailed`] when the final
-/// rename fails.
+/// failed, [`DlError::Incomplete`] when the expected size is
+/// unknown or was not reached exactly, and
+/// [`DlError::RenameFailed`] when the final rename fails.
 // See `download`: the argument list mirrors the Java call shape.
 #[allow(clippy::too_many_arguments)]
 pub fn download_update(
@@ -127,11 +131,31 @@ pub fn download_update(
     log: &dyn Fn(&str),
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<Outcome, DlError> {
+    if expected_bytes == 0 {
+        log("update download: the expected size is unknown, so the update cannot be checked");
+        return Err(DlError::Incomplete);
+    }
     let max_attempts = settings.update_max_attempts;
+    let initial_have = part_len(part_path).unwrap_or(0);
+    log(&format!(
+        "update download: expecting {expected_bytes} bytes, {initial_have} already on disk"
+    ));
     for attempt in 1..=max_attempts {
-        let have = part_len(part_path).unwrap_or(0);
-        if expected_bytes > 0 && have >= expected_bytes {
+        let mut have = part_len(part_path).unwrap_or(0);
+        if have > expected_bytes {
+            log(&format!(
+                "update download: the part on disk is {have} bytes, longer than the expected {expected_bytes}; discarding it and starting over"
+            ));
+            let _ = std::fs::remove_file(part_path);
+            have = 0;
+        }
+        if have == expected_bytes {
             break;
+        }
+        if attempt > 1 {
+            log(&format!(
+                "update download: resuming at {have} of {expected_bytes} bytes (attempt {attempt} of {max_attempts})"
+            ));
         }
         match download_once(
             transport,
@@ -153,9 +177,16 @@ pub fn download_update(
             }
         }
     }
-    if expected_bytes > 0 && part_len(part_path) != Some(expected_bytes) {
+    let actual = part_len(part_path).unwrap_or(0);
+    if actual != expected_bytes {
+        log(&format!(
+            "update download: stopped at {actual} of {expected_bytes} bytes"
+        ));
         return Err(DlError::Incomplete);
     }
+    log(&format!(
+        "update download: complete at {actual} of {expected_bytes} bytes"
+    ));
     if final_path.exists() {
         let _ = std::fs::remove_file(final_path);
     }

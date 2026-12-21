@@ -9,6 +9,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 /**
  * The 07 workspace surface: the home screen that sits behind the
  * drawer. Top bar (hamburger, model chip, thinking pill, and the
@@ -28,9 +30,9 @@ public final class HomeSurface {
         void onOpenModelPicker();
         void onOpenThinking();
         void onOpenOverflow();
-        /** A suggestion card tap: the text is a draft, never auto-sent. */
+        /** A suggestion card tap: the text starts a new chat as its first sent message. */
         void onSuggestion(String text);
-        /** Composer send: the typed text starts a new chat. */
+        /** Composer send: the typed text starts a new chat as its first sent message. */
         void onComposerSend(String text);
         /** The current model's short display name, or "No model". */
         String modelShortName();
@@ -39,7 +41,9 @@ public final class HomeSurface {
 
     private static final int TOP_BAR_H = 48;
     private static final int THINKING_ICON = 16;
-    private static final int BADGE_TILE = 96;
+    // Mirror of the hero_emblem_size_dp config default,
+    // used only when the config cannot be read.
+    private static final int FALLBACK_BADGE_DP = 192;
     private static final int SUGGESTION_PAD = 14;
     private static final int SECTION_GAP = 22;
     // The drawer Saved chip, mirroring the Archived chip in
@@ -304,8 +308,13 @@ public final class HomeSurface {
     }
 
     // The hero mark: the vector twin of David's emblem
-    // (EmblemTwin), filling the slot the old plain letter
-    // tile held at the same size the launcher art sat at.
+    // (EmblemTwin), filling a square sized by the named
+    // hero_emblem_size_dp setting (read through
+    // Core.nativeMultimodalConfigJson key
+    // "heroEmblemSizeDp"; FALLBACK_BADGE_DP mirrors its
+    // shipped default and is used only when the config
+    // cannot be read). The twin draws inside fractions
+    // of its view box, so the bigger box scales it.
     // The mark is the living HeroEmblemView: it draws the
     // twin alone on the background with nothing drawn
     // around it, and the twin's named pieces move on their
@@ -319,11 +328,35 @@ public final class HomeSurface {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setGravity(Gravity.CENTER);
         HeroEmblemView mark = new HeroEmblemView(act);
-        int s = UiTheme.dp(act, BADGE_TILE);
+        int s = UiTheme.dp(act, heroEmblemSizeDp());
         mark.setLayoutParams(new LinearLayout.LayoutParams(s, s));
         mark.setContentDescription("Alpha83");
         wrap.addView(mark);
         return wrap;
+    }
+
+    // Reads the hero_emblem_size_dp setting once per
+    // badge build, in the same shape the readGate in
+    // HeroEmblemView uses for the same JSON. A missing or
+    // unreadable config, or a value that is not
+    // positive, falls back to FALLBACK_BADGE_DP.
+    private static int heroEmblemSizeDp() {
+        int sizeDp = FALLBACK_BADGE_DP;
+        try {
+            String json = Core.nativeMultimodalConfigJson();
+            if (json != null && !json.isEmpty()) {
+                int configured = new JSONObject(json)
+                    .optInt("heroEmblemSizeDp", FALLBACK_BADGE_DP);
+                if (configured > 0) {
+                    sizeDp = configured;
+                }
+            }
+        } catch (Throwable t) {
+            // A missing or unreadable config leaves the
+            // fallback: the setting's shipped default.
+            sizeDp = FALLBACK_BADGE_DP;
+        }
+        return sizeDp;
     }
 
     private static LinearLayout suggestionGrid(final Activity act, final Host host) {

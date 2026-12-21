@@ -50,7 +50,13 @@ public class MainActivity extends Activity {
     public static final String EXTRA_THREAD_ID = "thread_id";
     /** Intent extra: open on a Code thread; sends run the agent. */
     public static final String EXTRA_CODE_THREAD = "code_thread";
-    /** Intent extra: an initial run text to start on a code thread. */
+    /**
+     * Intent extra: an initial message to send on the opened
+     * thread as soon as its model is ready, through the same
+     * send path a typed message takes (the agent run on a Code
+     * thread, ChatRunner.send on a plain one). The home
+     * surface's suggestion cards and composer ride it.
+     */
     public static final String EXTRA_RUN_TEXT = "run_text";
 
     /** The red Stop fill for the composer button during a run. */
@@ -1721,11 +1727,18 @@ public class MainActivity extends Activity {
             refreshHeader();
             refreshSendEnabled();
             setStatus(ok ? READY_TEXT : "Model failed to load.");
-            if (ok && pendingRunText != null && !pendingRunText.isEmpty()
-                    && isCodeSend()) {
+            if (ok && pendingRunText != null && !pendingRunText.isEmpty()) {
                 String initial = pendingRunText;
                 pendingRunText = null;
-                startAgentRun(initial);
+                if (isCodeSend()) {
+                    startAgentRun(initial);
+                } else if (runner != null) {
+                    // The plain chat send, the same call the
+                    // composer's send button ends in: the
+                    // runner appends the message to the thread
+                    // and starts the reply.
+                    runner.send(initial);
+                }
             }
         }));
     }
