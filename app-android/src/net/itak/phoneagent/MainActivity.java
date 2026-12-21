@@ -1070,7 +1070,7 @@ public class MainActivity extends Activity {
         // content is the list of every forge the user can
         // sign in to, and each row there opens its
         // connector screen.
-        header.addView(headerButton(R.drawable.ic_github, v ->
+        header.addView(headerButton(R.drawable.ic_logo_github, v ->
             startActivity(new Intent(this, SignInListActivity.class))));
         header.addView(headerButton(R.drawable.ic_dots_v, v ->
             QuickMenu.show(MainActivity.this, quickHost)));

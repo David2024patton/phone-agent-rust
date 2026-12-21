@@ -277,7 +277,7 @@ public final class HomeSurface {
         // whose whole content is the list of every forge the
         // user can sign in to, and each row there opens its
         // connector screen.
-        bar.addView(headerButton(act, R.drawable.ic_github, v ->
+        bar.addView(headerButton(act, R.drawable.ic_logo_github, v ->
             act.startActivity(new Intent(act, SignInListActivity.class))));
         bar.addView(headerButton(act, R.drawable.ic_dots_v,
             v -> host.onOpenOverflow()));

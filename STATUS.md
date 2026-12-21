@@ -1,5 +1,20 @@
 # STATUS
 
+2026-12-21 (0.26.0): two fixes from David's phone
+screenshots that morning. The six forge rows in the
+sign-in list (and the Settings Integrations rows, the
+QuickMenu GitHub row, and the chat header GitHub
+button) carry the real brand logos as vector glyphs;
+sources in docs/forge-logos.md. The QuickMenu's
+unscrollable overflow is fixed at the shared SheetUi
+primitive: floating cards and sheets are height
+capped and their plain content scrolls inside the
+cap, while sheets that own a ScrollView keep theirs
+and take the cap only. Emulator proof in app-captures
+160 to 165, including a shortened 1080x1700 display
+where the menu visibly scrolls to its last row.
+Details in docs/DRIFT-0.26.0.md.
+
 2026-12-21 (Phase 13 part two gate, set before the builder):
 the on-device transcription road (Phase 13 part two, gated on
 David's feed-host decision) will be judged on David's TCL with

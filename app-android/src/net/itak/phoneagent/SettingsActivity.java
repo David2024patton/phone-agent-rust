@@ -434,37 +434,37 @@ public class SettingsActivity extends Activity {
                     + "families, GitHub first in Phase 11, but no "
                     + "phase covers adding your own MCP servers, "
                     + "so this row is a slot until one does.")));
-        integrations.rows.add(new RowData(R.drawable.ic_github,
+        integrations.rows.add(new RowData(R.drawable.ic_logo_github,
             "GitHub",
             "Sign-in and read tools are here. Writing stays "
                 + "locked until approvals.",
             () -> startActivity(new Intent(this,
                 GithubActivity.class))));
-        integrations.rows.add(new RowData(R.drawable.ic_branch,
+        integrations.rows.add(new RowData(R.drawable.ic_logo_gitlab,
             "GitLab",
             "Device sign-in and read tools. Works with "
                 + "gitlab.com or your own instance.",
             () -> startActivity(new Intent(this,
                 GitlabActivity.class))));
-        integrations.rows.add(new RowData(R.drawable.ic_code,
+        integrations.rows.add(new RowData(R.drawable.ic_logo_forgejo,
             "Forgejo",
             "Forgejo, Gitea and Codeberg. Browser or token "
                 + "sign-in, read tools only.",
             () -> startActivity(new Intent(this,
                 ForgejoActivity.class))));
-        integrations.rows.add(new RowData(R.drawable.ic_layers,
+        integrations.rows.add(new RowData(R.drawable.ic_logo_bitbucket,
             "Bitbucket",
             "API token sign-in and read tools. No OAuth "
                 + "secret ships in this app.",
             () -> startActivity(new Intent(this,
                 BitbucketActivity.class))));
-        integrations.rows.add(new RowData(R.drawable.ic_globe,
+        integrations.rows.add(new RowData(R.drawable.ic_logo_azuredevops,
             "Azure DevOps",
             "Personal access token sign-in. Reads repos and "
                 + "work items.",
             () -> startActivity(new Intent(this,
                 AzureActivity.class))));
-        integrations.rows.add(new RowData(R.drawable.ic_branch,
+        integrations.rows.add(new RowData(R.drawable.ic_logo_sourcehut,
             "SourceHut",
             "Token sign-in. Reads your profile and git "
                 + "repositories only.",

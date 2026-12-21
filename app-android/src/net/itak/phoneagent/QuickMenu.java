@@ -49,7 +49,7 @@ public final class QuickMenu {
 
         content.addView(divider(act));
 
-        content.addView(row(act, R.drawable.ic_github, UiTheme.COLOR_TEXT,
+        content.addView(row(act, R.drawable.ic_logo_github, UiTheme.COLOR_TEXT,
             "GitHub", null, false, v -> {
                 dismiss(box);
                 act.startActivity(new android.content.Intent(act,

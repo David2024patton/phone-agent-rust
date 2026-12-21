@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.26.0 (build 34) - 2026-12-21
+- The sign-in list now shows the real logos. GitHub,
+  GitLab, Forgejo, Bitbucket, Azure DevOps, and
+  SourceHut each carry their own brand mark in the
+  row chip, drawn as a vector glyph in the app's
+  icon style, instead of the placeholder shapes
+  (a branch, a code sign, stacked layers, a globe)
+  they shipped with. The same marks appear in the
+  Settings Integrations rows, and the GitHub mark
+  now also sits on the chat header button and the
+  QuickMenu GitHub row. Sources are recorded in
+  docs/forge-logos.md.
+- The right-hand task menu scrolls now. Its content
+  ran past the bottom of the screen with no way to
+  reach the lower rows; the menu card is capped at
+  the screen height and its content scrolls inside
+  it, so every row down to Undo file changes can be
+  reached. The same cap and scroll treatment covers
+  the other floating cards and sheets built on the
+  shared sheet shapes, so none of them can push
+  their lower rows off screen either.
+
 ## 0.25.0 (build 33) - 2026-12-21
 - You can talk to it now. Tap the microphone in the
   message box, speak, tap again to stop. Your words are

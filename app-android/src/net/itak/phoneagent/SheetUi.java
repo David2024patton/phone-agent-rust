@@ -6,9 +6,11 @@ import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 
 /**
  * The sheet shapes of the harness face: a full-width bottom sheet
@@ -20,6 +22,14 @@ import android.widget.LinearLayout;
  * docs/drift/07-sheets.md (entries A1, B4, D1, E1). Every shape
  * builds the chrome around the caller's content, shows the
  * dialog, and returns it. Tapping outside dismisses every shape.
+ *
+ * Every shape also caps its height and scrolls (see
+ * scrollableContent): a dialog window sized WRAP_CONTENT has no
+ * height limit of its own, so tall content ran straight past the
+ * edge of the screen with no way to reach the lower rows. That
+ * is the trap that cut the Terminal row off the more-options
+ * menu on a real phone. SheetUi has no diagnostics channel of
+ * its own and none is invented here; this comment is the record.
  */
 public final class SheetUi {
     private SheetUi() {}
@@ -42,6 +52,13 @@ public final class SheetUi {
     private static final float MENU_RIGHT = 0.024f;
     private static final float MENU_TOP = 0.053f;
 
+    // Height caps. A bottom sheet may take at most this fraction
+    // of the screen height; a floating card gets the space left
+    // between its anchor offset and the far edge of the screen,
+    // minus CARD_EDGE_MARGIN dp of breathing room at that edge.
+    private static final float SHEET_MAX_FRACTION = 0.92f;
+    private static final int CARD_EDGE_MARGIN = 16;
+
     public static Dialog bottomSheet(Activity act, View content) {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setOrientation(LinearLayout.VERTICAL);
@@ -51,13 +68,20 @@ public final class SheetUi {
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         wrap.setBackground(bg);
         wrap.addView(handle(act));
-        wrap.addView(content);
+        // The handle stays pinned above the scroll area, so the
+        // scroll cap leaves room for it inside the sheet cap.
+        int screenH = act.getResources().getDisplayMetrics().heightPixels;
+        int cap = (int) (screenH * SHEET_MAX_FRACTION);
+        int handleReserve = UiTheme.dp(act, HANDLE_H + 2 * HANDLE_GAP);
+        wrap.addView(scrollableContent(act, content, cap - handleReserve));
 
         Dialog d = new Dialog(act);
         d.setContentView(wrap);
         placeWindow(d, Gravity.BOTTOM, 0);
         d.setCanceledOnTouchOutside(true);
         d.show();
+        capWindowHeight(wrap, d,
+            WindowManager.LayoutParams.MATCH_PARENT, cap);
         // The scrim around the sheet closes it; name it for
         // accessibility, as the reference does ("Close sheet").
         Window w = d.getWindow();
@@ -72,11 +96,13 @@ public final class SheetUi {
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setBackground(
             UiTheme.rounded(act, UiTheme.COLOR_SHEET_BG, UiTheme.RADIUS_CARD));
-        wrap.addView(content);
+        int margin = UiTheme.dp(act, UiTheme.PAD_ROOT);
+        int screenH = act.getResources().getDisplayMetrics().heightPixels;
+        int cap = (int) (screenH * SHEET_MAX_FRACTION) - margin;
+        wrap.addView(scrollableContent(act, content, cap));
 
         Dialog d = new Dialog(act);
         d.setContentView(wrap);
-        int margin = UiTheme.dp(act, UiTheme.PAD_ROOT);
         placeWindow(d, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, margin);
         d.setCanceledOnTouchOutside(true);
         d.show();
@@ -87,6 +113,7 @@ public final class SheetUi {
             int width = act.getResources().getDisplayMetrics().widthPixels
                 - 2 * margin;
             w.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+            capWindowHeight(wrap, d, width, cap);
         }
         return d;
     }
@@ -124,11 +151,23 @@ public final class SheetUi {
     private static Dialog floatingCard(Activity act, View content, int gravity,
                                        float widthFraction, float xFraction,
                                        float yFraction) {
+        android.util.DisplayMetrics dm =
+            act.getResources().getDisplayMetrics();
+        // The space actually available to the card: the screen
+        // height minus the offset from the gravity edge (the drop
+        // below the top, or the gap above the bottom), minus a
+        // small margin at the far edge. The formula is the same
+        // for both gravities because yFraction is measured from
+        // the gravity edge in each case.
+        int offset = (int) (dm.heightPixels * yFraction);
+        int cap = dm.heightPixels - offset
+            - UiTheme.dp(act, CARD_EDGE_MARGIN);
+
         LinearLayout wrap = new LinearLayout(act);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setBackground(
             UiTheme.rounded(act, UiTheme.COLOR_SHEET_BG, UiTheme.RADIUS_CARD));
-        wrap.addView(content);
+        wrap.addView(scrollableContent(act, content, cap));
 
         Dialog d = new Dialog(act);
         d.setContentView(wrap);
@@ -137,16 +176,108 @@ public final class SheetUi {
         d.show();
         Window w = d.getWindow();
         if (w != null) {
-            android.util.DisplayMetrics dm =
-                act.getResources().getDisplayMetrics();
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.x = (int) (dm.widthPixels * xFraction);
-            lp.y = (int) (dm.heightPixels * yFraction);
+            lp.y = offset;
             w.setAttributes(lp);
-            w.setLayout((int) (dm.widthPixels * widthFraction),
-                WindowManager.LayoutParams.WRAP_CONTENT);
+            int width = (int) (dm.widthPixels * widthFraction);
+            w.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+            capWindowHeight(wrap, d, width, cap);
         }
         return d;
+    }
+
+    /**
+     * Make caller content fit a capped sheet or card. Content
+     * that already scrolls is returned as it stands: a ScrollView
+     * itself, or a root holding a direct ScrollView child (the
+     * model picker, whose inner ScrollView carries weight 1, the
+     * fixed-height scroll areas of the Add provider list, the
+     * context sheet, and the provider form, and the update card,
+     * whose pinned action row must not scroll away). Wrapping one
+     * of those in a second ScrollView would measure it with no
+     * height limit and starve its own scroll area, the same trap
+     * hSpacer documents. Those shapes rely on the window cap
+     * alone, which their inner scroll area then shrinks to fit.
+     * Anything else is plain content that can grow past the cap,
+     * so it goes inside a CappedScrollView: short content keeps
+     * its natural height and look, tall content scrolls inside
+     * the card, and the rounded background stays on the outer
+     * wrap where it already was.
+     */
+    private static View scrollableContent(Activity act, View content,
+                                          int scrollCap) {
+        if (content instanceof ScrollView || hasOwnScroll(content)) {
+            return content;
+        }
+        CappedScrollView scroll = new CappedScrollView(act, scrollCap);
+        ViewGroup.LayoutParams old = content.getLayoutParams();
+        ScrollView.LayoutParams lp = new ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (old instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams m =
+                (ViewGroup.MarginLayoutParams) old;
+            lp.setMargins(m.leftMargin, m.topMargin,
+                m.rightMargin, m.bottomMargin);
+        }
+        scroll.addView(content, lp);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private static boolean hasOwnScroll(View content) {
+        if (!(content instanceof ViewGroup)) return false;
+        ViewGroup group = (ViewGroup) content;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if (group.getChildAt(i) instanceof ScrollView) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Backstop for the shapes scrollableContent leaves unwrapped
+     * and for the wrap itself: once the dialog has laid out, if
+     * the wrap is taller than the cap, pin the window to the cap.
+     * Content that already fits keeps WRAP_CONTENT and its exact
+     * current look. The wrapped shapes do not need this (their
+     * scroll area is capped at measure time, on every layout,
+     * even if the content grows after the sheet opens), but the
+     * self-scrolling shapes size themselves only at show time.
+     */
+    private static void capWindowHeight(final View wrap, final Dialog d,
+                                        final int width, final int cap) {
+        wrap.post(() -> {
+            if (wrap.getHeight() <= cap) return;
+            Window w = d.getWindow();
+            if (w != null) w.setLayout(width, cap);
+        });
+    }
+
+    /**
+     * A ScrollView that never measures taller than its cap.
+     * A plain ScrollView inside a WRAP_CONTENT window is not
+     * enough on its own: the window asks the content how tall it
+     * wants to be, so the scroll area must refuse height past the
+     * cap at measure time, every time, not just when first shown.
+     */
+    private static final class CappedScrollView extends ScrollView {
+        private final int maxHeight;
+
+        CappedScrollView(Context ctx, int maxHeight) {
+            super(ctx);
+            this.maxHeight = maxHeight;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec,
+                                 int heightMeasureSpec) {
+            int capped = MeasureSpec.makeMeasureSpec(
+                maxHeight, MeasureSpec.AT_MOST);
+            super.onMeasure(widthMeasureSpec, capped);
+        }
     }
 
     /**

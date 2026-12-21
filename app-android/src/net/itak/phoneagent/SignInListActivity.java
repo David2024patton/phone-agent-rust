@@ -45,32 +45,32 @@ public class SignInListActivity extends Activity {
     }
 
     private static final RowData[] ROWS = {
-        new RowData(R.drawable.ic_github,
+        new RowData(R.drawable.ic_logo_github,
             "GitHub",
             "Sign-in and read tools are here. Writing stays "
                 + "locked until approvals.",
             GithubActivity.class),
-        new RowData(R.drawable.ic_branch,
+        new RowData(R.drawable.ic_logo_gitlab,
             "GitLab",
             "Device sign-in and read tools. Works with "
                 + "gitlab.com or your own instance.",
             GitlabActivity.class),
-        new RowData(R.drawable.ic_code,
+        new RowData(R.drawable.ic_logo_forgejo,
             "Forgejo",
             "Forgejo, Gitea and Codeberg. Browser or token "
                 + "sign-in, read tools only.",
             ForgejoActivity.class),
-        new RowData(R.drawable.ic_layers,
+        new RowData(R.drawable.ic_logo_bitbucket,
             "Bitbucket",
             "API token sign-in and read tools. No OAuth "
                 + "secret ships in this app.",
             BitbucketActivity.class),
-        new RowData(R.drawable.ic_globe,
+        new RowData(R.drawable.ic_logo_azuredevops,
             "Azure DevOps",
             "Personal access token sign-in. Reads repos and "
                 + "work items.",
             AzureActivity.class),
-        new RowData(R.drawable.ic_branch,
+        new RowData(R.drawable.ic_logo_sourcehut,
             "SourceHut",
             "Token sign-in. Reads your profile and git "
                 + "repositories only.",
