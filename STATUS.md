@@ -1,5 +1,45 @@
 # STATUS
 
+2026-12-21 (0.30.0): the vector twin hero, at
+David's order ("Build the vector twin"). The hero
+no longer draws his flat logo picture; it renders
+EmblemTwin, a 21 piece named vector redraw of the
+emblem (backing, base plate, ten armor plates
+including the center hexagon and the lower center
+plate split at the artwork's middle seam, six muted
+steel inlays, three rim bands), living in
+app-android/src/net/itak/phoneagent/EmblemTwin.java.
+HeroEmblemView draws the pieces inside the exact box
+the flat picture occupied (fractions measured off
+the launcher foreground PNG's alpha box), keeps
+every 0.28.0 contract (hero_motion_enabled, reduced
+motion, setLevel and feedVoiceLevel, tap compress),
+and adds per-piece motion: each piece shifts
+radially from the emblem center by its own spread
+weight times the pulse depth, rides the voice
+detents at its own voice rate, and the flare pieces
+(the two edge runs, the bottom chevrons) take a
+brief white overlay as the level climbs. Geometry
+was measured off the source JPG with a pixel
+analysis (silhouette row profile, teal and blue
+extents, silver density grid); the first eyeballed
+drawing failed the side-by-side and was redrawn
+from the numbers. Final measured match on capture
+177: original 547x502, aspect 1.090; twin 537x494,
+aspect 1.087. The rim's outer edge follows the
+backing silhouette, so no backing border shows
+outside it. Proof: captures 172 (real workspace
+home), 178 (side-by-side), 179 (working frame from
+the recording), 180 (voice sweep), and
+hero-motion-0.30.0.mp4 (16 seconds; phases differ
+in 20 to 24 percent of sampled emblem pixels, pieces
+separating by different amounts). The temporary
+TwinProofActivity proof surface was removed before
+the release build. The launcher icon and all other
+artwork uses are untouched. Flat fills cannot carry
+the render's beveled shading; stated in
+docs/DRIFT-0.30.0.md.
+
 2026-12-21 (0.29.0): two fixes from David's first
 real AlphaSi chat through his own server door. His
 messages are blue now: ChatLog fills the user bubble

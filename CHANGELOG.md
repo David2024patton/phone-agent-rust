@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 0.30.0 (build 38) - 2026-12-21
+- The workspace hero is a vector twin of your emblem
+  now. Your logo used to sit there as one flat
+  picture, so it could only move as a whole. The
+  hero redraws it as 21 named vector pieces: the
+  armor plates, the silver chevrons, and the teal
+  and blue edge runs, each its own shape in the code.
+- The pieces move on their own, in the same stepped
+  mechanical language as before: plates shift and
+  lock in small steps at idle, quicker steps while a
+  job is running, the edges and seams ride your
+  voice level at different rates while you dictate
+  or a reply is spoken so it looks like it is
+  talking, and a tap compresses the emblem.
+- The drawing was measured off your artwork pixel by
+  pixel, so the outline and proportions match: wide
+  triangle, teal on the left shading to blue on the
+  right. It is a flat drawing, so it does not carry
+  the shaded metal depth of the original; the
+  side-by-side in the build notes shows both.
+- Your launcher icon and every other use of your
+  original artwork are unchanged. The twin is the
+  hero only.
+
 ## 0.29.0 (build 37) - 2026-12-21
 - Your own messages are blue now. In a chat, your
   words sit in a blue bubble with white text on the

@@ -303,16 +303,18 @@ public final class HomeSurface {
         return row;
     }
 
-    // The hero mark: David's emblem, the same launcher art the
-    // onboarding mark carries (R.mipmap.ic_launcher), filling
-    // the slot the old plain letter tile held at the same size.
+    // The hero mark: the vector twin of David's emblem
+    // (EmblemTwin), filling the slot the old plain letter
+    // tile held at the same size the launcher art sat at.
     // The mark is the living HeroEmblemView: it draws the
-    // emblem in this slot exactly as the artwork carries it,
-    // alone on the background with nothing drawn around it.
-    // The emblem itself moves in stepped mechanical
-    // pulses while motion is enabled (the hero_motion_enabled
-    // setting and the system reduced-motion signal both still
-    // it; see HeroEmblemView). Nothing else on the home moves.
+    // twin alone on the background with nothing drawn
+    // around it, and the twin's named pieces move on their
+    // own in stepped mechanical increments while motion is
+    // enabled (the hero_motion_enabled setting and the
+    // system reduced-motion signal both still it; see
+    // HeroEmblemView). His original artwork still serves
+    // as the launcher icon and the onboarding mark.
+    // Nothing else on the home moves.
     private static LinearLayout badge(Activity act) {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setGravity(Gravity.CENTER);
