@@ -13,11 +13,36 @@ import android.content.Context;
 public class App extends Application {
     private ChatEngine engine;
 
+    /** Live agent runners by thread id: one per thread, so a
+     *  run survives its chat screen being left and rejoined. */
+    private static final java.util.Map<String, AgentRunner> RUNNERS =
+        new java.util.HashMap<String, AgentRunner>();
+
     @Override
     public void onCreate() {
         super.onCreate();
         Core.setup(this);
         CatalogStore.refreshIfStale(this);
+        RunStore.sweepInterrupted(this);
+    }
+
+    /** The live runner for a thread, or null when none runs there. */
+    public static synchronized AgentRunner agentRunnerFor(String threadId) {
+        if (threadId == null) return null;
+        return RUNNERS.get(threadId);
+    }
+
+    public static synchronized void registerAgentRunner(String threadId,
+                                                        AgentRunner runner) {
+        if (threadId == null || threadId.isEmpty() || runner == null) return;
+        RUNNERS.put(threadId, runner);
+    }
+
+    /** Removes the runner only when it is still the registered one. */
+    public static synchronized void clearAgentRunner(String threadId,
+                                                     AgentRunner runner) {
+        if (threadId == null) return;
+        if (RUNNERS.get(threadId) == runner) RUNNERS.remove(threadId);
     }
 
     public static App get(Context ctx) {

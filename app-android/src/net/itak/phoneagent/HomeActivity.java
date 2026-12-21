@@ -426,10 +426,26 @@ public class HomeActivity extends Activity {
         btn.addView(primaryLabel);
         btn.setOnClickListener(v -> {
             if (mode == UiSettings.MODE_CODE) {
-                SlotActivity.open(this, "Code chats", "Phase 5",
-                    "Code chats work inside a project workspace, with files and a terminal. "
-                        + "They arrive with the agent loop in Phase 5. Plain chats work "
-                        + "today, on the Chat side.");
+                // New Code chat: create the thread, mark it as a
+                // Code thread in RunStore, and open it in
+                // MainActivity through the same thread id extra
+                // the chat list uses, plus the code extra.
+                ModelEntry current = currentModelEntry();
+                ChatStore.ThreadData t = ChatStore.create(
+                    current == null ? "" : current.fileName);
+                try {
+                    Pals.applyActive(HomeActivity.this, t);
+                } catch (Throwable e) {
+                    Core.nativeDiag("pals: apply on new code chat skipped: "
+                        + e.getClass().getSimpleName());
+                }
+                ChatStore.save(HomeActivity.this, t);
+                RunStore.markCodeThread(HomeActivity.this, t.id);
+                UiSettings.setLastOpenedThread(HomeActivity.this, t.id);
+                Intent i = new Intent(HomeActivity.this, MainActivity.class);
+                i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
+                i.putExtra(MainActivity.EXTRA_CODE_THREAD, true);
+                startActivity(i);
             } else {
                 startActivity(new Intent(this, MainActivity.class));
             }
@@ -483,8 +499,31 @@ public class HomeActivity extends Activity {
         body.addView(HomeRows.sectionHeader(this, "Archived chats"),
             wrapLp(UiTheme.GAP));
         body.addView(listScroll(
-            HomeRows.archivedList(this, query, chatListener())));
+            HomeRows.archivedList(this, query, chatListener(),
+                Boolean.valueOf(mode == UiSettings.MODE_CODE))));
     }
+
+    /** Run state labels for Code rows, from the thread's latest
+     *  RunStore record. Null when the thread has no record. */
+    private final HomeRows.RunStateProvider runStateProvider =
+        new HomeRows.RunStateProvider() {
+            @Override public String stateFor(String threadId) {
+                org.json.JSONObject rec = RunStore.forThread(
+                    HomeActivity.this, threadId);
+                if (rec == null) return null;
+                String state = rec.optString("state", "");
+                if (RunStore.STATE_RUNNING.equals(state)) return "Running";
+                if (RunStore.STATE_PAUSED.equals(state)) return "Paused";
+                if (RunStore.STATE_WAITING.equals(state)) {
+                    return "Waiting for your approval";
+                }
+                if (RunStore.STATE_DONE.equals(state)) return "Done";
+                if (RunStore.STATE_FAILED.equals(state)) return "Failed";
+                if (RunStore.STATE_STOPPED.equals(state)) return "Stopped";
+                if (RunStore.STATE_INTERRUPTED.equals(state)) return "Interrupted";
+                return null;
+            }
+        };
 
     private HomeRows.ChatListener chatListener() {
         return new HomeRows.ChatListener() {
@@ -532,7 +571,8 @@ public class HomeActivity extends Activity {
             if (showingArchived) {
                 addArchivedBody();
             } else {
-                body.addView(listScroll(HomeRows.chatList(this, query, chatListener())));
+                body.addView(listScroll(HomeRows.chatList(this, query,
+                    chatListener(), Boolean.FALSE, null)));
             }
             return;
         }
@@ -569,7 +609,8 @@ public class HomeActivity extends Activity {
             body.addView(none, wrapLp(UiTheme.GAP));
             return;
         }
-        body.addView(listScroll(HomeRows.groupedChatList(this, query, chatListener())));
+        body.addView(listScroll(HomeRows.groupedChatList(this, query,
+            chatListener(), Boolean.TRUE, runStateProvider)));
     }
 
     // ---- Workspace surface host --------------------------------

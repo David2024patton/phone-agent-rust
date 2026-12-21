@@ -24,6 +24,20 @@ public class ChatEngine {
         void onDone(boolean ok, long durationMs, String finalText);
     }
 
+    /**
+     * The listener for one model step (see executeStep): pieces
+     * stream like a turn's, and onDone hands back the whole
+     * step outcome in one call: success, the full text, the tool
+     * calls the step produced as a JSON array string ("" when
+     * none), a finish reason ("" when the provider reports
+     * none), and the measured duration.
+     */
+    public interface StepListener {
+        void onPiece(String piece);
+        void onDone(boolean ok, String finalText, String toolCallsJson,
+                    String finishReason, long durationMs);
+    }
+
     public static final String DIAG_FILE_NAME = "last-step.txt";
 
     private Provider provider;
@@ -408,6 +422,162 @@ public class ChatEngine {
             long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
             recordTurn(userText.length(), full.length(), durationMs);
             safeDone(l, false, durationMs, full.toString());
+        }
+    }
+
+    /**
+     * The plain-words code of the current provider's last step
+     * failure, when it is a remote provider; empty otherwise.
+     * Pairs with lastStepErrorMessage so the loop layer can
+     * build its outcome report for a failed step the way the run
+     * layer uses lastFailureMessage for a failed turn.
+     */
+    public String lastStepErrorCode() {
+        Provider p = provider;
+        if (p instanceof RemoteProvider) {
+            String c = ((RemoteProvider) p).lastErrorCode();
+            return c == null ? "" : c;
+        }
+        return "";
+    }
+
+    /**
+     * The plain-words message of the current provider's last
+     * step failure, when it is a remote provider; empty
+     * otherwise. See lastStepErrorCode.
+     */
+    public String lastStepErrorMessage() {
+        Provider p = provider;
+        if (p instanceof RemoteProvider) {
+            String m = ((RemoteProvider) p).lastErrorMessage();
+            return m == null ? "" : m;
+        }
+        return "";
+    }
+
+    /**
+     * Runs ONE model step against the current provider, with no
+     * routing: the messages JSON (which may carry tool plumbing)
+     * goes verbatim to a remote provider's generateRaw, or to a
+     * local provider's generateRaw, which reduces it to the
+     * last user message. This is the direct path an agent loop
+     * drives step by step; a step that wants routing goes
+     * through execute instead, untouched.
+     *
+     * Refuses, with a diagnostic, while busy or not ready; the
+     * refusal still reports through onDone so callers settle
+     * their state. The busy flag is the same one execute uses,
+     * so a step in flight makes execute refuse and a turn in
+     * flight makes a step refuse. Pieces and the final callback
+     * may arrive on a background thread.
+     *
+     * The finish reason is derived here because the providers
+     * do not report one: on a successful remote step it is
+     * "tool_calls" when the step produced tool calls and "stop"
+     * otherwise; a local step and any failed step report "".
+     */
+    public void executeStep(final String messagesJson,
+                            final int maxTokens,
+                            final StepListener l) {
+        if (busy) {
+            Core.nativeDiag("step refused: engine already busy");
+            safeStepDone(l, false, "", "", "", 0);
+            return;
+        }
+        if (!isReady()) {
+            Core.nativeDiag("step refused: no model ready");
+            safeStepDone(l, false, "", "", "", 0);
+            return;
+        }
+        final Provider p = provider;
+        if (!(p instanceof RemoteProvider)
+                && !(p instanceof LocalProvider)) {
+            Core.nativeDiag("step refused: provider cannot run steps");
+            safeStepDone(l, false, "", "", "", 0);
+            return;
+        }
+        final boolean remote = p instanceof RemoteProvider;
+        final int inputChars = messagesJson == null ? 0
+            : messagesJson.length();
+        busy = true;
+        Core.nativeDiag("step start, chars=" + inputChars);
+        final long startNs = System.nanoTime();
+        final StringBuilder full = new StringBuilder();
+        final String[] toolCalls = new String[]{""};
+        try {
+            Provider.GenListener genListener = new Provider.GenListener() {
+                @Override
+                public void onPiece(String piece) {
+                    if (piece == null || piece.isEmpty()) return;
+                    full.append(piece);
+                    if (l != null) {
+                        try { l.onPiece(piece); } catch (Throwable ignored) {}
+                    }
+                }
+
+                @Override
+                public void onToolCalls(String toolCallsJson) {
+                    toolCalls[0] = toolCallsJson == null ? ""
+                        : toolCallsJson;
+                }
+
+                @Override
+                public void onDone(boolean ok) {
+                    long durationMs =
+                        (System.nanoTime() - startNs) / 1_000_000L;
+                    String calls = remote ? toolCalls[0] : "";
+                    String finishReason = "";
+                    if (ok && remote) {
+                        finishReason = calls.isEmpty()
+                            ? "stop" : "tool_calls";
+                    }
+                    recordTurn(inputChars, full.length(), durationMs);
+                    Core.nativeDiag("step result ok=" + ok);
+                    Core.nativePulse(ok ? "generate_ok" : "generate_error");
+                    busy = false;
+                    safeStepDone(l, ok, full.toString(), calls,
+                        finishReason, durationMs);
+                }
+            };
+            if (remote) {
+                ((RemoteProvider) p).generateRaw(messagesJson, maxTokens,
+                    genListener);
+            } else {
+                ((LocalProvider) p).generateRaw(messagesJson, maxTokens,
+                    genListener);
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("step ERROR: " + t);
+            Core.nativePulse("generate_error");
+            busy = false;
+            long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+            recordTurn(inputChars, full.length(), durationMs);
+            safeStepDone(l, false, full.toString(), "", "", durationMs);
+        }
+    }
+
+    /**
+     * Cancels the current step when the current provider is a
+     * RemoteProvider, by calling its cancel. Otherwise this is
+     * a no-op: local generation cannot be cut mid-stream in
+     * this build, so a caller's stop lands at the step boundary
+     * instead, when the in-flight step settles on its own.
+     */
+    public void cancelStep() {
+        Provider p = provider;
+        if (p instanceof RemoteProvider) {
+            ((RemoteProvider) p).cancel();
+        }
+    }
+
+    private void safeStepDone(StepListener l, boolean ok, String finalText,
+                              String toolCallsJson, String finishReason,
+                              long durationMs) {
+        if (l == null) return;
+        try {
+            l.onDone(ok, finalText, toolCallsJson, finishReason, durationMs);
+        } catch (Throwable t) {
+            Core.nativeDiag("engine step listener ERROR: " + t);
         }
     }
 

@@ -1,0 +1,745 @@
+//! Session tests: a scripted fake provider harness. The
+//! test holds a Vec of canned report_json strings, pops
+//! them in order while it drives begin / report /
+//! report_compaction / command, and asserts the action
+//! sequence the shell would see.
+
+use super::*;
+use crate::registry::NO_TOOLS_TEXT;
+use pa_config::ContextCaps;
+use std::collections::VecDeque;
+
+fn local_caps() -> ContextCaps {
+    ContextCaps {
+        identity: 400,
+        environment: 75,
+        skills_index: 150,
+        tool_family: 1200,
+        memory_recall: 250,
+        perception: 300,
+        reserve_conversation: 100,
+        reserve_answer: 100,
+    }
+}
+
+fn settings() -> Settings {
+    Settings {
+        agent_loop_enabled: true,
+        agent_max_steps: 10,
+        agent_turn_token_budget: 100_000,
+        agent_circle_threshold: 3,
+        chat_tool_call_grouping: true,
+        compaction_enabled: true,
+        compaction_trigger_fraction: 0.8,
+        compaction_summary_max_tokens: 512,
+        compaction_keep_recent_messages: 2,
+        plan_mode_enabled: true,
+        dual_planning_enabled: false,
+        context_caps: vec![("local".to_owned(), local_caps())],
+        ..Default::default()
+    }
+}
+
+/// The scripted harness: canned reports popped in order.
+struct Script {
+    reports: VecDeque<String>,
+}
+
+impl Script {
+    fn new(reports: Vec<String>) -> Script {
+        Script {
+            reports: reports.into(),
+        }
+    }
+
+    fn report(&mut self, session: &mut AgentSession) -> Value {
+        let canned = self.reports.pop_front().expect("script ran out of reports");
+        parse(&session.report(&canned))
+    }
+}
+
+fn parse(json: &str) -> Value {
+    serde_json::from_str(json).unwrap()
+}
+
+fn begin_json(mode: &str, messages: Value) -> String {
+    serde_json::json!({
+        "mode": mode,
+        "brain_class": "local",
+        "window_tokens": 4096,
+        "messages": messages,
+        "identity": "You are AlphaAide.",
+        "environment": "Phone, chat section.",
+        "skills_index": "skills: none listed",
+        "tool_families": [],
+        "memory_recall_tokens": 0,
+        "perception_tokens": 0,
+        "plan_auto_approved": false,
+    })
+    .to_string()
+}
+
+fn begin(settings: &Settings, mode: &str, messages: Value) -> (AgentSession, Value) {
+    let (s, json) = AgentSession::begin(&begin_json(mode, messages), settings);
+    (s, parse(&json))
+}
+
+fn text_outcome(text: &str) -> String {
+    serde_json::json!({
+        "ok": true,
+        "text": text,
+        "thought": false,
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "error_code": "",
+        "error_message": "",
+        "usage": {"prompt": 10, "completion": 5, "total": 15},
+        "duration_ms": 5,
+    })
+    .to_string()
+}
+
+fn tool_outcome(calls: Vec<Value>) -> String {
+    serde_json::json!({
+        "ok": true,
+        "text": "",
+        "thought": false,
+        "tool_calls": calls,
+        "finish_reason": "tool_calls",
+        "error_code": "",
+        "error_message": "",
+        "usage": {"prompt": 10, "completion": 5, "total": 15},
+        "duration_ms": 5,
+    })
+    .to_string()
+}
+
+fn call(id: &str, name: &str, arguments: &str) -> Value {
+    serde_json::json!({ "id": id, "name": name, "arguments": arguments })
+}
+
+fn command(session: &mut AgentSession, name: &str) -> Value {
+    parse(&session.command(&serde_json::json!({ "command": name, "note": "" }).to_string()))
+}
+
+fn trail_text(v: &Value) -> String {
+    v["trail"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn lifecycle_pause_during_a_tool_step_resume_then_stop() {
+    let settings = settings();
+    let (mut s, first) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    );
+    assert_eq!(first["action"], "call_model");
+    assert_eq!(first["step"], 1);
+    assert_eq!(first["phase"], "executing");
+    assert_eq!(first["state"], "running");
+    assert_eq!(
+        first["pulses"],
+        serde_json::json!(["agent_run_started", "agent_step"])
+    );
+    assert!(s.last_assembly().is_some());
+    assert_eq!(s.state(), RunState::Running);
+
+    // Pause while step 1 is in flight: only a promise.
+    let d = command(&mut s, "pause");
+    assert_eq!(d["action"], "state");
+    assert_eq!(d["pause_pending"], true);
+    assert_eq!(s.state(), RunState::Running);
+
+    // The step lands with tool calls; instead of the next
+    // call_model, the answer is paused and the action held.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "paused");
+    assert_eq!(d["state"], "paused");
+    assert_eq!(s.state(), RunState::Paused);
+    assert_eq!(d["tool_events"].as_array().unwrap().len(), 1);
+
+    // Resume re-emits the held call_model for step 2.
+    let d = command(&mut s, "resume");
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["step"], 2);
+    assert_eq!(s.state(), RunState::Running);
+
+    // Stop while step 2 is in flight: abort the step.
+    let d = command(&mut s, "stop");
+    assert_eq!(d["action"], "abort_step");
+    assert_eq!(d["state"], "stopped");
+    assert_eq!(s.state(), RunState::Stopped);
+
+    // A late report is answered with the stopped action
+    // and changes nothing.
+    let d = parse(&s.report(&text_outcome("too late")));
+    assert_eq!(d["action"], "stopped");
+    assert_eq!(s.state(), RunState::Stopped);
+}
+
+#[test]
+fn loop_tool_calls_feed_back_and_finish_with_groups() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "look things up" }]),
+    );
+    let mut script = Script::new(vec![
+        tool_outcome(vec![
+            call("c1", "read", "{\"a\":1}"),
+            call("c2", "write", "{\"b\":2}"),
+        ]),
+        text_outcome("all done"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["step"], 2);
+    let messages = d["messages"].as_array().unwrap();
+    // The assistant message carries the calls untouched,
+    // then one tool message per call with the no-tools text.
+    let assistant = messages
+        .iter()
+        .find(|m| m["role"] == "assistant")
+        .expect("assistant message");
+    assert_eq!(assistant["tool_calls"].as_array().unwrap().len(), 2);
+    let tool_messages: Vec<&Value> = messages.iter().filter(|m| m["role"] == "tool").collect();
+    assert_eq!(tool_messages.len(), 2);
+    assert_eq!(tool_messages[0]["tool_call_id"], "c1");
+    assert_eq!(tool_messages[1]["tool_call_id"], "c2");
+    for m in &tool_messages {
+        assert_eq!(m["content"], NO_TOOLS_TEXT);
+    }
+    assert_eq!(d["tool_events"].as_array().unwrap().len(), 2);
+    assert_eq!(d["tool_events"][0]["name"], "read");
+
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "all done");
+    assert_eq!(d["report"], "");
+    assert_eq!(d["verification"], "Checks not run");
+    assert_eq!(d["steps_used"], 2);
+    assert_eq!(d["state"], "done");
+    assert_eq!(
+        d["groups"],
+        serde_json::json!([
+            { "name": "read", "count": 1 },
+            { "name": "write", "count": 1 },
+        ])
+    );
+    assert_eq!(d["pulses"], serde_json::json!(["agent_run_done"]));
+}
+
+#[test]
+fn grouping_folds_consecutive_names_only_when_enabled() {
+    // Two consecutive calls to the same tool.
+    let run = |grouping: bool| -> Value {
+        let mut st = settings();
+        st.chat_tool_call_grouping = grouping;
+        let (mut s, _) = begin(
+            &st,
+            "act",
+            serde_json::json!([{ "role": "user", "content": "go" }]),
+        );
+        let mut script = Script::new(vec![
+            tool_outcome(vec![
+                call("c1", "read", "{\"a\":1}"),
+                call("c2", "read", "{\"a\":2}"),
+            ]),
+            text_outcome("done"),
+        ]);
+        script.report(&mut s);
+        script.report(&mut s)
+    };
+    let d = run(true);
+    assert_eq!(
+        d["groups"],
+        serde_json::json!([{ "name": "read", "count": 2 }])
+    );
+    let d = run(false);
+    assert_eq!(
+        d["groups"],
+        serde_json::json!([
+            { "name": "read", "count": 1 },
+            { "name": "read", "count": 1 },
+        ])
+    );
+}
+
+#[test]
+fn step_ceiling_finishes_with_a_plain_report() {
+    let mut st = settings();
+    st.agent_max_steps = 2;
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "keep going" }]),
+    );
+    // agent_max_steps + 1 tool outcomes, each with a
+    // different argument so the circle check stays quiet.
+    let mut script = Script::new(
+        (0..3)
+            .map(|i| tool_outcome(vec![call("c", "read", &format!("{{\"i\":{i}}}"))]))
+            .collect(),
+    );
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["state"], "done");
+    let report = d["report"].as_str().unwrap();
+    assert!(report.contains("step ceiling of 2 steps"), "{report}");
+    assert_eq!(d["steps_used"], 3);
+}
+
+#[test]
+fn circle_of_identical_calls_finishes_with_a_plain_report() {
+    let st = settings(); // circle threshold 3
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    let same = tool_outcome(vec![call("c", "read", "{\"a\":1}")]);
+    let mut script = Script::new(vec![same.clone(), same.clone(), same]);
+    script.report(&mut s);
+    script.report(&mut s);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    let report = d["report"].as_str().unwrap();
+    assert!(
+        report.contains("the model asked for the same tool call 3 times in a row"),
+        "{report}"
+    );
+}
+
+#[test]
+fn token_budget_finishes_and_the_last_reply_still_lands() {
+    let mut st = settings();
+    st.agent_turn_token_budget = 10;
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    // The canned outcome reports usage.total 15, over the
+    // budget of 10.
+    let mut script = Script::new(vec![text_outcome("the answer")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "the answer");
+    assert!(d["report"]
+        .as_str()
+        .unwrap()
+        .contains("per-turn budget of 10"));
+}
+
+/// A conversation big enough to cross a 0.5 trigger on a
+/// 1000 token window: five 150-token user messages.
+fn big_conversation() -> Value {
+    let mut messages = vec![serde_json::json!({ "role": "system", "content": "sys" })];
+    for ch in ["a", "b", "c", "d", "e"] {
+        messages.push(serde_json::json!({
+            "role": "user",
+            "content": ch.repeat(600),
+        }));
+    }
+    Value::Array(messages)
+}
+
+fn compaction_settings() -> Settings {
+    let mut st = settings();
+    st.compaction_trigger_fraction = 0.5;
+    st
+}
+
+fn begin_big() -> (AgentSession, Value) {
+    let st = compaction_settings();
+    let mut json = begin_json("act", big_conversation());
+    // Rebuild with the smaller window the trigger math
+    // above assumes.
+    let mut v: Value = serde_json::from_str(&json).unwrap();
+    v["window_tokens"] = serde_json::json!(1000);
+    json = v.to_string();
+    let (s, out) = AgentSession::begin(&json, &st);
+    (s, parse(&out))
+}
+
+#[test]
+fn compaction_fallback_drops_oldest_keeps_newest_and_says_so() {
+    let (mut s, first) = begin_big();
+    assert_eq!(first["action"], "compact");
+    assert_eq!(first["attempt"], 1);
+    assert_eq!(first["max_tokens"], 512);
+
+    // Attempt 1 cut off at the length cap: judged
+    // incomplete, so attempt 2 goes out.
+    let d = parse(
+        &s.report_compaction(
+            &serde_json::json!({
+                "ok": true,
+                "summary_text": "partial words",
+                "finish_reason": "length",
+            })
+            .to_string(),
+        ),
+    );
+    assert_eq!(d["action"], "compact");
+    assert_eq!(d["attempt"], 2);
+    assert_eq!(d["pulses"], serde_json::json!(["agent_compaction"]));
+
+    // Attempt 2 also incomplete: the fallback trims, and
+    // the held call_model carries the marker, the note,
+    // and the newest messages word for word.
+    let d = parse(
+        &s.report_compaction(
+            &serde_json::json!({
+                "ok": true,
+                "summary_text": "",
+                "finish_reason": "length",
+            })
+            .to_string(),
+        ),
+    );
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["step"], 1);
+    assert_eq!(
+        d["compaction_note"],
+        "Compaction failed, so the oldest messages were dropped and the newest kept."
+    );
+    let messages = d["messages"].as_array().unwrap();
+    let contents: Vec<String> = messages
+        .iter()
+        .filter_map(|m| m["content"].as_str().map(str::to_owned))
+        .collect();
+    assert!(
+        contents
+            .iter()
+            .any(|c| c.contains("[Earlier conversation was folded to make room.")),
+        "{contents:?}"
+    );
+    // Newest two user messages survive verbatim; the
+    // oldest are gone.
+    assert!(contents.iter().any(|c| c == &"d".repeat(600)));
+    assert!(contents.iter().any(|c| c == &"e".repeat(600)));
+    assert!(!contents.iter().any(|c| c == &"a".repeat(600)));
+    assert!(trail_text(&d).contains("the fallback dropped the"));
+}
+
+#[test]
+fn compaction_happy_path_replaces_the_fold_with_the_summary() {
+    let (mut s, first) = begin_big();
+    assert_eq!(first["action"], "compact");
+    let d = parse(
+        &s.report_compaction(
+            &serde_json::json!({
+                "ok": true,
+                "summary_text": "we talked about a, b, and c",
+                "finish_reason": "stop",
+            })
+            .to_string(),
+        ),
+    );
+    assert_eq!(d["action"], "call_model");
+    let messages = d["messages"].as_array().unwrap();
+    let contents: Vec<String> = messages
+        .iter()
+        .filter_map(|m| m["content"].as_str().map(str::to_owned))
+        .collect();
+    assert!(contents
+        .iter()
+        .any(|c| c == "[Summary of earlier conversation]\nwe talked about a, b, and c"));
+    assert!(contents.iter().any(|c| c == &"e".repeat(600)));
+    assert!(!contents.iter().any(|c| c == &"a".repeat(600)));
+    assert!(trail_text(&d).contains("folded into a summary"));
+    assert!(d.get("compaction_note").is_none());
+}
+
+#[test]
+fn plan_mode_waits_for_approval_then_acts_and_claims() {
+    let st = settings();
+    let (mut s, first) = begin(
+        &st,
+        "plan",
+        serde_json::json!([{ "role": "user", "content": "do a three step job" }]),
+    );
+    assert_eq!(first["action"], "call_model");
+    assert_eq!(first["phase"], "planning");
+    // The planning instruction rides on the sent messages
+    // only.
+    let sent = first["messages"].as_array().unwrap();
+    assert_eq!(sent.last().unwrap()["role"], "system");
+    assert!(sent.last().unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .contains("Write a plan"));
+
+    let mut script = Script::new(vec![
+        text_outcome("Plan:\n1. Read the file\n2. Reason about it\n3. Report back"),
+        text_outcome("the job is done"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "await_plan_approval");
+    assert_eq!(d["state"], "waiting_approval");
+    assert_eq!(s.state(), RunState::WaitingApproval);
+    let plan = d["plan"].as_array().unwrap();
+    assert_eq!(plan.len(), 3);
+    assert!(plan.iter().all(|p| p["proof"] == "open"));
+    assert_eq!(plan[0]["title"], "Read the file");
+
+    let d = command(&mut s, "approve_plan");
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["phase"], "executing");
+    let sent = d["messages"].as_array().unwrap();
+    assert!(sent.iter().any(|m| m["content"]
+        .as_str()
+        .map(|c| c.contains("[Approved plan]"))
+        .unwrap_or(false)));
+
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "the job is done");
+    assert_eq!(d["verification"], "Checks not run");
+    // The one completed executing step claims one plan
+    // step: hollow, not proven.
+    let plan = d["plan"].as_array().unwrap();
+    assert_eq!(plan[0]["proof"], "claimed");
+    assert_eq!(plan[1]["proof"], "open");
+    assert_eq!(plan[2]["proof"], "open");
+}
+
+#[test]
+fn plan_mode_auto_approved_skips_the_wait() {
+    let st = settings();
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "plan",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    ))
+    .unwrap();
+    v["plan_auto_approved"] = serde_json::json!(true);
+    let (mut s, _) = AgentSession::begin(&v.to_string(), &st);
+    let mut script = Script::new(vec![text_outcome("1. Only step"), text_outcome("done")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["phase"], "executing");
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "done");
+}
+
+#[test]
+fn reject_plan_finishes_before_acting_with_the_note() {
+    let st = settings();
+    let (mut s, _) = begin(
+        &st,
+        "plan",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    let mut script = Script::new(vec![text_outcome("1. A step")]);
+    script.report(&mut s);
+    let d = parse(&s.command(
+        &serde_json::json!({ "command": "reject_plan", "note": "too risky" }).to_string(),
+    ));
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "");
+    let report = d["report"].as_str().unwrap();
+    assert!(report.contains("The plan was not approved"), "{report}");
+    assert!(report.contains("too risky"), "{report}");
+}
+
+#[test]
+fn disabled_switch_fails_the_begin_plainly() {
+    let mut st = settings();
+    st.agent_loop_enabled = false;
+    let (_s, d) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    assert_eq!(d["action"], "failed");
+    assert_eq!(d["class"], "failure");
+    assert!(d["message"]
+        .as_str()
+        .unwrap()
+        .contains("agent_loop_enabled"));
+    assert_eq!(d["state"], "failed");
+}
+
+#[test]
+fn unknown_brain_class_fails_the_begin_with_the_refusal() {
+    let st = settings();
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    ))
+    .unwrap();
+    v["brain_class"] = serde_json::json!("mystery");
+    let (_s, out) = AgentSession::begin(&v.to_string(), &st);
+    let d = parse(&out);
+    assert_eq!(d["action"], "failed");
+    assert!(d["message"].as_str().unwrap().contains("mystery"));
+}
+
+#[test]
+fn limit_reroutes_once_then_a_second_limit_fails() {
+    let st = settings();
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    let limit = serde_json::json!({
+        "ok": false,
+        "text": "",
+        "tool_calls": [],
+        "finish_reason": null,
+        "error_code": "rate_limited",
+        "error_message": "slow down",
+        "usage": {"prompt": 0, "completion": 0, "total": 0},
+        "duration_ms": 1,
+    })
+    .to_string();
+    let mut script = Script::new(vec![limit.clone(), limit]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "reroute");
+    assert_eq!(d["class"], "limit");
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "failed");
+    assert_eq!(d["class"], "limit");
+    assert_eq!(s.state(), RunState::Failed);
+}
+
+#[test]
+fn bad_output_retries_once_with_a_hidden_note_then_fails() {
+    let st = settings();
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    let mut script = Script::new(vec![text_outcome(""), text_outcome("")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["step"], 1);
+    let sent = d["messages"].as_array().unwrap();
+    assert!(sent.last().unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .contains("Your last reply was empty"));
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "failed");
+    assert_eq!(d["class"], "bad_output");
+}
+
+#[test]
+fn window_overflow_compacts_then_retries_the_step() {
+    let st = settings();
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    let overflow = serde_json::json!({
+        "ok": false,
+        "text": "",
+        "tool_calls": [],
+        "finish_reason": null,
+        "error_code": "context_length_exceeded",
+        "error_message": "maximum context length is 4096",
+        "usage": {"prompt": 0, "completion": 0, "total": 0},
+        "duration_ms": 1,
+    })
+    .to_string();
+    let mut script = Script::new(vec![overflow, text_outcome("recovered")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "compact");
+    assert_eq!(d["attempt"], 1);
+    let d = parse(
+        &s.report_compaction(
+            &serde_json::json!({
+                "ok": true,
+                "summary_text": "short version",
+                "finish_reason": "stop",
+            })
+            .to_string(),
+        ),
+    );
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["step"], 1);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "recovered");
+}
+
+#[test]
+fn plain_failure_surfaces_as_failed() {
+    let st = settings();
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    let boom = serde_json::json!({
+        "ok": false,
+        "text": "",
+        "tool_calls": [],
+        "finish_reason": null,
+        "error_code": "server_error",
+        "error_message": "boom",
+        "usage": {"prompt": 0, "completion": 0, "total": 0},
+        "duration_ms": 1,
+    })
+    .to_string();
+    let mut script = Script::new(vec![boom]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "failed");
+    assert_eq!(d["class"], "failure");
+    assert!(d["message"].as_str().unwrap().contains("boom"));
+}
+
+#[test]
+fn pause_between_steps_and_resume_without_a_held_action() {
+    let st = settings();
+    let (mut s, _) = begin(
+        &st,
+        "plan",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    let mut script = Script::new(vec![text_outcome("1. A step")]);
+    script.report(&mut s);
+    assert_eq!(s.state(), RunState::WaitingApproval);
+    let d = command(&mut s, "pause");
+    assert_eq!(d["action"], "paused");
+    let d = command(&mut s, "resume");
+    assert_eq!(d["action"], "state");
+    assert_eq!(s.state(), RunState::WaitingApproval);
+    // And the plan can still be approved afterwards.
+    let d = command(&mut s, "approve_plan");
+    assert_eq!(d["action"], "call_model");
+}
+
+#[test]
+fn commands_in_terminal_states_answer_state() {
+    let st = settings();
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "go" }]),
+    );
+    let mut script = Script::new(vec![text_outcome("done")]);
+    script.report(&mut s);
+    assert_eq!(s.state(), RunState::Done);
+    let d = command(&mut s, "pause");
+    assert_eq!(d["action"], "state");
+    assert!(d["error"].as_str().unwrap().contains("done"));
+}

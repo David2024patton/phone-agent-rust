@@ -16,9 +16,26 @@
 //! Either way the caller sees one `thought()` answer: did
 //! this reply think before it answered.
 
+use std::collections::BTreeMap;
+
 use pa_inference::ThinkFilter;
 
 use crate::sse::{ChunkFact, SseParser, Usage};
+
+/// One tool call assembled from the fragments a stream
+/// carried for a single index.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ToolCall {
+    /// The call id. Empty when no fragment carried one.
+    pub id: String,
+    /// The function name. Empty when no fragment carried
+    /// one; what an unnamed call means is the agent loop's
+    /// call, never guessed here.
+    pub name: String,
+    /// The arguments string: every fragment for this index
+    /// concatenated in arrival order.
+    pub arguments: String,
+}
 
 /// A stateful session for one streaming reply.
 #[derive(Debug, Default)]
@@ -29,6 +46,7 @@ pub struct StreamSession {
     usage: Option<Usage>,
     finish_reason: Option<String>,
     done: bool,
+    tool_calls: BTreeMap<u64, ToolCall>,
 }
 
 impl StreamSession {
@@ -88,6 +106,17 @@ impl StreamSession {
         self.done
     }
 
+    /// The tool calls assembled so far, ordered by index.
+    ///
+    /// Readable at any time, but a call is only complete
+    /// once the stream has finished, in particular when
+    /// [`StreamSession::finish_reason`] is `"tool_calls"`:
+    /// until then later fragments can still extend a call's
+    /// arguments or supply its id or name.
+    pub fn tool_calls(&self) -> Vec<ToolCall> {
+        self.tool_calls.values().cloned().collect()
+    }
+
     /// Fold parsed chunk facts into the session: collect the
     /// content, run it through the think filter, and record
     /// the flags. Returns the newly visible text.
@@ -105,6 +134,20 @@ impl StreamSession {
             }
             if fact.done {
                 self.done = true;
+            }
+            for delta in &fact.tool_calls {
+                let call = self.tool_calls.entry(delta.index).or_default();
+                if let Some(id) = &delta.id {
+                    if !id.is_empty() {
+                        call.id = id.clone();
+                    }
+                }
+                if let Some(name) = &delta.name {
+                    if !name.is_empty() {
+                        call.name = name.clone();
+                    }
+                }
+                call.arguments.push_str(&delta.arguments);
             }
             content.extend_from_slice(&fact.content);
         }
@@ -163,6 +206,53 @@ mod tests {
         assert!(s.done());
         assert_eq!(s.finish_reason(), Some("stop"));
         assert_eq!(s.usage(), Some((1, 2, 3)));
+    }
+
+    #[test]
+    fn interleaved_tool_calls_assemble_by_index_from_awkward_pieces() {
+        // Kilo/OpenAI shape: two calls interleaved by index,
+        // arguments arriving in fragments.
+        let stream: &[u8] = concat!(
+            "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"lookup_weather\",\"arguments\":\"{\\\"city\\\":\\\"Louis\"}}]},\"finish_reason\":null}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":1,\"id\":\"call_2\",\"type\":\"function\",\"function\":{\"name\":\"lookup_time\",\"arguments\":\"{\\\"zone\\\":\"}}]},\"finish_reason\":null}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"ville\\\",\\\"units\\\":\\\"f\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":1,\"function\":{\"arguments\":\"\\\"EST\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
+            "data: [DONE]\n\n",
+        )
+        .as_bytes();
+        // Feed in awkward pieces: 7-byte slices split lines
+        // and split the arguments strings mid-fragment.
+        let mut s = StreamSession::new();
+        for piece in stream.chunks(7) {
+            s.feed(piece);
+        }
+        s.finish();
+        assert_eq!(s.finish_reason(), Some("tool_calls"));
+        assert!(s.done());
+        assert_eq!(
+            s.tool_calls(),
+            vec![
+                ToolCall {
+                    id: "call_1".to_owned(),
+                    name: "lookup_weather".to_owned(),
+                    arguments: "{\"city\":\"Louisville\",\"units\":\"f\"}".to_owned(),
+                },
+                ToolCall {
+                    id: "call_2".to_owned(),
+                    name: "lookup_time".to_owned(),
+                    arguments: "{\"zone\":\"EST\"}".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn stream_without_tool_calls_yields_none_and_keeps_content() {
+        let mut s = StreamSession::new();
+        let out = s.feed(CHUNK) + &s.finish();
+        assert_eq!(out, "Hello");
+        assert!(s.tool_calls().is_empty());
     }
 
     #[test]

@@ -2,6 +2,7 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -26,6 +27,9 @@ public final class SheetUi {
     private static final int HANDLE_W = 30;
     private static final int HANDLE_H = 4;
     private static final int HANDLE_GAP = 10;
+    // A flexible spacer's height in a horizontal row: fixed at
+    // zero, never WRAP_CONTENT (see hSpacer).
+    private static final int SPACER_H = 0;
 
     // Anchored card geometry, as fractions of the screen size.
     private static final float CARD_W_WIDE = 0.71f;
@@ -143,6 +147,26 @@ public final class SheetUi {
                 WindowManager.LayoutParams.WRAP_CONTENT);
         }
         return d;
+    }
+
+    /**
+     * The one flexible spacer for horizontal rows: width 0 with
+     * weight 1, height fixed at SPACER_H. A bare View built with
+     * WRAP_CONTENT height is a trap: View's default measure
+     * returns the full measure-spec size under AT_MOST, so the
+     * spacer claims the row's whole available height, the row
+     * claims the whole column it sits in, and any weighted
+     * sibling sharing that column (a page host, a ScrollView)
+     * is starved to zero height and renders blank. That one
+     * idiom blanked the onboarding pages, the model picker's
+     * scroll area, and the Add provider list; every row that
+     * needs a push-apart spacer takes this one instead.
+     */
+    public static View hSpacer(Context ctx) {
+        View spacer = new View(ctx);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(
+            0, SPACER_H, 1f));
+        return spacer;
     }
 
     private static View handle(Activity act) {

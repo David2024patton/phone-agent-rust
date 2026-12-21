@@ -1,0 +1,470 @@
+package net.itak.phoneagent;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * The action-driving half of AgentRunner: the loop that takes
+ * each session action (call_model, compact, reroute,
+ * await_plan_approval, paused, finished, failed, stopped) and
+ * does the work it asks for, on the runner's worker thread.
+ * Split out of AgentRunner so each file stays one job. All run
+ * state lives on the runner; this class only drives it.
+ */
+final class AgentDriver {
+    private final AgentRunner r;
+
+    AgentDriver(AgentRunner runner) { this.r = runner; }
+
+    void drive(JSONObject firstAction) {
+        JSONObject action = firstAction;
+        try {
+            while (action != null) {
+                action = waitIfLoopPaused(action);
+                if (action == null) { settleStopped(); return; }
+                r.onActionPrelude(action);
+                String kind = action.optString("action", "");
+                if ("call_model".equals(kind)) {
+                    action = doCallModel(action);
+                } else if ("compact".equals(kind)) {
+                    action = doCompact(action);
+                } else if ("reroute".equals(kind)) {
+                    action = doReroute(action);
+                } else if ("await_plan_approval".equals(kind)) {
+                    action = doAwaitApproval(action);
+                } else if ("paused".equals(kind)) {
+                    action = doParked(action, AgentRunner.PARK_SESSION_PAUSED,
+                        RunStore.STATE_PAUSED);
+                } else if ("finished".equals(kind)) {
+                    settleFinished(action);
+                    return;
+                } else if ("failed".equals(kind)) {
+                    settleFailed(action.optString("class", "failure"),
+                        action.optString("message", "The run failed."));
+                    return;
+                } else if ("stopped".equals(kind)) {
+                    settleStopped();
+                    return;
+                } else if ("state".equals(kind)) {
+                    // A plain state answer with no action to
+                    // drive: the run cannot proceed honestly.
+                    settleFailed("failure",
+                        action.optString("error",
+                            "The run stopped without a next step."));
+                    return;
+                } else {
+                    Core.nativeDiag("agent run: unknown action " + kind);
+                    settleFailed("failure", "The run stopped on an unknown step.");
+                    return;
+                }
+                if (isStopSettled()) { settleStopped(); return; }
+            }
+            settleFailed("failure", "The run ended without an answer.");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: driver failed: " + t);
+            settleFailed("failure", "The run stopped: " + t.getClass().getSimpleName());
+        }
+    }
+
+    // ---- Parks ---------------------------------------------------
+
+    private boolean isStopSettled() {
+        synchronized (r.lock) { return r.stopSettled; }
+    }
+
+    /** Loop-top pause hold: parks before driving the next action
+     *  until resume injects or clears, or stop settles. Returns
+     *  the action to drive, or null when the run was stopped. */
+    private JSONObject waitIfLoopPaused(JSONObject pending) {
+        synchronized (r.lock) {
+            if (!r.loopPauseRequested) return pending;
+            r.parkMode = AgentRunner.PARK_LOOP_PAUSE;
+            r.setState(AgentRunner.STATE_PAUSED, r.step);
+            while (r.loopPauseRequested && !r.stopSettled
+                    && r.injectedAction == null) {
+                try { r.lock.wait(); } catch (InterruptedException e) { break; }
+            }
+            r.parkMode = AgentRunner.PARK_NONE;
+            if (r.stopSettled) return null;
+            if (r.injectedAction != null) {
+                JSONObject a = r.injectedAction;
+                r.injectedAction = null;
+                return a;
+            }
+            r.setState(AgentRunner.STATE_RUNNING, r.step);
+            return pending;
+        }
+    }
+
+    /** A park that waits for an injected action (resume or plan
+     *  answer) or a stop. Returns the injected action, or null
+     *  when the run was stopped while parked. */
+    private JSONObject waitParked(int parkMode) {
+        synchronized (r.lock) {
+            r.parkMode = parkMode;
+            while (r.injectedAction == null && !r.stopSettled) {
+                try { r.lock.wait(); } catch (InterruptedException e) { break; }
+            }
+            r.parkMode = AgentRunner.PARK_NONE;
+            if (r.stopSettled) return null;
+            JSONObject a = r.injectedAction;
+            r.injectedAction = null;
+            return a;
+        }
+    }
+
+    private JSONObject doParked(JSONObject action, int parkMode, String recState) {
+        r.setState(AgentRunner.STATE_PAUSED, r.step);
+        return waitParked(parkMode);
+    }
+
+    private JSONObject doAwaitApproval(JSONObject action) {
+        JSONArray plan = action.optJSONArray("plan");
+        String planText = action.optString("plan_text", "");
+        try {
+            if (plan != null) r.record.put("plan", plan);
+            r.record.put("state", RunStore.STATE_WAITING);
+            RunStore.update(r.ctx, r.record);
+        } catch (Exception ignored) {}
+        r.setState(AgentRunner.STATE_WAITING, r.step);
+        r.firePlanReady(plan == null ? new JSONArray() : plan, planText);
+        return waitParked(AgentRunner.PARK_APPROVAL);
+    }
+
+    // ---- Steps -----------------------------------------------------
+
+    /** Picks the entry for one step, loads it when it differs
+     *  from the engine's current entry, and waits for the load. */
+    private boolean ensureEntryFor(String phase) {
+        ModelEntry pick = null;
+        if (r.options != null && r.options.dualPlanning) {
+            pick = "planning".equals(phase)
+                ? r.options.planningEntry : r.options.executionEntry;
+        }
+        if (pick == null) pick = r.effectiveEntry();
+        if (pick == null) return r.engine.isReady();
+        ModelEntry cur = r.engine.current();
+        if (cur != null && pick.id != null && pick.id.equals(cur.id)) return true;
+        final CountDownLatch latch = new CountDownLatch(1);
+        final boolean[] ok = {false};
+        r.engine.loadEntry(r.ctx, pick, new ChatEngine.LoadCallback() {
+            @Override public void onLoaded(boolean loaded) {
+                ok[0] = loaded;
+                latch.countDown();
+            }
+        });
+        try { latch.await(); } catch (InterruptedException e) { return false; }
+        return ok[0];
+    }
+
+    private static final class StepOut {
+        boolean ok; String text = ""; String calls = "";
+        String finish = ""; long durationMs = 0;
+    }
+
+    private StepOut runStep(String messagesJson, int maxTokens) {
+        final StepOut out = new StepOut();
+        final CountDownLatch latch = new CountDownLatch(1);
+        final StringBuilder full = new StringBuilder();
+        r.stepInFlight = true;
+        r.engine.executeStep(messagesJson, maxTokens,
+            new ChatEngine.StepListener() {
+                @Override public void onPiece(String piece) {
+                    if (piece == null) return;
+                    full.append(piece);
+                    r.fireLive(full.toString());
+                }
+                @Override public void onDone(boolean ok, String finalText,
+                        String toolCallsJson, String finishReason,
+                        long durationMs) {
+                    out.ok = ok;
+                    out.text = finalText == null ? "" : finalText;
+                    out.calls = toolCallsJson == null ? "" : toolCallsJson;
+                    out.finish = finishReason == null ? "" : finishReason;
+                    out.durationMs = durationMs;
+                    latch.countDown();
+                }
+            });
+        try { latch.await(); } catch (InterruptedException ignored) {}
+        r.stepInFlight = false;
+        noteThought();
+        return out;
+    }
+
+    /** Thought is recorded only where a real signal is reachable:
+     *  the local engine's last-generate flag. Remote steps expose
+     *  no reachable thought signal through ChatEngine in this
+     *  build, so none is recorded for them. */
+    private void noteThought() {
+        try {
+            ModelEntry cur = r.engine.current();
+            if (cur != null && !cur.isRemote()
+                    && Core.nativeLastGenerateThought()) {
+                r.thoughtSeen = true;
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private JSONObject reportFor(StepOut out) {
+        try {
+            JSONObject rep = new JSONObject();
+            rep.put("ok", out.ok);
+            rep.put("text", out.text);
+            JSONArray calls = new JSONArray();
+            if (out.calls != null && !out.calls.trim().isEmpty()) {
+                try { calls = new JSONArray(out.calls); }
+                catch (Exception e) {
+                    Core.nativeDiag("agent run: tool calls did not parse");
+                }
+            }
+            rep.put("tool_calls", calls);
+            rep.put("finish_reason", out.finish);
+            rep.put("error_code", r.engine.lastStepErrorCode());
+            rep.put("error_message", r.engine.lastStepErrorMessage());
+            long in = r.engine.lastTurnInTokens();
+            long outTok = r.engine.lastTurnOutTokens();
+            if (in >= 0 && outTok >= 0) {
+                JSONObject usage = new JSONObject();
+                usage.put("prompt", in);
+                usage.put("completion", outTok);
+                usage.put("total", in + outTok);
+                rep.put("usage", usage);
+            }
+            rep.put("duration_ms", out.durationMs);
+            // The session reads a thought flag when present; only
+            // a reachable local signal sets it (see noteThought).
+            rep.put("thought", r.thoughtSeen);
+            return rep;
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: report build failed: " + e);
+            return new JSONObject();
+        }
+    }
+
+    private JSONObject sendReport(JSONObject rep, boolean compaction) {
+        try {
+            String out = compaction
+                ? Core.nativeAgentReportCompaction(r.handle, rep.toString())
+                : Core.nativeAgentReport(r.handle, rep.toString());
+            if (out == null || out.isEmpty()) return null;
+            return new JSONObject(out);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: report failed: " + e);
+            return null;
+        }
+    }
+
+    private JSONObject doCallModel(JSONObject action) {
+        int stepNo = action.optInt("step", r.step + 1);
+        r.setState(AgentRunner.STATE_RUNNING, stepNo);
+        String phase = action.optString("phase", "executing");
+        JSONArray msgs = action.optJSONArray("messages");
+        if (msgs != null) r.lastMessages = msgs;
+        if (!ensureEntryFor(phase)) {
+            StepOut failed = new StepOut();
+            failed.ok = false;
+            return sendReport(reportFor(failed), false);
+        }
+        int maxTokens = action.has("max_tokens")
+            ? action.optInt("max_tokens", Core.nativeMaxTokens())
+            : Core.nativeMaxTokens();
+        StepOut out = runStep(msgs == null ? "[]" : msgs.toString(), maxTokens);
+        if (isStopSettled()) {
+            // The stop command already settled the session; still
+            // hand the report in, per the stop contract, and let
+            // its stopped answer end the run.
+            JSONObject ans = sendReport(reportFor(out), false);
+            return ans != null ? ans : stoppedAction();
+        }
+        return sendReport(reportFor(out), false);
+    }
+
+    private JSONObject doCompact(JSONObject action) {
+        int attempt = action.optInt("attempt", 1);
+        r.compactionAttempts = Math.max(r.compactionAttempts, attempt);
+        JSONArray msgs = action.optJSONArray("messages");
+        int maxTokens = action.has("max_tokens")
+            ? action.optInt("max_tokens", 512)
+            : 512;
+        if (!ensureEntryFor("executing")) {
+            StepOut failed = new StepOut();
+            failed.ok = false;
+            return afterCompaction(sendCompaction(failed), attempt);
+        }
+        StepOut out = runStep(msgs == null ? "[]" : msgs.toString(), maxTokens);
+        return afterCompaction(sendCompaction(out), attempt);
+    }
+
+    private JSONObject sendCompaction(StepOut out) {
+        try {
+            JSONObject rep = new JSONObject();
+            rep.put("ok", out.ok);
+            rep.put("summary_text", out.text);
+            rep.put("finish_reason", out.finish);
+            return sendReport(rep, true);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: compaction report build failed: " + e);
+            return null;
+        }
+    }
+
+    /** Records the compaction outcome from the action that
+     *  follows it: a compaction_note on that action means the
+     *  fallback ran; a plain call_model means the fold completed.
+     *  The folded count is not in the action payload, so it is
+     *  recorded as 0 (unknown) rather than invented. */
+    private JSONObject afterCompaction(JSONObject next, int attempt) {
+        if (next == null) return null;
+        try {
+            JSONObject c = new JSONObject();
+            c.put("atMs", System.currentTimeMillis());
+            c.put("foldedCount", 0);
+            c.put("attempts", Math.max(r.compactionAttempts, attempt));
+            String note = next.optString("compaction_note", "");
+            if (!note.isEmpty()) {
+                c.put("outcome", "fallback");
+                c.put("note", note);
+            } else {
+                c.put("outcome", "completed");
+                c.put("note", "");
+            }
+            r.record.put("compaction", c);
+            RunStore.update(r.ctx, r.record);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: compaction record failed: " + e);
+        }
+        return next;
+    }
+
+    private JSONObject doReroute(JSONObject action) {
+        // Flatten the session's current messages to plain
+        // {role, content} pairs: tool rows drop, assistant rows
+        // keep only their text content.
+        List<String[]> history = new ArrayList<String[]>();
+        String lastUser = r.lastUserText;
+        for (int i = 0; i < r.lastMessages.length(); i++) {
+            JSONObject m = r.lastMessages.optJSONObject(i);
+            if (m == null) continue;
+            String role = m.optString("role", "");
+            if ("tool".equals(role)) continue;
+            String content = m.optString("content", "");
+            history.add(new String[]{role, content});
+            if ("user".equals(role) && !content.isEmpty()) lastUser = content;
+        }
+        final StepOut out = new StepOut();
+        final CountDownLatch latch = new CountDownLatch(1);
+        final StringBuilder full = new StringBuilder();
+        r.stepInFlight = true;
+        final String userText = lastUser;
+        r.engine.execute(userText, history, new ChatEngine.ExecListener() {
+            @Override public void onPiece(String piece) {
+                if (piece == null) return;
+                full.append(piece);
+                r.fireLive(full.toString());
+            }
+            @Override public void onDone(boolean ok, long durationMs,
+                                          String finalText) {
+                out.ok = ok;
+                out.text = finalText == null ? "" : finalText;
+                out.durationMs = durationMs;
+                latch.countDown();
+            }
+        });
+        try { latch.await(); } catch (InterruptedException ignored) {}
+        r.stepInFlight = false;
+        noteThought();
+        try {
+            JSONObject rep = new JSONObject();
+            rep.put("ok", out.ok);
+            rep.put("text", out.text);
+            rep.put("tool_calls", new JSONArray());
+            rep.put("finish_reason", "");
+            rep.put("error_code", "");
+            rep.put("error_message", out.ok ? ""
+                : r.engine.lastFailureMessage());
+            rep.put("duration_ms", out.durationMs);
+            return sendReport(rep, false);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: reroute report build failed: " + e);
+            return null;
+        }
+    }
+
+    private static JSONObject stoppedAction() {
+        try { return new JSONObject("{\"action\":\"stopped\"}"); }
+        catch (Exception e) { return new JSONObject(); }
+    }
+
+    // ---- Settling ---------------------------------------------------
+
+    private void completeRecord(String state) {
+        try {
+            long now = System.currentTimeMillis();
+            r.record.put("state", state);
+            r.record.put("endedMs", now);
+            r.record.put("durationMs", now - r.startedMs);
+            r.record.put("thought", r.thoughtSeen);
+            RunStore.update(r.ctx, r.record);
+        } catch (Exception ignored) {}
+    }
+
+    private void settleFinished(JSONObject action) {
+        String text = action.optString("text", "");
+        String report = action.optString("report", "");
+        try {
+            if (!report.isEmpty()) r.record.put("report", report);
+            JSONArray plan = action.optJSONArray("plan");
+            if (plan != null) r.record.put("plan", plan);
+            JSONArray groups = action.optJSONArray("groups");
+            if (groups != null) r.record.put("groups", groups);
+            String ver = action.optString("verification", "");
+            if (!ver.isEmpty()) r.record.put("verification", ver);
+            r.record.put("stepsUsed", action.optInt("steps_used", r.step));
+        } catch (Exception ignored) {}
+        String stored = !text.isEmpty() ? text : report;
+        if (r.thread != null) {
+            if (!stored.isEmpty()) {
+                r.thread.messages.add(new ChatStore.Msg(
+                    ChatRunner.ROLE_ASSISTANT, stored,
+                    System.currentTimeMillis()));
+            }
+            ChatStore.save(r.ctx, r.thread);
+        }
+        completeRecord(RunStore.STATE_DONE);
+        r.setState(AgentRunner.STATE_DONE, r.step);
+        r.endSessionOnce();
+        r.fireFinished(r.record);
+    }
+
+    private void settleFailed(String cls, String msg) {
+        if (r.ended) return;
+        try {
+            r.record.put("failClass", cls == null ? "" : cls);
+            r.record.put("failMessage", msg == null ? "" : msg);
+        } catch (Exception ignored) {}
+        if (r.thread != null) {
+            r.thread.messages.add(new ChatStore.Msg(
+                ChatRunner.ROLE_ASSISTANT,
+                ChatRunner.FAILURE_PREFIX + " " + (msg == null ? "" : msg),
+                System.currentTimeMillis()));
+            ChatStore.save(r.ctx, r.thread);
+        }
+        completeRecord(RunStore.STATE_FAILED);
+        r.setState(AgentRunner.STATE_FAILED, r.step);
+        r.endSessionOnce();
+        r.fireFailed(cls, msg);
+    }
+
+    private void settleStopped() {
+        if (r.ended) return;
+        completeRecord(RunStore.STATE_STOPPED);
+        r.setState(AgentRunner.STATE_STOPPED, r.step);
+        r.endSessionOnce();
+        r.fireFinished(r.record);
+    }
+}

@@ -37,19 +37,21 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 206 total. 29 PRESENT, 39 SLOT, 132 NOT-YET,
-  6 PARTIAL, 0 UNCLASSIFIED.
+- Features (Part 1): 206 total. 32 PRESENT, 34 SLOT, 127 NOT-YET,
+  13 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
+  0.15.0 update below.)
 - Modules and crates (Part 2): 75 rows across the two breakdowns.
-  24 mapped to a structure that exists today (real or stub crate,
-  or a Java package), 51 NOT-YET. The two breakdowns overlap in
+  26 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 49 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2.
 - Tools (Part 3): 107 total. 0 PRESENT, 0 SLOT, 107 NOT-YET. This
-  is accurate, not generous: our build has no agent loop and no
-  tool registry today, so the model cannot call any of the 107
-  tools yet. Run shapes for tool rows exist as labeled previews
-  (the `runui/` package, in flight), but a preview shape for tool
-  rows in general is not a slot for any one named tool.
+  is accurate, not generous: since 0.15.0 the agent loop exists
+  and its tool registry is real but honestly empty, so the model
+  still cannot call any of the 107 tools yet; a call is answered
+  with the plain no-tools result and fed back. Run shapes for
+  tool rows render for real in the run flow now, but a shape for
+  tool rows in general is not a slot for any one named tool.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -83,6 +85,21 @@ and the picker: a thread can carry its own provider and
 model, treated as that chat's pinned pick by the router. The
 full record is docs/DRIFT-0.14.0.md.
 
+Update, 0.15.0 (2026-12-20): Phase 5 landed. The rows it
+moved were updated in place and the counts above recount
+them: Compaction rules and Verification cards are PRESENT;
+Pin/archive/select/context is PRESENT now that its context
+half (compaction) landed; Tool call rollup, Workspaces and
+projects, Project chats, Agent questions mid run, Resume
+card, Context and limits editing, Task wide limits, and
+Context hygiene are PARTIAL in the halves their notes name;
+the agent/ and agent-core rows in Part 2 are MAPPED now
+that core/07-agent-loop is a real crate. Subagent
+delegation (Phase 5 step 6) was not built and its rows stay
+named NOT-YET; the message queue, steering, /btw, and the
+Continue in Code offer stay named with their reasons. The
+full record is docs/DRIFT-0.15.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -104,7 +121,7 @@ theirs, shortened.
 |---|---|---|
 | Separate Chat section | PARTIAL | The Chat section is real: Code / Chat toggle on the home drawer, its own recents list with pin groups, archive, multi-select, saved answers, and per-chat models (0.10.2 to 0.14.0). Drafts and a start preference have no surface; no HARNESS-PLAN Phase 4 step names them. |
 | Chat agents (saved personas) | PRESENT | Pals landed in 0.14.0 (Phase 4, step 6): core/15-pals holds the records and built-in data, PalsActivity and PalEditActivity are the surfaces, and a Pal is a brain choice, a system prompt, a tool set, and an approval strictness, saved as named config. Knowledge files are not part of step 6's spec and are not built. |
-| Pin, archive, select, context | PARTIAL | Pin, archive, and multi-select are present: archive since 0.10.2 (Rust thread store flag), pin with a Pinned group and rename and chat details since 0.14.0, multi-select with bulk archive and delete since 0.14.0. The context half of this row is compaction, which is Phase 5. |
+| Pin, archive, select, context | PRESENT | Pin, archive, and multi-select are present: archive since 0.10.2 (Rust thread store flag), pin with a Pinned group and rename and chat details since 0.14.0, multi-select with bulk archive and delete since 0.14.0. The context half of this row is compaction, which landed with Phase 5 in 0.15.0 (see the Compaction rules row). |
 | Image inspection (view / zoom chat image) | NOT-YET | Phase 6 (tools). |
 | Automatic read only tools in Chat | NOT-YET | Phase 6, step 2 (read only tools, read-url and search behind gates). |
 | Research across providers | NOT-YET | Phase 6 (web search tool). The provider half of this row is real now: Phase 1 providers landed in 0.11.0. The research tool itself is still Phase 6. |
@@ -118,7 +135,7 @@ theirs, shortened.
 | Saved answers | PRESENT | Landed in 0.14.0: the meta row Save toggle files an answer into the Rust saved-answers store (app-core saved.rs, SavedStore.java); the drawer's Saved chip opens SavedActivity with search, open-in-chat, and remove. Records carry a title snapshot and survive the chat's deletion. |
 | Ask the agent to change settings | NOT-YET | Phase 6 (tools). No app_settings tool exists. |
 | Instructions and recall (search_chats and friends) | PARTIAL | The instructions half is present since 0.14.0: a Pal's system prompt is stored on the thread and reaches the model on every path (remote system message, routed turns, the local session's system slot). Recall (search_chats and friends) stays Phase 9 (memory). |
-| Continue in Code (offer_code_handoff) | NOT-YET | Phase 5 (agent loop). |
+| Continue in Code (offer_code_handoff) | NOT-YET | Phase 5 landed the run engine in 0.15.0; the handoff offer itself (a chat answer offering to continue as a Code run) was not part of the shipped scope and stays named. Closest owner: Phase 6. |
 | Start screen and section settings | PARTIAL | Steps 1 and 5 are largely real: the model chip tops the chat with the picker behind it, and the settings screen is sectioned, searchable, and explained in plain words (0.10.1 on, Pals row added 0.14.0). Not built: the device-credential gate for dangerous values, changed-from-default markers, and per-setting reset from step 5. |
 | Universal memory (Chat view) | SLOT | Settings row "Memory", slot labeled Phase 9. Matches HARNESS-PLAN Phase 9. |
 
@@ -139,9 +156,9 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
 | Telegram remote control | NOT-YET | Phase 12 (later connectors, order is David's pick). A settings row slot exists labeled Phase 12, counted here as NOT-YET because the row names no committed phase for Telegram itself. |
-| Core Code chat | PRESENT | MainActivity chat: markdown-light plain replies, streaming, thinking hidden, tool call cards do not exist yet because there are no tools. The live clock and token counts that never drop are not built. |
-| Context ring and permission mode | PRESENT | ContextSheet.java (735 lines, in flight rewrite): real local window (LocalProvider.CTX_TOKENS, 4096), estimated breakdown, Limits tab with our real numbers, plus the ring row in PlusSheet.java. Permission mode has its own sheet (PermissionsSheet.java). Cost, cache stats and compaction state inside the panel are labeled slots, per drift 01 entry 4. |
-| Subagent button | SLOT | Run shapes in the in flight `runui/` package, shown as labeled previews through SlotActivity plus RunPreview (Phase 5). No subagents run today. |
+| Core Code chat | PRESENT | MainActivity chat: markdown-light plain replies, streaming, thinking hidden. Since 0.15.0 a Code thread's sends are agent runs: multi-step turns, grouped tool rows fed by the honest empty registry, plan steps with proof ticks, work summary and verification cards in the flow. The live clock and token counts that never drop are not built. |
+| Context ring and permission mode | PRESENT | ContextSheet.java: real local window (LocalProvider.CTX_TOKENS, 4096), estimated breakdown, Limits tab with our real numbers, plus the ring row in PlusSheet.java. Permission mode has its own sheet (PermissionsSheet.java). Since 0.15.0 the Context tab also shows the last run's real assembly breakdown (the assembly's own loaded against cap numbers) and the Recovery tab is the real compaction surface; cost and cache stats inside the panel remain labeled slots, per drift 01 entry 4. |
+| Subagent button | SLOT | Run shapes in the `runui/` package, shown as labeled previews through SlotActivity plus RunPreview. Phase 5 landed in 0.15.0 without step 6 (delegation), so no subagents run today; the slot stays. |
 | Goals (/goal sheet) | NOT-YET | Phase 5, step 6 covers subagent delegation; a goal sheet with a judge is not a named HARNESS-PLAN step. Closest owner: Phase 5. |
 | Floating task pill | SLOT | Run shape preview in `runui/` (Phase 5 slot family). No todo store exists. |
 | Browser shortcut in the header | NOT-YET | Phase 6 (tools). No browser or preview surface. |
@@ -151,21 +168,21 @@ Subtotal: 3 rows. 0 PRESENT, 1 SLOT, 2 NOT-YET.
 | Responsive markdown tables | NOT-YET | Phase 4. No table rendering. |
 | File diff sheets | NOT-YET | Phase 6 (tools and their cards). |
 | Turn metrics | SLOT | One measured duration pill renders under a finished reply (ChatLog meta row). Token count, tokens per second and cache pills do not render, because the bridge reports none of them (drift 06, chat entry 16). Full metrics: Phase 4, step 3 (speed footer) plus Phase 5. |
-| Tool call rollup and full screen reader | SLOT | `runui/RunUi.java` and friends (in flight) carry the grouped shape, and the grouping rule CHAT_TOOL_CALL_GROUPING is settled design. No tool calls exist to roll up. Owner: Phase 5 and Phase 6. |
+| Tool call rollup and full screen reader | PARTIAL | The rollup half is real since 0.15.0: run tool events render as grouped rows in the chat flow, consecutive calls of the same tool folding into one box under the CHAT_TOOL_CALL_GROUPING setting, computed in core/07-agent-loop and rendered from RunStore records (RunRender). The full screen reader half does not exist. Owner: Phase 6. |
 | Inline Writing and Edit rows | SLOT | Run shape preview family in `runui/` (Phase 6 slot family). No file tools exist. |
-| Verification cards | SLOT | `runui/VerificationCard.java` (in flight, untracked): the card shape exists as a labeled preview. No checks run. Owner: Phase 5. |
+| Verification cards | PRESENT | `runui/VerificationCard.java` renders in the run flow since 0.15.0, driven by the run record's verification string. No checks run yet (checks are Phase 6 and 7), so the card honestly reads "Checks not run" until they do. |
 | Voice input | SLOT | Mic row in MainActivity opens the slot labeled Phase 6 in the app; the HARNESS-PLAN owner is Phase 13 (voice in and out). The app label and the plan disagree; the plan wins here. |
 | Read replies aloud | SLOT | "Speak reply" row in MainActivity opens the slot labeled Phase 6 in the app; the HARNESS-PLAN owner is Phase 13. Same label disagreement as voice input. |
 | Fork a turn | NOT-YET | Phase 4. ChatStore threads exist, forking does not. |
 | Resume and long chat paging | PRESENT | ChatStore.java plus app-core threads.rs and threads_jni.rs (in flight changes included): threads persist, the last thread resumes, history is held per thread. Paging of very long chats in complete turns is not separately proven. |
-| Workspaces and projects | SLOT | Home drawer row "Workspaces for this chat" opens the slot labeled Phase 5. One implicit workspace exists today; the workspace model does not. Owner: Phase 5. |
+| Workspaces and projects | PARTIAL | The run's home half landed in 0.15.0: Code threads are their own list on the home, run records and state live in RunStore, and the workspace surface starts code runs. The workspace model itself (named workspaces, a picker per chat) still does not exist, and the drawer row still opens its slot. Owner: Phase 6 with the file tools. |
 | The project screen | NOT-YET | Phase 5. No project screen. |
 | The app workspace (reset) | NOT-YET | Phase 5. No workspace store to reset. |
-| Project chats (name patterns, workspace picker) | SLOT | Home row "Code chats" opens the slot labeled Phase 5. Plain chats work today; project chats do not. |
+| Project chats (name patterns, workspace picker) | PARTIAL | Code chats are real since 0.15.0: the Code mode list shows code threads (RunStore marks), with run state on the rows. Project name patterns and the workspace picker do not exist. |
 | Project memory | NOT-YET | Phase 9 (memory). |
 | Message queue | NOT-YET | Phase 5 (agent loop, steering family). |
 | Long press your own message (Retry, Copy, Edit) | NOT-YET | Phase 4. No long press menu on own messages. |
-| Agent questions mid run | SLOT | Question and approval shapes in `runui/` (ApprovalCard.java, in flight) as labeled previews. No agent runs to ask. Owner: Phase 5, fence in Phase 7. |
+| Agent questions mid run | PARTIAL | The plan approval half is real since 0.15.0: a plan-mode run parks in waiting_approval and presents its plan in the chat flow with Run / Do not run actions. Free-form agent questions (the ask_user shape) do not exist; the question shapes stay previews. Owner: Phase 6 (ask_user tool), fence in Phase 7. |
 | Phone control approvals | SLOT | PermissionsSheet.java carries the permission rung surface. The phone control gate itself is Phase 7 (approvals) with Phase 8 hands. |
 | Caveman reply modes | NOT-YET | No phase in HARNESS-PLAN names it. Recorded here so it is not silently missing. |
 | Chat backup | SLOT | Settings row "Backups" (slot, no phase in the plan named on the row). HARNESS-PLAN has no backup phase; the export in Phase 9 step 1 covers memory only. Recorded as a slot with no owning phase. |
@@ -200,15 +217,15 @@ Subtotal: 9 rows. 0 PRESENT, 2 SLOT, 7 NOT-YET.
 | Shell (shell, background, packages, logcat) | NOT-YET | Phase 6. No shell tool or on device toolchain. |
 | Git (ten git tools) | NOT-YET | Phase 6 (tools); the GitHub connector that sits on top is Phase 11. |
 | Web (web_search, web_fetch, http_request, github_api) | NOT-YET | Phase 6, step 2. |
-| Environment guide (env_status) | NOT-YET | Phase 5 (agent loop prompt and context assembly). |
+| Environment guide (env_status) | NOT-YET | The assembly half landed in 0.15.0: every run's context carries a built environment line (date, section, device, model) charged against the environment cap. The env_status tool itself is Phase 6. |
 | Android builds on device (android_sdk_install) | NOT-YET | Phase 6. No on device build toolchain. |
 | Web preview and browser control (15 browser tools) | NOT-YET | Phase 6. No WebView host or browser tools. |
 | Workspace configuration (harness.json) | NOT-YET | Phase 6, with config values in core/01-config. No harness.json reader. |
 | Plugin manager | NOT-YET | Phase 12 at the earliest (later connectors pattern). Not a named HARNESS-PLAN phase. Closest owner: Phase 12. |
 | MCP | NOT-YET | No phase in HARNESS-PLAN names MCP servers. The settings row "Connected tools" is a slot that says exactly that. Recorded so it is not silently missing. |
 | CodeGraph | NOT-YET | No phase in HARNESS-PLAN names it. Our repo map equivalent is also not built. |
-| Subagents (task tool and controls) | NOT-YET | Phase 5, step 6. |
-| Subagent settings | NOT-YET | Phase 5, step 6. |
+| Subagents (task tool and controls) | NOT-YET | Phase 5, step 6. Not built in 0.15.0: the loop shipped single-run by design this cycle; delegation stays named here. |
+| Subagent settings | NOT-YET | Phase 5, step 6. Not built in 0.15.0, same reason as the row above. |
 | Skills, todos, and memory (core tools) | NOT-YET | Phase 10 (skills), Phase 9 (memory), Phase 5 (todo list inside the loop). Crates 13-skills and 14-memory are stubs. |
 | Universal memory (full) | SLOT | Settings row "Memory", slot labeled Phase 9. The tool pair remember / recall does not exist. Owner: Phase 9. |
 
@@ -283,7 +300,7 @@ Subtotal: 7 rows. 0 PRESENT, 1 SLOT, 6 NOT-YET.
 | Live activities on Android 16 | NOT-YET | No phase in HARNESS-PLAN names it. Recorded so it is not silently missing. |
 | Shizuku compatibility runner | NOT-YET | Phase 8. No Shizuku code. |
 | Shizuku failure reporting | NOT-YET | Phase 8. |
-| Resume card (interrupted tasks) | NOT-YET | Phase 5 (agent loop and checkpoints family). |
+| Resume card (interrupted tasks) | PARTIAL | The honesty half landed in 0.15.0: RunStore sweeps records left mid-run by a dead process to "interrupted" at launch, and the Code list shows that state on the row instead of a stale Running. The card half (a resume offer that restarts the run) does not exist; resuming today means sending a new run in the same thread. |
 | Troubleshooting | SLOT | Settings row "Troubleshooting" (slot, no phase in the plan). The real piece today is Share debug log (DiagShare.java), reachable in Help & about. |
 | Provider request log | SLOT | Settings row "Provider request log" (slot, no phase in the plan). The surface is still a slot, but its text was reworded in 0.11.0: it no longer claims chats run only on this phone. Provider requests go to the on-device diagnostics, with secrets redacted by the redactor in core/16-cloud-brain. |
 | Storage inventory and cleanup | SLOT | Settings row "Storage" (slot, no phase in the plan). |
@@ -292,9 +309,9 @@ Subtotal: 7 rows. 0 PRESENT, 1 SLOT, 6 NOT-YET.
 | Stream stall timeout | NOT-YET | Phase 5. Stream timing settings live in core/01-config only as the token budget family today. |
 | File writes as text | NOT-YET | Phase 5 with Phase 6 file tools. |
 | Resume prompt | NOT-YET | Phase 5. |
-| Context and limits editing | NOT-YET | Phase 5. ContextSheet shows numbers; editing the summary, pinning instructions and removing older context do not exist. |
-| Compaction rules | NOT-YET | Phase 5, step 3 (context assembly under the budget). |
-| Task wide limits | NOT-YET | Phase 5. |
+| Context and limits editing | PARTIAL | The showing half is real since 0.15.0: the Context tab renders the last run's assembly breakdown from the assembly's own numbers, and the Recovery tab shows the thread's compaction state and the standing rules read live from the core config. Editing the summary, pinning instructions and removing older context do not exist. |
+| Compaction rules | PRESENT | Landed in 0.15.0 under David's standing order: the summary call carries its own budget (compaction_summary_max_tokens), an incomplete summary retries once, then the run states plainly that compaction failed and continues with the oldest messages dropped, never the newest; trigger fraction and keep-recent are named settings, and the Recovery tab is the surface. |
+| Task wide limits | PARTIAL | The limits exist as named core settings since 0.15.0 (agent_max_steps, agent_turn_token_budget) and the Recovery tab shows the loop ceiling read live from the config. Per-task editing of them does not exist. |
 | Approvals from the notification shade | NOT-YET | Phase 7 (approvals). |
 | Remembered tool permissions | NOT-YET | Phase 7, step 3 (standing answers, reviewed and revoked one by one). |
 | Shared drawer and sidebar tree | PRESENT | In flight: HomeActivity plus HomeSurface.java plus HomeRows.java (all uncommitted or modified in the current tree) build the drawer over the 07 home surface, with the project and chat tree, search, and the Tools footer. This is the work that closes drift 03 entries 1 and 2, which DRIFT-0.10.1 listed as not fixed. Wide window sidebar form is not built. |
@@ -379,7 +396,7 @@ Subtotal: 7 rows. 4 PRESENT, 1 SLOT, 2 NOT-YET.
 | Workspace tools trusted per item | NOT-YET | Phase 6 with Phase 7 approvals. No workspace tools exist. |
 | Repo Map | NOT-YET | Phase 5. Not a named HARNESS-PLAN step; closest owner is Phase 5 context assembly. |
 | Workspace ignore files | NOT-YET | Phase 6, with the workspace the file tools use. |
-| Context hygiene (secret redaction) | NOT-YET | Phase 5, step 4 (the armor line and provenance rules). One piece landed early with Phase 1: a redactor module inside core/16-cloud-brain scrubs provider secrets from diagnostics and errors (see Part 2). The armor line itself is still Phase 5. |
+| Context hygiene (secret redaction) | PARTIAL | Two of the three pieces are real: the redactor module inside core/16-cloud-brain (Phase 1, 0.11.0) scrubs provider secrets from diagnostics and errors, and the armor line landed with Phase 5 in 0.15.0 (agent_armor_line in the core config, appended to the identity the assembly charges, carrying the provenance rules). A standalone hygiene crate does not exist (see the secret-redactor row in Part 2). |
 | Optional root is explicit | NOT-YET | Phase 7 (the BLOCKED floor and ladder) with Phase 8 routes. |
 | Init and doctor commands | NOT-YET | Phase 10 (skills and slash command family) for /init; the doctor self test has no named phase. Closest owner: Phase 10. |
 
@@ -451,7 +468,7 @@ no structure carries that job today; the owning phase is named.
 | Their package | Status | Our structure / owning phase |
 |---|---|---|
 | App root files (AgentService, HarnessApp, MainActivity) | MAPPED | app-android shell: App.java, MainActivity.java, HomeActivity.java (launcher), DownloadService.java as the foreground service. |
-| agent/ | NOT-YET | Stub crate core/07-agent-loop (6 lines). Owner: Phase 5. |
+| agent/ | MAPPED | core/07-agent-loop is a real crate since 0.15.0: the transport-free agent session (lifecycle, loop, failure classification, context assembly, plan with proof states, grouping, compaction, the empty tool registry), driven by the shell over JNI (app-core agent_jni.rs) and rendered by AgentRunner, AgentDriver, RunStore, and RunRender. |
 | artifacts/ | NOT-YET | No crate or package. Owner: Phase 4 at the earliest. |
 | assistant/ | NOT-YET | No structure. Owner: Phase 8. |
 | automation/ | NOT-YET | No crate. Owner: Phase 6 (see 1.4; HARNESS-PLAN has no automation crate). |
@@ -530,7 +547,7 @@ job, not by name. That numbering difference is divergence note 3.
 | core-bridge | MAPPED | app-core (bridge_jni.rs, core_jni.rs, download_jni.rs, threads_jni.rs): the one JNI seam, following the same job. |
 | core-config | MAPPED | core/01-config (real: settings.rs, store.rs). |
 | core-diag | MAPPED | shared/diagnostics plus shared/telemetry (real: step log, crash marker, pulse sender to our own collector only). |
-| secret-redactor | NOT-YET | No separate crate exists. A redactor module now lives inside core/16-cloud-brain (redact.rs, landed with Phase 1 in 0.11.0) and scrubs provider secrets out of diagnostics and error text. A standalone crate, and the Phase 5 armor and hygiene work this row was counted under, are still not built. |
+| secret-redactor | NOT-YET | No separate crate exists. A redactor module lives inside core/16-cloud-brain (redact.rs, landed with Phase 1 in 0.11.0) and scrubs provider secrets out of diagnostics and error text. The Phase 5 armor half landed in 0.15.0 (agent_armor_line in core/01-config, charged by the assembly); a standalone crate is still not built. |
 | net-guard | NOT-YET | No crate exists. Build plan crate 04; HARNESS-PLAN owner: Phase 6, step 2 (read-url address validation). |
 | text-diff | NOT-YET | No crate. Owner: Phase 6 (patch and fuzzy edit inside the file tools). |
 | text-search | NOT-YET | No crate. Owner: Phase 6. |
@@ -540,7 +557,7 @@ job, not by name. That numbering difference is divergence note 3.
 | backup-core | NOT-YET | No crate, no phase in HARNESS-PLAN. The Backups settings row is a slot. |
 | provider-core | MAPPED | core/16-cloud-brain is a real crate in 0.11.0 (see the llm/ row in 2.1), working behind the Provider seam with the shell provider surface. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), with the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes; the router half has landed. |
 | skill-plugin-core | NOT-YET | Stub crate core/13-skills. Owner: Phase 10; plugins have no phase. |
-| agent-core | NOT-YET | Stub crate core/07-agent-loop. Owner: Phase 5. |
+| agent-core | MAPPED | core/07-agent-loop, real since 0.15.0 (see the agent/ row in 2.1). |
 | workspace-core | NOT-YET | No crate. Owners: Phase 5 and Phase 6. |
 | shell-policy | NOT-YET | No crate. Owner: Phase 6 with Phase 7 approvals. |
 | terminal-core | NOT-YET | No crate. Owner: Phase 6 family. |

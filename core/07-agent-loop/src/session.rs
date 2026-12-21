@@ -1,0 +1,1061 @@
+//! One agent run: the session the shell drives with
+//! `begin`, `report`, `report_compaction`, and `command`
+//! JSON calls, exactly the RouterSession pattern. The
+//! session is a transport-free decision core: it never
+//! calls a model or a tool itself. It assembles the
+//! context under the caps, names the next action, sorts
+//! every outcome, and writes a trail line in plain words
+//! for everything it does. All limits come from
+//! `pa_config::Settings`; nothing here carries a literal
+//! threshold of its own.
+
+use pa_config::Settings;
+use serde_json::Value;
+
+use crate::assembly::{assemble, AssemblyInput};
+use crate::classify::{classify, ClassifyInput, FailureClass, NextMove};
+use crate::compact::{
+    fallback_trim, judge_summary, needs_compaction, split_for_summary, summary_message,
+    summary_request_messages, SummaryJudge,
+};
+use crate::estimate::estimate_tokens;
+use crate::grouping::{group_consecutive, groups_json};
+use crate::plan::Plan;
+use crate::registry::{EmptyRegistry, ToolRegistry};
+use crate::state::RunState;
+use crate::wire::{parse_begin, parse_command, parse_compaction_outcome, parse_outcome, Outcome};
+
+/// The trailing system message appended to the sent
+/// messages in the planning phase only. The stored
+/// messages never gain it.
+pub const PLANNING_INSTRUCTION: &str = "Write a plan for this job as a short numbered list of steps, one step per line. Do not act yet: no tool calls and no final answer in this reply, only the plan.";
+
+/// The trailing hidden system note appended to the sent
+/// messages when a step is retried after an empty answer.
+/// The user never sees it; the stored messages never gain
+/// it; the trail logs it.
+pub const EMPTY_REPLY_NUDGE: &str = "Your last reply was empty. Answer the question directly this time, in plain words, with what you already know.";
+
+/// What phase the run is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Planning,
+    Executing,
+}
+
+impl Phase {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Phase::Planning => "planning",
+            Phase::Executing => "executing",
+        }
+    }
+}
+
+/// The next action, kept unbuilt when it must wait (for a
+/// compaction to finish, or for a pause to lift) so a
+/// call_model is rendered from the stored messages as
+/// they stand when it is finally emitted.
+#[derive(Debug, Clone)]
+enum NextAction {
+    /// Call the model for one step; `note` is an optional
+    /// trailing hidden system message for that call only.
+    CallModel { step: u32, note: Option<String> },
+    /// A fully built action object (finished, failed,
+    /// await_plan_approval, reroute, compact, state lines).
+    Static(Value),
+}
+
+/// An action held by a pause, with the state the run lands
+/// in when it is finally emitted and the pulses it earned.
+#[derive(Debug, Clone)]
+struct HeldAction {
+    next: Option<NextAction>,
+    state_after: RunState,
+    pulses: Vec<String>,
+}
+
+/// The agent loop's state for one run. Opaque on purpose:
+/// the shell holds it between calls and reads only action
+/// JSON.
+pub struct AgentSession {
+    settings: Settings,
+    state: RunState,
+    phase: Phase,
+    brain_class: String,
+    window_tokens: u64,
+    messages: Vec<Value>,
+    last_assembly: Option<Value>,
+    plan: Option<Plan>,
+    plan_text: String,
+    plan_auto_approved: bool,
+    plan_message_added: bool,
+    current_step: u32,
+    steps_used: u32,
+    spent_tokens: u64,
+    last_sent_estimate: u64,
+    tool_names: Vec<String>,
+    last_call_key: String,
+    last_call_count: u32,
+    step_in_flight: bool,
+    rerouted_current_step: bool,
+    overflow_retried_current_step: bool,
+    bad_output_retried_current_step: bool,
+    pending_pause: bool,
+    held: Option<HeldAction>,
+    compaction_attempt: u32,
+    compaction_pending: Option<NextAction>,
+    compaction_note: Option<String>,
+    trail: Vec<String>,
+    pulses: Vec<String>,
+    tool_events: Vec<Value>,
+}
+
+impl AgentSession {
+    /// Start a run: check the master switch, assemble the
+    /// context, and return the session plus the first
+    /// action JSON (call_model, compact, or failed).
+    pub fn begin(begin_json: &str, settings: &Settings) -> (AgentSession, String) {
+        let mut session = AgentSession {
+            settings: settings.clone(),
+            state: RunState::Queued,
+            phase: Phase::Executing,
+            brain_class: "local".to_owned(),
+            window_tokens: 0,
+            messages: Vec::new(),
+            last_assembly: None,
+            plan: None,
+            plan_text: String::new(),
+            plan_auto_approved: false,
+            plan_message_added: false,
+            current_step: 0,
+            steps_used: 0,
+            spent_tokens: 0,
+            last_sent_estimate: 0,
+            tool_names: Vec::new(),
+            last_call_key: String::new(),
+            last_call_count: 0,
+            step_in_flight: false,
+            rerouted_current_step: false,
+            overflow_retried_current_step: false,
+            bad_output_retried_current_step: false,
+            pending_pause: false,
+            held: None,
+            compaction_attempt: 0,
+            compaction_pending: None,
+            compaction_note: None,
+            trail: Vec::new(),
+            pulses: Vec::new(),
+            tool_events: Vec::new(),
+        };
+        session.pulse("agent_run_started");
+
+        if !settings.agent_loop_enabled {
+            session.log("the agent loop is switched off (agent_loop_enabled is false), so this run cannot start; chat stays a plain single reply");
+            let next = session.fail(
+                FailureClass::Failure,
+                "The agent loop is switched off (agent_loop_enabled is false), so this run cannot start.",
+            );
+            let action = session.emit(next);
+            return (session, action);
+        }
+
+        let input = match parse_begin(begin_json) {
+            Some(i) => i,
+            None => {
+                session.log("the begin call could not be read (bad JSON); the run cannot start");
+                let next = session.fail(
+                    FailureClass::Failure,
+                    "The begin call could not be read, so this run cannot start.",
+                );
+                let action = session.emit(next);
+                return (session, action);
+            }
+        };
+
+        if input.mode == "plan" && !settings.plan_mode_enabled {
+            session.log(
+                "plan mode was asked for but plan_mode_enabled is false, so this run cannot start",
+            );
+            let next = session.fail(
+                FailureClass::Failure,
+                "Plan mode is switched off (plan_mode_enabled is false), so this run cannot start.",
+            );
+            let action = session.emit(next);
+            return (session, action);
+        }
+
+        session.brain_class = input.brain_class.clone();
+        session.window_tokens = input.window_tokens;
+        session.messages = input.messages.clone();
+        session.plan_auto_approved = input.plan_auto_approved;
+        session.phase = if input.mode == "plan" {
+            Phase::Planning
+        } else {
+            Phase::Executing
+        };
+
+        // The identity the assembly charges for: the begin
+        // call's identity, or the settings' identity core
+        // when the call carries none, with the armor line
+        // stapled on when it is named and not already there.
+        let mut identity = if input.identity.is_empty() {
+            settings.agent_identity_core.clone()
+        } else {
+            input.identity.clone()
+        };
+        if !settings.agent_armor_line.is_empty() && !identity.contains(&settings.agent_armor_line) {
+            if !identity.is_empty() {
+                identity.push('\n');
+            }
+            identity.push_str(&settings.agent_armor_line);
+        }
+
+        let conversation_tokens = messages_tokens(&session.messages);
+        let report = assemble(
+            &AssemblyInput {
+                brain_class: input.brain_class.clone(),
+                window_tokens: input.window_tokens,
+                identity,
+                environment: input.environment.clone(),
+                skills_index: input.skills_index.clone(),
+                tool_families: input.tool_families.clone(),
+                memory_recall_tokens: input.memory_recall_tokens,
+                perception_tokens: input.perception_tokens,
+                conversation_tokens,
+            },
+            settings,
+        );
+        for line in &report.shed {
+            session.log(&format!("context assembly: {line}"));
+        }
+        for line in &report.refusals {
+            session.log(&format!("context assembly refusal: {line}"));
+        }
+        session.log(&format!(
+            "context assembled for brain class {}: standing load {} of {} tokens, conversation budget {} tokens",
+            input.brain_class, report.standing_total, report.window_tokens,
+            report.conversation_budget
+        ));
+        let report_json = report.to_json();
+        session.last_assembly = Some(serde_json::from_str(&report_json).unwrap_or(Value::Null));
+        if !report.ok {
+            let message = if report.refusals.is_empty() {
+                "The context assembly refused this run.".to_owned()
+            } else {
+                report.refusals.join(" ")
+            };
+            let next = session.fail(FailureClass::Failure, &message);
+            let action = session.emit(next);
+            return (session, action);
+        }
+
+        session.state = RunState::Running;
+        let next = NextAction::CallModel {
+            step: 1,
+            note: None,
+        };
+        if needs_compaction(conversation_tokens, input.window_tokens, settings) {
+            session.log(&format!(
+                "the conversation estimate of {conversation_tokens} tokens crosses the compaction trigger for a {} token window; folding before the first step",
+                input.window_tokens
+            ));
+            let action = session.start_compaction(next);
+            (session, action)
+        } else {
+            let action = session.emit(next);
+            (session, action)
+        }
+    }
+
+    /// Report the outcome of the current model step and
+    /// get the next action JSON.
+    pub fn report(&mut self, outcome_json: &str) -> String {
+        if self.state == RunState::Stopped {
+            self.log("a report arrived after the run was stopped; ignoring it, nothing changed");
+            return self.out(serde_json::json!({ "action": "stopped" }));
+        }
+        if self.state.is_terminal() {
+            self.log("a report arrived after this run already ended; ignoring it");
+            return self.state_action(&format!(
+                "This run is already {}, so the report changed nothing.",
+                self.state.as_str()
+            ));
+        }
+        if self.compaction_pending.is_some() {
+            self.log("a step report arrived while a compaction is in flight; ignoring it, the compaction outcome is what counts");
+            return self.state_action("A compaction is in flight for this run; its outcome comes through report_compaction.");
+        }
+        let outcome = match parse_outcome(outcome_json) {
+            Some(o) => o,
+            None => {
+                self.log("the step outcome could not be read (bad JSON); treating it as a failure of the current step");
+                Outcome {
+                    ok: false,
+                    text: String::new(),
+                    thought: false,
+                    tool_calls: Vec::new(),
+                    finish_reason: None,
+                    error_code: String::new(),
+                    error_message: "the outcome report could not be read".to_owned(),
+                    usage_total: 0,
+                    duration_ms: 0,
+                }
+            }
+        };
+        self.step_in_flight = false;
+        self.steps_used += 1;
+
+        // Token spend for this step: the door's usage total
+        // when it reported one, else the estimate of what
+        // was sent plus the reply text.
+        let spend = if outcome.usage_total > 0 {
+            outcome.usage_total
+        } else {
+            self.last_sent_estimate + estimate_tokens(&outcome.text)
+        };
+        self.spent_tokens += spend;
+
+        let next = self.advance(&outcome);
+        self.deliver(next)
+    }
+
+    /// Report the outcome of a compaction call and get the
+    /// next action JSON: the held action, a second attempt,
+    /// or the fallback trim followed by the held action.
+    pub fn report_compaction(&mut self, outcome_json: &str) -> String {
+        if self.state == RunState::Stopped {
+            self.log("a compaction report arrived after the run was stopped; ignoring it, nothing changed");
+            return self.out(serde_json::json!({ "action": "stopped" }));
+        }
+        if self.compaction_pending.is_none() {
+            self.log("a compaction report arrived with no compaction in flight; ignoring it");
+            return self.state_action("No compaction is in flight for this run.");
+        }
+        let outcome = parse_compaction_outcome(outcome_json);
+        let (ok, summary_text, finish_reason) = match &outcome {
+            Some(o) => (
+                o.ok,
+                o.summary_text.clone(),
+                o.finish_reason.as_deref().map(str::to_owned),
+            ),
+            None => {
+                self.log("the compaction outcome could not be read (bad JSON); treating it as a failed summary");
+                (false, String::new(), None)
+            }
+        };
+        self.pulse("agent_compaction");
+        let attempt = self.compaction_attempt;
+
+        let judged = if ok {
+            judge_summary(&summary_text, finish_reason.as_deref())
+        } else {
+            SummaryJudge::Incomplete
+        };
+
+        match judged {
+            SummaryJudge::Complete => {
+                let keep = self.settings.compaction_keep_recent_messages as usize;
+                let (to_summarize, kept_tail) = split_for_summary(&self.messages, keep);
+                let folded = to_summarize.len();
+                let mut rebuilt: Vec<Value> = Vec::new();
+                for m in &kept_tail {
+                    if is_system(m) {
+                        rebuilt.push(m.clone());
+                    }
+                }
+                rebuilt.push(summary_message(&summary_text));
+                for m in &kept_tail {
+                    if !is_system(m) {
+                        rebuilt.push(m.clone());
+                    }
+                }
+                self.messages = rebuilt;
+                self.log(&format!(
+                    "compaction attempt {attempt} completed: {folded} earlier message(s) folded into a summary, the newest messages kept word for word"
+                ));
+                let next = self.compaction_pending.take().unwrap();
+                self.compaction_attempt = 0;
+                self.deliver(next)
+            }
+            SummaryJudge::Incomplete => {
+                if attempt <= 1 {
+                    self.log(&format!(
+                        "compaction attempt {attempt} did not complete ({}); trying the summary once more",
+                        if ok { "the summary was empty or cut off at the length cap" } else { "the summary call failed" }
+                    ));
+                    self.compaction_attempt = 2;
+                    let action = self.compact_action(2);
+                    self.out(action)
+                } else {
+                    // The fallback: drop the oldest, keep
+                    // the newest, and say so plainly.
+                    let keep = self.settings.compaction_keep_recent_messages as usize;
+                    let (kept, marker) = fallback_trim(&self.messages, keep);
+                    let dropped = self.messages.len().saturating_sub(kept.len());
+                    let mut rebuilt: Vec<Value> = Vec::new();
+                    let mut marker_placed = false;
+                    for m in &kept {
+                        if !is_system(m) && !marker_placed {
+                            rebuilt.push(serde_json::json!({
+                                "role": "system",
+                                "content": marker,
+                            }));
+                            marker_placed = true;
+                        }
+                        rebuilt.push(m.clone());
+                    }
+                    if !marker_placed {
+                        rebuilt.push(serde_json::json!({
+                            "role": "system",
+                            "content": marker,
+                        }));
+                    }
+                    self.messages = rebuilt;
+                    self.log(&format!(
+                        "compaction attempt {attempt} did not complete either; the fallback dropped the {dropped} oldest message(s) and kept the newest, and a marker in the conversation says so plainly"
+                    ));
+                    self.compaction_note = Some(
+                        "Compaction failed, so the oldest messages were dropped and the newest kept."
+                            .to_owned(),
+                    );
+                    let next = self.compaction_pending.take().unwrap();
+                    self.compaction_attempt = 0;
+                    self.deliver(next)
+                }
+            }
+        }
+    }
+
+    /// Run one command: pause, resume, stop, approve_plan,
+    /// or reject_plan.
+    pub fn command(&mut self, command_json: &str) -> String {
+        let command = match parse_command(command_json) {
+            Some(c) => c,
+            None => {
+                self.log("the command could not be read (bad JSON); nothing changed");
+                return self.state_action("The command could not be read, so nothing changed.");
+            }
+        };
+        if self.state.is_terminal() {
+            return self.state_action(&format!(
+                "This run is already {}, so the command changed nothing.",
+                self.state.as_str()
+            ));
+        }
+        match command.name.as_str() {
+            "pause" => self.command_pause(),
+            "resume" => self.command_resume(),
+            "stop" => self.command_stop(),
+            "approve_plan" => self.command_approve_plan(),
+            "reject_plan" => self.command_reject_plan(&command.note),
+            other => self.state_action(&format!(
+                "The command '{other}' is not one this run understands, so nothing changed."
+            )),
+        }
+    }
+
+    /// The run's current state.
+    pub fn state(&self) -> RunState {
+        self.state
+    }
+
+    /// The context assembly report from begin, as JSON.
+    pub fn last_assembly(&self) -> Option<Value> {
+        self.last_assembly.clone()
+    }
+
+    // -- commands -------------------------------------------------
+
+    fn command_pause(&mut self) -> String {
+        if self.state == RunState::Paused {
+            return self.out(serde_json::json!({ "action": "paused" }));
+        }
+        if self.step_in_flight || self.compaction_pending.is_some() {
+            self.pending_pause = true;
+            self.log("pause asked for while a step is in flight; the run pauses when the step's outcome lands");
+            self.out(serde_json::json!({
+                "action": "state",
+                "pause_pending": true,
+            }))
+        } else {
+            let state_after = self.state;
+            self.held = Some(HeldAction {
+                next: None,
+                state_after,
+                pulses: Vec::new(),
+            });
+            self.state = RunState::Paused;
+            self.log("paused between steps");
+            self.out(serde_json::json!({ "action": "paused" }))
+        }
+    }
+
+    fn command_resume(&mut self) -> String {
+        if self.state != RunState::Paused {
+            return self.state_action(&format!(
+                "This run is {}, not paused, so there is nothing to resume.",
+                self.state.as_str()
+            ));
+        }
+        self.log("resumed");
+        match self.held.take() {
+            Some(held) => {
+                self.state = held.state_after;
+                let mut pulses = held.pulses;
+                pulses.append(&mut self.pulses);
+                self.pulses = pulses;
+                match held.next {
+                    Some(next) => self.emit(next),
+                    None => self.state_action("Resumed; the run is back where it was paused."),
+                }
+            }
+            None => {
+                self.state = RunState::Running;
+                self.state_action("Resumed; the run is running again.")
+            }
+        }
+    }
+
+    fn command_stop(&mut self) -> String {
+        let was_in_flight = self.step_in_flight || self.compaction_pending.is_some();
+        self.step_in_flight = false;
+        self.compaction_pending = None;
+        self.pending_pause = false;
+        self.held = None;
+        self.state = RunState::Stopped;
+        self.pulse("agent_run_stopped");
+        if was_in_flight {
+            self.log("stopped by command while a step was in flight; the shell should abort the step, and a late report changes nothing");
+            self.out(serde_json::json!({ "action": "abort_step" }))
+        } else {
+            self.log("stopped by command between steps");
+            self.out(serde_json::json!({ "action": "stopped" }))
+        }
+    }
+
+    fn command_approve_plan(&mut self) -> String {
+        if self.state != RunState::WaitingApproval {
+            return self.state_action(&format!(
+                "This run is {}, not waiting for plan approval, so the approval changed nothing.",
+                self.state.as_str()
+            ));
+        }
+        self.log("the plan was approved; the run starts acting on it");
+        self.add_plan_message();
+        self.phase = Phase::Executing;
+        self.state = RunState::Running;
+        let step = self.current_step + 1;
+        self.emit(NextAction::CallModel { step, note: None })
+    }
+
+    fn command_reject_plan(&mut self, note: &str) -> String {
+        if self.state != RunState::WaitingApproval {
+            return self.state_action(&format!(
+                "This run is {}, not waiting for plan approval, so the rejection changed nothing.",
+                self.state.as_str()
+            ));
+        }
+        let mut report = "The plan was not approved, so the run ended before acting.".to_owned();
+        if !note.is_empty() {
+            report.push_str(&format!(" Note given: {note}"));
+        }
+        self.log("the plan was not approved; the run ends before acting");
+        let next = self.finish(report_text(report), String::new());
+        self.deliver(next)
+    }
+
+    // -- step processing -------------------------------------------
+
+    /// Sort one step outcome and work out the next action.
+    /// Mutates the run (stored messages, plan, state) as if
+    /// the action were emitted; `deliver` handles a pending
+    /// pause by holding the result instead.
+    fn advance(&mut self, outcome: &Outcome) -> NextAction {
+        if !outcome.ok {
+            return self.advance_failure(outcome);
+        }
+
+        // An ok outcome with an empty reply and no tool
+        // calls is the classifier's BadOutput case, not a
+        // finish: it goes through the same sorting.
+        if outcome.text.trim().is_empty() && outcome.tool_calls.is_empty() {
+            return self.advance_failure(outcome);
+        }
+
+        // Token budget: checked before anything else the
+        // reply asks for, so an over-budget reply still
+        // lands as the answer but buys no more steps.
+        let budget = self.settings.agent_turn_token_budget;
+        if budget > 0 && self.spent_tokens > budget {
+            self.log(&format!(
+                "the turn token budget is spent: {} tokens used against a budget of {budget}; the run finishes here",
+                self.spent_tokens
+            ));
+            let report = format!(
+                "The run stopped: it used {} tokens, over the per-turn budget of {budget} tokens. The last reply is the answer below.",
+                self.spent_tokens
+            );
+            return self.finish(report, outcome.text.clone());
+        }
+
+        if !outcome.tool_calls.is_empty() {
+            return self.advance_tool_calls(outcome);
+        }
+
+        match self.phase {
+            Phase::Planning => {
+                let plan = Plan::parse(&outcome.text);
+                self.plan_text = outcome.text.clone();
+                self.log(&format!(
+                    "the planning step wrote a plan of {} step(s)",
+                    plan.total()
+                ));
+                self.plan = Some(plan);
+                if self.plan_auto_approved {
+                    self.log("the plan was auto-approved at begin, so the run starts acting on it");
+                    self.add_plan_message();
+                    self.phase = Phase::Executing;
+                    let step = self.current_step + 1;
+                    NextAction::CallModel { step, note: None }
+                } else {
+                    self.state = RunState::WaitingApproval;
+                    let plan_json = self
+                        .plan
+                        .as_ref()
+                        .map(|p| p.steps_json())
+                        .unwrap_or(Value::Null);
+                    NextAction::Static(serde_json::json!({
+                        "action": "await_plan_approval",
+                        "plan_text": self.plan_text,
+                        "plan": plan_json,
+                    }))
+                }
+            }
+            Phase::Executing => {
+                self.claim_plan_step("the final reply");
+                self.finish(String::new(), outcome.text.clone())
+            }
+        }
+    }
+
+    fn advance_tool_calls(&mut self, outcome: &Outcome) -> NextAction {
+        // The assistant message carrying the calls, then
+        // one tool message per call, resolved through the
+        // registry (Phase 5: the empty registry, whose
+        // answer is the honest no-tools text).
+        let registry = EmptyRegistry;
+        let mut assistant = serde_json::json!({
+            "role": "assistant",
+            "content": outcome.text,
+        });
+        assistant["tool_calls"] =
+            Value::Array(outcome.tool_calls.iter().map(|c| c.raw.clone()).collect());
+        self.messages.push(assistant);
+
+        let mut circled: Option<(String, u32)> = None;
+        for call in &outcome.tool_calls {
+            let result = registry.lookup(&call.name);
+            self.pulse("agent_tool_call");
+            self.tool_events.push(serde_json::json!({
+                "name": call.name,
+                "arguments": call.arguments,
+                "result": result.text,
+            }));
+            self.tool_names.push(call.name.clone());
+            self.messages.push(serde_json::json!({
+                "role": "tool",
+                "tool_call_id": call.id,
+                "content": result.text,
+            }));
+            self.log(&format!(
+                "tool call {} resolved: {}",
+                call.name,
+                if result.is_error {
+                    "no tool is connected, so the call got the honest no-tools answer"
+                } else {
+                    "the tool answered"
+                }
+            ));
+            // Circle detection: the same name plus arguments
+            // pair, over and over, consecutively.
+            let key = format!("{}:{}", call.name, call.arguments);
+            if key == self.last_call_key {
+                self.last_call_count += 1;
+            } else {
+                self.last_call_key = key;
+                self.last_call_count = 1;
+            }
+            let threshold = self.settings.agent_circle_threshold;
+            if threshold > 0 && self.last_call_count >= threshold {
+                circled = Some((call.name.clone(), self.last_call_count));
+            }
+        }
+
+        if let Some((name, count)) = circled {
+            self.log(&format!(
+                "circle detected: the model asked for the same tool call ({name}) {count} times in a row"
+            ));
+            let report = format!(
+                "The run stopped: the model asked for the same tool call {count} times in a row ({name} with the same arguments), so it was walking in a circle. Nothing further was attempted."
+            );
+            return self.finish(report, String::new());
+        }
+
+        // One completed executing step claims one plan step.
+        self.claim_plan_step("a tool step");
+
+        let max_steps = self.settings.agent_max_steps;
+        if max_steps > 0 && self.steps_used > max_steps {
+            self.log(&format!(
+                "step ceiling reached: {} steps used against a ceiling of {max_steps}",
+                self.steps_used
+            ));
+            let report = format!(
+                "The run stopped: it reached the step ceiling of {max_steps} steps for one turn and the job was not finished. The steps taken are in the trail."
+            );
+            return self.finish(report, String::new());
+        }
+
+        let next_step = self.current_step + 1;
+        let conversation = messages_tokens(&self.messages);
+        if needs_compaction(conversation, self.window_tokens, &self.settings) {
+            self.log(&format!(
+                "the conversation estimate of {conversation} tokens crosses the compaction trigger; folding before step {next_step}"
+            ));
+            return NextAction::Static(self.start_compaction_value(NextAction::CallModel {
+                step: next_step,
+                note: None,
+            }));
+        }
+        NextAction::CallModel {
+            step: next_step,
+            note: None,
+        }
+    }
+
+    fn advance_failure(&mut self, outcome: &Outcome) -> NextAction {
+        let classification = classify(&ClassifyInput {
+            ok: outcome.ok,
+            error_code: outcome.error_code.clone(),
+            error_message: outcome.error_message.clone(),
+            finish_reason: outcome.finish_reason.clone(),
+            text_empty: outcome.text.trim().is_empty(),
+            has_tool_calls: !outcome.tool_calls.is_empty(),
+            estimate_tokens: self.last_sent_estimate + estimate_tokens(&outcome.text),
+            window_tokens: self.window_tokens,
+        });
+        self.log(&format!(
+            "step {} sorted as {}: {}",
+            self.current_step,
+            classification.class.as_str(),
+            classification.message
+        ));
+        match classification.class {
+            FailureClass::Limit => {
+                if !self.rerouted_current_step {
+                    self.rerouted_current_step = true;
+                    self.log("handing this step to the router for another door, once");
+                    NextAction::Static(serde_json::json!({
+                        "action": "reroute",
+                        "class": "limit",
+                        "message": classification.message,
+                    }))
+                } else {
+                    self.log("the rerouted step hit the limit too; the run fails here");
+                    self.fail(FailureClass::Limit, &classification.message)
+                }
+            }
+            FailureClass::WindowOverflow => {
+                if !self.overflow_retried_current_step {
+                    self.overflow_retried_current_step = true;
+                    self.log("folding the conversation, then retrying this step once");
+                    NextAction::Static(self.start_compaction_value(NextAction::CallModel {
+                        step: self.current_step,
+                        note: None,
+                    }))
+                } else {
+                    self.log(
+                        "the step overflowed the window again after folding; the run fails here",
+                    );
+                    self.fail(FailureClass::WindowOverflow, &classification.message)
+                }
+            }
+            FailureClass::BadOutput => {
+                if !self.bad_output_retried_current_step {
+                    self.bad_output_retried_current_step = true;
+                    self.log("retrying this step once with a hidden note asking for a direct answer; the note is logged here and never shown to the user");
+                    NextAction::CallModel {
+                        step: self.current_step,
+                        note: Some(EMPTY_REPLY_NUDGE.to_owned()),
+                    }
+                } else {
+                    self.log("the step came back empty a second time; the run fails here");
+                    self.fail(FailureClass::BadOutput, &classification.message)
+                }
+            }
+            FailureClass::ToolError => {
+                // A step-level tool error in this build: the
+                // registry is empty, there is no tool to
+                // blame or feed back to, so the run surfaces
+                // it as failed with the class kept honest.
+                self.log("a step-level tool error cannot feed back in this build (no tools are connected), so the run surfaces it as failed");
+                self.fail(FailureClass::ToolError, &classification.message)
+            }
+            FailureClass::Failure => self.fail(FailureClass::Failure, &classification.message),
+        }
+    }
+
+    // -- shared builders -------------------------------------------
+
+    /// Append the approved-plan system message to the
+    /// stored messages, once.
+    fn add_plan_message(&mut self) {
+        if self.plan_message_added {
+            return;
+        }
+        self.plan_message_added = true;
+        self.messages.push(serde_json::json!({
+            "role": "system",
+            "content": format!("[Approved plan]\n{}", self.plan_text),
+        }));
+    }
+
+    fn claim_plan_step(&mut self, what: &str) {
+        if self.phase != Phase::Executing {
+            return;
+        }
+        if let Some(plan) = &mut self.plan {
+            if plan.claim_next() {
+                self.log(&format!(
+                    "{what} completed an executing step, so the next open plan step is marked claimed (hollow: accepted on the model's word, no check run)"
+                ));
+            }
+        }
+    }
+
+    /// Build the finished action and land the run in Done.
+    /// `report` is "" for a clean finish.
+    fn finish(&mut self, report: String, text: String) -> NextAction {
+        self.state = RunState::Done;
+        self.pulse("agent_run_done");
+        let groups = group_consecutive(&self.tool_names, self.settings.chat_tool_call_grouping);
+        NextAction::Static(serde_json::json!({
+            "action": "finished",
+            "text": text,
+            "report": report,
+            "plan": self.plan.as_ref().map(|p| p.steps_json()).unwrap_or(serde_json::json!([])),
+            "groups": groups_json(&groups),
+            "verification": "Checks not run",
+            "steps_used": self.steps_used,
+        }))
+    }
+
+    /// Build the failed action and land the run in Failed.
+    fn fail(&mut self, class: FailureClass, message: &str) -> NextAction {
+        self.state = RunState::Failed;
+        self.pulse("agent_run_failed");
+        NextAction::Static(serde_json::json!({
+            "action": "failed",
+            "class": class.as_str(),
+            "message": message,
+        }))
+    }
+
+    /// Start a compaction: hold `pending` and return the
+    /// compact action string (used by begin).
+    fn start_compaction(&mut self, pending: NextAction) -> String {
+        let action = self.start_compaction_value(pending);
+        self.out(action)
+    }
+
+    /// Start a compaction: hold `pending` and return the
+    /// compact action object.
+    fn start_compaction_value(&mut self, pending: NextAction) -> Value {
+        self.compaction_pending = Some(pending);
+        self.compaction_attempt = 1;
+        self.compact_action(1)
+    }
+
+    fn compact_action(&mut self, attempt: u32) -> Value {
+        let keep = self.settings.compaction_keep_recent_messages as usize;
+        let (to_summarize, _) = split_for_summary(&self.messages, keep);
+        self.log(&format!(
+            "compaction attempt {attempt}: asking for a summary of {} earlier message(s)",
+            to_summarize.len()
+        ));
+        serde_json::json!({
+            "action": "compact",
+            "messages": summary_request_messages(&to_summarize),
+            "max_tokens": self.settings.compaction_summary_max_tokens,
+            "attempt": attempt,
+        })
+    }
+
+    /// Deliver a computed next action: hold it when a pause
+    /// is pending, otherwise emit it.
+    fn deliver(&mut self, next: NextAction) -> String {
+        if self.pending_pause {
+            self.pending_pause = false;
+            let state_after = self.state;
+            let pulses = std::mem::take(&mut self.pulses);
+            self.held = Some(HeldAction {
+                next: Some(next),
+                state_after,
+                pulses,
+            });
+            self.state = RunState::Paused;
+            self.log("the step's outcome landed with a pause pending; the run pauses and the next action is held for resume");
+            return self.out(serde_json::json!({ "action": "paused" }));
+        }
+        self.emit(next)
+    }
+
+    /// Render a next action to its wire JSON.
+    fn emit(&mut self, next: NextAction) -> String {
+        let payload = match next {
+            NextAction::CallModel { step, note } => self.call_model_payload(step, note),
+            NextAction::Static(value) => value,
+        };
+        self.out(payload)
+    }
+
+    fn call_model_payload(&mut self, step: u32, note: Option<String>) -> Value {
+        if step != self.current_step {
+            // A fresh step resets the per-step retry flags.
+            self.rerouted_current_step = false;
+            self.overflow_retried_current_step = false;
+            self.bad_output_retried_current_step = false;
+        }
+        self.current_step = step;
+        self.step_in_flight = true;
+        self.pulse("agent_step");
+        let mut sent = self.messages.clone();
+        if self.phase == Phase::Planning {
+            sent.push(serde_json::json!({
+                "role": "system",
+                "content": PLANNING_INSTRUCTION,
+            }));
+        }
+        if let Some(note) = &note {
+            sent.push(serde_json::json!({
+                "role": "system",
+                "content": note,
+            }));
+        }
+        self.last_sent_estimate = messages_tokens(&sent);
+        self.log(&format!(
+            "calling the model for step {step} ({}, about {} tokens of messages)",
+            self.phase.as_str(),
+            self.last_sent_estimate
+        ));
+        let mut payload = serde_json::json!({
+            "action": "call_model",
+            "step": step,
+            "phase": self.phase.as_str(),
+            "messages": sent,
+            "assembly": self.last_assembly.clone().unwrap_or(Value::Null),
+        });
+        if let Some(note_text) = self.compaction_note.take() {
+            payload["compaction_note"] = Value::String(note_text);
+        }
+        payload
+    }
+
+    /// A plain state answer for commands and stray reports.
+    fn state_action(&mut self, error: &str) -> String {
+        self.out(serde_json::json!({
+            "action": "state",
+            "error": error,
+        }))
+    }
+
+    /// Render one action object with the shared fields:
+    /// state, the trail since the last output, the pulses
+    /// since the last output, and the tool events resolved
+    /// since the last output.
+    fn out(&mut self, mut payload: Value) -> String {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert(
+                "state".to_owned(),
+                Value::String(self.state.as_str().to_owned()),
+            );
+            obj.insert(
+                "trail".to_owned(),
+                Value::Array(
+                    std::mem::take(&mut self.trail)
+                        .into_iter()
+                        .map(Value::String)
+                        .collect(),
+                ),
+            );
+            obj.insert(
+                "pulses".to_owned(),
+                Value::Array(
+                    std::mem::take(&mut self.pulses)
+                        .into_iter()
+                        .map(Value::String)
+                        .collect(),
+                ),
+            );
+            obj.insert(
+                "tool_events".to_owned(),
+                Value::Array(std::mem::take(&mut self.tool_events)),
+            );
+        }
+        payload.to_string()
+    }
+
+    fn log(&mut self, line: &str) {
+        self.trail.push(format!("agent: {line}"));
+    }
+
+    fn pulse(&mut self, name: &str) {
+        self.pulses.push(name.to_owned());
+    }
+}
+
+/// A plain-words report string carried by a finished
+/// action (named so the reject path reads clearly).
+fn report_text(report: String) -> String {
+    report
+}
+
+fn is_system(message: &Value) -> bool {
+    message.get("role").and_then(|r| r.as_str()) == Some("system")
+}
+
+/// Estimate the tokens of a message list: each message's
+/// content text plus, when it carries tool calls, their
+/// serialized form.
+pub fn messages_tokens(messages: &[Value]) -> u64 {
+    let mut total: u64 = 0;
+    for m in messages {
+        if let Some(content) = m.get("content").and_then(|c| c.as_str()) {
+            total += estimate_tokens(content);
+        } else if let Some(content) = m.get("content") {
+            total += estimate_tokens(&content.to_string());
+        }
+        if let Some(calls) = m.get("tool_calls") {
+            total += estimate_tokens(&calls.to_string());
+        }
+    }
+    total
+}
+
+// The classifier's NextMove for a class, kept beside the
+// session for the shell's logging. (The session acts on
+// the class directly; this documents the mapping.)
+#[allow(dead_code)]
+fn next_move_for(class: FailureClass) -> NextMove {
+    match class {
+        FailureClass::Limit => NextMove::Reroute,
+        FailureClass::WindowOverflow => NextMove::Compact,
+        FailureClass::BadOutput => NextMove::RetryStep,
+        FailureClass::ToolError => NextMove::FeedBack,
+        FailureClass::Failure => NextMove::Surface,
+    }
+}
+
+#[cfg(test)]
+mod tests;

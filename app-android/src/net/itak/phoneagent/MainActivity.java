@@ -23,6 +23,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 /**
  * The chat screen for one thread. This activity only renders: the
  * header (model name, thinking pill, folder, GitHub, quick menu),
@@ -42,6 +45,13 @@ import java.util.Locale;
  */
 public class MainActivity extends Activity {
     public static final String EXTRA_THREAD_ID = "thread_id";
+    /** Intent extra: open on a Code thread; sends run the agent. */
+    public static final String EXTRA_CODE_THREAD = "code_thread";
+    /** Intent extra: an initial run text to start on a code thread. */
+    public static final String EXTRA_RUN_TEXT = "run_text";
+
+    /** The red Stop fill for the composer button during a run. */
+    private static final int RUN_STOP_BG = 0xFFB3261E;
 
     private static final int REQ_ONBOARDING = 7;
     private static final int THINKING_ICON_DP = 16;
@@ -67,6 +77,16 @@ public class MainActivity extends Activity {
 
     private ChatEngine engine;
     private ChatRunner runner;
+    private AgentRunner agentRunner;
+    private boolean codeThread = false;
+    private String pendingRunText = null;
+    private LinearLayout runBar;
+    private TextView runStateText;
+    private TextView runPauseBtn;
+    private TextView runStopBtn;
+    private String runState = "";
+    private View planCardView;
+    private TextView planMarkView;
     private boolean modelReady = false;
     private boolean busy = false;
     private boolean onboardingShowing = false;
@@ -299,6 +319,241 @@ public class MainActivity extends Activity {
         }
     };
 
+    // ---- Agent run surface ------------------------------------------
+
+    /** Plan mode is the UiSettings switch the QuickMenu row
+     *  flips; runs read it here so there is one source. */
+    private boolean isPlanModeOn() {
+        return UiSettings.planMode(this);
+    }
+
+    /**
+     * One dual planning pick resolved to an entry, through the
+     * same path ModelScope resolves a per-chat override: the
+     * stored (providerId, modelId) pair rides a scratch thread
+     * into ModelScope.entryFor, so a remote pick rebuilds from
+     * its ProviderStore record and a local pick finds its file
+     * in the catalog. Null when the pick is unset, and null with
+     * ModelScope's diagnostic when it names something gone;
+     * either way the caller falls back to the chat's entry.
+     */
+    private ModelEntry dualPickEntry(String providerId, String modelId) {
+        if (providerId == null || providerId.isEmpty()) return null;
+        ChatStore.ThreadData probe = new ChatStore.ThreadData();
+        probe.providerId = providerId;
+        probe.modelId = modelId == null ? "" : modelId;
+        return ModelScope.entryFor(this, probe, models);
+    }
+
+    private boolean isCodeSend() {
+        if (codeThread) return true;
+        ChatStore.ThreadData t = runner != null ? runner.thread() : null;
+        if (t != null) return RunStore.isCodeThread(this, t.id);
+        String tid = getIntent() != null
+            ? getIntent().getStringExtra(EXTRA_THREAD_ID) : null;
+        return tid != null && RunStore.isCodeThread(this, tid);
+    }
+
+    private AgentRunner ensureAgentRunner() {
+        ChatStore.ThreadData t = runner != null ? runner.thread() : null;
+        if (t != null) {
+            AgentRunner live = App.agentRunnerFor(t.id);
+            if (live != null) agentRunner = live;
+        }
+        if (agentRunner == null) {
+            agentRunner = new AgentRunner(this, engine, agentCallbacks);
+        }
+        return agentRunner;
+    }
+
+    private final AgentRunner.Callbacks agentCallbacks =
+        new AgentRunner.Callbacks() {
+            @Override public void onRunState(String state, int step) {
+                runState = state;
+                busy = agentRunner != null && agentRunner.isActive();
+                refreshRunControls(step);
+            }
+            @Override public void onLiveText(String fullTextSoFar) {
+                if (currentReply == null) {
+                    currentReply = chatLog.addAssistant();
+                }
+                chatLog.setBubbleText(currentReply, fullTextSoFar);
+                chatLog.scrollToBottom();
+            }
+            @Override public void onToolEvent(JSONObject event) {
+                JSONArray events = new JSONArray();
+                events.put(event);
+                chatLog.addRunView(RunRender.toolRows(
+                    MainActivity.this, null, events));
+            }
+            @Override public void onPlanReady(JSONArray plan, String planText) {
+                showPlanApproval(plan, planText);
+            }
+            @Override public void onRunFinished(JSONObject recordSummary) {
+                finishRunUi(recordSummary, true);
+            }
+            @Override public void onRunFailed(String className, String message) {
+                finishRunUi(null, false);
+                setStatus("Run failed: " + message);
+            }
+        };
+
+    private void showPlanApproval(JSONArray plan, String planText) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.addView(RunRender.planSteps(this, plan));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        TextView runBtn = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_ACCENT, true);
+        runBtn.setText("Run this plan");
+        runBtn.setPadding(UiTheme.dp(this, 8), UiTheme.dp(this, 8),
+            UiTheme.dp(this, 8), UiTheme.dp(this, 8));
+        runBtn.setOnClickListener(v -> {
+            markPlanAnswered("Plan approved");
+            if (agentRunner != null) agentRunner.approvePlan();
+        });
+        buttons.addView(runBtn);
+        TextView noBtn = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, false);
+        noBtn.setText("Do not run it");
+        noBtn.setPadding(UiTheme.dp(this, 8), UiTheme.dp(this, 8),
+            UiTheme.dp(this, 8), UiTheme.dp(this, 8));
+        noBtn.setOnClickListener(v -> {
+            markPlanAnswered("Plan not run");
+            if (agentRunner != null) agentRunner.rejectPlan("");
+        });
+        buttons.addView(noBtn);
+        card.addView(buttons);
+        planMarkView = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        planMarkView.setVisibility(View.GONE);
+        card.addView(planMarkView);
+        planCardView = card;
+        chatLog.addRunView(card);
+    }
+
+    private void markPlanAnswered(String line) {
+        if (planMarkView != null) {
+            planMarkView.setText(line);
+            planMarkView.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** Settles the run surface: rich final text, run cards from
+     *  the record, and the controls back to their idle shape. */
+    private void finishRunUi(JSONObject recordSummary, boolean ok) {
+        busy = false;
+        stopThinkAnim();
+        ChatStore.ThreadData t = agentRunner != null
+            ? agentRunner.thread() : null;
+        JSONObject rec = recordSummary;
+        if (rec == null && t != null) rec = RunStore.forThread(this, t.id);
+        if (currentReply != null && t != null && !t.messages.isEmpty()) {
+            ChatStore.Msg last = t.messages.get(t.messages.size() - 1);
+            if (ChatRunner.ROLE_ASSISTANT.equals(last.role)) {
+                chatLog.renderReply(currentReply, last.text);
+            }
+        }
+        currentReply = null;
+        if (rec != null) {
+            View thoughts = RunRender.thoughtsRow(this, rec);
+            if (thoughts != null) chatLog.addRunView(thoughts);
+            JSONArray plan = rec.optJSONArray("plan");
+            if (plan != null && plan.length() > 0) {
+                chatLog.addRunView(RunRender.planSteps(this, plan));
+            }
+            chatLog.addRunView(RunRender.toolRows(this, rec));
+            chatLog.addRunView(RunRender.runCards(this, rec));
+        }
+        runState = "";
+        refreshRunControls(0);
+        refreshSendEnabled();
+        setStatus(READY_TEXT);
+    }
+
+    private String runStateLabel(String state, int step) {
+        if (AgentRunner.STATE_WAITING.equals(state)) {
+            return "Waiting for your approval";
+        }
+        if (AgentRunner.STATE_PAUSED.equals(state)) return "Paused";
+        if (AgentRunner.STATE_PAUSING.equals(state)) return "Pausing...";
+        if (AgentRunner.STATE_STOPPING.equals(state)) return "Stopping...";
+        return "Working, step " + Math.max(1, step);
+    }
+
+    private void refreshRunControls(int step) {
+        boolean active = agentRunner != null && agentRunner.isActive();
+        if (runBar != null) {
+            runBar.setVisibility(active ? View.VISIBLE : View.GONE);
+            if (active && runStateText != null) {
+                runStateText.setText(runStateLabel(runState, step));
+            }
+            if (active && runPauseBtn != null) {
+                boolean paused = AgentRunner.STATE_PAUSED.equals(runState);
+                runPauseBtn.setText(paused ? "Resume" : "Pause");
+            }
+        }
+        if (sendBtn != null) {
+            if (active) {
+                sendBtn.setBackground(UiTheme.pill(this, RUN_STOP_BG));
+                sendBtn.setContentDescription("Stop");
+                sendBtn.setEnabled(true);
+                sendBtn.setAlpha(1f);
+                sendBtn.setOnClickListener(v -> {
+                    if (agentRunner != null) agentRunner.stop();
+                });
+                if (input != null) input.setHint("Queue message");
+            } else {
+                sendBtn.setBackground(UiTheme.pill(this,
+                    UiTheme.COLOR_ACCENT));
+                sendBtn.setContentDescription("Send message");
+                sendBtn.setOnClickListener(v -> sendMessage());
+                if (input != null) input.setHint("Message\u2026");
+            }
+        }
+        if (active) setStatus(runStateLabel(runState, step));
+    }
+
+    private boolean startAgentRun(String text) {
+        AgentRunner ar = ensureAgentRunner();
+        AgentRunner.Options o = new AgentRunner.Options();
+        o.mode = isPlanModeOn() ? AgentRunner.MODE_PLAN : AgentRunner.MODE_ACT;
+        int rung = UiSettings.rung(this);
+        o.planAutoApproved = rung == UiSettings.RUNG_FULL_AUTO
+            || rung == UiSettings.RUNG_FULL_ACCESS;
+        o.planningEntry = selected;
+        o.executionEntry = selected;
+        o.dualPlanning = UiSettings.dualPlanning(this);
+        if (o.dualPlanning) {
+            // Each phase runs on its stored pick when one
+            // resolves; an unset or stale pick leaves that
+            // phase on the chat's effective entry, set above.
+            ModelEntry planPick = dualPickEntry(
+                UiSettings.planningProvider(this),
+                UiSettings.planningModel(this));
+            if (planPick != null) o.planningEntry = planPick;
+            ModelEntry execPick = dualPickEntry(
+                UiSettings.executionProvider(this),
+                UiSettings.executionModel(this));
+            if (execPick != null) o.executionEntry = execPick;
+            diag("agent run dual planning: planning="
+                + (planPick != null ? planPick.id : "chat model")
+                + " execution="
+                + (execPick != null ? execPick.id : "chat model"));
+        }
+        ChatStore.ThreadData t = runner != null ? runner.thread() : null;
+        currentReply = null;
+        boolean started = ar.start(t, text, o);
+        if (started) {
+            chatLog.addUser(text);
+            busy = true;
+            runState = AgentRunner.STATE_RUNNING;
+            refreshRunControls(1);
+        }
+        return started;
+    }
+
     // ---- Lifecycle ---------------------------------------------------
 
     @Override
@@ -381,6 +636,42 @@ public class MainActivity extends Activity {
         status.setVisibility(View.GONE);
         root.addView(status);
 
+        // Run controls on the same strip above the composer:
+        // state text plus Pause/Resume and Stop while a run is
+        // active on the open thread, gone otherwise.
+        runBar = new LinearLayout(this);
+        runBar.setOrientation(LinearLayout.HORIZONTAL);
+        runBar.setGravity(Gravity.CENTER_VERTICAL);
+        runBar.setVisibility(View.GONE);
+        runStateText = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_TEXT, false);
+        runBar.addView(runStateText, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        runPauseBtn = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_ACCENT, true);
+        runPauseBtn.setText("Pause");
+        runPauseBtn.setPadding(UiTheme.dp(this, 8), UiTheme.dp(this, 8),
+            UiTheme.dp(this, 8), UiTheme.dp(this, 8));
+        runPauseBtn.setOnClickListener(v -> {
+            if (agentRunner == null) return;
+            if (AgentRunner.STATE_PAUSED.equals(runState)) {
+                agentRunner.resume();
+            } else {
+                agentRunner.pause();
+            }
+        });
+        runBar.addView(runPauseBtn);
+        runStopBtn = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_WARNING, true);
+        runStopBtn.setText("Stop");
+        runStopBtn.setPadding(UiTheme.dp(this, 8), UiTheme.dp(this, 8),
+            UiTheme.dp(this, 8), UiTheme.dp(this, 8));
+        runStopBtn.setOnClickListener(v -> {
+            if (agentRunner != null) agentRunner.stop();
+        });
+        runBar.addView(runStopBtn);
+        root.addView(runBar);
+
         root.addView(buildComposer());
 
         setContentView(root);
@@ -403,8 +694,27 @@ public class MainActivity extends Activity {
         if (threadId != null && !threadId.isEmpty()) {
             thread = ChatStore.load(this, threadId);
         }
+        codeThread = getIntent() != null
+            && getIntent().getBooleanExtra(EXTRA_CODE_THREAD, false);
+        if (!codeThread && thread != null) {
+            codeThread = RunStore.isCodeThread(this, thread.id);
+        }
+        if (getIntent() != null) {
+            pendingRunText = getIntent().getStringExtra(EXTRA_RUN_TEXT);
+        }
         runner = new ChatRunner(this, engine, thread, selected, runnerUi);
-        if (thread != null) renderThread(thread);
+        if (thread != null) {
+            AgentRunner live = App.agentRunnerFor(thread.id);
+            if (live != null) {
+                agentRunner = live;
+                runState = live.state();
+                busy = live.isActive();
+            }
+            renderThread(thread);
+            if (agentRunner != null && agentRunner.isActive()) {
+                refreshRunControls(0);
+            }
+        }
 
         // A reopened thread's per-chat override restores first:
         // it is the effective pick for this chat, ahead of the
@@ -634,6 +944,12 @@ public class MainActivity extends Activity {
 
     private void refreshSendEnabled() {
         if (sendBtn == null) return;
+        if (agentRunner != null && agentRunner.isActive()) {
+            // The composer button is the run's Stop button now.
+            sendBtn.setEnabled(true);
+            sendBtn.setAlpha(1f);
+            return;
+        }
         boolean enabled = modelReady && !busy;
         sendBtn.setEnabled(enabled);
         sendBtn.setAlpha(enabled ? 1f : 0.5f);
@@ -711,7 +1027,19 @@ public class MainActivity extends Activity {
     }
 
     private void renderThread(ChatStore.ThreadData thread) {
-        for (ChatStore.Msg m : thread.messages) {
+        JSONObject runRecord = RunStore.forThread(this, thread.id);
+        int lastAssistantIdx = -1;
+        if (runRecord != null) {
+            for (int i = thread.messages.size() - 1; i >= 0; i--) {
+                ChatStore.Msg mm = thread.messages.get(i);
+                if (mm != null && !ChatRunner.ROLE_USER.equals(mm.role)) {
+                    lastAssistantIdx = i;
+                    break;
+                }
+            }
+        }
+        for (int idx = 0; idx < thread.messages.size(); idx++) {
+            ChatStore.Msg m = thread.messages.get(idx);
             if (m == null) continue;
             if (ChatRunner.ROLE_USER.equals(m.role)) {
                 chatLog.addUser(m.text);
@@ -734,6 +1062,16 @@ public class MainActivity extends Activity {
                 info.saveThreadTitle = thread.title;
                 info.saveAnsweredMs = m.tsMs;
                 chatLog.addMeta(info);
+                if (runRecord != null && idx == lastAssistantIdx) {
+                    View thoughts = RunRender.thoughtsRow(this, runRecord);
+                    if (thoughts != null) chatLog.addRunView(thoughts);
+                    JSONArray plan = runRecord.optJSONArray("plan");
+                    if (plan != null && plan.length() > 0) {
+                        chatLog.addRunView(RunRender.planSteps(this, plan));
+                    }
+                    chatLog.addRunView(RunRender.toolRows(this, runRecord));
+                    chatLog.addRunView(RunRender.runCards(this, runRecord));
+                }
             }
         }
     }
@@ -1010,6 +1348,12 @@ public class MainActivity extends Activity {
             refreshHeader();
             refreshSendEnabled();
             setStatus(ok ? READY_TEXT : "Model failed to load.");
+            if (ok && pendingRunText != null && !pendingRunText.isEmpty()
+                    && isCodeSend()) {
+                String initial = pendingRunText;
+                pendingRunText = null;
+                startAgentRun(initial);
+            }
         }));
     }
 
@@ -1132,6 +1476,12 @@ public class MainActivity extends Activity {
     private void sendMessage() {
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
+        if (isCodeSend()) {
+            if (startAgentRun(text)) {
+                input.setText("");
+            }
+            return;
+        }
         if (runner != null && runner.send(text)) {
             input.setText("");
         }

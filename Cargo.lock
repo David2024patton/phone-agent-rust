@@ -362,6 +362,13 @@ version = "0.1.0"
 [[package]]
 name = "pa-agent-loop"
 version = "0.1.0"
+dependencies = [
+ "pa-cloud-brain",
+ "pa-config",
+ "serde",
+ "serde_json",
+ "ureq",
+]
 
 [[package]]
 name = "pa-android-core"
@@ -369,6 +376,7 @@ version = "0.1.0"
 dependencies = [
  "jni",
  "libc",
+ "pa-agent-loop",
  "pa-cloud-brain",
  "pa-config",
  "pa-diagnostics",

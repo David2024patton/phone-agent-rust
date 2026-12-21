@@ -12,6 +12,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -34,11 +39,18 @@ import java.util.Locale;
  * Context are a true 0 today because ChatRunner sends only the
  * user text to the engine. Tab contents follow captures 41 to 49:
  * the Context tab's memory fields are labeled Phase 9 slots, the
- * Recovery tab's agent-run controls are labeled Phase 5 slots
- * (slot rows, never working-looking switches or steppers), and
- * Limits carries our real limit numbers next to labeled slots
- * for the reference's editable task limits. Session Tokens are
- * fed by the counters ChatEngine accumulates per session.
+ * Recovery tab's auto-continue, resume prompt, and retry limit
+ * rows are labeled Phase 5 slots (slot rows, never
+ * working-looking switches or steppers), and Limits carries our
+ * real limit numbers next to labeled slots for the reference's
+ * editable task limits. Session Tokens are fed by the counters
+ * ChatEngine accumulates per session. Two surfaces are real, not
+ * slots: when the open thread has a stored agent run, the
+ * Context tab renders that run's actual context assembly from
+ * RunStore (the assembly's own loaded-versus-cap numbers, never
+ * recomputed estimates), and the Recovery tab's Compaction block
+ * reads the thread's latest run record plus the standing
+ * compaction rules from the Rust config.
  */
 public final class ContextSheet {
     private ContextSheet() {}
@@ -306,6 +318,58 @@ public final class ContextSheet {
         }
     }
 
+    /**
+     * The open thread's id: the newest stored thread, the same
+     * thread messageChars reads. Empty when nothing is stored.
+     */
+    private static String openThreadId(Context ctx) {
+        try {
+            List<ChatStore.ThreadData> threads = ChatStore.list(ctx);
+            if (threads.isEmpty() || threads.get(0).id == null) return "";
+            return threads.get(0).id;
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet thread id read failed: " + t);
+            return "";
+        }
+    }
+
+    /**
+     * The open thread's last stored context assembly, parsed,
+     * or null when no agent run has stored one (or it does not
+     * parse). The stored JSON is pa-agent-loop's assembly
+     * report: window_tokens, parts (name, requested, loaded,
+     * cap), standing_total, conversation_tokens,
+     * conversation_budget, and the shed list.
+     */
+    private static JSONObject latestAssembly(Context ctx) {
+        try {
+            String threadId = openThreadId(ctx);
+            if (threadId.isEmpty()) return null;
+            String json = RunStore.lastAssemblyJson(ctx, threadId);
+            if (json == null || json.isEmpty()) return null;
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet assembly read failed: " + t);
+            return null;
+        }
+    }
+
+    /** The agent loop's standing settings, parsed once per
+     *  sheet build, or null when the native call returns
+     *  nothing usable. Callers render their rows without
+     *  numbers rather than inventing values. */
+    private static JSONObject agentConfig() {
+        try {
+            String json = Core.nativeAgentConfigJson();
+            if (json == null || json.isEmpty()) return null;
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet agent config read failed: "
+                + t);
+            return null;
+        }
+    }
+
     // ---- Tabs ------------------------------------------------------
 
     private static void buildTabs(Activity act, LinearLayout tabRow,
@@ -453,6 +517,12 @@ public final class ContextSheet {
         body.addView(headerText(act,
             "Keep the instructions that matter and choose what the "
             + "agent remembers."));
+        JSONObject assembly = latestAssembly(act);
+        if (assembly != null) {
+            View card = assemblyCard(act, assembly);
+            card.setLayoutParams(gapLp(act));
+            body.addView(card);
+        }
         View pins = fieldSlot(act, "Pinned instructions", "Phase 9");
         pins.setLayoutParams(gapLp(act));
         body.addView(pins);
@@ -468,6 +538,92 @@ public final class ContextSheet {
             "Pinned instructions, the saved summary, and removing older "
             + "context are memory features. They arrive with Phase 9; "
             + "nothing on this tab saves yet."));
+        if (assembly == null) {
+            body.addView(noteText(act,
+                "No agent run yet in this chat, so these are estimates."));
+        }
+    }
+
+    /** A part name from the assembly report, in display words. */
+    private static String partLabel(String name) {
+        if ("identity".equals(name)) return "Identity";
+        if ("environment".equals(name)) return "Environment";
+        if ("skills_index".equals(name)) return "Skills index";
+        if ("memory_recall".equals(name)) return "Memory recall";
+        if ("perception".equals(name)) return "Perception";
+        return name;
+    }
+
+    private static int partDot(String name) {
+        if ("identity".equals(name)) return UiTheme.COLOR_DOT_SYSTEM;
+        if ("environment".equals(name)) return UiTheme.COLOR_DOT_META;
+        if ("memory_recall".equals(name)) return UiTheme.COLOR_DOT_META;
+        return UiTheme.COLOR_DOT_TOOLS;
+    }
+
+    /**
+     * The real assembly breakdown for the open thread's last
+     * agent run: one row per assembly part showing the tokens
+     * it loaded against its cap, then the standing total, the
+     * conversation, its budget, and the window, all in the
+     * assembly's own numbers. Shed entries are named as shed.
+     */
+    private static View assemblyCard(Activity act, JSONObject assembly) {
+        LinearLayout card = UiTheme.rowCard(act);
+        TextView heading = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        heading.setText("Context assembly");
+        card.addView(heading);
+
+        int window = assembly.optInt("window_tokens", 0);
+        String brainClass = assembly.optString("brain_class", "");
+        TextView windowLine = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        windowLine.setText(window > 0
+            ? "Window " + window + " tokens"
+                + (brainClass.isEmpty() ? "" : " \u00b7 " + brainClass + " brain")
+            : WINDOW_NOT_PUBLISHED
+                + (brainClass.isEmpty() ? "" : " \u00b7 " + brainClass + " brain"));
+        card.addView(windowLine);
+
+        JSONArray parts = assembly.optJSONArray("parts");
+        if (parts != null) {
+            for (int i = 0; i < parts.length(); i++) {
+                JSONObject part = parts.optJSONObject(i);
+                if (part == null) continue;
+                String name = part.optString("name", "");
+                int loaded = part.optInt("loaded", 0);
+                int cap = part.optInt("cap", 0);
+                card.addView(breakdownRow(act, partDot(name),
+                    partLabel(name), loaded + " / " + cap,
+                    percent1(loaded, window)));
+            }
+        }
+        int conversation = assembly.optInt("conversation_tokens", 0);
+        card.addView(breakdownRow(act, UiTheme.COLOR_DOT_MESSAGES,
+            "Conversation", String.valueOf(conversation),
+            percent1(conversation, window)));
+        card.addView(breakdownRow(act, UiTheme.COLOR_DOT_FREE,
+            "Standing total",
+            String.valueOf(assembly.optInt("standing_total", 0)),
+            percent1(assembly.optInt("standing_total", 0), window)));
+        card.addView(breakdownRow(act, UiTheme.COLOR_DOT_FREE,
+            "Conversation budget",
+            String.valueOf(assembly.optInt("conversation_budget", 0)),
+            percent1(assembly.optInt("conversation_budget", 0), window)));
+
+        JSONArray shed = assembly.optJSONArray("shed");
+        if (shed != null) {
+            for (int i = 0; i < shed.length(); i++) {
+                String line = shed.optString(i, "");
+                if (line.isEmpty()) continue;
+                TextView s = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                    UiTheme.COLOR_MUTED, false);
+                s.setText("Shed to fit: " + line);
+                card.addView(s);
+            }
+        }
+        return card;
     }
 
     // ---- Recovery tab (capture 43, Phase 5 slots) ------------------
@@ -504,6 +660,10 @@ public final class ContextSheet {
         card.addView(badge);
         body.addView(card);
 
+        View compaction = compactionCard(act);
+        compaction.setLayoutParams(gapLp(act));
+        body.addView(compaction);
+
         View retry = slotRow(act, "Retry limit per task", null, "Phase 5");
         retry.setLayoutParams(gapLp(act));
         body.addView(retry);
@@ -513,6 +673,99 @@ public final class ContextSheet {
             "Auto-continue, the resume prompt, and the retry limit are "
             + "agent-run features. They arrive with Phase 5; nothing on "
             + "this tab saves yet."));
+    }
+
+    /**
+     * The Compaction block: this chat's real compaction state
+     * from its latest run record, then the standing rules from
+     * the Rust config. A record's fallback note is shown
+     * verbatim: it is the honest marker sentence for why the
+     * fold did not complete. When the config cannot be read,
+     * the rule rows render without numbers rather than
+     * inventing values.
+     */
+    private static View compactionCard(Activity act) {
+        LinearLayout card = UiTheme.rowCard(act);
+        TextView h = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        h.setText("Compaction");
+        card.addView(h);
+
+        JSONObject record = null;
+        try {
+            String threadId = openThreadId(act);
+            if (!threadId.isEmpty()) {
+                record = RunStore.forThread(act, threadId);
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet run record read failed: " + t);
+        }
+        JSONObject comp = record != null
+            ? record.optJSONObject("compaction") : null;
+        if (comp == null) {
+            card.addView(compactionLine(act,
+                "No compaction has run in this chat yet."));
+        } else {
+            long atMs = comp.optLong("atMs", 0);
+            if (atMs > 0) {
+                card.addView(compactionLine(act,
+                    new SimpleDateFormat("MMM d, yyyy, h:mm a",
+                        Locale.US).format(new Date(atMs))));
+            }
+            if ("fallback".equals(comp.optString("outcome", ""))) {
+                String note = comp.optString("note", "");
+                if (!note.isEmpty()) {
+                    card.addView(compactionLine(act, note));
+                }
+            } else {
+                card.addView(compactionLine(act,
+                    "Folded the older messages into a summary."));
+            }
+            int attempts = comp.optInt("attempts", 1);
+            if (attempts > 1) {
+                card.addView(compactionLine(act,
+                    "It took " + attempts + " attempts."));
+            }
+        }
+
+        JSONObject config = agentConfig();
+        boolean hasTrigger = config != null
+            && config.has("compaction_trigger_fraction");
+        card.addView(compactionLine(act, hasTrigger
+            ? "Runs when the conversation passes "
+                + Math.round(config.optDouble(
+                    "compaction_trigger_fraction", 0) * 100)
+                + "% of the window"
+            : "Runs when the conversation passes the set share "
+                + "of the window"));
+        boolean hasSummary = config != null
+            && config.has("compaction_summary_max_tokens");
+        card.addView(compactionLine(act, hasSummary
+            ? "Summary budget "
+                + config.optInt("compaction_summary_max_tokens", 0)
+                + " tokens, its own cap, never shared with the answer"
+            : "The summary has its own token cap, never shared "
+                + "with the answer"));
+        boolean hasKeep = config != null
+            && config.has("compaction_keep_recent_messages");
+        card.addView(compactionLine(act, hasKeep
+            ? "The newest "
+                + config.optInt("compaction_keep_recent_messages", 0)
+                + " messages are never folded"
+            : "The newest messages are never folded"));
+        boolean hasSteps = config != null && config.has("agent_max_steps");
+        card.addView(compactionLine(act, hasSteps
+            ? "Loop ceiling " + config.optInt("agent_max_steps", 0)
+                + " steps per run"
+            : "A loop ceiling caps the steps in each run"));
+        return card;
+    }
+
+    private static TextView compactionLine(Activity act, String text) {
+        TextView t = UiTheme.text(act, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_TEXT, false);
+        t.setText(text);
+        return t;
     }
 
     // ---- Usage tab -------------------------------------------------

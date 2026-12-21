@@ -1,0 +1,526 @@
+package net.itak.phoneagent;
+
+import android.content.Context;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The run layer for agent turns (Phase 5): one live runner per
+ * thread, held by App. It appends the user message, builds the
+ * nativeAgentBegin JSON, and hands the session's actions to
+ * AgentDriver, which drives them step by step. Pause, resume,
+ * stop, and plan approval are commands into the session; their
+ * answers are routed to the driver through the park fields
+ * below. All callbacks fire on the UI thread; the driver hops
+ * threads itself. Persistence of the run itself is RunStore;
+ * the thread's messages go through ChatStore, exactly the
+ * ChatRunner pattern.
+ */
+public class AgentRunner {
+
+    /** Window assumed for a remote entry whose catalog window
+     *  is unknown. Named here because the assumption is logged
+     *  every time it is used. */
+    public static final int ASSUMED_WINDOW_UNKNOWN = 8192;
+
+    public static final String MODE_ACT = "act";
+    public static final String MODE_PLAN = "plan";
+
+    public static final String STATE_RUNNING = "running";
+    public static final String STATE_PAUSING = "pausing";
+    public static final String STATE_PAUSED = "paused";
+    public static final String STATE_WAITING = "waiting_approval";
+    public static final String STATE_STOPPING = "stopping";
+    public static final String STATE_DONE = "done";
+    public static final String STATE_FAILED = "failed";
+    public static final String STATE_STOPPED = "stopped";
+
+    static final int PARK_NONE = 0;
+    static final int PARK_LOOP_PAUSE = 1;
+    static final int PARK_SESSION_PAUSED = 2;
+    static final int PARK_APPROVAL = 3;
+
+    public static final class Options {
+        public String mode = MODE_ACT;
+        public boolean planAutoApproved = false;
+        public boolean dualPlanning = false;
+        public ModelEntry planningEntry;
+        public ModelEntry executionEntry;
+    }
+
+    public interface Callbacks {
+        void onRunState(String state, int step);
+        /** The full streaming step text so far. */
+        void onLiveText(String fullTextSoFar);
+        void onToolEvent(JSONObject event);
+        void onPlanReady(JSONArray planArray, String planText);
+        void onRunFinished(JSONObject recordSummary);
+        void onRunFailed(String className, String message);
+    }
+
+    final Context ctx;
+    final ChatEngine engine;
+    final Callbacks cb;
+    final Handler ui = new Handler(Looper.getMainLooper());
+    final Object lock = new Object();
+
+    ChatStore.ThreadData thread;
+    Options options;
+    JSONObject record;
+    String recordId = "";
+    long handle = 0;
+    long startedMs = 0;
+    String lastUserText = "";
+    JSONArray lastMessages = new JSONArray();
+    int compactionAttempts = 0;
+
+    volatile boolean active = false;
+    volatile boolean ended = false;
+    volatile String state = STATE_RUNNING;
+    volatile int step = 0;
+    volatile boolean stepInFlight = false;
+    volatile boolean thoughtSeen = false;
+
+    // Park plumbing, all guarded by lock.
+    int parkMode = PARK_NONE;
+    boolean loopPauseRequested = false;
+    boolean stopSettled = false;
+    JSONObject injectedAction = null;
+
+    public AgentRunner(Context ctx, ChatEngine engine, Callbacks cb) {
+        this.ctx = ctx.getApplicationContext();
+        this.engine = engine;
+        this.cb = cb;
+    }
+
+    public boolean isActive() { return active; }
+    public String state() { return state; }
+    public ChatStore.ThreadData thread() { return thread; }
+    public String threadId() { return thread == null ? "" : thread.id; }
+
+    // ---- Start -------------------------------------------------
+
+    /**
+     * Starts a run on the given thread (created through
+     * ChatStore when null, the ChatRunner.send pattern). Returns
+     * false, with a diagnostic, when this runner already has a
+     * run or the engine is busy; nothing is appended then.
+     */
+    public boolean start(ChatStore.ThreadData threadOrNull, String userText,
+                         Options o) {
+        if (active) {
+            Core.nativeDiag("agent run refused: a run is already active on this runner");
+            return false;
+        }
+        if (engine == null || engine.isBusy()) {
+            Core.nativeDiag("agent run refused: the engine is busy");
+            return false;
+        }
+        options = o == null ? new Options() : o;
+        thread = threadOrNull;
+        if (thread == null) {
+            ModelEntry eff = effectiveEntry();
+            thread = ChatStore.create(eff != null ? eff.fileName : "");
+            try {
+                Pals.applyActive(ctx, thread);
+            } catch (Throwable t) {
+                Core.nativeDiag("pals: apply on new run thread skipped: "
+                    + t.getClass().getSimpleName());
+            }
+        }
+        if (ChatStore.DEFAULT_TITLE.equals(thread.title)) {
+            thread.title = ChatStore.titleFor(userText);
+        }
+        thread.messages.add(new ChatStore.Msg(
+            ChatRunner.ROLE_USER, userText, System.currentTimeMillis()));
+        ChatStore.save(ctx, thread);
+        lastUserText = userText == null ? "" : userText;
+
+        boolean code = RunStore.isCodeThread(ctx, thread.id);
+        startedMs = System.currentTimeMillis();
+        recordId = RunStore.create(ctx, thread.id, code,
+            options.mode == null ? MODE_ACT : options.mode);
+        record = RunStore.freshRecord(recordId, thread.id, code,
+            options.mode == null ? MODE_ACT : options.mode, startedMs);
+        App.get(ctx).registerAgentRunner(thread.id, this);
+
+        String beginJson = buildBeginJson(code);
+        String beginOut;
+        try {
+            beginOut = Core.nativeAgentBegin(beginJson);
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: begin failed: " + t);
+            failLocally("failure", "The agent session could not start.");
+            return true;
+        }
+        JSONObject firstAction = null;
+        try {
+            JSONObject parsed = new JSONObject(beginOut);
+            handle = parsed.optLong("handle", 0);
+            firstAction = parsed.optJSONObject("action");
+            if (firstAction == null) firstAction = parsed;
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: begin answer did not parse");
+            failLocally("failure", "The agent session could not start.");
+            return true;
+        }
+        active = true;
+        ended = false;
+        stopSettled = false;
+        injectedAction = null;
+        parkMode = PARK_NONE;
+        loopPauseRequested = false;
+        thoughtSeen = false;
+        compactionAttempts = 0;
+        setState(STATE_RUNNING, 0);
+        final JSONObject first = firstAction;
+        Thread worker = new Thread(new Runnable() {
+            @Override public void run() {
+                new AgentDriver(AgentRunner.this).drive(first);
+            }
+        }, "agent-runner");
+        worker.start();
+        return true;
+    }
+
+    private void failLocally(String cls, String msg) {
+        try {
+            record.put("state", RunStore.STATE_FAILED);
+            record.put("failClass", cls);
+            record.put("failMessage", msg);
+            record.put("endedMs", System.currentTimeMillis());
+            record.put("durationMs",
+                System.currentTimeMillis() - startedMs);
+            RunStore.update(ctx, record);
+        } catch (Exception ignored) {}
+        if (thread != null) {
+            thread.messages.add(new ChatStore.Msg(ChatRunner.ROLE_ASSISTANT,
+                ChatRunner.FAILURE_PREFIX + " " + msg,
+                System.currentTimeMillis()));
+            ChatStore.save(ctx, thread);
+        }
+        fireFailed(cls, msg);
+    }
+
+    // ---- Begin JSON ---------------------------------------------
+
+    ModelEntry effectiveEntry() {
+        if (options != null && options.executionEntry != null) {
+            return options.executionEntry;
+        }
+        if (options != null && options.planningEntry != null) {
+            return options.planningEntry;
+        }
+        return engine == null ? null : engine.current();
+    }
+
+    private List<String[]> buildHistoryPairs() {
+        List<String[]> history = new ArrayList<String[]>();
+        if (thread == null) return history;
+        if (thread.systemPrompt != null && !thread.systemPrompt.isEmpty()) {
+            history.add(new String[]{"system", thread.systemPrompt});
+        }
+        for (ChatStore.Msg m : thread.messages) {
+            String t = m.text == null ? "" : m.text;
+            if (ChatRunner.ROLE_ASSISTANT.equals(m.role)
+                    && t.endsWith(ChatRunner.FAILED_SUFFIX)) {
+                t = t.substring(0, t.length() - ChatRunner.FAILED_SUFFIX.length());
+            }
+            history.add(new String[]{m.role, t});
+        }
+        return history;
+    }
+
+    private String buildBeginJson(boolean code) {
+        try {
+            JSONObject o = new JSONObject();
+            JSONArray msgs = new JSONArray();
+            for (String[] pair : buildHistoryPairs()) {
+                JSONObject m = new JSONObject();
+                m.put("role", pair[0]);
+                m.put("content", pair[1]);
+                msgs.put(m);
+            }
+            o.put("messages", msgs);
+            lastMessages = msgs;
+            o.put("mode", options.mode == null ? MODE_ACT : options.mode);
+            o.put("identity", "");
+            ModelEntry eff = effectiveEntry();
+            String date = new SimpleDateFormat("EEE, MMM d, yyyy",
+                Locale.US).format(new Date());
+            String env = date + " \u00B7 " + (code ? "Code" : "Chat")
+                + " \u00B7 " + Build.MODEL + " \u00B7 "
+                + (eff == null ? "No model" : eff.title);
+            o.put("environment", env);
+            o.put("skills_index", "");
+            o.put("tool_families", new JSONArray());
+            o.put("memory_recall_tokens", 0);
+            o.put("perception_tokens", 0);
+            o.put("brain_class", brainClassFor(eff));
+            o.put("window_tokens", windowFor(eff));
+            o.put("plan_auto_approved", options.planAutoApproved);
+            return o.toString();
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: begin JSON build failed: " + e);
+            return "{}";
+        }
+    }
+
+    /** "local" for a local entry, "free" for a remote entry on a
+     *  free door (Kilo or Pollinations preset), else "cloud". */
+    String brainClassFor(ModelEntry e) {
+        if (e == null || !e.isRemote()) return "local";
+        ProviderStore.Record rec = ProviderStore.get(ctx, e.providerId);
+        String preset = rec == null ? "" : (rec.presetId == null ? "" : rec.presetId);
+        String name = rec == null ? "" : (rec.name == null ? "" : rec.name);
+        String probe = (preset + " " + name + " " + e.providerName)
+            .toLowerCase(Locale.US);
+        if (probe.contains("kilo") || probe.contains("pollination")) {
+            return "free";
+        }
+        return "cloud";
+    }
+
+    private int windowFor(ModelEntry e) {
+        if (e != null && e.contextTokens > 0) return e.contextTokens;
+        if (e != null && e.isRemote()) {
+            Catalog.Facts facts = CatalogRows.factsFor(ctx, e);
+            if (facts != null && facts.window > 0) {
+                return (int) Math.min(Integer.MAX_VALUE, facts.window);
+            }
+            Core.nativeDiag("agent run: window unknown for "
+                + e.title + ", assuming ASSUMED_WINDOW_UNKNOWN="
+                + ASSUMED_WINDOW_UNKNOWN);
+            return ASSUMED_WINDOW_UNKNOWN;
+        }
+        return LocalProvider.CTX_TOKENS;
+    }
+
+    // ---- Commands -------------------------------------------------
+
+    public void pause() {
+        if (!active || handle == 0) return;
+        JSONObject ans = sendCommand("pause", "");
+        if (ans == null) return;
+        onActionPrelude(ans);
+        String a = ans.optString("action", "");
+        if ("paused".equals(a)) {
+            // Paused between steps: the driver parks at the top
+            // of its loop before driving its next action.
+            synchronized (lock) { loopPauseRequested = true; }
+            setState(STATE_PAUSED, step);
+        } else if ("state".equals(a) && ans.optBoolean("pause_pending", false)) {
+            setState(STATE_PAUSING, step);
+        } else if ("paused".equals(state)) {
+            setState(STATE_PAUSED, step);
+        }
+    }
+
+    public void resume() {
+        if (!active || handle == 0) return;
+        int mode;
+        synchronized (lock) { mode = parkMode; }
+        if (mode == PARK_NONE && !STATE_PAUSED.equals(state)
+                && !STATE_PAUSING.equals(state)) return;
+        JSONObject ans = sendCommand("resume", "");
+        if (ans != null) onActionPrelude(ans);
+        synchronized (lock) {
+            loopPauseRequested = false;
+            if (ans != null && isDrivable(ans)) {
+                injectedAction = ans;
+            }
+            lock.notifyAll();
+        }
+        setState(STATE_RUNNING, step);
+    }
+
+    public void stop() {
+        if (!active || handle == 0) return;
+        setState(STATE_STOPPING, step);
+        JSONObject ans = sendCommand("stop", "");
+        if (ans == null) return;
+        onActionPrelude(ans);
+        String a = ans.optString("action", "");
+        if ("abort_step".equals(a)) {
+            // The in-flight step is cut where it can be; its
+            // report still goes to the session, which answers
+            // stopped, and the driver settles the run there.
+            engine.cancelStep();
+            return;
+        }
+        // No step in flight settles directly: wake any park so
+        // the driver finishes the run as stopped.
+        synchronized (lock) {
+            stopSettled = true;
+            lock.notifyAll();
+        }
+    }
+
+    public void approvePlan() {
+        if (!active || handle == 0) return;
+        JSONObject ans = sendCommand("approve_plan", "");
+        if (ans == null) return;
+        onActionPrelude(ans);
+        synchronized (lock) {
+            if (isDrivable(ans)) injectedAction = ans;
+            lock.notifyAll();
+        }
+        setState(STATE_RUNNING, step);
+    }
+
+    public void rejectPlan(String note) {
+        if (!active || handle == 0) return;
+        JSONObject ans = sendCommand("reject_plan", note == null ? "" : note);
+        if (ans == null) return;
+        onActionPrelude(ans);
+        synchronized (lock) {
+            if (isDrivable(ans)) injectedAction = ans;
+            lock.notifyAll();
+        }
+    }
+
+    static boolean isDrivable(JSONObject a) {
+        if (a == null) return false;
+        String act = a.optString("action", "");
+        return "call_model".equals(act) || "compact".equals(act)
+            || "reroute".equals(act) || "finished".equals(act)
+            || "failed".equals(act) || "await_plan_approval".equals(act)
+            || "paused".equals(act) || "stopped".equals(act);
+    }
+
+    JSONObject sendCommand(String name, String note) {
+        try {
+            JSONObject c = new JSONObject();
+            c.put("command", name);
+            if (note != null && !note.isEmpty()) c.put("note", note);
+            String out = Core.nativeAgentCommand(handle, c.toString());
+            if (out == null || out.isEmpty()) return null;
+            return new JSONObject(out);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: command " + name + " failed: " + e);
+            return null;
+        }
+    }
+
+    // ---- Shared action plumbing (used by AgentDriver) ------------
+
+    /** Pulses, tool events, assembly, and plan carried on every
+     *  action land in their homes before the action is driven. */
+    void onActionPrelude(JSONObject action) {
+        if (action == null) return;
+        JSONArray pulses = action.optJSONArray("pulses");
+        if (pulses != null) {
+            for (int i = 0; i < pulses.length(); i++) {
+                String p = pulses.optString(i, "");
+                if (!p.isEmpty()) {
+                    try { Core.nativePulse(p); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        JSONObject assembly = action.optJSONObject("assembly");
+        if (assembly != null && thread != null) {
+            RunStore.putAssemblyJson(ctx, thread.id, assembly.toString());
+        }
+        JSONArray events = action.optJSONArray("tool_events");
+        if (events != null && events.length() > 0) {
+            try {
+                JSONArray stored = record.optJSONArray("toolEvents");
+                if (stored == null) stored = new JSONArray();
+                for (int i = 0; i < events.length(); i++) {
+                    JSONObject ev = events.optJSONObject(i);
+                    if (ev == null) continue;
+                    stored.put(ev);
+                    fireToolEvent(ev);
+                }
+                record.put("toolEvents", stored);
+                RunStore.update(ctx, record);
+            } catch (Exception e) {
+                Core.nativeDiag("agent run: tool event store failed: " + e);
+            }
+        }
+        JSONArray plan = action.optJSONArray("plan");
+        if (plan != null && plan.length() > 0) {
+            try {
+                record.put("plan", plan);
+                RunStore.update(ctx, record);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    void setState(final String s, final int st) {
+        state = s;
+        step = st;
+        try {
+            if (record != null) {
+                String rs = STATE_PAUSING.equals(s) || STATE_STOPPING.equals(s)
+                    ? RunStore.STATE_RUNNING : s;
+                if (STATE_WAITING.equals(s)) rs = RunStore.STATE_WAITING;
+                if (STATE_PAUSED.equals(s)) rs = RunStore.STATE_PAUSED;
+                record.put("state", rs);
+                RunStore.update(ctx, record);
+            }
+        } catch (Exception ignored) {}
+        if (cb != null) {
+            ui.post(new Runnable() {
+                @Override public void run() { cb.onRunState(s, st); }
+            });
+        }
+    }
+
+    void fireLive(final String full) {
+        if (cb == null) return;
+        ui.post(new Runnable() {
+            @Override public void run() { cb.onLiveText(full); }
+        });
+    }
+
+    void fireToolEvent(final JSONObject ev) {
+        if (cb == null) return;
+        ui.post(new Runnable() {
+            @Override public void run() { cb.onToolEvent(ev); }
+        });
+    }
+
+    void firePlanReady(final JSONArray plan, final String planText) {
+        if (cb == null) return;
+        ui.post(new Runnable() {
+            @Override public void run() { cb.onPlanReady(plan, planText); }
+        });
+    }
+
+    void fireFinished(final JSONObject summary) {
+        if (cb == null) return;
+        ui.post(new Runnable() {
+            @Override public void run() { cb.onRunFinished(summary); }
+        });
+    }
+
+    void fireFailed(final String cls, final String msg) {
+        if (cb == null) return;
+        ui.post(new Runnable() {
+            @Override public void run() { cb.onRunFailed(cls, msg); }
+        });
+    }
+
+    /** Ends the native session exactly once and unregisters. */
+    void endSessionOnce() {
+        if (ended) return;
+        ended = true;
+        active = false;
+        if (handle != 0) {
+            try { Core.nativeAgentEnd(handle); } catch (Throwable ignored) {}
+            handle = 0;
+        }
+        if (thread != null) App.get(ctx).clearAgentRunner(thread.id, this);
+    }
+}

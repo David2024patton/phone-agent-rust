@@ -1,0 +1,315 @@
+//! Parsing the JSON the shell hands the session: the
+//! begin call, one step outcome, one compaction outcome,
+//! and one command. Bad JSON parses to `None`; the session
+//! decides what that means and logs it. Unknown fields are
+//! carried through on messages untouched (tool_calls and
+//! tool_call_id ride along as raw values).
+
+use serde_json::Value;
+
+/// The parsed begin call.
+#[derive(Debug, Clone)]
+pub struct BeginInput {
+    /// "act" or "plan".
+    pub mode: String,
+    /// Brain class name: "local", "free", or "cloud".
+    pub brain_class: String,
+    /// The brain's window, in tokens.
+    pub window_tokens: u64,
+    /// Stored messages, raw JSON values.
+    pub messages: Vec<Value>,
+    /// Identity text for the assembly.
+    pub identity: String,
+    /// Environment line for the assembly.
+    pub environment: String,
+    /// Skills index text for the assembly.
+    pub skills_index: String,
+    /// Tool families: (name, schema tokens).
+    pub tool_families: Vec<(String, u64)>,
+    /// Memory recall tokens on offer.
+    pub memory_recall_tokens: u64,
+    /// Perception tokens on offer.
+    pub perception_tokens: u64,
+    /// The plan needs no separate approval.
+    pub plan_auto_approved: bool,
+}
+
+fn str_field(v: &Value, key: &str) -> String {
+    v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_owned()
+}
+
+fn u64_field(v: &Value, key: &str) -> u64 {
+    v.get(key).and_then(|x| x.as_u64()).unwrap_or(0)
+}
+
+fn bool_field(v: &Value, key: &str) -> bool {
+    v.get(key).and_then(|x| x.as_bool()).unwrap_or(false)
+}
+
+/// Parse a begin call. `None` on bad JSON.
+pub fn parse_begin(json: &str) -> Option<BeginInput> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let messages = v
+        .get("messages")
+        .and_then(|m| m.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let tool_families = v
+        .get("tool_families")
+        .and_then(|t| t.as_array())
+        .map(|arr| {
+            arr.iter()
+                .map(|f| (str_field(f, "name"), u64_field(f, "tokens")))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mode = str_field(&v, "mode");
+    Some(BeginInput {
+        mode: if mode.is_empty() {
+            "act".to_owned()
+        } else {
+            mode
+        },
+        brain_class: {
+            let b = str_field(&v, "brain_class");
+            if b.is_empty() {
+                "local".to_owned()
+            } else {
+                b
+            }
+        },
+        window_tokens: u64_field(&v, "window_tokens"),
+        messages,
+        identity: str_field(&v, "identity"),
+        environment: str_field(&v, "environment"),
+        skills_index: str_field(&v, "skills_index"),
+        tool_families,
+        memory_recall_tokens: u64_field(&v, "memory_recall_tokens"),
+        perception_tokens: u64_field(&v, "perception_tokens"),
+        plan_auto_approved: bool_field(&v, "plan_auto_approved"),
+    })
+}
+
+/// One tool call in a step outcome.
+#[derive(Debug, Clone)]
+pub struct ToolCall {
+    /// The call id the tool message answers to.
+    pub id: String,
+    /// The tool's name.
+    pub name: String,
+    /// The call arguments, raw: a string or an object.
+    pub arguments: Value,
+    /// The call in the nested OpenAI wire shape, for the
+    /// assistant message that carries it back to the model
+    /// (see `parse_tool_call` for why it is normalized).
+    pub raw: Value,
+}
+
+/// The parsed report of one model step.
+#[derive(Debug, Clone)]
+pub struct Outcome {
+    /// The step succeeded.
+    pub ok: bool,
+    /// The reply text (may be empty).
+    pub text: String,
+    /// The reply carried thinking (recorded, not acted on).
+    pub thought: bool,
+    /// Tool calls the reply asked for.
+    pub tool_calls: Vec<ToolCall>,
+    /// "stop", "length", "tool_calls", or none.
+    pub finish_reason: Option<String>,
+    /// Stable machine error code, or "".
+    pub error_code: String,
+    /// The door's own error words, or "".
+    pub error_message: String,
+    /// usage.total when the door reported usage, else 0.
+    pub usage_total: u64,
+    /// Step duration in milliseconds, as reported.
+    pub duration_ms: u64,
+}
+
+/// Parse one reported tool call, accepting both shapes a
+/// shell can report: the flat `{"id", "name", "arguments"}`
+/// our own stream plumbing produces, and the nested OpenAI
+/// shape `{"id", "type": "function", "function": {"name",
+/// "arguments"}}`. The stored `raw` is always rebuilt in
+/// the nested wire shape, because that is the only shape
+/// strict doors accept when the call is carried back to
+/// them in the conversation history: a flat call fed back
+/// verbatim was rejected live by a routed provider with a
+/// "missing field function" error (Kilo proof run,
+/// 2026-12-20). Arguments ride as a string on the wire:
+/// a reported string is kept, anything else is serialized.
+fn parse_tool_call(c: &Value) -> ToolCall {
+    let function = c.get("function");
+    let name = match str_field(c, "name") {
+        flat if !flat.is_empty() => flat,
+        _ => function.map(|f| str_field(f, "name")).unwrap_or_default(),
+    };
+    let arguments = c
+        .get("arguments")
+        .cloned()
+        .or_else(|| function.and_then(|f| f.get("arguments").cloned()))
+        .unwrap_or(Value::Null);
+    let arguments_text = match &arguments {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    };
+    let id = str_field(c, "id");
+    let raw = serde_json::json!({
+        "id": id,
+        "type": "function",
+        "function": {"name": name, "arguments": arguments_text},
+    });
+    ToolCall {
+        id,
+        name,
+        arguments,
+        raw,
+    }
+}
+
+/// Parse one step outcome. `None` on bad JSON.
+pub fn parse_outcome(json: &str) -> Option<Outcome> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let tool_calls = v
+        .get("tool_calls")
+        .and_then(|t| t.as_array())
+        .map(|arr| arr.iter().map(parse_tool_call).collect())
+        .unwrap_or_default();
+    Some(Outcome {
+        ok: bool_field(&v, "ok"),
+        text: str_field(&v, "text"),
+        thought: bool_field(&v, "thought"),
+        tool_calls,
+        finish_reason: v
+            .get("finish_reason")
+            .and_then(|f| f.as_str())
+            .map(str::to_owned),
+        error_code: str_field(&v, "error_code"),
+        error_message: str_field(&v, "error_message"),
+        usage_total: v.get("usage").map(|u| u64_field(u, "total")).unwrap_or(0),
+        duration_ms: u64_field(&v, "duration_ms"),
+    })
+}
+
+/// The parsed report of one compaction call.
+#[derive(Debug, Clone)]
+pub struct CompactionOutcome {
+    /// The summary call succeeded.
+    pub ok: bool,
+    /// The summary text.
+    pub summary_text: String,
+    /// "stop", "length", or none.
+    pub finish_reason: Option<String>,
+}
+
+/// Parse one compaction outcome. `None` on bad JSON.
+pub fn parse_compaction_outcome(json: &str) -> Option<CompactionOutcome> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    Some(CompactionOutcome {
+        ok: bool_field(&v, "ok"),
+        summary_text: str_field(&v, "summary_text"),
+        finish_reason: v
+            .get("finish_reason")
+            .and_then(|f| f.as_str())
+            .map(str::to_owned),
+    })
+}
+
+/// The parsed command call.
+#[derive(Debug, Clone)]
+pub struct Command {
+    /// "pause", "resume", "stop", "approve_plan", or
+    /// "reject_plan".
+    pub name: String,
+    /// A plain-words note riding with the command, or "".
+    pub note: String,
+}
+
+/// Parse one command. `None` on bad JSON.
+pub fn parse_command(json: &str) -> Option<Command> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    Some(Command {
+        name: str_field(&v, "command"),
+        note: str_field(&v, "note"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn begin_parses_and_defaults() {
+        let b = parse_begin(
+            r#"{"mode":"plan","brain_class":"free","window_tokens":8192,"messages":[{"role":"user","content":"hi"}],"tool_families":[{"name":"files","tokens":300}]}"#,
+        )
+        .unwrap();
+        assert_eq!(b.mode, "plan");
+        assert_eq!(b.brain_class, "free");
+        assert_eq!(b.window_tokens, 8192);
+        assert_eq!(b.messages.len(), 1);
+        assert_eq!(b.tool_families, vec![("files".to_owned(), 300)]);
+        assert!(!b.plan_auto_approved);
+        assert!(parse_begin("not json").is_none());
+        let b = parse_begin("{}").unwrap();
+        assert_eq!(b.mode, "act");
+        assert_eq!(b.brain_class, "local");
+    }
+
+    #[test]
+    fn outcome_parses_tool_calls_and_usage() {
+        let o = parse_outcome(
+            r#"{"ok":true,"text":"","tool_calls":[{"id":"c1","name":"read","arguments":"{}"}],"finish_reason":"tool_calls","usage":{"prompt":10,"completion":5,"total":15},"duration_ms":42}"#,
+        )
+        .unwrap();
+        assert!(o.ok);
+        assert_eq!(o.tool_calls.len(), 1);
+        assert_eq!(o.tool_calls[0].id, "c1");
+        assert_eq!(o.usage_total, 15);
+        assert_eq!(o.finish_reason.as_deref(), Some("tool_calls"));
+        assert!(parse_outcome("nope").is_none());
+    }
+
+    #[test]
+    fn tool_calls_normalize_to_the_wire_shape() {
+        // The flat shape our stream plumbing reports is
+        // stored in the nested shape doors accept.
+        let o = parse_outcome(
+            r#"{"ok":true,"text":"","tool_calls":[{"id":"c1","name":"read","arguments":"{\"a\":1}"}],"finish_reason":"tool_calls"}"#,
+        )
+        .unwrap();
+        let raw = &o.tool_calls[0].raw;
+        assert_eq!(raw["type"], "function");
+        assert_eq!(raw["function"]["name"], "read");
+        assert_eq!(raw["function"]["arguments"], "{\"a\":1}");
+        // The nested shape parses to the same fields and is
+        // stored unchanged in shape.
+        let o = parse_outcome(
+            r#"{"ok":true,"text":"","tool_calls":[{"id":"c2","type":"function","function":{"name":"write","arguments":"{}"}}],"finish_reason":"tool_calls"}"#,
+        )
+        .unwrap();
+        assert_eq!(o.tool_calls[0].name, "write");
+        assert_eq!(o.tool_calls[0].raw["function"]["name"], "write");
+        // Object arguments serialize to a string on the wire.
+        let o = parse_outcome(
+            r#"{"ok":true,"text":"","tool_calls":[{"id":"c3","name":"read","arguments":{"a":1}}],"finish_reason":"tool_calls"}"#,
+        )
+        .unwrap();
+        assert_eq!(o.tool_calls[0].raw["function"]["arguments"], "{\"a\":1}");
+    }
+
+    #[test]
+    fn compaction_and_command_parse() {
+        let c =
+            parse_compaction_outcome(r#"{"ok":true,"summary_text":"sum","finish_reason":"stop"}"#)
+                .unwrap();
+        assert!(c.ok);
+        assert_eq!(c.summary_text, "sum");
+        let cmd = parse_command(r#"{"command":"stop","note":"enough"}"#).unwrap();
+        assert_eq!(cmd.name, "stop");
+        assert_eq!(cmd.note, "enough");
+    }
+}

@@ -16,6 +16,16 @@ public interface Provider {
     interface GenListener {
         void onPiece(String piece);
         void onDone(boolean ok);
+
+        /**
+         * The tool calls a generate assembled, as a JSON array
+         * string of {"id","name","arguments"} rows (the native
+         * stream contract's shape). Fires before onDone when the
+         * reply carried tool calls. The default is a no-op, so
+         * listeners that do not drive a tool loop are untouched;
+         * providers that never produce tool calls never call it.
+         */
+        default void onToolCalls(String toolCallsJson) {}
     }
 
     /** Stable provider id, e.g. "local". */

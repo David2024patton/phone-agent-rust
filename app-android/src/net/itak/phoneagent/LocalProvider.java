@@ -3,11 +3,20 @@ package net.itak.phoneagent;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 /**
  * The local provider: one model file on this phone, run through
  * LlamaBridge. It owns the bridge session for its model: loading
  * frees any previous session first, and release frees it for good.
  * All native work runs on a worker thread owned here.
+ *
+ * The local engine takes one prompt and produces text only, so
+ * it never reports tool calls: GenListener.onToolCalls is never
+ * called from here. An agent loop driving this provider runs
+ * one step per turn in this build; a step is a single generate
+ * of the last user message, nothing more.
  */
 public class LocalProvider implements Provider {
     public static final int CTX_TOKENS = 4096;
@@ -101,6 +110,30 @@ public class LocalProvider implements Provider {
 
     @Override
     public void generate(final String userText, final GenListener l) {
+        generate(userText, Core.nativeMaxTokens(), l);
+    }
+
+    /**
+     * Generates one model step from a messages JSON array. The
+     * local engine takes one prompt, so the array is reduced to
+     * its last user message's content (see lastUserText) and
+     * generated with maxTokens as this call's cap, through the
+     * same path as the single-message generate. Tool calls
+     * never fire here: the listener's onToolCalls is not called.
+     */
+    public void generateRaw(final String messagesJson,
+                            final int maxTokens, final GenListener l) {
+        generate(lastUserText(messagesJson), maxTokens, l);
+    }
+
+    /**
+     * The single-message generate with an explicit token cap,
+     * shared by generate(String, GenListener), which passes the
+     * core default cap, and generateRaw, which passes the
+     * caller's cap for this step.
+     */
+    private void generate(final String userText, final int maxTokens,
+                          final GenListener l) {
         if (!isReady()) {
             Core.nativeDiag("local provider generate refused: model not loaded");
             if (l != null) l.onDone(false);
@@ -118,13 +151,39 @@ public class LocalProvider implements Provider {
                 });
                 ok = b.nativeGenerate(
                     userText.getBytes(StandardCharsets.UTF_8),
-                    Core.nativeMaxTokens());
+                    maxTokens);
             } catch (Throwable t) {
                 Core.nativeDiag("local provider generate ERROR: " + t);
                 ok = false;
             }
             if (l != null) l.onDone(ok);
         }).start();
+    }
+
+    /**
+     * Reduces a messages JSON array to the content of its last
+     * "user" row. On any parse failure the raw string itself is
+     * the prompt, so a malformed step still generates from what
+     * the caller sent rather than from nothing.
+     */
+    private static String lastUserText(String messagesJson) {
+        if (messagesJson == null) return "";
+        try {
+            JSONArray rows = new JSONArray(messagesJson);
+            String lastUser = "";
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                if ("user".equals(row.optString("role", ""))) {
+                    lastUser = row.optString("content", "");
+                }
+            }
+            return lastUser;
+        } catch (Exception e) {
+            Core.nativeDiag("local provider raw messages parse failed,"
+                + " using the raw text");
+            return messagesJson;
+        }
     }
 
     @Override

@@ -94,6 +94,21 @@ public class ChatLog {
         return scroller;
     }
 
+    /** Adds an arbitrary run view (plan steps, tool rows, run
+     *  cards) into the message flow at the current end. Used by
+     *  the Phase 5 run rendering in MainActivity. */
+    public void addRunView(View v) {
+        if (v == null) return;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        int gap = UiTheme.dp(ctx, 4);
+        lp.setMargins(0, gap, 0, gap);
+        if (v.getLayoutParams() == null) v.setLayoutParams(lp);
+        messages.addView(v);
+        scrollToBottom();
+    }
+
     public void setMetaListener(MetaListener l) {
         metaListener = l;
     }

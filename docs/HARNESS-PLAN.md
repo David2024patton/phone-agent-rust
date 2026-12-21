@@ -1116,6 +1116,32 @@ guide carries them as an autopsy report, not as a citation.
   data only until Phase 6). The drawn icon set gained
   ic_compose, ic_widgets, and ic_phone, closing the last
   DRIFT-0.10.2 icon gaps.
+- Phase 5 landed in 0.15.0: the agent loop is real. The
+  transport-free session in core/07-agent-loop decides and
+  the shell carries out its actions (the RouterSession
+  pattern, over JNI): run states with working pause, resume,
+  and stop; multi-step turns against the honest empty tool
+  registry (a tool call gets the "no tools are connected
+  yet" result fed back and the run renders that truthfully);
+  plan mode with user approval riding the stored approvals
+  rung, and dual planning with separate planning and
+  execution model picks; context assembly under the
+  per-class caps in 01-config with the Context tab showing
+  the assembly's own numbers; and compaction under David's
+  standing order (the summary call carries its own budget,
+  compaction_summary_max_tokens, never shared with the
+  answer; an incomplete summary retries once, then the run
+  says plainly that compaction failed and continues with the
+  oldest messages dropped, never silently and never the
+  newest). The Code side of the home is the run's home:
+  code threads, run records in RunStore, run state on the
+  rows, and the run cards in the chat flow. Tool calls are
+  stored in the session in the nested OpenAI wire shape
+  regardless of the shape a shell reports, because strict
+  doors reject the flat shape when it is fed back (proven
+  live against the Kilo door, 2026-12-20). Subagent
+  delegation (Phase 5 step 6) stays not built; its ledger
+  rows stay named.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,

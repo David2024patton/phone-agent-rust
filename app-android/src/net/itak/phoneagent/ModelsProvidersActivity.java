@@ -9,6 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * The Models & providers settings screen, reached from the
@@ -22,10 +23,17 @@ import android.widget.TextView;
  * active; thinking and the context window are read from
  * ProviderSettings, and the default permission from the live
  * UiSettings rung: nothing on this screen is a hard coded
- * literal. The plan and execute split is still a Phase 2 slot,
- * so its rows open a labeled slot page naming that phase; the
- * Fallbacks card is live and opens the router screen. All
- * colors and sizes come from UiTheme.
+ * literal. The plan and execute card is live: its switch
+ * mirrors the UiSettings dual planning value, and its two rows
+ * hold the planning and execution model picks as (providerId,
+ * modelId) pairs in UiSettings. A tap on a row sets that pick
+ * to the model chat currently runs; a long press clears it
+ * back to unset. (The model picker itself is not opened from
+ * here: its threadless entry rewrites the global chat
+ * selection as a side effect of a remote pick, so it cannot be
+ * aimed at one of these picks without changing the chat model
+ * too.) The Fallbacks card is live and opens the router
+ * screen. All colors and sizes come from UiTheme.
  */
 public class ModelsProvidersActivity extends Activity {
 
@@ -36,6 +44,9 @@ public class ModelsProvidersActivity extends Activity {
     private static final int DIVIDER_H = 1;
 
     private TextView fallbacksSub;
+    private TextView planPickSub;
+    private TextView execPickSub;
+    private Switch dualSwitch;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,6 +79,7 @@ public class ModelsProvidersActivity extends Activity {
         if (fallbacksSub != null) {
             fallbacksSub.setText(fallbacksSubtitle());
         }
+        refreshPickRows();
     }
 
     // Header: drawn back arrow plus the screen title.
@@ -174,8 +186,9 @@ public class ModelsProvidersActivity extends Activity {
         return row;
     }
 
-    // Plan and execute card: header, description verbatim, then
-    // the two picker rows reading the live ProviderSettings values.
+    // Plan and execute card: header with the dual planning
+    // switch, description, then the two pick rows reading the
+    // live UiSettings picks.
     private LinearLayout planExecuteCard() {
         LinearLayout card = UiTheme.rowCard(this);
         LinearLayout head = new LinearLayout(this);
@@ -186,14 +199,25 @@ public class ModelsProvidersActivity extends Activity {
         title.setText("Separate plan and execute models");
         head.addView(title, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        head.addView(UiTheme.badge(this, "Phase 2"));
+        dualSwitch = new Switch(this);
+        dualSwitch.setContentDescription("Use for dual planning");
+        dualSwitch.setChecked(UiSettings.dualPlanning(this));
+        dualSwitch.setOnCheckedChangeListener((btn, on) -> {
+            UiSettings.setDualPlanning(this, on);
+            Core.nativeDiag("models and providers: dual planning "
+                + "set to " + on);
+        });
+        head.addView(dualSwitch);
         card.addView(head);
 
         TextView desc = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
         desc.setText("Configure models for dual planning. When "
             + "activated from chat, planning runs with the plan "
-            + "model and execution runs with the execute model.");
+            + "model and execution runs with the execute model. "
+            + "Tap a row to use the model chat currently runs "
+            + "for that phase. Long-press a row to clear it back "
+            + "to the chat model.");
         desc.setLineSpacing(0, 1.3f);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -202,32 +226,131 @@ public class ModelsProvidersActivity extends Activity {
         desc.setLayoutParams(dlp);
         card.addView(desc);
 
-        card.addView(pickerRow("Plan model",
-            ProviderSettings.planModel(this)));
-        card.addView(pickerRow("Execute model",
-            ProviderSettings.executeModel(this)));
+        card.addView(dualPickRow("Planning model", true));
+        card.addView(dualPickRow("Execution model", false));
         return card;
     }
 
-    private LinearLayout pickerRow(final String label, String value) {
+    private LinearLayout dualPickRow(final String label,
+                                     final boolean planning) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setContentDescription("Choose " + label + " model");
+        row.setContentDescription("Choose " + label);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
         rlp.topMargin = UiTheme.dp(this, UiTheme.GAP);
         row.setLayoutParams(rlp);
-        row.addView(textCol(label, value));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView titleView = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        titleView.setText(label);
+        col.addView(titleView);
+        TextView subView = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        subView.setText(pickDisplay(planning));
+        col.addView(subView);
+        if (planning) {
+            planPickSub = subView;
+        } else {
+            execPickSub = subView;
+        }
+        row.addView(col);
         row.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
             UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
-        row.setOnClickListener(v -> SlotActivity.open(this,
-            label, "Phase 2",
-            "Picking the " + label.toLowerCase(java.util.Locale.US)
-                + " arrives with the router in Phase 2. The value "
-                + "shown is the live configured model."));
+        row.setOnClickListener(v -> setPickFromChatModel(planning));
+        row.setOnLongClickListener(v -> {
+            storePick(planning, "", "");
+            Core.nativeDiag("models and providers: "
+                + (planning ? "planning" : "execution")
+                + " pick cleared");
+            refreshPickRows();
+            return true;
+        });
         return row;
+    }
+
+    /** Writes one dual planning pick pair into UiSettings. */
+    private void storePick(boolean planning, String providerId,
+                           String modelId) {
+        if (planning) {
+            UiSettings.setPlanningPick(this, providerId, modelId);
+        } else {
+            UiSettings.setExecutionPick(this, providerId, modelId);
+        }
+    }
+
+    /**
+     * A row tap: the pick becomes the model chat currently
+     * runs, the global active selection resolved through
+     * ModelScope (this screen holds no chat of its own). When
+     * no model can be named yet, a plain toast says so and
+     * nothing is stored.
+     */
+    private void setPickFromChatModel(boolean planning) {
+        ModelEntry current = ModelScope.globalEntry(this, null);
+        if (current == null) {
+            Toast.makeText(this, "No model is selected for chat "
+                + "yet. Pick one in chat first.",
+                Toast.LENGTH_LONG).show();
+            Core.nativeDiag("models and providers: dual pick not "
+                + "set, no chat model resolves");
+            return;
+        }
+        storePick(planning, ModelScope.providerIdFor(current),
+            ModelScope.modelIdFor(current));
+        Core.nativeDiag("models and providers: "
+            + (planning ? "planning" : "execution")
+            + " pick set to " + current.id);
+        refreshPickRows();
+    }
+
+    /** Re-reads both pick rows and the switch from UiSettings. */
+    private void refreshPickRows() {
+        if (planPickSub != null) {
+            planPickSub.setText(pickDisplay(true));
+        }
+        if (execPickSub != null) {
+            execPickSub.setText(pickDisplay(false));
+        }
+        if (dualSwitch != null
+                && dualSwitch.isChecked()
+                    != UiSettings.dualPlanning(this)) {
+            dualSwitch.setChecked(UiSettings.dualPlanning(this));
+        }
+    }
+
+    /**
+     * The value line for one pick row: the pick's display name
+     * when one is stored and still resolves, the plain fallback
+     * wording when it is unset, and a plain stale note when the
+     * stored pick names something gone (the run then falls back
+     * to the chat model, as startAgentRun does).
+     */
+    private String pickDisplay(boolean planning) {
+        String providerId = planning
+            ? UiSettings.planningProvider(this)
+            : UiSettings.executionProvider(this);
+        if (providerId == null || providerId.isEmpty()) {
+            return "Same as the chat model";
+        }
+        String modelId = planning
+            ? UiSettings.planningModel(this)
+            : UiSettings.executionModel(this);
+        ChatStore.ThreadData probe = new ChatStore.ThreadData();
+        probe.providerId = providerId;
+        probe.modelId = modelId == null ? "" : modelId;
+        ModelEntry e = ModelScope.entryFor(this, probe, null);
+        if (e == null) return "Saved pick is no longer available";
+        if (e.isRemote() && e.providerName != null
+                && !e.providerName.isEmpty()) {
+            return e.title + " \u00B7 " + e.providerName;
+        }
+        return e.title;
     }
 
     // Current configuration: two column rows read from the live

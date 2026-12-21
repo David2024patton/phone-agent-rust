@@ -99,6 +99,8 @@ public final class Core {
         byte[] chunk);
     public static native boolean nativeProviderStreamThought(long handle);
     public static native String nativeProviderStreamUsageJson(long handle);
+    public static native String nativeProviderStreamToolCallsJson(
+        long handle);
     public static native String nativeProviderStreamFinish(long handle);
     public static native void nativeProviderStreamFree(long handle);
     public static native String nativeProviderModelsJson(String body);
@@ -118,6 +120,28 @@ public final class Core {
     public static native String nativeRouterReport(long handle,
         String outcomeJson);
     public static native void nativeRouterEnd(long handle);
+    /** Agent loop (see the Phase 5 run path): session begin
+     *  returning a handle plus the first action, outcome and
+     *  compaction reports and commands that each return the
+     *  next action, the begin-time context assembly report,
+     *  and session end. All agent logic lives in Rust; the
+     *  Java side only moves strings across this seam and
+     *  acts on the action it gets back. */
+    public static native String nativeAgentBegin(String beginJson);
+    public static native String nativeAgentReport(long handle,
+        String outcomeJson);
+    public static native String nativeAgentReportCompaction(long handle,
+        String outcomeJson);
+    public static native String nativeAgentCommand(long handle,
+        String commandJson);
+    public static native String nativeAgentAssembly(long handle);
+    public static native void nativeAgentEnd(long handle);
+    /** The agent loop's standing settings from the Rust
+     *  config as one JSON object (see ContextSheet's
+     *  Recovery tab, which reads its compaction rule rows
+     *  from it). No session handle: these are the loaded
+     *  settings, not one run's state. */
+    public static native String nativeAgentConfigJson();
     /** Model catalog (see Catalog, CatalogStore): config JSON,
      *  cache load returning the installed model count (or -1
      *  when the body does not parse, keeping the catalog that

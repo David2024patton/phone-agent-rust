@@ -134,9 +134,7 @@ public final class AddProviderSheet {
         step.setLayoutParams(stepLp);
         row.addView(step);
 
-        View spacer = new View(act);
-        row.addView(spacer, new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(SheetUi.hSpacer(act));
 
         LinearLayout closeBox = new LinearLayout(act);
         closeBox.setGravity(Gravity.CENTER);

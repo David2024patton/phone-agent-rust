@@ -106,6 +106,25 @@ public final class HomeRows {
      *  only ever acted on in the list where it was made. */
     public static void clearSelection() { SELECTED.clear(); }
 
+    /** Supplies a run state label for one thread id, or null. */
+    public interface RunStateProvider {
+        String stateFor(String threadId);
+    }
+
+    /** Appends a quiet run state line under a chat row's text
+     *  column when a state string was passed in. Chat rows that
+     *  pass no state are unchanged. */
+    public static void appendRunStateLine(Context ctx, LinearLayout col,
+                                          String state) {
+        if (col == null || state == null || state.isEmpty()) return;
+        TextView t = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        t.setText(state);
+        t.setMaxLines(1);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(t);
+    }
+
     private static void toggleSelected(String id) {
         if (id == null) return;
         if (!SELECTED.remove(id)) SELECTED.add(id);
@@ -224,18 +243,38 @@ public final class HomeRows {
     }
 
     private static List<ChatStore.ThreadData> matched(Context ctx, String query) {
+        return matched(ctx, query, null);
+    }
+
+    /** matched with a Code filter: TRUE keeps only Code threads,
+     *  FALSE keeps only non-Code threads, null keeps all. */
+    private static List<ChatStore.ThreadData> matched(Context ctx, String query,
+                                                      Boolean codeOnly) {
         String q = query == null ? "" : query.trim();
         List<ChatStore.ThreadData> out = new ArrayList<>();
         for (ChatStore.ThreadData t : ChatStore.list(ctx)) {
+            if (codeOnly != null
+                    && RunStore.isCodeThread(ctx, t.id) != codeOnly.booleanValue()) {
+                continue;
+            }
             if (matches(ctx, t, q)) out.add(t);
         }
         return out;
     }
 
     private static List<ChatStore.ThreadData> matchedArchived(Context ctx, String query) {
+        return matchedArchived(ctx, query, null);
+    }
+
+    private static List<ChatStore.ThreadData> matchedArchived(Context ctx, String query,
+                                                              Boolean codeOnly) {
         String q = query == null ? "" : query.trim();
         List<ChatStore.ThreadData> out = new ArrayList<>();
         for (ChatStore.ThreadData t : ChatStore.listArchived(ctx)) {
+            if (codeOnly != null
+                    && RunStore.isCodeThread(ctx, t.id) != codeOnly.booleanValue()) {
+                continue;
+            }
             if (matches(ctx, t, q)) out.add(t);
         }
         return out;
@@ -365,9 +404,16 @@ public final class HomeRows {
      */
     public static LinearLayout chatList(final Activity act, String query,
                                         final ChatListener listener) {
+        return chatList(act, query, listener, null, null);
+    }
+
+    public static LinearLayout chatList(final Activity act, String query,
+                                        final ChatListener listener,
+                                        Boolean codeOnly,
+                                        final RunStateProvider runStates) {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
-        List<ChatStore.ThreadData> threads = matched(act, query);
+        List<ChatStore.ThreadData> threads = matched(act, query, codeOnly);
         if (selecting()) {
             col.addView(selectionHeader(act, listener, false));
         }
@@ -377,7 +423,8 @@ public final class HomeRows {
         if (!pinned.isEmpty()) {
             col.addView(sectionHeader(act, "Pinned"));
             for (ChatStore.ThreadData t : pinned) {
-                col.addView(chatRow(act, t, listener, false, true),
+                col.addView(chatRow(act, t, listener, false, true,
+                    runStates == null ? null : runStates.stateFor(t.id)),
                     rowLp(act, firstRow));
                 firstRow = false;
             }
@@ -385,7 +432,8 @@ public final class HomeRows {
         if (!rest.isEmpty()) {
             col.addView(sectionHeader(act, "Recent chats"));
             for (ChatStore.ThreadData t : rest) {
-                col.addView(chatRow(act, t, listener, false, true),
+                col.addView(chatRow(act, t, listener, false, true,
+                    runStates == null ? null : runStates.stateFor(t.id)),
                     rowLp(act, firstRow));
                 firstRow = false;
             }
@@ -401,14 +449,20 @@ public final class HomeRows {
      */
     public static LinearLayout archivedList(final Activity act, String query,
                                               final ChatListener listener) {
+        return archivedList(act, query, listener, null);
+    }
+
+    public static LinearLayout archivedList(final Activity act, String query,
+                                              final ChatListener listener,
+                                              Boolean codeOnly) {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
-        List<ChatStore.ThreadData> threads = matchedArchived(act, query);
+        List<ChatStore.ThreadData> threads = matchedArchived(act, query, codeOnly);
         if (selecting()) {
             col.addView(selectionHeader(act, listener, true));
         }
         for (int i = 0; i < threads.size(); i++) {
-            col.addView(chatRow(act, threads.get(i), listener, true, true),
+            col.addView(chatRow(act, threads.get(i), listener, true, true, null),
                 rowLp(act, i == 0 && !selecting()));
         }
         if (threads.isEmpty()) {
@@ -427,14 +481,29 @@ public final class HomeRows {
      */
     public static LinearLayout groupedChatList(final Activity act, String query,
                                                final ChatListener listener) {
+        return groupedChatList(act, query, listener, null, null);
+    }
+
+    public static LinearLayout groupedChatList(final Activity act, String query,
+                                               final ChatListener listener,
+                                               Boolean codeOnly,
+                                               final RunStateProvider runStates) {
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
-        List<ChatStore.ThreadData> threads = matched(act, query);
+        List<ChatStore.ThreadData> threads = matched(act, query, codeOnly);
         if (selecting()) {
             col.addView(selectionHeader(act, listener, false));
         }
         if (threads.isEmpty()) {
-            col.addView(emptyLine(act, query));
+            if (Boolean.TRUE.equals(codeOnly)
+                    && (query == null || query.trim().isEmpty())) {
+                TextView none = UiTheme.text(act, UiTheme.TEXT_BODY,
+                    UiTheme.COLOR_MUTED, false);
+                none.setText("No code chats yet.");
+                col.addView(none);
+            } else {
+                col.addView(emptyLine(act, query));
+            }
             return col;
         }
         // Pinned chats sit flat under their own header, above the
@@ -446,7 +515,8 @@ public final class HomeRows {
         if (!pinned.isEmpty()) {
             col.addView(sectionHeader(act, "Pinned"));
             for (ChatStore.ThreadData t : pinned) {
-                col.addView(chatRow(act, t, listener, false, true),
+                col.addView(chatRow(act, t, listener, false, true,
+                    runStates == null ? null : runStates.stateFor(t.id)),
                     rowLp(act, firstRow));
                 firstRow = false;
             }
@@ -455,7 +525,7 @@ public final class HomeRows {
         col.addView(sectionHeader(act, "Recent Code chats"));
         LinearLayout rowsHost = new LinearLayout(act);
         rowsHost.setOrientation(LinearLayout.VERTICAL);
-        fillGroupRows(act, rowsHost, rest, listener);
+        fillGroupRows(act, rowsHost, rest, listener, runStates);
         LinearLayout group = groupRow(act, rest.size(), rowsHost);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -473,7 +543,8 @@ public final class HomeRows {
 
     private static void fillGroupRows(Activity act, LinearLayout host,
                                       List<ChatStore.ThreadData> threads,
-                                      ChatListener listener) {
+                                      ChatListener listener,
+                                      RunStateProvider runStates) {
         host.removeAllViews();
         LinearLayout tree = new LinearLayout(act);
         tree.setOrientation(LinearLayout.HORIZONTAL);
@@ -490,7 +561,8 @@ public final class HomeRows {
         rows.setLayoutParams(new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         for (int i = 0; i < threads.size(); i++) {
-            rows.addView(chatRow(act, threads.get(i), listener, false, false),
+            rows.addView(chatRow(act, threads.get(i), listener, false, false,
+                runStates == null ? null : runStates.stateFor(threads.get(i).id)),
                 rowLp(act, i == 0));
         }
         tree.addView(rows);
@@ -555,7 +627,8 @@ public final class HomeRows {
     private static LinearLayout chatRow(Activity act, final ChatStore.ThreadData t,
                                         final ChatListener listener,
                                         final boolean archivedMode,
-                                        final boolean showWorkspace) {
+                                        final boolean showWorkspace,
+                                        final String runState) {
         final boolean inSelection = selecting();
         final boolean checked = SELECTED.contains(t.id);
         LinearLayout row = new LinearLayout(act);
@@ -582,6 +655,7 @@ public final class HomeRows {
         TextView time = UiTheme.text(act, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         time.setText(secondLine(act, t, archivedMode, showWorkspace));
         col.addView(time);
+        appendRunStateLine(act, col, runState);
         String modelName = ChatDetailsSheet.rowModelName(act, t);
         if (!modelName.isEmpty()) {
             TextView model = UiTheme.text(act, UiTheme.TEXT_SMALL,

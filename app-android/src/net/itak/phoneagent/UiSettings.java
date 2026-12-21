@@ -10,7 +10,9 @@ import java.util.Set;
 
 /**
  * The UI settings surface: permission rung, voice auto-send,
- * favourite and recent model files, and the home mode. Everything
+ * favourite and recent model files, the home mode, plan mode,
+ * and the dual planning switch with its two model picks.
+ * Everything
  * lives in one SharedPreferences file, every key and default is a
  * named constant here, and no other file touches the raw store.
  */
@@ -52,6 +54,12 @@ public final class UiSettings {
     public static final String KEY_THINKING_ONLY = "picker_thinking_only";
     public static final String KEY_LAST_OPENED_THREAD = "last_opened_thread";
     public static final String KEY_WORKSPACE_NAME = "workspace_name";
+    public static final String KEY_PLAN_MODE = "plan_mode";
+    public static final String KEY_DUAL_PLANNING = "dual_planning";
+    public static final String KEY_PLANNING_PROVIDER = "planning_provider";
+    public static final String KEY_PLANNING_MODEL = "planning_model";
+    public static final String KEY_EXECUTION_PROVIDER = "execution_provider";
+    public static final String KEY_EXECUTION_MODEL = "execution_model";
 
     /** The one workspace this build knows, until a workspace store lands. */
     public static final String DEFAULT_WORKSPACE_NAME = "App workspace";
@@ -77,6 +85,72 @@ public final class UiSettings {
 
     public static void setThinkingOnly(Context ctx, boolean on) {
         prefs(ctx).edit().putBoolean(KEY_THINKING_ONLY, on).apply();
+    }
+
+    /** Plan mode for Code runs: the agent plans before it acts. */
+    public static boolean planMode(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_PLAN_MODE, false);
+    }
+
+    public static void setPlanMode(Context ctx, boolean on) {
+        prefs(ctx).edit().putBoolean(KEY_PLAN_MODE, on).apply();
+    }
+
+    /** Dual planning: planning and execution phases may run on
+     *  different models, per the picks below. */
+    public static boolean dualPlanning(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_DUAL_PLANNING, false);
+    }
+
+    public static void setDualPlanning(Context ctx, boolean on) {
+        prefs(ctx).edit().putBoolean(KEY_DUAL_PLANNING, on).apply();
+    }
+
+    // The dual planning picks, each a (providerId, modelId) pair
+    // in the form ModelScope defines: a ProviderStore record id
+    // plus a model id inside it for a remote pick, or
+    // ModelScope.LOCAL_PROVIDER_ID plus a file name for an
+    // on-device pick. Both empty means unset, and that phase
+    // falls back to the chat's own model.
+
+    public static String planningProvider(Context ctx) {
+        String id = prefs(ctx).getString(KEY_PLANNING_PROVIDER, "");
+        return id == null ? "" : id;
+    }
+
+    public static String planningModel(Context ctx) {
+        String id = prefs(ctx).getString(KEY_PLANNING_MODEL, "");
+        return id == null ? "" : id;
+    }
+
+    public static void setPlanningPick(Context ctx, String providerId,
+                                       String modelId) {
+        prefs(ctx).edit()
+            .putString(KEY_PLANNING_PROVIDER,
+                providerId == null ? "" : providerId)
+            .putString(KEY_PLANNING_MODEL,
+                modelId == null ? "" : modelId)
+            .apply();
+    }
+
+    public static String executionProvider(Context ctx) {
+        String id = prefs(ctx).getString(KEY_EXECUTION_PROVIDER, "");
+        return id == null ? "" : id;
+    }
+
+    public static String executionModel(Context ctx) {
+        String id = prefs(ctx).getString(KEY_EXECUTION_MODEL, "");
+        return id == null ? "" : id;
+    }
+
+    public static void setExecutionPick(Context ctx, String providerId,
+                                        String modelId) {
+        prefs(ctx).edit()
+            .putString(KEY_EXECUTION_PROVIDER,
+                providerId == null ? "" : providerId)
+            .putString(KEY_EXECUTION_MODEL,
+                modelId == null ? "" : modelId)
+            .apply();
     }
 
     public static boolean autoSend(Context ctx) {

@@ -50,6 +50,12 @@ public class RemoteProvider implements Provider {
     private volatile boolean lastThought = false;
     private volatile String lastUsageJson = "";
 
+    /** The tool calls the last generate's stream assembled, as
+     *  a JSON array string of {"id","name","arguments"} rows,
+     *  or "" when that generate carried none. Set inside
+     *  streamReply before the generate's onDone fires. */
+    public volatile String lastToolCallsJson = "";
+
     /** Token counts from the last successful generate, or -1
      *  when the service reported no usage for that turn. */
     public volatile long lastPromptTokens = -1;
@@ -180,10 +186,41 @@ public class RemoteProvider implements Provider {
     @Override
     public void generate(final List<String[]> messages,
                          final GenListener l) {
+        generate(messagesJson(messages), Core.nativeMaxTokens(), l);
+    }
+
+    /**
+     * Generates one model step from a messages JSON array given
+     * verbatim, instead of a {role, content} list built here.
+     * The JSON goes through the same core request builder as
+     * generate(List), so rows carrying tool plumbing (assistant
+     * rows with "tool_calls", tool rows with "tool_call_id")
+     * pass through untouched, and maxTokens replaces the core
+     * default cap for this call only. Streaming, error
+     * classification, cancel(), and the lastError, lastThought,
+     * lastUsage, and lastToolCallsJson bookkeeping are exactly
+     * generate(List)'s, because both share the private core
+     * below.
+     */
+    public void generateRaw(final String messagesJson,
+                            final int maxTokens, final GenListener l) {
+        generate(messagesJson == null ? "[]" : messagesJson,
+            maxTokens, l);
+    }
+
+    /**
+     * The shared posting and streaming core behind generate(List)
+     * and generateRaw: builds the request body from a messages
+     * JSON array and a token cap, posts it, streams the reply,
+     * and settles the listener exactly once.
+     */
+    private void generate(final String messagesJson,
+                          final int maxTokens, final GenListener l) {
         new Thread(() -> {
             String key = null;
             boolean done = false;
             cancelled = false;
+            lastToolCallsJson = "";
             try {
                 if (rec == null || appCtx == null) {
                     lastErrorCode = "no_provider";
@@ -196,9 +233,8 @@ public class RemoteProvider implements Provider {
                     return;
                 }
                 key = KeyVault.get(appCtx, rec.id);
-                String messagesJson = messagesJson(messages);
                 String body = Core.nativeProviderBuildRequestJson(
-                    messagesJson, modelId, Core.nativeMaxTokens());
+                    messagesJson, modelId, maxTokens);
                 HttpURLConnection conn =
                     open("chat/completions", key);
                 inFlight = conn;
@@ -274,7 +310,10 @@ public class RemoteProvider implements Provider {
      * Reads the streamed reply: each chunk goes to a core stream
      * session, the visible text it returns is emitted, and at end
      * of stream the thought flag and usage are recorded and the
-     * finish remainder is emitted last.
+     * finish remainder is emitted. Last, before the session is
+     * freed, any tool calls the stream assembled are stashed in
+     * lastToolCallsJson and reported through onToolCalls, so a
+     * step listener sees them before its onDone fires.
      */
     private void streamReply(HttpURLConnection conn, GenListener l)
             throws IOException {
@@ -302,6 +341,15 @@ public class RemoteProvider implements Provider {
             String rest = Core.nativeProviderStreamFinish(handle);
             if (rest != null && !rest.isEmpty() && l != null) {
                 l.onPiece(rest);
+            }
+            String toolCalls =
+                Core.nativeProviderStreamToolCallsJson(handle);
+            if (toolCalls != null && !toolCalls.isEmpty()
+                    && !"[]".equals(toolCalls.trim())) {
+                lastToolCallsJson = toolCalls;
+                if (l != null) l.onToolCalls(toolCalls);
+            } else {
+                lastToolCallsJson = "";
             }
         } finally {
             Core.nativeProviderStreamFree(handle);

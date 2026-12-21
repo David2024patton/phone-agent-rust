@@ -639,9 +639,7 @@ public final class ModelPickerSheet {
             }
         });
         row.addView(toggle);
-        View spacer = new View(act);
-        row.addView(spacer, new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(SheetUi.hSpacer(act));
 
         LinearLayout optionsBox = new LinearLayout(act);
         optionsBox.setGravity(Gravity.CENTER);

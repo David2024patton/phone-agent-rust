@@ -33,6 +33,7 @@
 //! - `pals_jni` holds the Pals `Core` JNI exports; the Pal
 //!   logic and built-in data live in pa-pals.
 
+mod agent_jni;
 mod bridge_jni;
 mod catalog_jni;
 mod chooser;

@@ -191,6 +191,33 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamUsageJs
     string_to_jstring(&mut env, &json)
 }
 
+/// `nativeProviderStreamToolCallsJson(long handle)`: the
+/// tool calls assembled so far, as a JSON array of
+/// `{"id":..,"name":..,"arguments":..}` objects. "[]" for
+/// an unknown handle.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamToolCallsJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+) -> JString<'local> {
+    let calls: Vec<serde_json::Value> = streams()
+        .get(&handle)
+        .map(|session| session.tool_calls())
+        .unwrap_or_default()
+        .iter()
+        .map(|call| {
+            serde_json::json!({
+                "id": call.id,
+                "name": call.name,
+                "arguments": call.arguments,
+            })
+        })
+        .collect();
+    let json = serde_json::to_string(&calls).unwrap_or_else(|_| "[]".to_string());
+    string_to_jstring(&mut env, &json)
+}
+
 /// `nativeProviderStreamFinish(long handle)`: end of the
 /// stream; returns any remaining visible text. The session
 /// stays in the map so thought and usage can still be read;

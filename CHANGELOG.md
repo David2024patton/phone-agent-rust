@@ -1,5 +1,58 @@
 # CHANGELOG
 
+## 0.15.0 (build 23) - 2026-12-20
+- Phase 5: the agent loop. A Code chat is now an agent run:
+  the model can take several steps in one turn, and the run
+  has real states (running, waiting on approval, paused,
+  done, failed, stopped) with Pause, Resume, and Stop that
+  work mid-run from the bar above the composer; the composer
+  send button becomes the red Stop button while a run is
+  active.
+- The loop ships with the tool registry honestly empty: a
+  model that asks for a tool gets the plain "no tools are
+  connected yet" result fed back and must answer without it,
+  and the run renders that truthfully. Tool calls render as
+  grouped rows (consecutive calls of the same tool fold into
+  one box, the CHAT_TOOL_CALL_GROUPING setting), with the
+  work summary and verification cards in the chat flow.
+- Plan mode and dual planning are real: the quick menu's
+  Plan mode switch makes Code runs present a plan for
+  approval first (approval rides the stored approvals rung),
+  and dual planning lets the planning steps and the
+  execution steps run on different models, picked on the
+  Models & providers screen.
+- Context assembly follows the plan's budget law per brain
+  class (local, free, cloud caps in the core settings), and
+  the Context tab shows the real breakdown from the same
+  numbers the assembly used. The Recovery tab is the real
+  compaction surface.
+- Compaction follows David's standing order: the summary
+  call gets its own token budget, never shared with the
+  answer; an incomplete summary is retried once, then the
+  run says plainly that compaction failed and continues with
+  the oldest messages dropped, never silently and never the
+  newest work.
+- The Code side of the home is the run's home: Code chats
+  are their own list, run state shows on the rows, and an
+  interrupted run (app closed mid-run) is marked as such
+  instead of pretending to still run.
+- Layout fault fixed at the shared root: a bare spacer view
+  in three sheet and page rows (model picker, Add provider,
+  onboarding) claimed the whole row height under Android's
+  measure rules and starved the list beside it to zero
+  height, so those lists rendered blank. One shared spacer
+  in SheetUi replaces all three; the picker, preset list,
+  and onboarding pages render in full again (proof captures
+  60 to 62 in the app-captures set).
+- The launch update prompt now uses the app's dark sheet
+  family instead of the stock light-grey alert dialog.
+- Proven live from the build machine against the Kilo free
+  door: a two-step run whose first step called a tool, got
+  the honest no-tools answer, and finished with a plain
+  reply (run trail in docs/DRIFT-0.15.0.md). Not yet
+  device-verified: runs on the phone itself are David's
+  first tap.
+
 ## 0.14.0 (build 22) - 2026-12-20
 - Phase 4 close-out: the chat home's working depth.
 - Per-chat models: the picker opened from a chat gains a

@@ -272,9 +272,7 @@ public class OnboardingActivity extends Activity {
         back.setVisibility(showBack ? View.VISIBLE : View.INVISIBLE);
         if (backAction != null) back.setOnClickListener(backAction);
         bottomBar.addView(back);
-        View spacer = new View(this);
-        bottomBar.addView(spacer, new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        bottomBar.addView(SheetUi.hSpacer(this));
         bottomBar.addView(pillButton(pillLabel, pillAction));
     }
 

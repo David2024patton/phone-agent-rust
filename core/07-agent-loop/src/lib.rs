@@ -1,6 +1,40 @@
-//! Module 07-agent-loop: Two-phase turn runner (plan, then execute), loop detection, error classification, subagent delegation. Design taken from ClosePaw's turn runner.
+//! Module 07-agent-loop: the Phase 5 agent loop, a
+//! transport-free decision core the shell drives with
+//! begin / report / report_compaction / command JSON
+//! calls, exactly the RouterSession pattern.
 //!
-//! Phase 0 scaffold. This crate is an empty shell that names the
-//! module, its job, and its place in the flow. Behavior lands one
-//! module at a time, each behind its switch in 01-config, each with
-//! diagnostics, lint gates, and telemetry from birth.
+//! The loop runs a turn in two phases (plan, then
+//! execute) inside a hard context budget: it assembles
+//! the context under the per-class caps in 01-config,
+//! classifies every failed step and lets the class pick
+//! the next move, detects its own circles, folds the
+//! conversation when it outgrows its reserve, folds
+//! consecutive tool calls for the chat view, and keeps
+//! plan steps with proof states (open, claimed hollow,
+//! proven). Every limit comes from `pa_config::Settings`.
+//! Tools land in Phase 6; until then the registry is the
+//! honest empty one.
+
+pub mod assembly;
+pub mod classify;
+pub mod compact;
+pub mod estimate;
+pub mod grouping;
+pub mod plan;
+pub mod registry;
+pub mod session;
+pub mod state;
+pub mod wire;
+
+pub use assembly::{assemble, AssemblyInput, AssemblyReport, Part, PartReport};
+pub use classify::{classify, Classification, ClassifyInput, FailureClass, NextMove};
+pub use compact::{
+    fallback_trim, judge_summary, needs_compaction, split_for_summary, summary_message,
+    summary_request_messages, SummaryJudge,
+};
+pub use estimate::estimate_tokens;
+pub use grouping::{group_consecutive, Group, ToolCallRef};
+pub use plan::{Plan, PlanStep, Proof};
+pub use registry::{EmptyRegistry, ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
+pub use session::AgentSession;
+pub use state::{can_move, RunState};

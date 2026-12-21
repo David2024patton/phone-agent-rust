@@ -34,12 +34,37 @@ pub struct Usage {
     pub total_tokens: u64,
 }
 
+/// One tool call fragment from a single chunk's delta.
+///
+/// A model builds a tool call across many chunks: the first
+/// fragment for an index usually carries the `id` and the
+/// function `name`, and the `arguments` string arrives in
+/// pieces. This struct is one fragment, exactly as it
+/// arrived; assembling fragments by `index` is the stream
+/// session's job (see `crate::stream`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ToolCallDelta {
+    /// Which tool call this fragment belongs to.
+    pub index: u64,
+    /// The call id, when this fragment carries one.
+    pub id: Option<String>,
+    /// The function name, when this fragment carries one.
+    pub name: Option<String>,
+    /// This chunk's piece of the arguments string. May be
+    /// empty; concatenate fragments in arrival order.
+    pub arguments: String,
+}
+
 /// The facts from one parsed stream chunk.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ChunkFact {
     /// Answer text bytes from this chunk's deltas. May be
     /// empty: many chunks carry reasoning only.
     pub content: Vec<u8>,
+    /// Tool call fragments from this chunk's deltas, in the
+    /// order they appeared. Empty when the chunk carries no
+    /// tool calls.
+    pub tool_calls: Vec<ToolCallDelta>,
     /// True when any delta in this chunk carried reasoning
     /// text. The reasoning text itself is never carried here.
     pub reasoning_present: bool,
@@ -116,6 +141,11 @@ fn parse_line(line: &[u8]) -> Option<ChunkFact> {
                 if delta_has_reasoning(delta) {
                     fact.reasoning_present = true;
                 }
+                if let Some(calls) = delta.get("tool_calls").and_then(|c| c.as_array()) {
+                    for call in calls {
+                        fact.tool_calls.push(parse_tool_call_delta(call));
+                    }
+                }
             }
             if let Some(reason) = choice.get("finish_reason").and_then(|r| r.as_str()) {
                 fact.finish_reason = Some(reason.to_owned());
@@ -139,6 +169,27 @@ fn parse_line(line: &[u8]) -> Option<ChunkFact> {
         });
     }
     Some(fact)
+}
+
+/// Read one `tool_calls` entry from a delta into a
+/// fragment. Missing fields stay absent (`index` defaults
+/// to 0, `arguments` to an empty fragment) so a partial
+/// entry is carried, never dropped or invented.
+fn parse_tool_call_delta(call: &serde_json::Value) -> ToolCallDelta {
+    let function = call.get("function");
+    ToolCallDelta {
+        index: call.get("index").and_then(|n| n.as_u64()).unwrap_or(0),
+        id: call.get("id").and_then(|i| i.as_str()).map(str::to_owned),
+        name: function
+            .and_then(|f| f.get("name"))
+            .and_then(|n| n.as_str())
+            .map(str::to_owned),
+        arguments: function
+            .and_then(|f| f.get("arguments"))
+            .and_then(|a| a.as_str())
+            .unwrap_or("")
+            .to_owned(),
+    }
 }
 
 /// True when a delta carries reasoning text: a non-empty
@@ -240,6 +291,28 @@ mod tests {
         let facts = feed_all(&[b"data: {\"choices\":[{\"delta\":{\"content\":\"x\",\"reasoning\":null},\"finish_reason\":\"stop\"}]}\n\n"]);
         assert!(!facts[0].reasoning_present);
         assert_eq!(facts[0].finish_reason.as_deref(), Some("stop"));
+    }
+
+    #[test]
+    fn tool_call_delta_is_parsed_as_a_fragment() {
+        let facts = feed_all(&[b"data: {\"choices\":[{\"delta\":{\"content\":null,\"tool_calls\":[{\"index\":1,\"id\":\"call_2\",\"type\":\"function\",\"function\":{\"name\":\"lookup\",\"arguments\":\"{\\\"a\\\":\"}}]},\"finish_reason\":null}]}\n\n"]);
+        assert_eq!(facts.len(), 1);
+        assert_eq!(
+            facts[0].tool_calls,
+            vec![ToolCallDelta {
+                index: 1,
+                id: Some("call_2".to_owned()),
+                name: Some("lookup".to_owned()),
+                arguments: "{\"a\":".to_owned(),
+            }]
+        );
+        assert!(facts[0].content.is_empty());
+    }
+
+    #[test]
+    fn chunk_without_tool_calls_has_empty_tool_calls() {
+        let facts = feed_all(&[b"data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n"]);
+        assert!(facts[0].tool_calls.is_empty());
     }
 
     #[test]

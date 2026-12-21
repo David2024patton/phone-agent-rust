@@ -41,7 +41,9 @@ pub use errors::{classify, Classified, ErrorClass};
 pub use models::parse_models;
 pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
 pub use redact::{redact, MASK};
-pub use request::{build_body, build_body_from_json, ChatMessage};
-pub use sse::{ChunkFact, SseParser, Usage};
-pub use stream::StreamSession;
+pub use request::{
+    build_body, build_body_from_json, build_body_with_tools, ChatMessage, ToolCallOut,
+};
+pub use sse::{ChunkFact, SseParser, ToolCallDelta, Usage};
+pub use stream::{StreamSession, ToolCall};
 pub use urlrule::{check, UrlCheck};

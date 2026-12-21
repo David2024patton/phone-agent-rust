@@ -5,13 +5,15 @@ import android.app.Dialog;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 
 /**
  * The header overflow menu, as a floating card anchored top-right
  * under the header (drift 07 entry E1): quick-open entries for
  * later phases, live rows for thinking, permission, find in chat,
- * and the real Context & limits sheet. Slot rows dismiss the menu
+ * the plan mode and dual planning switches (stored in
+ * UiSettings), and the real Context & limits sheet. Slot rows dismiss the menu
  * first, then open their placeholder screen; live rows hand back
  * to the host.
  */
@@ -51,14 +53,19 @@ public final class QuickMenu {
             "GitHub", null, false,
             slot(act, box, "GitHub", "Phase 11",
                 "The GitHub connector arrives in Phase 11. This button is its home, and it does nothing until then.")));
-        content.addView(row(act, R.drawable.ic_plan, UiTheme.COLOR_TEXT,
-            "Plan mode", null, false,
-            slot(act, box, "Plan mode", "Phase 5",
-                "The agent plans before it acts. Plan mode arrives with the agent loop in Phase 5.")));
-        content.addView(row(act, R.drawable.ic_branch, UiTheme.COLOR_TEXT,
-            "Dual planning", null, false,
-            slot(act, box, "Dual planning", "Phase 5",
-                "Two plans side by side arrive with the agent loop in Phase 5.")));
+        content.addView(switchRow(act, R.drawable.ic_plan,
+            "Plan mode", "Applies to Code runs",
+            UiSettings.planMode(act), on -> {
+                UiSettings.setPlanMode(act, on);
+                Core.nativeDiag("quick menu: plan mode set to " + on);
+            }));
+        content.addView(switchRow(act, R.drawable.ic_branch,
+            "Dual planning", null,
+            UiSettings.dualPlanning(act), on -> {
+                UiSettings.setDualPlanning(act, on);
+                Core.nativeDiag("quick menu: dual planning set to "
+                    + on);
+            }));
 
         content.addView(row(act, R.drawable.ic_brain, UiTheme.COLOR_TEXT,
             "Thinking \u00B7 On", null, true, v -> {
@@ -132,6 +139,58 @@ public final class QuickMenu {
 
     private static void dismiss(Dialog[] box) {
         if (box[0] != null) box[0].dismiss();
+    }
+
+    /** Receives a switch row flip with the new stored value. */
+    private interface ToggleSink {
+        void onToggle(boolean on);
+    }
+
+    /**
+     * A switch row in the shape of the settings screens' switch
+     * rows: icon, label (with an optional small subtitle under
+     * it), and a Switch on the right reflecting the stored
+     * value. Flipping the switch, or tapping the row, writes
+     * through the sink; the menu stays open so the flip is
+     * visible.
+     */
+    private static View switchRow(Activity act, int iconRes,
+                                  String label, String subtitle,
+                                  boolean on, final ToggleSink sink) {
+        LinearLayout row = rowLayout(act);
+        android.widget.ImageView icon = UiTheme.iconView(act, iconRes,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_TEXT);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+            UiTheme.dp(act, UiTheme.ICON_GLYPH),
+            UiTheme.dp(act, UiTheme.ICON_GLYPH));
+        ilp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
+        icon.setLayoutParams(ilp);
+        row.addView(icon);
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView t = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        t.setText(label);
+        col.addView(t);
+        if (subtitle != null) {
+            TextView sub = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            sub.setText(subtitle);
+            col.addView(sub);
+        }
+        row.addView(col);
+        final Switch toggle = new Switch(act);
+        toggle.setContentDescription(label);
+        toggle.setChecked(on);
+        toggle.setOnCheckedChangeListener((btn, checked) -> {
+            if (sink != null) sink.onToggle(checked);
+        });
+        row.addView(toggle);
+        row.setOnClickListener(v -> toggle.setChecked(
+            !toggle.isChecked()));
+        return row;
     }
 
     private static View.OnClickListener slot(final Activity act,
