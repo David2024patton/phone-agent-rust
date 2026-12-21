@@ -37,6 +37,13 @@ PA_LLAMA_LIB_DIR="$LLAMA_BIN" \
         -p pa-android-core --target aarch64-linux-android --release
 cp "$HOME/workspace/phone-agent-rust/scratch/target-app-core/aarch64-linux-android/release/libphoneagent.so" \
    "$OUT/lib/arm64-v8a/"
+# Strip our own library's static symbol table before packaging.
+# The dynamic symbols the JNI loading needs stay; the static
+# table is dead weight in the shipped APK (about 2.1 MB in
+# 0.23.0) and the releases feed rejects files over 100 MiB.
+# The llama libraries keep shipping exactly as their build
+# produces them.
+"$LLVM/llvm-strip" --strip-all "$OUT/lib/arm64-v8a/libphoneagent.so"
 cp "$LLAMA_BIN"/libllama.so "$LLAMA_BIN"/libggml.so \
    "$LLAMA_BIN"/libggml-cpu.so "$LLAMA_BIN"/libggml-base.so \
    "$LLAMA_BIN"/libmtmd.so \

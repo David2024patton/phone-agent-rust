@@ -234,6 +234,18 @@ state. Three carried items from 0.22.0 closed beside it.
   memory tools flag only when the Pal or the tools
   switch asks, and the core installs the family only
   when memory is enabled.
+- The releases feed nearly broke on size: the phase grew
+  libphoneagent.so by about 2.5 MB (SQLite and the memory
+  code), taking the APK to 101.51 MiB, and GitHub rejects
+  files over 100 MiB (0.22.0 sat at 99.14 MiB). The fix
+  ships in build.sh: our own library's static symbol
+  table is stripped before packaging (dynamic symbols
+  untouched, the llama libraries exactly as their build
+  makes them), bringing the APK to 99.41 MiB, verified
+  working on the emulator after the strip. The margin is
+  about 0.6 MiB: the next phase that grows the core will
+  need the feed moved to Git LFS or another host, and
+  that call is David's.
 
 ## Emulator proof (captures 131 to 141, app-captures;
 ## 137 was a duplicate picker frame and was not kept)
