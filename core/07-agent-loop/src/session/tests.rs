@@ -18,6 +18,7 @@ fn local_caps() -> ContextCaps {
         skills_index: 150,
         tool_family: 1200,
         memory_recall: 250,
+        playbook: 1000,
         perception: 300,
         reserve_conversation: 100,
         reserve_answer: 100,
@@ -1729,6 +1730,7 @@ fn chat_only_loads_zero_tool_schemas() {
         "environment",
         "skills_index",
         "memory_recall",
+        "playbook",
         "perception",
     ];
     let tool_parts: Vec<&Value> = assembly["parts"]

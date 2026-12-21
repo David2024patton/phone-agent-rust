@@ -37,17 +37,17 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 211 total. 46 PRESENT, 29 SLOT, 116 NOT-YET,
+- Features (Part 1): 211 total. 49 PRESENT, 29 SLOT, 113 NOT-YET,
   20 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
-  0.23.0 update below.)
+  0.24.0 update below.)
 - Modules and crates (Part 2): 81 rows across the two breakdowns.
-  38 mapped to a structure that exists today (real or stub crate,
-  or a Java package), 43 NOT-YET. The two breakdowns overlap in
+  40 mapped to a structure that exists today (real or stub crate,
+  or a Java package), 41 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2. (The 0.18.0 recount also
   corrects these Part 2 totals: the rows had moved to 34 mapped
   at 0.17.0 while the printed count still said 32.)
-- Tools (Part 3): 107 total. 10 PRESENT, 0 SLOT, 97 NOT-YET. The
+- Tools (Part 3): 107 total. 13 PRESENT, 0 SLOT, 94 NOT-YET. The
   first PRESENT is github_file: 0.16.0 registered the first real
   tool family in the agent loop's registry, eight GitHub read
   tools under our own names (github_list_repos, github_list_files,
@@ -98,6 +98,12 @@ Counts, counted from the rows in this file:
   memory names plus todo_write count PRESENT through our
   tools doing their jobs (recall as begin-time loading,
   not a tool).
+  0.24.0 adds the three skills tools (Part 3's skills
+  section: skills_list, skill_view, skill_manage) under
+  their own names, all PRESENT behind the Phase 7 fence,
+  so the registry now carries 71 PRESENT named tools in
+  total, and their three skills names count PRESENT
+  through them.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -309,6 +315,34 @@ the switch does, and the hands notification carries a
 drawn stop glyph. The full record is
 docs/DRIFT-0.23.0.md.
 
+Update, 0.24.0 (2026-12-21): Phase 10 landed whole.
+core/13-skills is a real crate: the SKILL.md format
+reader, the catalog, the budget-capped index that rides
+standing in context, deterministic triggers (foreground
+app through 09-perception, a /name mention, keywords),
+and the pin store that holds a user playbook to the
+exact text its owner approved. Ten per-app playbooks
+ship as data inside the crate (Settings, Files,
+Calendar, Photos, Chrome, Gmail, Messages, YouTube,
+Maps, WhatsApp). User playbooks drop into a folder on
+the phone or import as a file, show a deterministic
+manifest (source, tools named, apps named, body size),
+and install only through the non-waivable PlaybookInstall
+approval, pinned by SHA-256 hash; any later change
+re-asks. The Playbooks screen in Settings is the skills
+manager, with a test card that shows what would load.
+Bundled skills library and Skills manager are PRESENT;
+Attach a skill is PARTIAL (a /name mention in the ask
+loads the playbook; there is no separate attach button);
+the skills/ and assets/skills/ rows in Part 2 are
+MAPPED, with the shape divergence their rows name (ours
+embed in the crate, ten playbooks, not an assets folder
+of 24). Part 3 gains the three skills tools as PRESENT
+under their own names. The release also carried the
+release-notes fix: release.sh now refuses to publish
+with empty or placeholder notes. The full record is
+docs/DRIFT-0.24.0.md.
+
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
 written against the build plan's phase numbers, while
@@ -435,10 +469,10 @@ Subtotal: 9 rows. 0 PRESENT, 2 SLOT, 7 NOT-YET.
 | CodeGraph | NOT-YET | No phase in HARNESS-PLAN names it. Our repo map equivalent is also not built. |
 | Subagents (task tool and controls) | NOT-YET | Phase 5, step 6. Not built in 0.15.0: the loop shipped single-run by design this cycle; delegation stays named here. |
 | Subagent settings | NOT-YET | Phase 5, step 6. Not built in 0.15.0, same reason as the row above. |
-| Skills, todos, and memory (core tools) | PARTIAL | Memory and todos landed in 0.23.0 (Phase 9): core/14-memory is a real crate and the loop carries remember, forget, memory_list, scratchpad and todo tools. Skills stay Phase 10; crate 13-skills is still a stub. |
+| Skills, todos, and memory (core tools) | PRESENT | Memory and todos landed in 0.23.0 (Phase 9): core/14-memory is a real crate and the loop carries remember, forget, memory_list, scratchpad and todo tools. Skills landed in 0.24.0 (Phase 10): core/13-skills is a real crate and the loop carries skills_list, skill_view and skill_manage behind the Phase 7 fence. |
 | Universal memory (full) | PRESENT | 0.23.0, Phase 9: the remember and forget tools exist behind the Phase 7 fence, recall loads per request under the memory cap, and the store is encrypted on-device with a password export. |
 
-Subtotal: 16 rows. 1 PRESENT, 0 SLOT, 13 NOT-YET, 2 PARTIAL.
+Subtotal: 16 rows. 2 PRESENT, 0 SLOT, 13 NOT-YET, 1 PARTIAL.
 
 ### 1.6 Files and editor
 
@@ -620,14 +654,14 @@ Subtotal: 8 rows. 0 PRESENT, 0 SLOT, 8 NOT-YET.
 
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
-| Bundled skills library | NOT-YET | Phase 10, steps 1 to 3. Crate 13-skills is a stub; no bundled skill files ship. |
-| Skills manager | NOT-YET | Phase 10. No skills settings screen. |
-| Attach a skill | NOT-YET | Phase 10. |
+| Bundled skills library | PRESENT | Phase 10 landed in 0.24.0: ten per-app playbooks ship as data inside core/13-skills (Settings, Files, Calendar, Photos, Chrome, Gmail, Messages, YouTube, Maps, WhatsApp), each a folder that can be edited or deleted without touching code. |
+| Skills manager | PRESENT | The Playbooks screen in Settings (0.24.0): master switch, the catalog with source and state per playbook, the deterministic manifest view, install through the non-waivable approval, remove, import, and a test card showing what would load. |
+| Attach a skill | PARTIAL | A /name mention in the ask loads that playbook into the run (0.24.0), as do the foreground-app and keyword triggers. There is no separate attach button in the chat sheet; that half is not built. |
 | Slash command list | NOT-YET | Phase 10, step 2 (catalog index) with Phase 5 for /compact and /goal behavior. No slash commands exist in chat today. |
 | Side questions with /btw | NOT-YET | Phase 5. |
 | Steering messages | NOT-YET | Phase 5. |
 
-Subtotal: 6 rows. 0 PRESENT, 0 SLOT, 6 NOT-YET.
+Subtotal: 6 rows. 2 PRESENT, 0 SLOT, 3 NOT-YET, 1 PARTIAL.
 
 ### 1.17 In the code but not in FEATURES.md (feature-map section 3)
 
@@ -710,7 +744,7 @@ no structure carries that job today; the owning phase is named.
 | reminders/ | MAPPED | The reminder tool landed in 0.18.0 (Phase 6, step 3): set_reminder in core/08-tools-chat over the shell's ToolHost, opening the calendar editor unsaved. No standalone reminders structure exists; the tool is the structure. |
 | repomap/ | NOT-YET | No structure. Owner: Phase 5. |
 | router/ (9Router) | MAPPED | Deliberate divergence in shape, mapped by job: our router is core/18-provider-router, a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), with the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. It is David's own design from Phase 2, not their 9Router manager. |
-| skills/ | NOT-YET | Stub crate core/13-skills. Owner: Phase 10. |
+| skills/ | MAPPED | core/13-skills is a real crate in 0.24.0 (Phase 10): the SKILL.md format reader, catalog, budget-capped index, deterministic triggers, pin store, and the ten bundled per-app playbooks as data folders inside the crate; app-core skills_jni.rs carries the wiring and the SkillsRegistry, and the shell carries SkillsActivity.java and SkillsKey.java. |
 | telegram/ | NOT-YET | No structure. Owner: Phase 12 at the earliest. |
 | terminal/ | NOT-YET | No crate. Owner: Phase 6 family (terminal slot). |
 | tools/ including tools/mcp/ | MAPPED | The tools half mapped in 0.18.0: core/08-tools-chat is a real crate (one file per tool, one contract, the SSRF-guarded web tools, the intent tools, the grammar), registered in the agent loop beside the connector families. The MCP half has no crate and no phase. |
@@ -742,7 +776,7 @@ Non Kotlin parts from feature-map section 2:
 | local_gpu/ Gradle module | NOT-YET | No GPU runtime package. No phase named. |
 | assets/editor-tools/ (JavaScript editor) | NOT-YET | Deliberate divergence: no JavaScript editor asset will be ported; the editor, when built, is native (Phase 6). |
 | assets/richtext/ (KaTeX, Mermaid) | NOT-YET | Phase 4. No rich text assets ship. |
-| assets/skills/ (24 bundled skills) | NOT-YET | Phase 10. No skill assets ship. |
+| assets/skills/ (24 bundled skills) | MAPPED | Deliberate divergence in shape, mapped by job: our playbooks ship as data folders inside core/13-skills (ten per-app playbooks in 0.24.0), embedded in the binary, not as an assets folder; the count differs because the set is the apps the owner actually uses, and user playbooks live in a folder on the phone instead. |
 | assets/learn/ (22 guide JSON files) | NOT-YET | Guides live in GuideActivity code, English only. No guide data files. |
 | assets/net/ (Mozilla CA bundle) | NOT-YET | No bundled CA store. |
 | docs/ (their config and plugin docs) | MAPPED | Our docs/ tree (HARNESS-PLAN, DRIFT-0.10.1, drift lanes, MAP, RULES, RUNBOOK). Different content, same job. |
@@ -750,7 +784,7 @@ Non Kotlin parts from feature-map section 2:
 | scripts/ | MAPPED | Repo root build.sh and release.sh habits in app-android, plus shared/lint-gates. |
 | .github/workflows/ | NOT-YET | No CI workflows in the repo. Our gates run locally (cargo test, clippy, fmt, readelf sweep). |
 
-Subtotal: 63 rows. 28 MAPPED, 35 NOT-YET. One of the NOT-YET rows
+Subtotal: 63 rows. 30 MAPPED, 33 NOT-YET. One of the NOT-YET rows
 is a deliberate divergence where the structure will never match
 theirs in shape (editor-tools). The router row counted above is
 MAPPED by job in 0.12.0 and stays a deliberate divergence in
@@ -776,7 +810,7 @@ job, not by name. That numbering difference is divergence note 3.
 | memory-core | MAPPED | core/14-memory is a real crate in 0.23.0 (Phase 9): encrypted rusqlite store, recall selection, forget cascade, checkpoints, password export and import. |
 | backup-core | NOT-YET | No crate, no phase in HARNESS-PLAN. The Backups settings row is a slot. |
 | provider-core | MAPPED | core/16-cloud-brain is a real crate in 0.11.0 (see the llm/ row in 2.1), working behind the Provider seam with the shell provider surface. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), with the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes; the router half has landed. |
-| skill-plugin-core | NOT-YET | Stub crate core/13-skills. Owner: Phase 10; plugins have no phase. |
+| skill-plugin-core | NOT-YET | core/13-skills is a real crate since 0.24.0 (Phase 10) and carries the skills half of this row's job; the plugin half has no phase and no structure. |
 | agent-core | MAPPED | core/07-agent-loop, real since 0.15.0 (see the agent/ row in 2.1). |
 | workspace-core | NOT-YET | No crate. Owners: Phase 5 and Phase 6. |
 | shell-policy | NOT-YET | No crate. Owner: Phase 6 with Phase 7 approvals. |
@@ -786,9 +820,9 @@ job, not by name. That numbering difference is divergence note 3.
 Subtotal: 18 rows. 5 MAPPED, 13 NOT-YET.
 
 Part 2 totals: the task asks for modules mapped / not-yet across
-both breakdowns. Section 2.1 has 63 rows (27 mapped, 36 not-yet)
+both breakdowns. Section 2.1 has 63 rows (30 mapped, 33 not-yet)
 and section 2.2 has 18 rows (5 mapped, 13 not-yet). Combined that
-is 81 rows, 32 mapped and 49 not-yet. The two breakdowns overlap
+is 81 rows, 35 mapped and 46 not-yet. The two breakdowns overlap
 in job, so the combined number double counts some jobs (repo-map
 appears in both, for example). That overlap is theirs and the
 architecture plan's, not an error in the mapping.
@@ -1008,7 +1042,12 @@ beside them.
 skill_view, skills_list, skill_manage (Phase 10), todo_write,
 task, subagent_status, subagent_wait, subagent_stop (Phase 5),
 tool_search (Phase 6, deferred loading). todo_write is PRESENT
-in 0.23.0 through our todo_set and todo_list; the rest are
+in 0.23.0 through our todo_set and todo_list. The three skills
+names are PRESENT in 0.24.0 under their own names:
+skills_list and skill_view read the catalog and one
+playbook's text, and skill_manage removes a user playbook
+or installs one through the non-waivable PlaybookInstall
+approval, all behind the Phase 7 fence. The rest are
 NOT-YET.
 
 ### CodeGraph and language server (6), no owning phase

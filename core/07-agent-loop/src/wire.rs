@@ -41,6 +41,11 @@ pub struct BeginInput {
     pub tool_families: Vec<(String, u64)>,
     /// Memory recall tokens on offer.
     pub memory_recall_tokens: u64,
+    /// Playbook tokens on offer.
+    pub playbook_tokens: u64,
+    /// The playbook names on offer, from the
+    /// "playbook_names" JSON array. Absent means empty.
+    pub playbook_names: Vec<String>,
     /// Perception tokens on offer.
     pub perception_tokens: u64,
     /// The plan needs no separate approval.
@@ -67,6 +72,17 @@ fn str_field(v: &Value, key: &str) -> String {
 
 fn u64_field(v: &Value, key: &str) -> u64 {
     v.get(key).and_then(|x| x.as_u64()).unwrap_or(0)
+}
+
+fn str_array_field(v: &Value, key: &str) -> Vec<String> {
+    v.get(key)
+        .and_then(|x| x.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn bool_field(v: &Value, key: &str) -> bool {
@@ -125,6 +141,8 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         skills_index: str_field(&v, "skills_index"),
         tool_families,
         memory_recall_tokens: u64_field(&v, "memory_recall_tokens"),
+        playbook_tokens: u64_field(&v, "playbook_tokens"),
+        playbook_names: str_array_field(&v, "playbook_names"),
         perception_tokens: u64_field(&v, "perception_tokens"),
         plan_auto_approved: bool_field(&v, "plan_auto_approved"),
         approval_rung: u64_field(&v, "approval_rung") as u32,

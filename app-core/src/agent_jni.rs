@@ -36,6 +36,7 @@ use crate::gitlab_jni::GitlabToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::memory_jni::MemoryRegistry;
 use crate::perception_jni::PerceptionRegistry;
+use crate::skills_jni::SkillsRegistry;
 use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
 use crate::tools_jni::ChatToolsRegistry;
@@ -64,6 +65,7 @@ static NEXT_AGENT_ID: AtomicI64 = AtomicI64::new(1);
 /// in an action JSON or a trail line, and dropped with
 /// the registry when the session ends.
 struct MultiRegistry {
+    skills: Option<SkillsRegistry>,
     memory: Option<MemoryRegistry>,
     chat: Option<ChatToolsRegistry>,
     perception: Option<PerceptionRegistry>,
@@ -81,7 +83,8 @@ impl MultiRegistry {
     /// installed, so the composite is worth installing on
     /// the session at all.
     fn any_installed(&self) -> bool {
-        self.memory.is_some()
+        self.skills.is_some()
+            || self.memory.is_some()
             || self.chat.is_some()
             || self.perception.is_some()
             || self.actions.is_some()
@@ -103,7 +106,9 @@ impl ToolRegistry for MultiRegistry {
         // family lookup never runs for it. Names matching
         // no installed family keep falling through to
         // EmptyRegistry below, exactly as before.
-        let matches_installed_family = (pa_memory::is_memory_tool(name) && self.memory.is_some())
+        let matches_installed_family = (crate::skills_jni::is_skills_tool(name)
+            && self.skills.is_some())
+            || (pa_memory::is_memory_tool(name) && self.memory.is_some())
             || (pa_tools_chat::is_chat_tool(name) && self.chat.is_some())
             || (pa_perception::is_perception_tool(name) && self.perception.is_some())
             || (pa_actions::contract::is_action_tool(name) && self.actions.is_some())
@@ -119,7 +124,11 @@ impl ToolRegistry for MultiRegistry {
             ))
             .with_proof("refused");
         }
-        if pa_memory::is_memory_tool(name) {
+        if crate::skills_jni::is_skills_tool(name) {
+            if let Some(registry) = &self.skills {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_memory::is_memory_tool(name) {
             if let Some(registry) = &self.memory {
                 return registry.lookup(name, arguments);
             }
@@ -170,6 +179,9 @@ impl ToolRegistry for MultiRegistry {
                 merged.extend(rows);
             }
         };
+        if let Some(registry) = &self.skills {
+            extend(registry.tool_schemas());
+        }
         if let Some(registry) = &self.memory {
             extend(registry.tool_schemas());
         }
@@ -204,6 +216,11 @@ impl ToolRegistry for MultiRegistry {
     }
 
     fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        if let Some(registry) = &self.skills {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
         if let Some(registry) = &self.memory {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
@@ -600,6 +617,93 @@ fn prepare_recall(begin_value: &mut serde_json::Value) {
     obj.insert("memory_ids".to_owned(), ids);
 }
 
+/// Prepare the skills index and playbook block for a
+/// begin (Phase 10): when skills are enabled, the index
+/// for the last user message and the foreground app (both
+/// through `crate::skills_jni::prepare_skills_json`,
+/// which logs its own diag lines with names and counts
+/// only) rides on the begin JSON as "skills_index", and a
+/// non-empty playbook block is inserted as a system
+/// message right after the first system message, or at
+/// the head when there is none, with the begin JSON
+/// carrying the block's token estimate and the loaded
+/// playbook names. An empty index or block changes
+/// nothing for its part; any failure in the prep is
+/// logged in plain words and the run begins unchanged,
+/// never blocked on playbooks.
+fn prepare_skills(begin_value: &mut serde_json::Value) {
+    let settings = state::settings_or_default();
+    if !settings.skills_enabled {
+        return;
+    }
+    let brain_class = begin_string(begin_value, "brain_class")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "local".to_owned());
+    let foreground = begin_string(begin_value, "foreground_package").filter(|s| !s.is_empty());
+    let query = begin_value
+        .get("messages")
+        .map(last_user_text)
+        .unwrap_or_default();
+    let prepared_json =
+        crate::skills_jni::prepare_skills_json(foreground.as_deref(), &query, &brain_class);
+    let prepared: serde_json::Value = match serde_json::from_str(&prepared_json) {
+        Ok(value) => value,
+        Err(_) => {
+            state::diag_log("skills: prepare prep failed, the prepare answer did not parse; the run begins unchanged");
+            return;
+        }
+    };
+    let index = prepared
+        .get("index")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_owned();
+    let block = prepared
+        .get("block")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_owned();
+    if index.is_empty() && block.is_empty() {
+        return;
+    }
+    let Some(obj) = begin_value.as_object_mut() else {
+        state::diag_log(
+            "skills: prepare prep failed, the begin was not an object; the run begins unchanged",
+        );
+        return;
+    };
+    if !index.is_empty() {
+        obj.insert("skills_index".to_owned(), serde_json::json!(index));
+    }
+    if !block.is_empty() {
+        let tokens = prepared
+            .get("tokens")
+            .cloned()
+            .unwrap_or(serde_json::json!(0));
+        let names = prepared
+            .get("names")
+            .cloned()
+            .unwrap_or(serde_json::json!([]));
+        let mut messages = obj
+            .get("messages")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let insert_at = messages
+            .iter()
+            .position(|row| row.get("role").and_then(|v| v.as_str()) == Some("system"))
+            .map(|idx| idx + 1)
+            .unwrap_or(0);
+        messages.insert(
+            insert_at,
+            serde_json::json!({ "role": "system", "content": block }),
+        );
+        obj.insert("messages".to_owned(), serde_json::Value::Array(messages));
+        obj.insert("playbook_tokens".to_owned(), tokens);
+        obj.insert("playbook_names".to_owned(), names);
+    }
+}
+
 /// Drain an action JSON's "trail" lines into the
 /// diagnostic log, one diag line per trail entry. Returns
 /// false when the action JSON does not parse; the caller
@@ -692,12 +796,14 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     if begin_value.is_object() {
         prepare_resume(&mut begin_value);
         prepare_recall(&mut begin_value);
+        prepare_skills(&mut begin_value);
     }
     let effective_begin_text = if begin_value.is_object() {
         begin_value.to_string()
     } else {
         begin_text.clone()
     };
+    let skills_tools = begin_flag(&begin_value, "skills_tools");
     let memory_tools = begin_flag(&begin_value, "memory_tools");
     let thread_id = begin_string(&begin_value, "thread_id").unwrap_or_default();
     let now_unix = begin_value
@@ -715,6 +821,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
+        skills: None,
         memory: None,
         chat: None,
         perception: None,
@@ -726,6 +833,14 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         azure: None,
         sourcehut: None,
     };
+    if skills_tools && settings.skills_enabled {
+        registry.skills = Some(SkillsRegistry);
+        state::diag_log("agent: skills tool family installed for this run");
+    } else if skills_tools {
+        state::diag_log(
+            "agent: skills tools were asked for but skills_enabled is false, so no skills registry was installed",
+        );
+    }
     if memory_tools && settings.memory_enabled {
         registry.memory = Some(MemoryRegistry {
             thread_id: thread_id.clone(),
@@ -996,6 +1111,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "tools_chat_enabled": settings.tools_chat_enabled,
         "chat_family_token_estimate": settings.chat_family_token_estimate,
         "memory_family_token_estimate": settings.memory_family_token_estimate,
+        "skills_family_token_estimate": settings.skills_family_token_estimate,
         "perception_family_token_estimate": settings.perception_family_token_estimate,
         "actions_family_token_estimate": settings.actions_family_token_estimate,
         "local_tools_grammar_enabled": settings.local_tools_grammar_enabled,

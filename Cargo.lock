@@ -603,6 +603,7 @@ dependencies = [
  "pa-pals",
  "pa-perception",
  "pa-provider-router",
+ "pa-skills",
  "pa-telemetry",
  "pa-tools-chat",
  "pa-virtual-display",
@@ -761,6 +762,11 @@ dependencies = [
 [[package]]
 name = "pa-skills"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "pa-telemetry"

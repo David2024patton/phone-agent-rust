@@ -803,6 +803,40 @@ playbook still loads for its app and job at that count, paging
 included; a malformed skill is refused with its reason and the
 rest of the catalog still loads.
 
+Status (0.24.0, 2026-12-21): the phase shipped whole.
+core/13-skills is a real crate: the SKILL.md format reader
+(frontmatter name, description, when, apps, tools, keywords;
+the declared name must equal the folder name; a body over
+the named cap is refused whole), the catalog, the
+budget-capped index (the only standing part, counted
+against a new playbook cap in the context budget, with the
+listed-of-total counts always shown), deterministic
+triggers (foreground app through 09-perception, a /name
+mention in the ask, keywords), and the pin store. Ten
+per-app playbooks ship as data inside the crate: Settings,
+Files, Calendar, Photos, Chrome, Gmail, Messages, YouTube,
+Maps, WhatsApp. User playbooks drop into a folder on the
+phone or import as a file; a new or changed one shows its
+source and a deterministic manifest (tools named, apps
+named, body size, never a model summary) and installs
+only through the ladder's non-waivable PlaybookInstall
+approval, pinned to the approved text by SHA-256 hash;
+any later change re-asks before it loads. A playbook can
+never widen approvals, grant a standing answer, or lower
+a tier. The skills tools (skills_list, skill_view,
+skill_manage) ride the agent loop behind the Phase 7
+fence, and plain chat loads the same index and playbooks.
+The Gate ran as written: with 50 skills installed the
+index stays inside its cap with its counts shown, the
+50th skill still loads for its app and its job, and a
+malformed skill is refused with its reason while the rest
+of the catalog loads. The step 5 proof ran on the
+emulator: a dropped-in playbook waited for approval, its
+install ask named it, approving pinned it, a chat about
+its job loaded it with the load named in diagnostics, and
+deleting the folder took it back out with no rebuild. The
+full record is docs/DRIFT-0.24.0.md.
+
 Unlocks: the GitHub connector (Phase 11) arrives with a way to
 teach the harness new jobs without new code.
 

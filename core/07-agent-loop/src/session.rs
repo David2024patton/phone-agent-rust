@@ -390,6 +390,8 @@ impl AgentSession {
                 tool_families: input.tool_families.clone(),
                 memory_recall_tokens: input.memory_recall_tokens,
                 memory_ids: input.memory_ids.clone(),
+                playbook_tokens: input.playbook_tokens,
+                playbook_names: input.playbook_names.clone(),
                 perception_tokens: input.perception_tokens,
                 conversation_tokens,
             },

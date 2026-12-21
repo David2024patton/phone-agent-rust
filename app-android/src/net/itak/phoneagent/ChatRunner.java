@@ -133,6 +133,7 @@ public class ChatRunner {
             history.add(new String[]{m.role, t});
         }
         applyMemoryRecall(history);
+        applySkills(history);
         return history;
     }
 
@@ -173,6 +174,65 @@ public class ChatRunner {
             }
         } catch (Throwable t) {
             Core.nativeDiag("chat: memory recall skipped: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * The playbooks load (Phase 10), the memory recall
+     * pattern: the core picks the playbooks that fit the
+     * app in front and the last user message, and returns
+     * a short index of what is available plus the full
+     * text of the ones that load. Both ride the lead system
+     * entry, index first, then the loaded text: the local
+     * provider lifts only the last system entry it sees, so
+     * everything rides the lead, exactly the recall
+     * reasoning, and a thread with no lead gets one created
+     * at position 0. Any failure leaves the history exactly
+     * as it was; playbooks never block a chat.
+     */
+    private void applySkills(List<String[]> history) {
+        if (history == null) return;
+        String lastUser = "";
+        for (String[] pair : history) {
+            if (ROLE_USER.equals(pair[0])) lastUser = pair[1];
+        }
+        String foreground = "";
+        try {
+            PerceptionService svc = PerceptionService.instance();
+            if (svc != null) {
+                String fp = svc.foregroundPackage();
+                if (fp != null) foreground = fp;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            String json = Core.nativeSkillsPrepareJson(
+                foreground, lastUser, brainClassFor(selected));
+            if (json == null || json.isEmpty()) return;
+            JSONObject prepared = new JSONObject(json);
+            String index = prepared.optString("index", "");
+            String block = prepared.optString("block", "");
+            StringBuilder add = new StringBuilder();
+            if (index != null && !index.isEmpty()) {
+                add.append(index);
+            }
+            if (block != null && !block.isEmpty()) {
+                if (add.length() > 0) add.append("\n\n");
+                add.append(block);
+            }
+            if (add.length() == 0) return;
+            if (!history.isEmpty()
+                    && "system".equals(history.get(0)[0])) {
+                String lead = history.get(0)[1];
+                history.set(0, new String[]{"system",
+                    (lead == null ? "" : lead) + "\n\n"
+                        + add.toString()});
+            } else {
+                history.add(0, new String[]{"system",
+                    add.toString()});
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("chat: skills prepare skipped: "
                 + t.getClass().getSimpleName());
         }
     }

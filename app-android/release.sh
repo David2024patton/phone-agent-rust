@@ -8,7 +8,16 @@ set -e
 
 APP="$HOME/workspace/phone-agent-rust/repo/app-android"
 REL="$HOME/workspace/phone-agent-rust/releases"
-NOTES="${1:-New build.}"
+NOTES="${1:-}"
+# Real notes are part of the release: the update pop-up on
+# David's phone shows this text, and a placeholder shipped
+# once (0.23.0, "New build."). Refuse to publish without
+# real notes naming what changed.
+if [ -z "$NOTES" ] || [ "$NOTES" = "New build." ]; then
+    echo "release.sh: refusing to publish without real release notes." >&2
+    echo "Pass them as the first argument: bash release.sh \"what changed, in plain words\"" >&2
+    exit 1
+fi
 
 bash "$APP/build.sh" > /dev/null
 . "$APP/VERSION"

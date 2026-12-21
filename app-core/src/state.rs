@@ -136,6 +136,48 @@ impl MemorySlot {
     }
 }
 
+/// The skills store state (Phase 10), beside the memory
+/// slot. Playbooks are plain files on disk, not a database:
+/// the state is only the two paths the shell opened (the
+/// user playbook folder and the pins file) plus the one
+/// install ask waiting for the owner's answer, if any. The
+/// catalog and the pins are re-read from those paths on
+/// every call, so this slot never holds a stale copy.
+pub struct SkillsState {
+    /// The folder holding the owner's own playbooks, one
+    /// folder per playbook under it.
+    pub user_root: PathBuf,
+    /// The pins file: which user playbook text hashes the
+    /// owner has approved.
+    pub pins_path: PathBuf,
+    /// The install ask waiting for an answer, if any:
+    /// (playbook name, payload hash, content hash). The
+    /// content hash is checked again at answer time, so a
+    /// playbook edited after the ask is never installed on
+    /// the strength of the old text.
+    pub pending: Option<(String, String, String)>,
+}
+
+/// The skills slot type, mirroring `MemorySlot`.
+pub struct SkillsSlot(Mutex<Option<SkillsState>>);
+
+// SAFETY: the mutex serializes all access, and the state is
+// only ever used on the calling thread while the lock is
+// held, exactly like the memory slot above.
+unsafe impl Sync for SkillsSlot {}
+
+/// The global skills slot: `None` until the shell opens the
+/// skills store through `nativeSkillsOpen`.
+pub static SKILLS: SkillsSlot = SkillsSlot(Mutex::new(None));
+
+impl SkillsSlot {
+    /// Lock the slot. A poisoned lock still yields its contents;
+    /// one bad skills call must not wedge the rest.
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, Option<SkillsState>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 /// The registered Java tool host (Phase 6): the JavaVM it
 /// can be reached through, plus a global reference to the
 /// `net.itak.phoneagent.ToolHost` object the shell built.

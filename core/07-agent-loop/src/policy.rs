@@ -122,8 +122,11 @@ pub fn non_waivable_for(tool: &str, class: ToolClass) -> Option<NonWaivable> {
 /// needs the user's explicit confirm, whatever the rung.
 /// The session stamps `derived_from` from its trace check
 /// before this runs, so the model's own label alone never
-/// earns "user_words" here. Every other call falls back
-/// to [`non_waivable_for`].
+/// earns "user_words" here. A `skill_manage` call whose
+/// `action` argument is "install" is a playbook install
+/// (Phase 10): installing a playbook always needs the
+/// user's explicit confirm, whatever the rung. Every
+/// other call falls back to [`non_waivable_for`].
 pub fn non_waivable_for_call(
     tool: &str,
     class: ToolClass,
@@ -133,6 +136,10 @@ pub fn non_waivable_for_call(
         && arguments.get("derived_from").and_then(|v| v.as_str()) != Some("user_words")
     {
         return Some(NonWaivable::MemoryConfirm);
+    }
+    if tool == "skill_manage" && arguments.get("action").and_then(|v| v.as_str()) == Some("install")
+    {
+        return Some(NonWaivable::PlaybookInstall);
     }
     non_waivable_for(tool, class)
 }
@@ -761,6 +768,22 @@ mod tests {
             }
             _ => panic!("a floor app must be blocked"),
         }
+    }
+
+    // -- the Phase 10 playbook install fence -------------
+
+    #[test]
+    fn skill_manage_install_is_a_playbook_install_and_remove_is_not() {
+        let args = serde_json::json!({ "action": "install" });
+        assert_eq!(
+            non_waivable_for_call("skill_manage", ToolClass::WorldActing, &args),
+            Some(NonWaivable::PlaybookInstall)
+        );
+        let args = serde_json::json!({ "action": "remove" });
+        assert_eq!(
+            non_waivable_for_call("skill_manage", ToolClass::WorldActing, &args),
+            None
+        );
     }
 
     // -- the Phase 9 remember fence ----------------------

@@ -174,6 +174,15 @@ public class AgentRunner {
         "memory_family_token_estimate");
     volatile boolean memoryActive = false;
 
+    /** The skills family (Phase 10): the playbook tools the
+     *  core serves from the skills catalog. Its FamilyState
+     *  carries the begin JSON family name and its config
+     *  estimate key; the tools flag itself is the plain
+     *  "skills_tools" key, set in buildBeginJson. */
+    final FamilyState skillsFam = new FamilyState("skills",
+        "skills_family_token_estimate");
+    volatile boolean skillsActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -407,6 +416,16 @@ public class AgentRunner {
             // it for this thread.
             o.put("thread_id", threadId());
             o.put("now_unix", System.currentTimeMillis() / 1000L);
+            // Phase 10: the package of the app in front, when
+            // the eyes know it, so the core can match
+            // playbooks to the app the run is working in.
+            PerceptionService svc = PerceptionService.instance();
+            if (svc != null) {
+                String fp = svc.foregroundPackage();
+                if (fp != null && !fp.isEmpty()) {
+                    o.put("foreground_package", fp);
+                }
+            }
             if (thread != null && thread.id != null
                     && thread.id.equals(resumeThreadId)) {
                 o.put("resume_checkpoint", true);
@@ -450,6 +469,9 @@ public class AgentRunner {
             memoryFam.active = memoryToolsWanted(lower);
             memoryActive = memoryFam.active;
             memoryFam.reset();
+            skillsFam.active = skillsToolsWanted(lower);
+            skillsActive = skillsFam.active;
+            skillsFam.reset();
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -574,6 +596,25 @@ public class AgentRunner {
                 } else {
                     fam.put("tokens", 0);
                     Core.nativeDiag("agent run: memory family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (skillsActive) {
+                // The skills family installs under its own
+                // flag, the memory family shape: the contract
+                // key is the plain "skills_tools".
+                o.put("skills_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "skills");
+                long estimate = familyEstimate(
+                    skillsFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: skills family "
                         + "estimate missing from the agent config, "
                         + "charging 0");
                 }
@@ -729,6 +770,15 @@ public class AgentRunner {
             }
         }
         return palWantsMemory();
+    }
+
+    /** True when the skills family installs for this run:
+     *  the user message mentions a skill or a playbook. The
+     *  memory family keyword shape, with the two words the
+     *  playbooks go by. */
+    private boolean skillsToolsWanted(String lower) {
+        if (lower == null) return false;
+        return lower.contains("skill") || lower.contains("playbook");
     }
 
     /** True when the active Pal's resolved families include

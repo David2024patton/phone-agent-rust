@@ -5,8 +5,8 @@
 //! refusals (never silent truncations), and when the
 //! standing load plus the reserves does not fit the
 //! window, parts shed in the plan's named order:
-//! perception shrinks first, then memory recall, then the
-//! tool family narrows.
+//! perception shrinks first, then memory recall, then
+//! playbook, then the tool family narrows.
 
 use pa_config::Settings;
 
@@ -33,6 +33,12 @@ pub struct AssemblyInput {
     /// report only when some recall actually loads; ids
     /// are logged, never memory text.
     pub memory_ids: Vec<u64>,
+    /// Playbook tokens on offer.
+    pub playbook_tokens: u64,
+    /// The playbook names on offer. They ride the
+    /// report only when some playbook actually loads;
+    /// names are logged, never playbook text.
+    pub playbook_names: Vec<String>,
     /// Perception tokens on offer.
     pub perception_tokens: u64,
     /// Conversation tokens already spent, for the report.
@@ -44,7 +50,8 @@ pub struct AssemblyInput {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartReport {
     /// Part name: "identity", "environment", "skills_index",
-    /// a tool family name, "memory_recall", or "perception".
+    /// a tool family name, "memory_recall", "playbook", or
+    /// "perception".
     pub name: String,
     /// Tokens the part asked for.
     pub requested: u64,
@@ -86,6 +93,11 @@ pub struct AssemblyReport {
     /// shed away or capped out means not loaded, so the
     /// record does not claim those ids rode along.
     pub memory_ids: Vec<u64>,
+    /// The playbook names offered, except emptied when
+    /// the playbook part ends up loaded at 0 tokens:
+    /// shed away or capped out means not loaded, so the
+    /// record does not claim those names rode along.
+    pub playbook_names: Vec<String>,
 }
 
 impl AssemblyReport {
@@ -95,7 +107,15 @@ impl AssemblyReport {
             .parts
             .iter()
             .map(|p| {
-                if p.name == "memory_recall" {
+                if p.name == "playbook" {
+                    serde_json::json!({
+                        "name": p.name,
+                        "requested": p.requested,
+                        "loaded": p.loaded,
+                        "cap": p.cap,
+                        "skills": self.playbook_names,
+                    })
+                } else if p.name == "memory_recall" {
                     serde_json::json!({
                         "name": p.name,
                         "requested": p.requested,
@@ -180,6 +200,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
             refusals,
             ok: false,
             memory_ids: Vec::new(),
+            playbook_names: Vec::new(),
         };
     };
 
@@ -227,6 +248,13 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         loaded: memory_loaded,
         cap: caps.memory_recall,
     });
+    let playbook_loaded = input.playbook_tokens.min(caps.playbook);
+    parts.push(PartReport {
+        name: "playbook".to_owned(),
+        requested: input.playbook_tokens,
+        loaded: playbook_loaded,
+        cap: caps.playbook,
+    });
     let perception_loaded = input.perception_tokens.min(caps.perception);
     parts.push(PartReport {
         name: "perception".to_owned(),
@@ -241,6 +269,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         + skills_loaded
         + tool_loaded_total
         + memory_loaded
+        + playbook_loaded
         + perception_loaded;
 
     // Combined ceiling: standing load plus reserves must
@@ -279,7 +308,23 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         }
     }
     if over > 0 {
-        // 3. The tool family narrows last, from the last
+        // 3. Playbook shrinks next.
+        if let Some(p) = part_mut(&mut parts, "playbook") {
+            let cut = p.loaded.min(over);
+            if cut > 0 {
+                let from = p.loaded;
+                p.loaded -= cut;
+                standing_total -= cut;
+                over -= cut;
+                shed.push(format!(
+                    "playbook shed {cut} tokens (from {from} to {}) so the standing load fits the window",
+                    p.loaded
+                ));
+            }
+        }
+    }
+    if over > 0 {
+        // 4. The tool family narrows last, from the last
         // loaded family backwards.
         let mut cut_total: u64 = 0;
         for p in parts.iter_mut().rev() {
@@ -290,6 +335,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
                 || p.name == "environment"
                 || p.name == "skills_index"
                 || p.name == "memory_recall"
+                || p.name == "playbook"
                 || p.name == "perception"
             {
                 continue;
@@ -339,6 +385,19 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         input.memory_ids.clone()
     };
 
+    // The names ride the record only when a playbook
+    // actually loaded, on the same rule as memory_ids.
+    let playbook_loaded_final = parts
+        .iter()
+        .find(|p| p.name == "playbook")
+        .map(|p| p.loaded)
+        .unwrap_or(0);
+    let playbook_names = if playbook_loaded_final == 0 {
+        Vec::new()
+    } else {
+        input.playbook_names.clone()
+    };
+
     AssemblyReport {
         window_tokens: input.window_tokens,
         parts,
@@ -349,6 +408,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         refusals,
         ok,
         memory_ids,
+        playbook_names,
     }
 }
 
@@ -374,6 +434,7 @@ mod tests {
             skills_index: 150,
             tool_family: 1200,
             memory_recall: 250,
+            playbook: 1000,
             perception: 300,
             reserve_conversation: 512,
             reserve_answer: 256,
@@ -401,6 +462,8 @@ mod tests {
             tool_families: vec![],
             memory_recall_tokens: 0,
             memory_ids: vec![],
+            playbook_tokens: 0,
+            playbook_names: vec![],
             perception_tokens: 0,
             conversation_tokens: 0,
         };
@@ -425,6 +488,8 @@ mod tests {
             tool_families: vec![("files".to_owned(), 5000)],
             memory_recall_tokens: 250,
             memory_ids: vec![7, 9],
+            playbook_tokens: 0,
+            playbook_names: vec![],
             perception_tokens: 300,
             conversation_tokens: 0,
         };
@@ -485,6 +550,8 @@ mod tests {
             tool_families: vec![],
             memory_recall_tokens: 0,
             memory_ids: vec![],
+            playbook_tokens: 0,
+            playbook_names: vec![],
             perception_tokens: 0,
             conversation_tokens: 0,
         };
@@ -512,6 +579,8 @@ mod tests {
             tool_families: vec![],
             memory_recall_tokens: 100,
             memory_ids: vec![4, 8],
+            playbook_tokens: 0,
+            playbook_names: vec![],
             perception_tokens: 0,
             conversation_tokens: 0,
         };
@@ -561,6 +630,8 @@ mod tests {
             tool_families: vec![("files".to_owned(), 5000)],
             memory_recall_tokens: 250,
             memory_ids: vec![7, 9],
+            playbook_tokens: 0,
+            playbook_names: vec![],
             perception_tokens: 300,
             conversation_tokens: 0,
         };
@@ -575,6 +646,98 @@ mod tests {
     }
 
     #[test]
+    fn playbook_part_caps_at_caps_playbook_and_names_ride() {
+        let settings = settings_with_local(plan_local_caps());
+        let input = AssemblyInput {
+            brain_class: "local".to_owned(),
+            window_tokens: 8192,
+            identity: text_of_tokens(10),
+            environment: text_of_tokens(10),
+            skills_index: text_of_tokens(10),
+            tool_families: vec![],
+            memory_recall_tokens: 0,
+            memory_ids: vec![],
+            playbook_tokens: 5000,
+            playbook_names: vec!["morning routine".to_owned(), "gate check".to_owned()],
+            perception_tokens: 0,
+            conversation_tokens: 0,
+        };
+        let report = assemble(&input, &settings);
+        assert!(report.ok, "{:?}", report.refusals);
+        let part = report.parts.iter().find(|p| p.name == "playbook").unwrap();
+        assert_eq!(part.requested, 5000);
+        assert_eq!(part.loaded, 1000);
+        assert_eq!(part.cap, 1000);
+        // The names ride the report and the playbook
+        // part's JSON under "skills".
+        assert_eq!(
+            report.playbook_names,
+            vec!["morning routine".to_owned(), "gate check".to_owned()]
+        );
+        let v: serde_json::Value = serde_json::from_str(&report.to_json()).unwrap();
+        let part = v["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == "playbook")
+            .unwrap();
+        assert_eq!(
+            part["skills"],
+            serde_json::json!(["morning routine", "gate check"])
+        );
+    }
+
+    #[test]
+    fn playbook_names_vanish_when_playbook_is_shed_to_zero() {
+        // Reserves are 100 + 100; the floor is the 30
+        // tokens of identity, environment, and skills
+        // index plus 200 of reserves, exactly the 230
+        // window. Standing before shedding is 430, plus
+        // 200 of reserves is 630, over the window by
+        // 400: perception gives 100, memory recall gives
+        // 100, and playbook gives 200, in that order.
+        let mut caps = plan_local_caps();
+        caps.reserve_conversation = 100;
+        caps.reserve_answer = 100;
+        let settings = settings_with_local(caps);
+        let input = AssemblyInput {
+            brain_class: "local".to_owned(),
+            window_tokens: 230,
+            identity: text_of_tokens(10),
+            environment: text_of_tokens(10),
+            skills_index: text_of_tokens(10),
+            tool_families: vec![],
+            memory_recall_tokens: 100,
+            memory_ids: vec![],
+            playbook_tokens: 200,
+            playbook_names: vec!["morning routine".to_owned()],
+            perception_tokens: 100,
+            conversation_tokens: 0,
+        };
+        let report = assemble(&input, &settings);
+        assert!(report.ok, "{:?}", report.refusals);
+        let part = report.parts.iter().find(|p| p.name == "playbook").unwrap();
+        assert_eq!(part.loaded, 0);
+        assert!(report.playbook_names.is_empty());
+        assert!(
+            report
+                .shed
+                .iter()
+                .any(|line| line.starts_with("playbook shed 200 tokens (from 200 to 0)")),
+            "{:?}",
+            report.shed
+        );
+        let v: serde_json::Value = serde_json::from_str(&report.to_json()).unwrap();
+        let part = v["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == "playbook")
+            .unwrap();
+        assert_eq!(part["skills"], serde_json::json!([]));
+    }
+
+    #[test]
     fn floor_over_the_window_refuses() {
         let settings = settings_with_local(plan_local_caps());
         let input = AssemblyInput {
@@ -586,6 +749,8 @@ mod tests {
             tool_families: vec![],
             memory_recall_tokens: 0,
             memory_ids: vec![],
+            playbook_tokens: 0,
+            playbook_names: vec![],
             perception_tokens: 0,
             conversation_tokens: 0,
         };

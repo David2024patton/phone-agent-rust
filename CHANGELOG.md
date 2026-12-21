@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.24.0 (build 32) - 2026-12-21
+- Playbooks arrive. A playbook is a short guide for one
+  app or one kind of job. Ten ship with the app, one each
+  for Settings, Files, Calendar, Photos, Chrome, Gmail,
+  Messages, YouTube, Maps, and WhatsApp. When a chat is
+  about one of those apps, or you are standing in it, its
+  guide loads on its own; the rest of the time only a
+  one-line list rides along, inside a fixed budget, so
+  the list can grow without crowding out your words.
+- You can add your own. Drop a folder holding a SKILL.md
+  file into the playbooks folder on your phone (the new
+  Playbooks screen in Settings shows the address), or
+  import the file from that screen. A playbook you add
+  never just starts working: the screen first shows where
+  it came from, the tools and apps it names, and its
+  size, and it installs only when you approve that exact
+  text. Change one word later and it asks again before it
+  loads. A playbook can never widen your permission
+  rules, grant a standing answer, or lower an app's
+  safety tier, whatever its text says, and one that is
+  too large or written wrong is refused with the reason
+  named, while the rest of the list still loads.
+- The Playbooks screen also carries the master switch,
+  every playbook with its source and state, and a test
+  box: type a job, say which app to pretend you are in,
+  and see exactly which playbook would load.
+
 ## 0.23.0 (build 31) - 2026-12-21
 - Your assistant has a memory now. Facts it saves live in
   an encrypted store on your phone only, each one with

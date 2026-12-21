@@ -85,6 +85,14 @@
 //!   memory switch saves, and the per-run memory tools
 //!   registry `agent_jni` installs beside the other
 //!   family registries in its composite registry.
+//! - `skills_jni` holds the skills (playbooks) `Core` JNI
+//!   exports (Phase 10): the store open, the catalog and
+//!   manifest reads the Playbooks screen renders, the
+//!   install ask and answer over pa-approvals, the remove
+//!   and import commands, the index and playbook block
+//!   prep for a run, and the per-run skills tools registry
+//!   `agent_jni` installs beside the other family
+//!   registries in its composite registry.
 //! - `virtual_display_jni` holds the virtual display
 //!   `Core` JNI export (Phase 8): one thin wire that
 //!   hands a state word, an event word, and the shell's
@@ -117,6 +125,7 @@ mod provider_jni;
 mod router_jni;
 mod saved;
 mod saved_jni;
+mod skills_jni;
 mod sourcehut_jni;
 mod state;
 mod step_mirror;

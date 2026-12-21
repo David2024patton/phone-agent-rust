@@ -33,6 +33,16 @@ public class App extends Application {
             Core.nativeDiag("memory: store open at app start "
                 + "failed: " + t.getClass().getSimpleName());
         }
+        // Open the playbooks catalog (Phase 10) right after
+        // memory, guarded the same way: a catalog failure
+        // never blocks the app starting, playbooks are
+        // simply unavailable then.
+        try {
+            SkillsKey.open(this);
+        } catch (Throwable t) {
+            Core.nativeDiag("skills: open at app start failed: "
+                + t.getClass().getSimpleName());
+        }
         CatalogStore.refreshIfStale(this);
         RunStore.sweepInterrupted(this);
         // Track the activity in front inside this app so the

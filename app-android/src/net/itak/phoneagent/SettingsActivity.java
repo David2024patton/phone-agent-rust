@@ -398,6 +398,11 @@ public class SettingsActivity extends Activity {
             "What the assistant remembers, recalls, and can forget",
             () -> startActivity(new Intent(this,
                 MemoryActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_book,
+            "Playbooks",
+            "Short guides the assistant loads for an app or a job, only with your approval",
+            () -> startActivity(new Intent(this,
+                SkillsActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_mic,
             "Voice & speech",
             "Speech recognition, text-to-speech and voice providers",

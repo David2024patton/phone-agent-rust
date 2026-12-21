@@ -350,6 +350,31 @@ public final class Core {
      *  saved or loaded) and persist the settings; true when
      *  the settings were written. */
     public static native boolean nativeMemorySetEnabled(boolean on);
+    /** Skills (Phase 10, see the Playbooks screen): open
+     *  the skills store at the owner's playbook folder and
+     *  pins file, set the skills module switch, read the
+     *  catalog and one playbook's manifest as JSON, build
+     *  the install approval ask for a waiting playbook and
+     *  take the owner's answer, remove a playbook the owner
+     *  added, import a playbook from its full text, and
+     *  prepare the skills index and playbook block for one
+     *  chat turn. All skills logic lives in Rust
+     *  (pa-skills); the Java side only moves strings across
+     *  this seam. Playbook body text crosses this seam only
+     *  in the prepare answer; it is never logged. */
+    public static native boolean nativeSkillsOpen(String userDir,
+        String pinsPath);
+    public static native boolean nativeSkillsSetEnabled(boolean on);
+    public static native String nativeSkillsCatalogJson();
+    public static native String nativeSkillsManifestJson(String name);
+    public static native String nativeSkillsInstallAskJson(String name,
+        int rung);
+    public static native String nativeSkillsInstallAnswer(String name,
+        String decision);
+    public static native String nativeSkillsRemoveUser(String name);
+    public static native String nativeSkillsImportUser(String text);
+    public static native String nativeSkillsPrepareJson(
+        String foregroundPackage, String query, String brainClass);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

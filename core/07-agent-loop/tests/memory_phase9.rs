@@ -149,6 +149,7 @@ fn settings() -> Settings {
                 skills_index: 150,
                 tool_family: 1200,
                 memory_recall: 250,
+                playbook: 1000,
                 perception: 300,
                 reserve_conversation: 100,
                 reserve_answer: 100,
