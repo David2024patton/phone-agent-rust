@@ -389,6 +389,183 @@ pub struct Settings {
     /// 150 tokens per tool, is 8 * 150 = 1200 tokens. Core:
     /// read by the Phase 5 context assembly in app-core.
     pub github_family_token_estimate: u64,
+    /// GitLab connector: the master switch for the whole
+    /// GitLab connector, with `gitlab_enabled = false` in
+    /// the settings file as its named opt-out. When off, no
+    /// GitLab sign-in or GitLab tool is offered. Core: read
+    /// by the GitLab connector in app-core.
+    pub gitlab_enabled: bool,
+    /// GitLab connector: the client ID of the registered
+    /// GitLab OAuth application. Empty for now: a real ID is
+    /// being registered and lands before publish, and one is
+    /// never invented here. This is public information, not
+    /// a secret: an OAuth client ID is printed in sign-in
+    /// URLs by design. It stays editable because anyone may
+    /// register their own GitLab OAuth app and point the
+    /// connector at it instead. Core: read by the GitLab
+    /// connector in app-core.
+    pub gitlab_client_id: String,
+    /// GitLab connector: the GitLab instance base URL. This
+    /// is the only address setting: the crate builds the API
+    /// base (`{base}/api/v4`) and the OAuth endpoints
+    /// (`{base}/oauth/device/code`, `{base}/oauth/token`)
+    /// from it, so a self-hosted GitLab instance works by
+    /// changing this one value. Core: read by the GitLab
+    /// connector in app-core.
+    pub gitlab_base_url: String,
+    /// GitLab connector: the scope set requested at
+    /// sign-in. Both scopes are read-only at GitLab's side,
+    /// and the connector builds no write tools in any case.
+    /// Core: read by the GitLab connector in app-core.
+    pub gitlab_scopes: Vec<String>,
+    /// GitLab connector: floor on the device flow polling
+    /// interval, in seconds. Polling faster than the server
+    /// allows gets `slow_down`, which grows the interval by
+    /// 5 seconds per reply. Core: read by the GitLab
+    /// connector in app-core.
+    pub gitlab_poll_interval_floor_seconds: u64,
+    /// GitLab connector: how long a device code stays
+    /// valid, in seconds: the 15 minute window the user has
+    /// to enter the code. The server's own `expires_in` in
+    /// the device code reply is what the flow actually runs
+    /// on; this setting is the expected value. Core: read
+    /// by the GitLab connector in app-core.
+    pub gitlab_device_code_lifetime_seconds: u64,
+    /// GitLab connector: HTTP timeout for one GitLab
+    /// request, in milliseconds. Core: read by the GitLab
+    /// connector in app-core.
+    pub gitlab_request_timeout_ms: u64,
+    /// GitLab connector: the context-budget estimate
+    /// charged when the GitLab tool family is loaded, in
+    /// tokens. Arithmetic: eight read tools with schemas,
+    /// at roughly 150 tokens per tool, is 8 * 150 = 1200
+    /// tokens. Core: read by the Phase 5 context assembly
+    /// in app-core.
+    pub gitlab_family_token_estimate: u64,
+    /// Forgejo connector: the master switch for the whole
+    /// Forgejo, Gitea, and Codeberg connector, with
+    /// `forgejo_enabled = false` in the settings file as
+    /// its named opt-out. When off, no Forgejo tools are
+    /// offered and no sign-in is attempted. Core: read by
+    /// the Forgejo connector in app-core.
+    pub forgejo_enabled: bool,
+    /// Forgejo connector: the instance address. Codeberg,
+    /// any Gitea server, and any Forgejo server all work by
+    /// changing only this address. The API root is this
+    /// address plus `/api/v1`. Core: read by the Forgejo
+    /// connector in app-core.
+    pub forgejo_instance_url: String,
+    /// Forgejo connector: the OAuth application id for the
+    /// PKCE sign-in. A user registers an OAuth app on their
+    /// own instance and pastes its id here. Empty means the
+    /// browser sign-in cannot start; the personal token
+    /// door still works. No id is ever invented or shipped
+    /// in the app. Core: read by the Forgejo connector in
+    /// app-core.
+    pub forgejo_client_id: String,
+    /// Forgejo connector: the address the instance sends
+    /// the browser back to after the user approves the
+    /// sign-in. Must match the redirect address on the
+    /// OAuth app registered on the instance. Core: read by
+    /// the Forgejo connector in app-core.
+    pub forgejo_redirect_uri: String,
+    /// Forgejo connector: HTTP timeout for one call to the
+    /// instance, in milliseconds. Core: read by the Forgejo
+    /// connector in app-core.
+    pub forgejo_request_timeout_ms: u64,
+    /// Forgejo connector: the context-budget estimate
+    /// charged when the Forgejo tool family is loaded, in
+    /// tokens. Arithmetic: eight read tools with schemas,
+    /// at roughly 150 tokens per tool, is 8 * 150 = 1200
+    /// tokens. Core: read by the Phase 5 context assembly
+    /// in app-core.
+    pub forgejo_family_token_estimate: u64,
+    /// Bitbucket connector: the master switch for the
+    /// whole Bitbucket connector, with
+    /// `bitbucket_enabled = false` in the settings file as
+    /// its named opt-out. When off, no Bitbucket sign-in or
+    /// Bitbucket tool is offered. Core: read by the
+    /// Bitbucket connector in app-core.
+    pub bitbucket_enabled: bool,
+    /// Bitbucket connector: base URL for Bitbucket API
+    /// requests. Editable so the connector can be pointed
+    /// at another compatible endpoint. Core: read by the
+    /// Bitbucket connector in app-core.
+    pub bitbucket_api_base: String,
+    /// Bitbucket connector: HTTP timeout for one Bitbucket
+    /// request, in milliseconds. Core: read by the
+    /// Bitbucket connector in app-core.
+    pub bitbucket_request_timeout_ms: u64,
+    /// Bitbucket connector: the context-budget estimate
+    /// charged when the Bitbucket tool family is loaded,
+    /// in tokens. Arithmetic: eight read tools with
+    /// schemas, at roughly 150 tokens per tool, is
+    /// 8 * 150 = 1200 tokens. Core: read by the Phase 5
+    /// context assembly in app-core.
+    pub bitbucket_family_token_estimate: u64,
+    /// Azure DevOps connector: the master switch for the
+    /// whole Azure DevOps connector, with
+    /// `azuredevops_enabled = false` in the settings file
+    /// as its named opt-out. When off, its tools are not
+    /// offered. Core: read by the Azure DevOps connector
+    /// in app-core.
+    pub azuredevops_enabled: bool,
+    /// Azure DevOps connector: the Azure DevOps base URL.
+    /// Point it at a self-hosted Azure DevOps Server to
+    /// use that instead. The effective base for every call
+    /// is `{azuredevops_base_url}/{azuredevops_org}`.
+    /// Core: read by the Azure DevOps connector in
+    /// app-core.
+    pub azuredevops_base_url: String,
+    /// Azure DevOps connector: the organization name. The
+    /// user types their own organization name here. Empty
+    /// means no organization yet, and calls will fail
+    /// until it is set. Core: read by the Azure DevOps
+    /// connector in app-core.
+    pub azuredevops_org: String,
+    /// Azure DevOps connector: the API version sent as
+    /// `api-version` on every call. Core: read by the
+    /// Azure DevOps connector in app-core.
+    pub azuredevops_api_version: String,
+    /// Azure DevOps connector: HTTP timeout for one Azure
+    /// DevOps request, in milliseconds. Core: read by the
+    /// Azure DevOps connector in app-core.
+    pub azuredevops_request_timeout_ms: u64,
+    /// Azure DevOps connector: the context-budget
+    /// estimate charged when the Azure DevOps tool family
+    /// is loaded, in tokens. Arithmetic: eight read tools
+    /// with schemas, at roughly 150 tokens per tool, is
+    /// 8 * 150 = 1200 tokens. Core: read by the Phase 5
+    /// context assembly in app-core.
+    pub azuredevops_family_token_estimate: u64,
+    /// SourceHut connector: the master switch for the
+    /// whole SourceHut connector, with
+    /// `sourcehut_enabled = false` in the settings file as
+    /// its named opt-out. When off, the SourceHut tools
+    /// are not offered. Core: read by the SourceHut
+    /// connector in app-core.
+    pub sourcehut_enabled: bool,
+    /// SourceHut connector: the GraphQL address of the
+    /// SourceHut meta service. The identity and health
+    /// query runs here. Core: read by the SourceHut
+    /// connector in app-core.
+    pub sourcehut_meta_url: String,
+    /// SourceHut connector: the GraphQL address of the
+    /// SourceHut git service. The repository list query
+    /// runs here. Core: read by the SourceHut connector in
+    /// app-core.
+    pub sourcehut_git_url: String,
+    /// SourceHut connector: HTTP timeout for one SourceHut
+    /// call, in milliseconds. Core: read by the SourceHut
+    /// connector in app-core.
+    pub sourcehut_request_timeout_ms: u64,
+    /// SourceHut connector: the context-budget estimate
+    /// charged when the SourceHut tool family is loaded,
+    /// in tokens. This family has two read tools, so its
+    /// estimate is smaller than the eight-tool families.
+    /// Core: read by the Phase 5 context assembly in
+    /// app-core.
+    pub sourcehut_family_token_estimate: u64,
 }
 
 impl Settings {
@@ -556,6 +733,35 @@ impl Default for Settings {
             github_device_code_lifetime_seconds: 900,
             github_request_timeout_ms: 20_000,
             github_family_token_estimate: 1200,
+            gitlab_enabled: true,
+            gitlab_client_id: "".to_owned(),
+            gitlab_base_url: "https://gitlab.com".to_owned(),
+            gitlab_scopes: vec!["read_api".to_owned(), "read_user".to_owned()],
+            gitlab_poll_interval_floor_seconds: 5,
+            gitlab_device_code_lifetime_seconds: 900,
+            gitlab_request_timeout_ms: 20_000,
+            gitlab_family_token_estimate: 1200,
+            forgejo_enabled: true,
+            forgejo_instance_url: "https://codeberg.org".to_owned(),
+            forgejo_client_id: "".to_owned(),
+            forgejo_redirect_uri: "alphaaide://oauth".to_owned(),
+            forgejo_request_timeout_ms: 20_000,
+            forgejo_family_token_estimate: 1200,
+            bitbucket_enabled: true,
+            bitbucket_api_base: "https://api.bitbucket.org/2.0".to_owned(),
+            bitbucket_request_timeout_ms: 20_000,
+            bitbucket_family_token_estimate: 1200,
+            azuredevops_enabled: true,
+            azuredevops_base_url: "https://dev.azure.com".to_owned(),
+            azuredevops_org: "".to_owned(),
+            azuredevops_api_version: "7.1".to_owned(),
+            azuredevops_request_timeout_ms: 20_000,
+            azuredevops_family_token_estimate: 1200,
+            sourcehut_enabled: true,
+            sourcehut_meta_url: "https://meta.sr.ht/query".to_owned(),
+            sourcehut_git_url: "https://git.sr.ht/query".to_owned(),
+            sourcehut_request_timeout_ms: 20_000,
+            sourcehut_family_token_estimate: 300,
         }
     }
 }
@@ -802,6 +1008,77 @@ mod tests {
         assert_eq!(s.github_family_token_estimate, 1200);
     }
 
+    #[test]
+    fn gitlab_defaults_match_spec() {
+        let s = Settings::default();
+        // The connector ships on; the named opt-out is
+        // gitlab_enabled = false in the settings file.
+        assert!(s.gitlab_enabled);
+        // No client ID ships yet: a real ID is being
+        // registered and lands before publish, and one is
+        // never invented here.
+        assert_eq!(s.gitlab_client_id, "");
+        assert_eq!(s.gitlab_base_url, "https://gitlab.com");
+        assert_eq!(
+            s.gitlab_scopes,
+            vec!["read_api".to_owned(), "read_user".to_owned()]
+        );
+        assert_eq!(s.gitlab_poll_interval_floor_seconds, 5);
+        assert_eq!(s.gitlab_device_code_lifetime_seconds, 900);
+        assert_eq!(s.gitlab_request_timeout_ms, 20_000);
+        // Eight read tools at roughly 150 tokens per tool.
+        assert_eq!(s.gitlab_family_token_estimate, 1200);
+    }
+
+    #[test]
+    fn forgejo_defaults_match_spec() {
+        let s = Settings::default();
+        assert!(s.forgejo_enabled);
+        assert_eq!(s.forgejo_instance_url, "https://codeberg.org");
+        // No OAuth app id ships: a user registers an OAuth
+        // app on their own instance and pastes its id in.
+        assert_eq!(s.forgejo_client_id, "");
+        assert_eq!(s.forgejo_redirect_uri, "alphaaide://oauth");
+        assert_eq!(s.forgejo_request_timeout_ms, 20_000);
+        // Eight read tools at roughly 150 tokens per tool.
+        assert_eq!(s.forgejo_family_token_estimate, 1200);
+    }
+
+    #[test]
+    fn bitbucket_defaults_match_spec() {
+        let s = Settings::default();
+        assert!(s.bitbucket_enabled);
+        assert_eq!(s.bitbucket_api_base, "https://api.bitbucket.org/2.0");
+        assert_eq!(s.bitbucket_request_timeout_ms, 20_000);
+        // Eight read tools at roughly 150 tokens per tool.
+        assert_eq!(s.bitbucket_family_token_estimate, 1200);
+    }
+
+    #[test]
+    fn azuredevops_defaults_match_spec() {
+        let s = Settings::default();
+        assert!(s.azuredevops_enabled);
+        assert_eq!(s.azuredevops_base_url, "https://dev.azure.com");
+        // No organization ships: the user types their own
+        // organization name in Settings.
+        assert_eq!(s.azuredevops_org, "");
+        assert_eq!(s.azuredevops_api_version, "7.1");
+        assert_eq!(s.azuredevops_request_timeout_ms, 20_000);
+        // Eight read tools at roughly 150 tokens per tool.
+        assert_eq!(s.azuredevops_family_token_estimate, 1200);
+    }
+
+    #[test]
+    fn sourcehut_defaults_match_spec() {
+        let s = Settings::default();
+        assert!(s.sourcehut_enabled);
+        assert_eq!(s.sourcehut_meta_url, "https://meta.sr.ht/query");
+        assert_eq!(s.sourcehut_git_url, "https://git.sr.ht/query");
+        assert_eq!(s.sourcehut_request_timeout_ms, 20_000);
+        // Two read tools, so a smaller estimate than the
+        // eight-tool families.
+        assert_eq!(s.sourcehut_family_token_estimate, 300);
+    }
     #[test]
     fn router_defaults_match_phase2_spec() {
         let s = Settings::default();

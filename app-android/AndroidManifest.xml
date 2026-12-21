@@ -66,6 +66,37 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".GitlabActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ForgejoActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".BitbucketActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".AzureActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SourcehutActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".OauthCallbackActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="alphaaide" android:host="oauth" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name=".GuideActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

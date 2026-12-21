@@ -92,6 +92,45 @@ public class AgentRunner {
     private String githubToolsCache = null;
     private boolean githubToolsTried = false;
 
+    /** One forge family's run state, the GitHub pattern
+     *  generalized: an active flag set from the last user
+     *  message's keywords, a tools JSON cache fetched once,
+     *  the family name used for the begin JSON keys, and the
+     *  config key carrying its token estimate. */
+    static final class FamilyState {
+        final String name;
+        final String estimateKey;
+        volatile boolean active = false;
+        String cache = null;
+        boolean tried = false;
+
+        FamilyState(String name, String estimateKey) {
+            this.name = name;
+            this.estimateKey = estimateKey;
+        }
+
+        void reset() {
+            cache = null;
+            tried = false;
+        }
+    }
+
+    final FamilyState gitlabFam = new FamilyState("gitlab",
+        "gitlab_family_token_estimate");
+    final FamilyState forgejoFam = new FamilyState("forgejo",
+        "forgejo_family_token_estimate");
+    final FamilyState bitbucketFam = new FamilyState("bitbucket",
+        "bitbucket_family_token_estimate");
+    final FamilyState azureFam = new FamilyState("azure",
+        "azuredevops_family_token_estimate");
+    final FamilyState sourcehutFam = new FamilyState("sourcehut",
+        "sourcehut_family_token_estimate");
+
+    private FamilyState[] forgeFamilies() {
+        return new FamilyState[]{gitlabFam, forgejoFam,
+            bitbucketFam, azureFam, sourcehutFam};
+    }
+
     volatile boolean active = false;
     volatile boolean ended = false;
     volatile String state = STATE_RUNNING;
@@ -271,10 +310,22 @@ public class AgentRunner {
                 + (eff == null ? "No model" : eff.title);
             o.put("environment", env);
             o.put("skills_index", "");
-            githubActive = lastUserText != null
-                && lastUserText.toLowerCase(Locale.US).contains("github");
+            String lower = lastUserText == null ? ""
+                : lastUserText.toLowerCase(Locale.US);
+            githubActive = lower.contains("github");
             githubToolsCache = null;
             githubToolsTried = false;
+            gitlabFam.active = lower.contains("gitlab");
+            forgejoFam.active = lower.contains("forgejo")
+                || lower.contains("gitea")
+                || lower.contains("codeberg");
+            bitbucketFam.active = lower.contains("bitbucket");
+            azureFam.active = lower.contains("azure devops")
+                || lower.contains("azure");
+            sourcehutFam.active = lower.contains("sourcehut")
+                || lower.contains("sr.ht");
+            for (FamilyState st : forgeFamilies()) st.reset();
+            JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
                 // The token rides the begin JSON to the core
@@ -284,7 +335,6 @@ public class AgentRunner {
                 if (ghToken != null && !ghToken.isEmpty()) {
                     o.put("github_token", ghToken);
                 }
-                JSONArray families = new JSONArray();
                 JSONObject fam = new JSONObject();
                 fam.put("name", "github");
                 long estimate = githubFamilyEstimate();
@@ -300,10 +350,36 @@ public class AgentRunner {
                         + "charging 0");
                 }
                 families.put(fam);
-                o.put("tool_families", families);
-            } else {
-                o.put("tool_families", new JSONArray());
             }
+            // The other forge families follow the GitHub
+            // pattern exactly: tools flag, token from KeyVault
+            // when one is stored (a family with no credential
+            // still installs with no token, so its tools
+            // answer the not-connected text), the plain extra
+            // value the family needs, and a fam entry charged
+            // from its config estimate.
+            addFamily(o, families, gitlabFam,
+                GitlabActivity.TOKEN_RECORD, "gitlab_token",
+                "gitlab_base", GitlabActivity.savedBase(ctx));
+            addFamily(o, families, forgejoFam,
+                ForgejoActivity.TOKEN_RECORD, "forgejo_token",
+                "forgejo_instance", ForgejoActivity.savedInstance(ctx));
+            addFamily(o, families, bitbucketFam,
+                BitbucketActivity.TOKEN_RECORD, "bitbucket_token",
+                "bitbucket_email", ctx.getSharedPreferences(
+                    BitbucketActivity.PREFS_FILE,
+                    android.content.Context.MODE_PRIVATE)
+                    .getString(BitbucketActivity.PREF_EMAIL, ""));
+            addFamily(o, families, azureFam,
+                AzureActivity.TOKEN_RECORD, "azure_token",
+                "azure_org", ctx.getSharedPreferences(
+                    AzureActivity.PREFS_FILE,
+                    android.content.Context.MODE_PRIVATE)
+                    .getString(AzureActivity.PREF_ORG, ""));
+            addFamily(o, families, sourcehutFam,
+                SourcehutActivity.TOKEN_RECORD, "sourcehut_token",
+                null, null);
+            o.put("tool_families", families);
             o.put("memory_recall_tokens", 0);
             o.put("perception_tokens", 0);
             o.put("brain_class", brainClassFor(eff));
@@ -319,17 +395,59 @@ public class AgentRunner {
     /** The GitHub family token estimate from the agent config
      *  JSON, or -1 when the config carries no such value. */
     private long githubFamilyEstimate() {
+        return familyEstimate("github_family_token_estimate");
+    }
+
+    /** One family's token estimate from the agent config
+     *  JSON under the given key, or -1 when the config
+     *  carries no such value. */
+    private long familyEstimate(String key) {
         try {
             String json = Core.nativeAgentConfigJson();
             if (json == null || json.isEmpty()) return -1;
             JSONObject cfg = new JSONObject(json);
-            if (!cfg.has("github_family_token_estimate")) return -1;
-            return cfg.optLong("github_family_token_estimate", -1);
+            if (!cfg.has(key)) return -1;
+            return cfg.optLong(key, -1);
         } catch (Throwable t) {
-            Core.nativeDiag("agent run: github family estimate read "
+            Core.nativeDiag("agent run: " + key + " read "
                 + "failed: " + t.getClass().getSimpleName());
             return -1;
         }
+    }
+
+    /** Adds one active forge family to the begin JSON, the
+     *  GitHub pattern: the tools flag under
+     *  "<family>_tools", the token under "<family>_token"
+     *  when one is stored in KeyVault, the plain extra value
+     *  under its key when the family has one, and the fam
+     *  entry charged from the family's config estimate
+     *  (charged 0 with a diagnostic when the estimate is
+     *  missing, never an invented number). */
+    private void addFamily(JSONObject o, JSONArray families,
+                           FamilyState st, String tokenRecord,
+                           String tokenKey, String extraKey,
+                           String extraValue) throws Exception {
+        if (!st.active) return;
+        o.put(st.name + "_tools", true);
+        String token = KeyVault.get(ctx, tokenRecord);
+        if (token != null && !token.isEmpty()) {
+            o.put(tokenKey, token);
+        }
+        if (extraKey != null) {
+            o.put(extraKey, extraValue == null ? "" : extraValue);
+        }
+        JSONObject fam = new JSONObject();
+        fam.put("name", st.name);
+        long estimate = familyEstimate(st.estimateKey);
+        if (estimate >= 0) {
+            fam.put("tokens", estimate);
+        } else {
+            fam.put("tokens", 0);
+            Core.nativeDiag("agent run: " + st.name + " family "
+                + "estimate missing from the agent config, "
+                + "charging 0");
+        }
+        families.put(fam);
     }
 
     /**
@@ -356,6 +474,88 @@ public class AgentRunner {
                 + t.getClass().getSimpleName());
         }
         return githubToolsCache;
+    }
+
+    /** The raw tool definitions JSON for one forge family,
+     *  from its matching native call. */
+    private String fetchToolsJson(String family) {
+        if ("gitlab".equals(family)) return Core.nativeGitlabToolsJson();
+        if ("forgejo".equals(family)) return Core.nativeForgejoToolsJson();
+        if ("bitbucket".equals(family)) {
+            return Core.nativeBitbucketToolsJson();
+        }
+        if ("azure".equals(family)) return Core.nativeAzureToolsJson();
+        if ("sourcehut".equals(family)) {
+            return Core.nativeSourcehutToolsJson();
+        }
+        return null;
+    }
+
+    /** One forge family's tool definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active in this run or the core
+     *  returns nothing usable. The githubToolsJson pattern,
+     *  generalized. */
+    String forgeToolsJson(FamilyState st) {
+        if (st == null || !st.active) return null;
+        if (st.tried) return st.cache;
+        st.tried = true;
+        try {
+            String json = fetchToolsJson(st.name);
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                st.cache = json;
+            } else {
+                Core.nativeDiag("agent run: " + st.name
+                    + " tools JSON empty, offering no "
+                    + st.name + " tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: " + st.name
+                + " tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return st.cache;
+    }
+
+    String gitlabToolsJson() { return forgeToolsJson(gitlabFam); }
+    String forgejoToolsJson() { return forgeToolsJson(forgejoFam); }
+    String bitbucketToolsJson() { return forgeToolsJson(bitbucketFam); }
+    String azureToolsJson() { return forgeToolsJson(azureFam); }
+    String sourcehutToolsJson() { return forgeToolsJson(sourcehutFam); }
+
+    /** Every active family's tool definitions as one JSON
+     *  array string (the GitHub family included when it is
+     *  active), or null when no family is active or none
+     *  returned tools. This is the combined offer a driver
+     *  step can hand the model; the per-family methods above
+     *  stay for family-by-family use. */
+    String activeToolsJson() {
+        try {
+            JSONArray all = new JSONArray();
+            if (githubActive) {
+                mergeTools(all, githubToolsJson());
+            }
+            for (FamilyState st : forgeFamilies()) {
+                mergeTools(all, forgeToolsJson(st));
+            }
+            return all.length() == 0 ? null : all.toString();
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: combined tools build "
+                + "failed: " + t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private void mergeTools(JSONArray all, String toolsJson) {
+        if (toolsJson == null || toolsJson.trim().isEmpty()) return;
+        try {
+            JSONArray arr = new JSONArray(toolsJson);
+            for (int i = 0; i < arr.length(); i++) all.put(arr.get(i));
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: tools JSON did not parse "
+                + "for merging");
+        }
     }
 
     /** "local" for a local entry, "free" for a remote entry on a

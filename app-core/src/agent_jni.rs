@@ -25,10 +25,15 @@ use std::sync::{Mutex, OnceLock};
 use jni::objects::{JClass, JString};
 use jni::sys::jlong;
 use jni::JNIEnv;
-use pa_agent_loop::AgentSession;
+use pa_agent_loop::{AgentSession, EmptyRegistry, ToolOutcome, ToolRegistry};
 
+use crate::azuredevops_jni::AzureToolRegistry;
+use crate::bitbucket_jni::BitbucketToolRegistry;
+use crate::forgejo_jni::ForgejoToolRegistry;
 use crate::github_jni::GithubToolRegistry;
+use crate::gitlab_jni::GitlabToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
+use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
 
 /// Live agent sessions by handle.
@@ -37,6 +42,94 @@ static SESSIONS: OnceLock<Mutex<HashMap<jlong, AgentSession>>> = OnceLock::new()
 /// Next agent handle to hand out. Handles start at 1 so 0
 /// can mean "no session" on the Java side.
 static NEXT_AGENT_ID: AtomicI64 = AtomicI64::new(1);
+
+/// The composite tool registry installed on an agent run
+/// that asked for one or more forge tool families. Each
+/// family registry is present only when its begin flag
+/// was set and its connector is switched on in settings.
+/// A call is routed to the installed family whose
+/// `is_<forge>_tool` check matches its name (GitHub
+/// included, with its existing behavior), and every
+/// other name falls to the empty registry's answer. A
+/// name that belongs to a family that was not installed
+/// also falls to the empty registry, exactly as it did
+/// before that family existed.
+///
+/// Tokens live only in the family registries' memory for
+/// the life of the run. They are never logged, never put
+/// in an action JSON or a trail line, and dropped with
+/// the registry when the session ends.
+struct MultiRegistry {
+    github: Option<GithubToolRegistry>,
+    gitlab: Option<GitlabToolRegistry>,
+    forgejo: Option<ForgejoToolRegistry>,
+    bitbucket: Option<BitbucketToolRegistry>,
+    azure: Option<AzureToolRegistry>,
+    sourcehut: Option<SourcehutToolRegistry>,
+}
+
+impl MultiRegistry {
+    /// True when at least one family registry is
+    /// installed, so the composite is worth installing on
+    /// the session at all.
+    fn any_installed(&self) -> bool {
+        self.github.is_some()
+            || self.gitlab.is_some()
+            || self.forgejo.is_some()
+            || self.bitbucket.is_some()
+            || self.azure.is_some()
+            || self.sourcehut.is_some()
+    }
+}
+
+impl ToolRegistry for MultiRegistry {
+    fn lookup(&self, name: &str, arguments: &serde_json::Value) -> ToolOutcome {
+        if pa_connector_github::is_github_tool(name) {
+            if let Some(registry) = &self.github {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_connector_gitlab::is_gitlab_tool(name) {
+            if let Some(registry) = &self.gitlab {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_connector_forgejo::is_forgejo_tool(name) {
+            if let Some(registry) = &self.forgejo {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_connector_bitbucket::is_bitbucket_tool(name) {
+            if let Some(registry) = &self.bitbucket {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_connector_azuredevops::is_azure_tool(name) {
+            if let Some(registry) = &self.azure {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_connector_sourcehut::is_sourcehut_tool(name) {
+            if let Some(registry) = &self.sourcehut {
+                return registry.lookup(name, arguments);
+            }
+        }
+        EmptyRegistry.lookup(name, arguments)
+    }
+}
+
+/// Read a bool flag out of the begin JSON. Absent or not
+/// a bool counts as false.
+fn begin_flag(begin_value: &serde_json::Value, key: &str) -> bool {
+    begin_value
+        .get(key)
+        .and_then(|flag| flag.as_bool())
+        .unwrap_or(false)
+}
+
+/// Read a string value out of the begin JSON. Absent or
+/// not a string counts as not carried.
+fn begin_string(begin_value: &serde_json::Value, key: &str) -> Option<String> {
+    begin_value
+        .get(key)
+        .and_then(|value| value.as_str())
+        .map(str::to_owned)
+}
 
 /// The fail action handed back when a call names a handle
 /// whose session is gone (ended, or never begun).
@@ -95,18 +188,27 @@ fn next_action(handle: jlong, input: &str, call: fn(&mut AgentSession, &str) -> 
 /// action JSON object. If that action JSON does not parse,
 /// it is handed back raw, the router begin pattern.
 ///
-/// The begin JSON may also carry `"github_tools"` (bool)
-/// and `"github_token"` (string, may be absent). When
-/// `github_tools` is true and the GitHub connector is
-/// switched on in settings, a composite registry is
-/// installed on the session before the first action is
-/// handed back: GitHub tool names run through
-/// pa-connector-github, and every other name falls
-/// through to the empty registry's answer. The token
-/// lives only in that registry's memory for the run; it
-/// is never logged and never put in an action JSON or a
-/// trail line. When `github_tools` is absent or false,
-/// behavior is exactly as before.
+/// The begin JSON may also carry one flag and credential
+/// set per forge tool family: `"github_tools"` (bool) and
+/// `"github_token"`, `"gitlab_tools"`, `"gitlab_token"`,
+/// and `"gitlab_base"`, `"forgejo_tools"`,
+/// `"forgejo_token"`, and `"forgejo_instance"`,
+/// `"bitbucket_tools"`, `"bitbucket_token"`, and
+/// `"bitbucket_email"`, `"azure_tools"`, `"azure_token"`,
+/// and `"azure_org"`, and `"sourcehut_tools"` and
+/// `"sourcehut_token"` (strings, may be absent). When a
+/// family's flag is true and that connector is switched
+/// on in settings, its registry is installed on the
+/// session, inside one composite registry, before the
+/// first action is handed back: that family's tool names
+/// run through its connector crate, and every other name
+/// falls through to the empty registry's answer. Each
+/// family installs only when its own flag is set and its
+/// own `*_enabled` setting is on. The tokens live only in
+/// the registries' memory for the run; they are never
+/// logged and never put in an action JSON or a trail
+/// line. When no family flag is set, behavior is exactly
+/// as before.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     mut env: JNIEnv<'local>,
@@ -117,22 +219,93 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let settings = state::settings_or_default();
     let begin_value: serde_json::Value =
         serde_json::from_str(&begin_text).unwrap_or(serde_json::Value::Null);
-    let github_tools = begin_value
-        .get("github_tools")
-        .and_then(|flag| flag.as_bool())
-        .unwrap_or(false);
-    let github_token = begin_value
-        .get("github_token")
-        .and_then(|token| token.as_str())
-        .map(str::to_owned);
+    let github_tools = begin_flag(&begin_value, "github_tools");
+    let gitlab_tools = begin_flag(&begin_value, "gitlab_tools");
+    let forgejo_tools = begin_flag(&begin_value, "forgejo_tools");
+    let bitbucket_tools = begin_flag(&begin_value, "bitbucket_tools");
+    let azure_tools = begin_flag(&begin_value, "azure_tools");
+    let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let (mut session, action_json) = AgentSession::begin(&begin_text, &settings);
+    let mut registry = MultiRegistry {
+        github: None,
+        gitlab: None,
+        forgejo: None,
+        bitbucket: None,
+        azure: None,
+        sourcehut: None,
+    };
     if github_tools && settings.github_enabled {
-        session.set_registry(Box::new(GithubToolRegistry::new(&settings, github_token)));
+        registry.github = Some(GithubToolRegistry::new(
+            &settings,
+            begin_string(&begin_value, "github_token"),
+        ));
         state::diag_log("agent: github tool family installed for this run");
     } else if github_tools {
         state::diag_log(
             "agent: github tools were asked for but github_enabled is false, so no github registry was installed",
         );
+    }
+    if gitlab_tools && settings.gitlab_enabled {
+        registry.gitlab = Some(GitlabToolRegistry::new(
+            &settings,
+            begin_string(&begin_value, "gitlab_token"),
+            begin_string(&begin_value, "gitlab_base"),
+        ));
+        state::diag_log("agent: gitlab tool family installed for this run");
+    } else if gitlab_tools {
+        state::diag_log(
+            "agent: gitlab tools were asked for but gitlab_enabled is false, so no gitlab registry was installed",
+        );
+    }
+    if forgejo_tools && settings.forgejo_enabled {
+        registry.forgejo = Some(ForgejoToolRegistry::new(
+            &settings,
+            begin_string(&begin_value, "forgejo_token"),
+            begin_string(&begin_value, "forgejo_instance"),
+        ));
+        state::diag_log("agent: forgejo tool family installed for this run");
+    } else if forgejo_tools {
+        state::diag_log(
+            "agent: forgejo tools were asked for but forgejo_enabled is false, so no forgejo registry was installed",
+        );
+    }
+    if bitbucket_tools && settings.bitbucket_enabled {
+        registry.bitbucket = Some(BitbucketToolRegistry::new(
+            &settings,
+            begin_string(&begin_value, "bitbucket_email"),
+            begin_string(&begin_value, "bitbucket_token"),
+        ));
+        state::diag_log("agent: bitbucket tool family installed for this run");
+    } else if bitbucket_tools {
+        state::diag_log(
+            "agent: bitbucket tools were asked for but bitbucket_enabled is false, so no bitbucket registry was installed",
+        );
+    }
+    if azure_tools && settings.azuredevops_enabled {
+        registry.azure = Some(AzureToolRegistry::new(
+            &settings,
+            begin_string(&begin_value, "azure_token"),
+            begin_string(&begin_value, "azure_org"),
+        ));
+        state::diag_log("agent: azure tool family installed for this run");
+    } else if azure_tools {
+        state::diag_log(
+            "agent: azure tools were asked for but azuredevops_enabled is false, so no azure registry was installed",
+        );
+    }
+    if sourcehut_tools && settings.sourcehut_enabled {
+        registry.sourcehut = Some(SourcehutToolRegistry::new(
+            &settings,
+            begin_string(&begin_value, "sourcehut_token"),
+        ));
+        state::diag_log("agent: sourcehut tool family installed for this run");
+    } else if sourcehut_tools {
+        state::diag_log(
+            "agent: sourcehut tools were asked for but sourcehut_enabled is false, so no sourcehut registry was installed",
+        );
+    }
+    if registry.any_installed() {
+        session.set_registry(Box::new(registry));
     }
     let id = NEXT_AGENT_ID.fetch_add(1, Ordering::Relaxed);
     sessions().insert(id, session);
@@ -235,6 +408,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "compaction_summary_max_tokens": settings.compaction_summary_max_tokens,
         "compaction_keep_recent_messages": settings.compaction_keep_recent_messages,
         "github_family_token_estimate": settings.github_family_token_estimate,
+        "gitlab_family_token_estimate": settings.gitlab_family_token_estimate,
+        "forgejo_family_token_estimate": settings.forgejo_family_token_estimate,
+        "bitbucket_family_token_estimate": settings.bitbucket_family_token_estimate,
+        "azuredevops_family_token_estimate": settings.azuredevops_family_token_estimate,
+        "sourcehut_family_token_estimate": settings.sourcehut_family_token_estimate,
     })
     .to_string();
     string_to_jstring(&mut env, &json)

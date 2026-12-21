@@ -278,10 +278,13 @@ final class AgentDriver {
         int maxTokens = action.has("max_tokens")
             ? action.optInt("max_tokens", Core.nativeMaxTokens())
             : Core.nativeMaxTokens();
-        // GitHub tool definitions ride model steps only when
-        // this run's user message mentioned GitHub; compaction
-        // steps and reroutes carry none.
-        String toolsJson = r.githubActive ? r.githubToolsJson() : null;
+        // Forge tool definitions ride model steps only when
+        // this run's user message mentioned a forge (GitHub,
+        // GitLab, Forgejo, Bitbucket, Azure, SourceHut);
+        // activeToolsJson merges every active family, and is
+        // null when none is active. Compaction steps and
+        // reroutes carry none.
+        String toolsJson = r.activeToolsJson();
         StepOut out = runStep(msgs == null ? "[]" : msgs.toString(),
             maxTokens, toolsJson);
         if (isStopSettled()) {

@@ -411,6 +411,36 @@ public class SettingsActivity extends Activity {
                 + "locked until approvals.",
             () -> startActivity(new Intent(this,
                 GithubActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_branch,
+            "GitLab",
+            "Device sign-in and read tools. Works with "
+                + "gitlab.com or your own instance.",
+            () -> startActivity(new Intent(this,
+                GitlabActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_code,
+            "Forgejo",
+            "Forgejo, Gitea and Codeberg. Browser or token "
+                + "sign-in, read tools only.",
+            () -> startActivity(new Intent(this,
+                ForgejoActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_layers,
+            "Bitbucket",
+            "API token sign-in and read tools. No OAuth "
+                + "secret ships in this app.",
+            () -> startActivity(new Intent(this,
+                BitbucketActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_globe,
+            "Azure DevOps",
+            "Personal access token sign-in. Reads repos and "
+                + "work items.",
+            () -> startActivity(new Intent(this,
+                AzureActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_branch,
+            "SourceHut",
+            "Token sign-in. Reads your profile and git "
+                + "repositories only.",
+            () -> startActivity(new Intent(this,
+                SourcehutActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_plane,
             "Telegram",
             "Continue chats and edit projects from your paired bot",

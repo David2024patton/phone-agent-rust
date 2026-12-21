@@ -160,6 +160,58 @@ public final class Core {
     public static native String nativeGithubPoll(String deviceCode);
     public static native String nativeGithubHealth(String token);
     public static native String nativeGithubToolsJson();
+    /** GitLab connector (see GitlabActivity and
+     *  GitlabSignInSheet): Device Flow sign-in against the
+     *  base address in the shell preference (gitlab.com or a
+     *  self-hosted instance), a health check for a stored
+     *  token, and the read tool definitions. Reply JSON
+     *  mirrors the GitHub shapes; the request-code reply can
+     *  carry "no_client_id":true when this build has no
+     *  GitLab app ID yet. All GitLab HTTP and OAuth logic
+     *  lives in Rust; tokens cross this seam only into
+     *  KeyVault or into the agent begin JSON. */
+    public static native String nativeGitlabRequestCode(String baseUrl);
+    public static native String nativeGitlabPoll(String deviceCode,
+        String baseUrl);
+    public static native String nativeGitlabHealth(String token,
+        String baseUrl);
+    public static native String nativeGitlabToolsJson();
+    /** Forgejo connector (see ForgejoActivity): PKCE
+     *  challenge building, code exchange and refresh for the
+     *  browser sign-in door, a health check for a stored
+     *  token (either door), and the read tool definitions
+     *  for the Forgejo, Gitea, and Codeberg family. All HTTP
+     *  and OAuth logic lives in Rust; tokens cross this
+     *  seam only into KeyVault or into the agent begin
+     *  JSON. */
+    public static native String nativeForgejoChallenge(String verifier);
+    public static native String nativeForgejoExchange(String instanceUrl,
+        String code, String verifier, String clientId);
+    public static native String nativeForgejoRefresh(String instanceUrl,
+        String refreshToken, String clientId);
+    public static native String nativeForgejoHealth(String token,
+        String instanceUrl);
+    public static native String nativeForgejoToolsJson();
+    /** Bitbucket connector (see BitbucketActivity): a
+     *  health check for an Atlassian API token plus the
+     *  account email, and the read tool definitions. There
+     *  is no OAuth door: Bitbucket's flow needs a consumer
+     *  secret, which this app does not hold. */
+    public static native String nativeBitbucketHealth(String email,
+        String token);
+    public static native String nativeBitbucketToolsJson();
+    /** Azure DevOps connector (see AzureActivity): a health
+     *  check for a personal access token plus the
+     *  organization name, and the read tool definitions. */
+    public static native String nativeAzureHealth(String token,
+        String org);
+    public static native String nativeAzureToolsJson();
+    /** SourceHut connector (see SourcehutActivity): a
+     *  health check for a personal access token, and the
+     *  read tool definitions (profile and git repositories
+     *  only). */
+    public static native String nativeSourcehutHealth(String token);
+    public static native String nativeSourcehutToolsJson();
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

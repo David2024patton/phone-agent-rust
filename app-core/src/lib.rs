@@ -34,17 +34,27 @@
 //!   logic and built-in data live in pa-pals.
 //! - `github_jni` holds the GitHub connector `Core` JNI
 //!   exports, the ureq `Http` transport the connector runs
-//!   over, and the composite tool registry that routes
-//!   GitHub tool names to pa-connector-github during an
-//!   agent run.
+//!   over, and the tool registry that routes GitHub tool
+//!   names to pa-connector-github during an agent run.
+//! - `gitlab_jni`, `forgejo_jni`, `bitbucket_jni`,
+//!   `azuredevops_jni`, and `sourcehut_jni` hold the same
+//!   shape for the five later forge connectors: their
+//!   `Core` JNI exports, their ureq `Http` transports, and
+//!   their per-family tool registries. `agent_jni` routes
+//!   between all six registries with one composite
+//!   registry.
 
 mod agent_jni;
+mod azuredevops_jni;
+mod bitbucket_jni;
 mod bridge_jni;
 mod catalog_jni;
 mod chooser;
 mod core_jni;
 mod download_jni;
+mod forgejo_jni;
 mod github_jni;
+mod gitlab_jni;
 mod json_help;
 mod pals_jni;
 mod poster;
@@ -52,6 +62,7 @@ mod provider_jni;
 mod router_jni;
 mod saved;
 mod saved_jni;
+mod sourcehut_jni;
 mod state;
 mod step_mirror;
 mod threads;

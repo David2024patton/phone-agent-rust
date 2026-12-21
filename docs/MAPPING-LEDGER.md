@@ -37,11 +37,11 @@ Status words, used exactly as the task defines them:
 
 Counts, counted from the rows in this file:
 
-- Features (Part 1): 206 total. 33 PRESENT, 33 SLOT, 127 NOT-YET,
+- Features (Part 1): 211 total. 38 PRESENT, 33 SLOT, 127 NOT-YET,
   13 PARTIAL, 0 UNCLASSIFIED. (Recounted from the rows after the
-  0.16.0 update below.)
-- Modules and crates (Part 2): 75 rows across the two breakdowns.
-  26 mapped to a structure that exists today (real or stub crate,
+  0.17.0 update below.)
+- Modules and crates (Part 2): 81 rows across the two breakdowns.
+  32 mapped to a structure that exists today (real or stub crate,
   or a Java package), 49 NOT-YET. The two breakdowns overlap in
   job, so the combined count double counts some jobs; see the
   counted totals at the end of Part 2.
@@ -58,6 +58,10 @@ Counts, counted from the rows in this file:
   and creating a pull request is a write that stays locked
   until the approvals stage. Every other named tool still gets
   the plain no-tools result, fed back honestly.
+  Beside their 107, 0.17.0 registers 34 forge read tools of
+  our own (Part 3's forge section: GitLab, Forgejo, Bitbucket,
+  Azure DevOps, SourceHut), all PRESENT, so the agent registry
+  now carries 35 PRESENT named tools in total.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
@@ -120,6 +124,20 @@ through the eight shipped read tools named in the tools
 count above. Write tools (Phase 11 step 4) stay NOT-YET
 behind the approvals stage. The full record is
 docs/DRIFT-0.16.0.md.
+
+Update, 0.17.0 (2026-12-20): the forge family landed, at
+David's direct order ("Ok add a way to connect to all of
+them"), executing HARNESS-PLAN Phase 12 for the GitHub
+alternatives list he shared. Five sign-in rows in 1.7 are
+PRESENT (GitLab, Forgejo, Bitbucket, Azure DevOps,
+SourceHut), each with its one-page case in
+docs/connectors/; the five connector crates and the
+ui/forges/ row in Part 2 are MAPPED; Part 3 gains the 34
+forge read tools as PRESENT under our own names. Radicle
+is the named exception, not built, with its reason in
+docs/connectors/radicle.md: it has no accounts and no
+sign-in, so there is nothing for a connect button to
+connect to. The full record is docs/DRIFT-0.17.0.md.
 
 One naming warning that runs through the whole ledger: the slot
 labels inside the app (SlotActivity screens, settings rows) were
@@ -274,13 +292,18 @@ Subtotal: 10 rows. 0 PRESENT, 2 SLOT, 8 NOT-YET.
 | Feature | Status | Where / slot / owning phase |
 |---|---|---|
 | GitHub sign in | PRESENT | Real in 0.16.0: GithubActivity (connector screen) and GithubSignInSheet (device code flow sheet), reached from the Settings Integrations row, the chat header GitHub button, the home header, and the quick menu. Token in the Android Keystore vault through KeyVault; scopes repo and read:user, with the plain-words honesty line that the repo scope covers write at GitHub's side and this app builds no writing tools. Health check is GET /user on the same screen. Matches HARNESS-PLAN Phase 11 steps 1, 2, 5. |
+| GitLab sign in | PRESENT | Real in 0.17.0: GitlabActivity and GitlabSignInSheet, the GitHub pair's shape carried to GitLab's device authorization grant (17.1 and later), scopes read_api and read_user, base address editable so a self-hosted GitLab works. Token and refresh token in the KeyVault. One honest limit: this build ships with no GitLab client ID yet because the AlphaAide app registration at GitLab is not finished, so the sheet shows that plainly instead of a code; the flow itself is built and fixture-tested, and the ID lands as the gitlab_client_id setting when the registration completes. |
+| Forgejo sign in | PRESENT | Real in 0.17.0: ForgejoActivity. One connector serves Forgejo, Gitea, and Codeberg through the instance address (default codeberg.org). Two doors: browser sign-in by authorization code with PKCE (redirect caught at alphaaide://oauth, no client secret; needs an OAuth app ID for the instance, which the screen explains and accepts) and a paste-a-token door that works on every instance today. The screen carries the no-scopes honesty line word for word: a token from this family carries everything the account can do, and this app builds no writing tools. Tokens in the KeyVault. |
+| Bitbucket sign in | PRESENT | Real in 0.17.0: BitbucketActivity, a token door only. Bitbucket's OAuth flow needs the consumer secret inside the app; this app refuses to ship a service secret, and the screen says so in plain words. The user creates an Atlassian API token and pastes it with the account email; the email is a plain preference, the token lives only in the KeyVault. Health check is GET /user on api.bitbucket.org/2.0. |
+| Azure DevOps sign in | PRESENT | Real in 0.17.0: AzureActivity, a personal access token door. The organization name is a plain preference (the azuredevops_org setting carries the shipped default shape), the PAT lives only in the KeyVault. Microsoft's device flow is named in the connector case as policy-dependent and is not built. Azure calls issues work items and the screen and tools say so. |
+| SourceHut sign in | PRESENT | Real in 0.17.0: SourcehutActivity, a personal token door, the family's minimal member by design: it reads the profile and the git repositories over SourceHut's GraphQL APIs and claims nothing else (no ticket, todo, or list tools). Token only in the KeyVault. |
 | Import a repository | NOT-YET | Phase 11, step 3 (read tools) and step 4 (workspace and clone). |
 | Commit and push sheet | NOT-YET | Phase 11, step 4. |
 | Open a pull request | NOT-YET | Phase 11, step 4 (two stage approval). |
 | GitHub push presets | NOT-YET | Phase 11. Presets and their scheduling are not a named step; closest owner is Phase 11. |
 | Doctor GitHub check | NOT-YET | Phase 11 with Phase 6 tools. No doctor tool exists. |
 
-Subtotal: 6 rows. 1 PRESENT, 0 SLOT, 5 NOT-YET.
+Subtotal: 11 rows. 6 PRESENT, 0 SLOT, 5 NOT-YET.
 
 ### 1.8 Remote development over SSH
 
@@ -506,6 +529,11 @@ no structure carries that job today; the owning phase is named.
 | data/transfer/ | NOT-YET | No structure. FTP rows are slots with no phase. |
 | data/update/ | MAPPED | app-android Updater.java, UpdateReceiver.java, UpdatePrompt.java, plus app-core update_info.rs. |
 | github/ | MAPPED | core/19-connector-github is a real crate in 0.16.0: the connector contract (identity, tool family, auth state, health check), the device flow client logic (code response parse, poll state machine), the eight GitHub read tools with their schemas and result formatting, and the health check, all transport-free over an Http trait; app-core github_jni.rs carries the ureq transport and the JNI exports, and the agent begin path installs the family into the loop's registry. |
+| gitlab/ | MAPPED | core/20-connector-gitlab is a real crate in 0.17.0: the Phase 11 contract copied, the device authorization grant client (code request, poll state machine with the slow_down step), eight read tools over the /api/v4 surface (projects, tree, raw files, issues, merge requests, pipelines), and the GET /user health check, transport-free over its Http trait; app-core gitlab_jni.rs carries the transport and exports, and the composite registry installs the family when a run mentions GitLab. |
+| forgejo/ | MAPPED | core/21-connector-forgejo is a real crate in 0.17.0: the contract copied, the authorization-code-with-PKCE client (authorize URL builder, S256 challenge, code exchange and refresh grants) for Forgejo, Gitea, and Codeberg instances, eight read tools over /api/v1 (repos, contents with base64 decode, issues with pull requests filtered out, pull requests, Actions runs with an honest not-offered answer), and the GET /user health check; app-core forgejo_jni.rs carries the transport and exports. |
+| bitbucket/ | MAPPED | core/22-connector-bitbucket is a real crate in 0.17.0: the contract copied, a token door only (Basic auth from the account email plus an Atlassian API token; no OAuth, by the refusal recorded in its case page), eight read tools over api.bitbucket.org/2.0, and the GET /user health check; app-core bitbucket_jni.rs carries the transport and exports. The connector's Debug is hand-written so neither email nor token can print. |
+| azuredevops/ | MAPPED | core/23-connector-azuredevops is a real crate in 0.17.0: the contract copied, a personal access token door (Basic with empty user), eight read tools over the Azure DevOps REST API at api-version 7.1 (repos, items, work items through the two-step WIQL flow, pull requests, pipelines), a small HTML stripper for work item descriptions, and the connectionData health check; app-core azuredevops_jni.rs carries the transport and exports. |
+| sourcehut/ | MAPPED | core/24-connector-sourcehut is a real crate in 0.17.0: the contract copied, a personal token door, and a deliberately minimal family of two read tools (profile, git repositories) over SourceHut's GraphQL APIs, with GraphQL error arrays surfaced in plain words; app-core sourcehut_jni.rs carries the transport and exports. |
 | llm/ including llm/debug/ | MAPPED | Split, as before, but the Rust half is real now: core/16-cloud-brain is a working crate in 0.11.0 (preset catalog, chat-completions request builder, incremental SSE parser, stream session, HTTP error classifier, secret redactor, plaintext URL rule, /models parser), and in 0.13.0 it also carries the models.dev catalog client (tolerant parser with the window sanity rule, lookup, search, list-price cost estimation, and the bundled free-shelf snapshot), reached from the shell through app-core catalog_jni.rs and the shell Catalog and CatalogStore classes, and the shell carries Provider.java, ProviderStore.java, KeyVault.java, ProviderPresets.java, RemoteProvider.java, LocalProvider.java and ChatEngine.java behind the Provider seam. core/18-provider-router is a real crate in 0.12.0 (candidate picker, switch state machine, decision, trail and pulse JSON), reached from the shell through the JNI session seam in app-core router_jni.rs and the shell Router, RouterSettings and RouterActivity classes. The debug subpackage question is answered: none was built; provider diagnostics ride the existing diag and pulse channels. |
 | local/ | MAPPED | core/02-model-store, core/03-downloader, core/04-inference, app-core chooser.rs, shell ModelCatalog.java, UserModels.java and OnboardingActivity. |
 | plugins/ | NOT-YET | No structure, no named phase. Closest owner: Phase 12. |
@@ -523,6 +551,7 @@ no structure carries that job today; the owning phase is named.
 | ui/common/ | MAPPED | UiTheme.java, SheetUi.java, BackBar.java, BackArrowView.java, SlotNote.java, StepDots.java and the drawn icon set in res/drawable. |
 | ui/files/ | NOT-YET | No structure. Owner: Phase 6. |
 | ui/github/ | MAPPED | GithubActivity.java (connector screen: signed-out explainer with the scope honesty line, signed-in account, scopes, health result with time, disconnect with the plain statement of what disconnect does and does not revoke) and GithubSignInSheet.java (device code sheet in the SheetUi family: code large, copy, open github.com/login/device, self-polling waiting state, cancel, plain-words expired and denied states). Real in 0.16.0. |
+| ui/forges/ | MAPPED | The 0.17.0 connector screens, all in the GithubActivity shape over shared ForgeBaseActivity and ForgeTokenActivity chrome: GitlabActivity.java with GitlabSignInSheet.java (device code sheet, with the honest still-being-set-up state while no client ID is registered), ForgejoActivity.java (instance and client ID fields, browser door through OauthCallbackActivity.java at alphaaide://oauth, token door on the same screen), BitbucketActivity.java, AzureActivity.java, and SourcehutActivity.java (token doors that validate by health check before storing anything as connected). Settings Integrations carries a row for each, under GitHub. |
 | ui/learn/ | MAPPED | GuideActivity.java. |
 | ui/projects/ | NOT-YET | Home drawer rows only. Owner: Phase 5. |
 | ui/settings/ | MAPPED | SettingsActivity.java, ModelsProvidersActivity.java, ProvidersActivity.java, AddProviderSheet.java, PermissionsSheet.java, SettingsPalette.java. Their 90 files against our single activity plus sheets is divergence note 2. |
@@ -551,7 +580,7 @@ Non Kotlin parts from feature-map section 2:
 | scripts/ | MAPPED | Repo root build.sh and release.sh habits in app-android, plus shared/lint-gates. |
 | .github/workflows/ | NOT-YET | No CI workflows in the repo. Our gates run locally (cargo test, clippy, fmt, readelf sweep). |
 
-Subtotal: 57 rows. 21 MAPPED, 36 NOT-YET. One of the NOT-YET rows
+Subtotal: 63 rows. 27 MAPPED, 36 NOT-YET. One of the NOT-YET rows
 is a deliberate divergence where the structure will never match
 theirs in shape (editor-tools). The router row counted above is
 MAPPED by job in 0.12.0 and stays a deliberate divergence in
@@ -587,9 +616,9 @@ job, not by name. That numbering difference is divergence note 3.
 Subtotal: 18 rows. 5 MAPPED, 13 NOT-YET.
 
 Part 2 totals: the task asks for modules mapped / not-yet across
-both breakdowns. Section 2.1 has 57 rows (21 mapped, 36 not-yet)
+both breakdowns. Section 2.1 has 63 rows (27 mapped, 36 not-yet)
 and section 2.2 has 18 rows (5 mapped, 13 not-yet). Combined that
-is 75 rows, 26 mapped and 49 not-yet. The two breakdowns overlap
+is 81 rows, 32 mapped and 49 not-yet. The two breakdowns overlap
 in job, so the combined number double counts some jobs (repo-map
 appears in both, for example). That overlap is theirs and the
 architecture plan's, not an error in the mapping.
@@ -667,6 +696,39 @@ github_file is PRESENT in 0.16.0 through our own read family
 read tools registered in the agent loop), which does its read
 job under different names; see the Part 3 count note at the
 top of this ledger.
+
+### Forge read tools (34), ours, added in 0.17.0
+
+These names are not in the feature map's 107; they are our
+own additions from Phase 12, one read family per forge,
+registered in the agent loop beside the GitHub family and
+loaded only when a run mentions that forge. All 34 are
+PRESENT: each is registered, runs against its forge's API
+through the connector crate, and is fixture-tested. Signed
+out, each answers its family's not-connected text. The
+GitLab family is the one honest limit: its tools are real,
+but a live GitLab sign-in waits on the app registration
+(client ID) that is still being finished, so on a phone
+today the family answers through the not-connected path
+until David signs in.
+
+gitlab_list_repos, gitlab_list_files, gitlab_read_file,
+gitlab_list_issues, gitlab_read_issue,
+gitlab_list_merge_requests, gitlab_read_merge_request,
+gitlab_list_pipelines. forgejo_list_repos,
+forgejo_list_files, forgejo_read_file, forgejo_list_issues,
+forgejo_read_issue, forgejo_list_pull_requests,
+forgejo_read_pull_request, forgejo_list_workflow_runs.
+bitbucket_list_repos, bitbucket_list_files,
+bitbucket_read_file, bitbucket_list_issues,
+bitbucket_read_issue, bitbucket_list_pull_requests,
+bitbucket_read_pull_request, bitbucket_list_pipelines.
+azure_list_repos, azure_list_files, azure_read_file,
+azure_list_issues, azure_read_issue,
+azure_list_pull_requests, azure_read_pull_request,
+azure_list_pipelines. sourcehut_profile,
+sourcehut_list_repos (two only: SourceHut's family is
+minimal on purpose, see its case page). All PRESENT.
 
 ### Web (3), owner Phase 6
 

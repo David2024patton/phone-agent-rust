@@ -21,5 +21,10 @@ pa-cloud-brain = { path = "../core/16-cloud-brain" }
 pa-provider-router = { path = "../core/18-provider-router" }
 pa-agent-loop = { path = "../core/07-agent-loop" }
 pa-connector-github = { path = "../core/19-connector-github" }
+pa-connector-gitlab = { path = "../core/20-connector-gitlab" }
+pa-connector-forgejo = { path = "../core/21-connector-forgejo" }
+pa-connector-bitbucket = { path = "../core/22-connector-bitbucket" }
+pa-connector-azuredevops = { path = "../core/23-connector-azuredevops" }
+pa-connector-sourcehut = { path = "../core/24-connector-sourcehut" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

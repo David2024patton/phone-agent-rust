@@ -1,5 +1,64 @@
 # CHANGELOG
 
+## 0.17.0 (build 25) - 2026-12-20
+- Connect to all the other forges (David's order on the
+  GitHub alternatives list he shared). Settings, under
+  Integrations, gains a connector screen for each of GitLab,
+  Forgejo, Bitbucket, Azure DevOps, and SourceHut, all in
+  the same shape as the GitHub screen: what connecting does,
+  the sign-in door, the connected account, a health check,
+  and disconnect. Every token lives only in the Android
+  Keystore vault. There are no write tools in any family;
+  writing stays locked until the approvals stage.
+- GitLab signs in with the device code flow, like GitHub:
+  the app shows a code, you approve it on GitLab's page, and
+  the app picks the sign-in up. Scopes are read_api and
+  read_user, both read-only at GitLab's side. The base
+  address is editable, so a self-hosted GitLab works by
+  changing one value. One honest limit: this build ships
+  without a GitLab client ID because the AlphaAide app
+  registration at GitLab is still being finished, so the
+  sign-in sheet says exactly that instead of showing a
+  code. The flow is built and tested; the ID lands as a
+  setting when the registration completes.
+- Forgejo is one connector for Forgejo, Gitea, and Codeberg
+  (the instance address is a setting, Codeberg by default).
+  It has two doors: browser sign-in by authorization code
+  with PKCE (no client secret; it needs an OAuth app ID for
+  the instance, which the screen explains), and a
+  paste-a-token door that works on every instance today.
+  The screen states plainly that this family has no OAuth
+  scopes, so a token carries everything the account can do,
+  and that this app builds no writing tools.
+- Bitbucket is a token door only, on purpose: its OAuth
+  needs a secret inside the app, and this app will not ship
+  a service secret. The screen walks you to the Atlassian
+  API token page in plain words; you paste the token with
+  your account email.
+- Azure DevOps is a personal access token door (the
+  organization name is a setting). Microsoft's device flow
+  exists but tenant policies often block it, so it is named
+  in the connector's case page and not built. Azure calls
+  issues work items, and the app says so.
+- SourceHut is a token door with a deliberately small
+  family: it reads your profile and your git repositories,
+  and nothing else is claimed.
+- Radicle is not here, on purpose: it has no accounts and
+  no sign-in (identity is a key on a peer-to-peer network),
+  so there is nothing for a connect button to connect to.
+  The exception is recorded in docs/connectors/radicle.md.
+- Read tools: 34 new ones join the agent loop beside the
+  GitHub family (eight each for GitLab, Forgejo, Bitbucket,
+  and Azure DevOps; two for SourceHut), loaded only when a
+  run mentions that forge. Signed out, they answer with the
+  plain not-connected fact.
+- Proof, stated plainly: the token forges are proven from
+  recorded API shapes (fixture tests) and from the
+  emulator's signed-out screens; their first signed-in
+  proof is you pasting a token on your phone. GitLab's live
+  device-code proof waits on the client ID above. Nothing
+  in this build is device-verified yet.
+
 ## 0.16.0 (build 24) - 2026-12-20
 - GitHub sign-in, pulled to the front of the line by David's
   order ("login with GitHub, that's the whole point"). The

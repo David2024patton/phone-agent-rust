@@ -790,6 +790,16 @@ the harness can finally work where David's work lives.
 Goal: the shelf grows by the same pattern, one connector per
 mini-phase, in the order David picks (see Decisions).
 
+Status note (2026-12-20): the forge family from the GitHub
+alternatives list David shared landed together as 0.17.0,
+five connectors in one stage (GitLab, Forgejo/Gitea/Codeberg,
+Bitbucket, Azure DevOps, SourceHut), each with its case page
+in docs/connectors/. Radicle is the named exception and is
+not a connector at all: it has no accounts and no sign-in,
+identity there is a key on a peer-to-peer network, so there
+is nothing for a connect button to connect to. Its case
+page (docs/connectors/radicle.md) records the exception.
+
 Modules: one new crate per connector (20, 21, and on), the
 connector contract from Phase 11, 12-approvals, 01-config.
 
@@ -1163,6 +1173,30 @@ guide carries them as an autopsy report, not as a citation.
   deletes the phone's copy and says plainly that the
   authorization itself is removed at
   github.com/settings/applications.
+- The other forges landed together (David, 2026-12-20: "Ok
+  add a way to connect to all of them", on the GitHub
+  alternatives list he shared). Phase 12 executed for the
+  forge family as 0.17.0: five connectors copying the GitHub
+  template, one crate and one case page each. GitLab
+  (core/20-connector-gitlab) uses the device authorization
+  grant with scopes read_api and read_user and an editable
+  base address; its shipped client ID waits on the AlphaAide
+  app registration at GitLab, and until it lands the sign-in
+  sheet says so plainly. Forgejo (core/21-connector-forgejo)
+  is one connector for Forgejo, Gitea, and Codeberg by
+  instance address: browser sign-in by authorization code
+  with PKCE plus a paste-a-token door, under the no-scopes
+  honesty line. Bitbucket (core/22-connector-bitbucket) and
+  Azure DevOps (core/23-connector-azuredevops) are token
+  doors only, each with its refusal or policy reason written
+  in its case page. SourceHut (core/24-connector-sourcehut)
+  is a token door with a deliberately minimal family
+  (profile and git repositories). Radicle is the named
+  exception, NOT built: it has no accounts and no sign-in,
+  identity there is a key on a peer-to-peer network, so
+  there is nothing for a connect button to connect to (case
+  at docs/connectors/radicle.md). No write tools exist in
+  any family; the approvals fence stands.
 - GitHub is the first connector. The rest phase in after, one
   at a time.
 - The BLOCKED floor exists and is not a setting: banking,
