@@ -1,5 +1,40 @@
 # STATUS
 
+2026-12-22 (0.36.5): the drift sweep's two live
+defects, fixed at David's pick. PLACEHOLDER #1:
+Code runs charged for standing parts that never
+rode. The session assembly now takes the content
+itself (memory recall and playbook as text on
+BeginInput, no token counts from the shell), derives
+each charge from that content, cuts the content
+itself when a shed lands (line boundaries, zero
+drops the part whole), and builds the lead system
+message from the five parts in order. Skills index
+and memory recall ride real and charged; playbook
+rides the same path; perception charges zero at
+begin by construction and enters per look as tool
+results. Session tests now fail any charged but
+unsent standing part. NEW GAP #34: the updater
+verified byte count and package parse only.
+version.json gains a sha256 field (release.sh
+computes it), the updater fails closed before
+download when it is missing, compares the
+downloaded file's streaming SHA-256 and its
+runtime-read signer certificate against the running
+app's own signer, re-verifies at install, and
+refuses with a plain-words popup, file removed.
+Gates: 1063 workspace tests, clippy and fmt clean,
+readelf sweep clean, signer 175b1863, no-secret
+grep clean, APK 103,958,506 bytes. Emulator proof
+captures 253 to 255: the stub's logged Code run
+body carrying the skills index and the seeded
+recall exactly once, the fingerprint refusal
+popup, and the wrong-signer refusal popup, the
+updates folder empty after each. The clean-offer
+drive against the real feed runs at publish.
+Detail in docs/DRIFT-0.36.5.md. David's phone is
+the closing proof.
+
 2026-12-22 (drift sweep): a fresh full drift sweep
 against the original AndroidHarness is filed as
 docs/DRIFT-SWEEP-2026-12-22.md: 76 MATCH, 44 KNOWN GAP,

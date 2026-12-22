@@ -157,8 +157,6 @@ fn main() {
         "environment": "Sun, Dec 20, 2026 · Code · live proof driver on the build VM · kilo-auto/free",
         "skills_index": "",
         "tool_families": [{"name": "device", "tokens": 40}],
-        "memory_recall_tokens": 0,
-        "perception_tokens": 0,
         "plan_auto_approved": false
     });
     let settings = Settings::default();

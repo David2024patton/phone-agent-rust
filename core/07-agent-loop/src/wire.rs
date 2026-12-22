@@ -39,15 +39,26 @@ pub struct BeginInput {
     pub skills_index: String,
     /// Tool families: (name, schema tokens).
     pub tool_families: Vec<(String, u64)>,
-    /// Memory recall tokens on offer.
-    pub memory_recall_tokens: u64,
-    /// Playbook tokens on offer.
-    pub playbook_tokens: u64,
+    /// The memory recall block text itself, from the
+    /// "memory_recall" begin key. The session derives
+    /// the token offer from this content (see
+    /// `AgentSession::begin`), so a charge without
+    /// content is impossible by construction: no text,
+    /// no tokens offered, nothing charged.
+    pub memory_recall: String,
+    /// The playbook block text itself, from the
+    /// "playbook" begin key. Like `memory_recall`, the
+    /// session derives its token offer from the content
+    /// itself, so the charge and the content can never
+    /// disagree.
+    pub playbook: String,
     /// The playbook names on offer, from the
     /// "playbook_names" JSON array. Absent means empty.
     pub playbook_names: Vec<String>,
-    /// Perception tokens on offer.
-    pub perception_tokens: u64,
+    // Perception is never a begin standing part: it
+    // enters per look as tool results during the run,
+    // so there is deliberately no perception field
+    // here at all.
     /// The plan needs no separate approval.
     pub plan_auto_approved: bool,
     /// The approval rung in force (Phase 7 owns the
@@ -140,10 +151,9 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         environment: str_field(&v, "environment"),
         skills_index: str_field(&v, "skills_index"),
         tool_families,
-        memory_recall_tokens: u64_field(&v, "memory_recall_tokens"),
-        playbook_tokens: u64_field(&v, "playbook_tokens"),
+        memory_recall: str_field(&v, "memory_recall"),
+        playbook: str_field(&v, "playbook"),
         playbook_names: str_array_field(&v, "playbook_names"),
-        perception_tokens: u64_field(&v, "perception_tokens"),
         plan_auto_approved: bool_field(&v, "plan_auto_approved"),
         approval_rung: u64_field(&v, "approval_rung") as u32,
         thread_id: str_field(&v, "thread_id"),
@@ -413,6 +423,23 @@ mod tests {
         assert_eq!(b.thread_id, "");
         assert!(b.memory_ids.is_empty());
         assert!(b.resume.is_none());
+    }
+
+    #[test]
+    fn begin_parses_recall_and_playbook_as_content() {
+        // The recall and playbook ride the begin call as
+        // content, not as token counts the caller states:
+        // the session derives the charge from this text.
+        let b = parse_begin(
+            r#"{"memory_recall":"recall text","playbook":"playbook text","playbook_names":["morning routine"]}"#,
+        )
+        .unwrap();
+        assert_eq!(b.memory_recall, "recall text");
+        assert_eq!(b.playbook, "playbook text");
+        assert_eq!(b.playbook_names, vec!["morning routine".to_owned()]);
+        let b = parse_begin("{}").unwrap();
+        assert_eq!(b.memory_recall, "");
+        assert_eq!(b.playbook, "");
     }
 
     #[test]

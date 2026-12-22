@@ -195,8 +195,6 @@ fn begin(rung: u32, standing: StandingAnswers) -> (AgentSession, Counts, Counts)
         "environment": "Phone, chat section.",
         "skills_index": "skills: none listed",
         "tool_families": [],
-        "memory_recall_tokens": 0,
-        "perception_tokens": 0,
         "plan_auto_approved": false,
         "approval_rung": rung,
     })

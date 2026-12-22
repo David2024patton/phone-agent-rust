@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## 0.36.5 (build 49) - 2026-12-22
+- Two fixes from the drift sweep against
+  the original harness, both in the
+  trust-what-you-are-told department.
+- Code runs now really carry what they
+  are charged for. The memory recall and
+  the loaded playbook used to reach a run
+  by a side door, counted twice and able
+  to slip away without the record
+  noticing. Now the run's own opening
+  message carries every standing part it
+  is charged for (identity, the run's
+  facts, the skills list, recalled
+  memories, a loaded playbook), the
+  charge is figured from the words
+  themselves, and if the budget trims a
+  part, the words that ride are trimmed
+  to match, with the trim written in the
+  run's record.
+- The updater now checks what it
+  downloads. Every update file is matched
+  against the fingerprint (SHA-256) the
+  update feed publishes for it, and its
+  signing key is compared against this
+  app's own key, read from the phone at
+  the moment of the check. A file that
+  fails either check is refused, deleted,
+  and the refusal pops up in plain words
+  naming what failed. A feed that does
+  not publish a fingerprint is refused
+  too: no fingerprint, no update.
+
 ## 0.36.4 (build 48) - 2026-12-22
 - The chat and home top bars are simpler:
   the GitHub shortcut button and the

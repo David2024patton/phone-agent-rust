@@ -563,13 +563,16 @@ fn prepare_resume(begin_value: &mut serde_json::Value) {
 /// for the last user message (or the off notice when
 /// personalization is off, both through
 /// `crate::memory_jni::recall_block_json`, which logs
-/// its own diag line with ids and counts only) is
-/// inserted as a system message right after the first
-/// system message, or at the head when there is none,
-/// and the begin JSON handed to the loop carries the
-/// recall's token estimate and memory ids. An empty
-/// block changes nothing; any failure in the prep is
-/// logged in plain words and the run begins unchanged,
+/// its own diag line with ids and counts only) is handed
+/// to the session as content: the begin JSON carries the
+/// block text itself under "memory_recall" and the
+/// memory ids under "memory_ids". The prep inserts
+/// nothing into the begin messages and states no token
+/// count: the session derives the charge from the
+/// content, applies any shed to it, and puts what loaded
+/// on the wire as part of the lead system message. An
+/// empty block changes nothing; any failure in the prep
+/// is logged in plain words and the run begins unchanged,
 /// never blocked on memory.
 fn prepare_recall(begin_value: &mut serde_json::Value) {
     let settings = state::settings_or_default();
@@ -603,10 +606,6 @@ fn prepare_recall(begin_value: &mut serde_json::Value) {
     if block.is_empty() {
         return;
     }
-    let tokens = recall
-        .get("tokens")
-        .cloned()
-        .unwrap_or(serde_json::json!(0));
     let ids = recall.get("ids").cloned().unwrap_or(serde_json::json!([]));
     let Some(obj) = begin_value.as_object_mut() else {
         state::diag_log(
@@ -614,22 +613,7 @@ fn prepare_recall(begin_value: &mut serde_json::Value) {
         );
         return;
     };
-    let mut messages = obj
-        .get("messages")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let insert_at = messages
-        .iter()
-        .position(|row| row.get("role").and_then(|v| v.as_str()) == Some("system"))
-        .map(|idx| idx + 1)
-        .unwrap_or(0);
-    messages.insert(
-        insert_at,
-        serde_json::json!({ "role": "system", "content": block }),
-    );
-    obj.insert("messages".to_owned(), serde_json::Value::Array(messages));
-    obj.insert("memory_recall_tokens".to_owned(), tokens);
+    obj.insert("memory_recall".to_owned(), serde_json::json!(block));
     obj.insert("memory_ids".to_owned(), ids);
 }
 
@@ -639,14 +623,17 @@ fn prepare_recall(begin_value: &mut serde_json::Value) {
 /// through `crate::skills_jni::prepare_skills_json`,
 /// which logs its own diag lines with names and counts
 /// only) rides on the begin JSON as "skills_index", and a
-/// non-empty playbook block is inserted as a system
-/// message right after the first system message, or at
-/// the head when there is none, with the begin JSON
-/// carrying the block's token estimate and the loaded
-/// playbook names. An empty index or block changes
-/// nothing for its part; any failure in the prep is
-/// logged in plain words and the run begins unchanged,
-/// never blocked on playbooks.
+/// non-empty playbook block is handed to the session as
+/// content under "playbook", with the loaded playbook
+/// names under "playbook_names". The prep inserts
+/// nothing into the begin messages and states no token
+/// count for the block: the session derives the charge
+/// from the content, applies any shed to it, and puts
+/// what loaded on the wire as part of the lead system
+/// message. An empty index or block changes nothing for
+/// its part; any failure in the prep is logged in plain
+/// words and the run begins unchanged, never blocked on
+/// playbooks.
 fn prepare_skills(begin_value: &mut serde_json::Value) {
     let settings = state::settings_or_default();
     if !settings.skills_enabled {
@@ -692,30 +679,11 @@ fn prepare_skills(begin_value: &mut serde_json::Value) {
         obj.insert("skills_index".to_owned(), serde_json::json!(index));
     }
     if !block.is_empty() {
-        let tokens = prepared
-            .get("tokens")
-            .cloned()
-            .unwrap_or(serde_json::json!(0));
         let names = prepared
             .get("names")
             .cloned()
             .unwrap_or(serde_json::json!([]));
-        let mut messages = obj
-            .get("messages")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        let insert_at = messages
-            .iter()
-            .position(|row| row.get("role").and_then(|v| v.as_str()) == Some("system"))
-            .map(|idx| idx + 1)
-            .unwrap_or(0);
-        messages.insert(
-            insert_at,
-            serde_json::json!({ "role": "system", "content": block }),
-        );
-        obj.insert("messages".to_owned(), serde_json::Value::Array(messages));
-        obj.insert("playbook_tokens".to_owned(), tokens);
+        obj.insert("playbook".to_owned(), serde_json::json!(block));
         obj.insert("playbook_names".to_owned(), names);
     }
 }

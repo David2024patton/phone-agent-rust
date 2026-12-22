@@ -22,17 +22,23 @@ fi
 bash "$APP/build.sh" > /dev/null
 . "$APP/VERSION"
 BYTES=$(stat -c %s "$APP/phone-agent.apk")
+# The feed carries the APK's SHA-256 fingerprint so the app can
+# check the file it downloaded against the file published here.
+# Older app builds ignore the field.
+SHA256=$(sha256sum "$APP/phone-agent.apk" | awk '{print $1}')
 
 cp "$APP/phone-agent.apk" "$REL/phone-agent.apk"
-python3 - "$REL/version.json" "$VERSION_CODE" "$VERSION_NAME" "$BYTES" "$NOTES" << 'PYEOF'
+python3 - "$REL/version.json" "$VERSION_CODE" "$VERSION_NAME" "$BYTES" "$NOTES" "$SHA256" << 'PYEOF'
 import json, sys
 path, code, name, size, notes = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), sys.argv[5]
+sha256 = sys.argv[6]
 feed = {
     "versionCode": code,
     "versionName": name,
     "apkUrl": "https://raw.githubusercontent.com/David2024patton/phone-agent-releases/main/phone-agent.apk",
     "bytes": size,
     "notes": notes,
+    "sha256": sha256,
 }
 with open(path, "w") as f:
     json.dump(feed, f, indent=2)

@@ -27,6 +27,9 @@ public final class UpdatePrompt {
     public static final String BTN_UPDATE_NOW = "Update now";
     public static final String BTN_LATER = "Later";
 
+    public static final String TITLE_REFUSED = "Update refused";
+    public static final String BTN_OK = "OK";
+
     // The body scroll area never grows past this height, however
     // long the release notes run; shorter notes take only the
     // height they need.
@@ -132,5 +135,66 @@ public final class UpdatePrompt {
         // A back press or a tap on the scrim is a Later, exactly
         // as the old dialog's cancel was.
         box[0].setOnCancelListener(d -> laterOnce.run());
+    }
+
+    /**
+     * The refusal pop-up: an update was downloaded (or offered)
+     * and did not check out. The reason, in plain words, is the
+     * body; the one OK button dismisses. Callers on other
+     * threads post to the UI thread first (Updater does).
+     */
+    public static void showRefused(Activity activity, String reason) {
+        final Dialog[] box = {null};
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiTheme.dp(activity, UiTheme.PAD_CARD);
+        content.setPadding(pad, pad, pad, pad);
+
+        TextView title = UiTheme.text(activity, UiTheme.TEXT_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        title.setText(TITLE_REFUSED);
+        content.addView(title);
+
+        TextView body = UiTheme.text(activity, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_TEXT, false);
+        body.setText(reason);
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        bodyLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
+        body.setLayoutParams(bodyLp);
+        content.addView(body);
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        actionsLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
+        actions.setLayoutParams(actionsLp);
+        actions.addView(SheetUi.hSpacer(activity));
+
+        LinearLayout okBtn = new LinearLayout(activity);
+        okBtn.setOrientation(LinearLayout.HORIZONTAL);
+        okBtn.setGravity(Gravity.CENTER);
+        okBtn.setBackground(UiTheme.pill(activity, UiTheme.COLOR_ACCENT));
+        okBtn.setPadding(UiTheme.dp(activity, BTN_PAD_H),
+            UiTheme.dp(activity, BTN_PAD_V),
+            UiTheme.dp(activity, BTN_PAD_H),
+            UiTheme.dp(activity, BTN_PAD_V));
+        okBtn.setContentDescription(BTN_OK);
+        TextView okText = UiTheme.text(activity, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_ON_ACCENT, true);
+        okText.setText(BTN_OK);
+        okBtn.addView(okText);
+        okBtn.setOnClickListener(v -> {
+            if (box[0] != null) box[0].dismiss();
+        });
+        actions.addView(okBtn);
+        content.addView(actions);
+
+        box[0] = SheetUi.cardSheet(activity, content);
     }
 }

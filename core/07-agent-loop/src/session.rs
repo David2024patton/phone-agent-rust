@@ -412,11 +412,21 @@ impl AgentSession {
                 environment: input.environment.clone(),
                 skills_index: input.skills_index.clone(),
                 tool_families: input.tool_families.clone(),
-                memory_recall_tokens: input.memory_recall_tokens,
+                // The token offers for memory recall and
+                // the playbook are derived here from the
+                // content the begin call actually carries,
+                // never from a count the caller states, so
+                // the assembly cannot charge for content
+                // that is not there.
+                memory_recall_tokens: estimate_tokens(&input.memory_recall),
                 memory_ids: input.memory_ids.clone(),
-                playbook_tokens: input.playbook_tokens,
+                playbook_tokens: estimate_tokens(&input.playbook),
                 playbook_names: input.playbook_names.clone(),
-                perception_tokens: input.perception_tokens,
+                // Perception is always 0 at begin: it is
+                // not a standing part. It enters per look
+                // as tool results during the run, so there
+                // is nothing to offer or charge for here.
+                perception_tokens: 0,
                 conversation_tokens,
             },
             settings,
@@ -445,16 +455,73 @@ impl AgentSession {
             return (session, action);
         }
 
+        // Apply the assembly's shed outcome to the memory
+        // recall and playbook content before anything
+        // rides: the report says how many tokens of each
+        // part actually loaded, and only that much content
+        // may ride. A part loaded at 0 does not ride at
+        // all; a part loaded below its offered estimate is
+        // cut to fit its loaded budget. Without this step
+        // the assembly could shed a part on paper while
+        // the full block still rode in the messages.
+        let loaded_of = |name: &str| {
+            report
+                .parts
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| p.loaded)
+                .unwrap_or(0)
+        };
+        let mut memory_recall = input.memory_recall.clone();
+        {
+            let loaded = loaded_of("memory_recall");
+            let cut = apply_shed(&memory_recall, loaded);
+            if cut != memory_recall {
+                if cut.is_empty() {
+                    session.log(&format!(
+                        "standing context: the memory recall content was dropped because the assembly loaded 0 of its {} offered tokens, so none of it rides",
+                        estimate_tokens(&memory_recall)
+                    ));
+                } else {
+                    session.log(&format!(
+                        "standing context: the memory recall content was cut to fit its loaded budget of {loaded} tokens, so only the part that loaded rides"
+                    ));
+                }
+                memory_recall = cut;
+            }
+        }
+        let mut playbook = input.playbook.clone();
+        {
+            let loaded = loaded_of("playbook");
+            let cut = apply_shed(&playbook, loaded);
+            if cut != playbook {
+                if cut.is_empty() {
+                    session.log(&format!(
+                        "standing context: the playbook content was dropped because the assembly loaded 0 of its {} offered tokens, so none of it rides",
+                        estimate_tokens(&playbook)
+                    ));
+                } else {
+                    session.log(&format!(
+                        "standing context: the playbook content was cut to fit its loaded budget of {loaded} tokens, so only the part that loaded rides"
+                    ));
+                }
+                playbook = cut;
+            }
+        }
+
         // The standing context rides the wire: the
-        // identity, the environment facts, and the skills
-        // index were charged by the assembly above, so
-        // they are inserted here as the lead system
-        // message, ahead of the conversation, and every
-        // call_model payload carries them from the stored
-        // messages. Empty parts are skipped; when all
-        // three are empty nothing is inserted. A resumed
-        // run whose checkpoint messages already lead with
-        // this exact text does not gain a second copy.
+        // identity, the environment facts, the skills
+        // index, the memory recall, and the playbook were
+        // charged by the assembly above, so they are
+        // inserted here as the lead system message, ahead
+        // of the conversation, and every call_model
+        // payload carries them from the stored messages.
+        // Empty parts are skipped (the memory recall and
+        // the playbook as they stand after the shed
+        // application above); when all five are empty
+        // nothing is inserted. A resumed run whose
+        // checkpoint messages already lead with this exact
+        // text does not gain a second copy.
         {
             let mut parts: Vec<(&str, &str)> = Vec::new();
             if !identity.is_empty() {
@@ -465,6 +532,12 @@ impl AgentSession {
             }
             if !input.skills_index.is_empty() {
                 parts.push(("skills index", input.skills_index.as_str()));
+            }
+            if !memory_recall.is_empty() {
+                parts.push(("memory recall", memory_recall.as_str()));
+            }
+            if !playbook.is_empty() {
+                parts.push(("playbook", playbook.as_str()));
             }
             if !parts.is_empty() {
                 let joined = parts
@@ -1946,6 +2019,41 @@ fn effective_arguments(call: &ToolCall) -> Value {
 
 fn is_system(message: &Value) -> bool {
     message.get("role").and_then(|r| r.as_str()) == Some("system")
+}
+
+/// Cut one standing content block to the token budget
+/// the assembly actually loaded for it. A budget of 0
+/// drops the block whole. Content already inside the
+/// budget rides unchanged. Otherwise whole lines are
+/// kept, in order, while their cumulative estimate fits
+/// the budget; when even the first line does not fit,
+/// the block is hard-cut to `4 * loaded` characters,
+/// which the estimator (four characters per token,
+/// rounding up) never counts above the budget.
+fn apply_shed(content: &str, loaded: u64) -> String {
+    if loaded == 0 {
+        return String::new();
+    }
+    if estimate_tokens(content) <= loaded {
+        return content.to_owned();
+    }
+    let mut kept = String::new();
+    for line in content.split('\n') {
+        let candidate = if kept.is_empty() {
+            line.to_owned()
+        } else {
+            format!("{kept}\n{line}")
+        };
+        if estimate_tokens(&candidate) <= loaded {
+            kept = candidate;
+        } else {
+            break;
+        }
+    }
+    if !kept.is_empty() {
+        return kept;
+    }
+    content.chars().take((loaded * 4) as usize).collect()
 }
 
 /// Normalize text for the remember trace check:

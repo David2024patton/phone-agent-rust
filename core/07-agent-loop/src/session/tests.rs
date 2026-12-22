@@ -75,8 +75,6 @@ fn begin_json(mode: &str, messages: Value) -> String {
         "environment": "Phone, chat section.",
         "skills_index": "skills: none listed",
         "tool_families": [],
-        "memory_recall_tokens": 0,
-        "perception_tokens": 0,
         "plan_auto_approved": false,
     })
     .to_string()
@@ -2354,6 +2352,267 @@ fn standing_context_trail_line_names_the_parts_and_the_estimate() {
     assert!(trail.contains(&line), "{trail}");
     // The line carries no standing text itself.
     assert!(!trail.contains("Phone, chat section."), "{trail}");
+}
+
+// -- 0.36.5: recall and playbook ride as begin content --
+//
+// The invariant pinned by the four tests below: the
+// session charges for exactly the standing content it
+// puts on the wire. The begin call carries the memory
+// recall and playbook blocks as content, the session
+// derives the token offers from that content, and the
+// shed outcome is applied to the content itself before
+// the lead system message is built, so a part can never
+// be charged for and shed on paper while its full text
+// still rides, and never ride while charged at zero.
+
+/// A begin JSON carrying memory recall and playbook
+/// content, with memory ids and playbook names, at the
+/// given window and with the given tool families. The
+/// identity, environment, and skills index are the usual
+/// test ones from `begin_json`.
+fn begin_parts_json(
+    window: u64,
+    tool_families: Value,
+    memory_recall: &str,
+    playbook: &str,
+) -> String {
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    ))
+    .unwrap();
+    v["window_tokens"] = serde_json::json!(window);
+    v["tool_families"] = tool_families;
+    v["memory_recall"] = serde_json::json!(memory_recall);
+    v["playbook"] = serde_json::json!(playbook);
+    v["memory_ids"] = serde_json::json!([7, 9]);
+    v["playbook_names"] = serde_json::json!(["morning routine"]);
+    v.to_string()
+}
+
+fn assembly_part<'a>(assembly: &'a Value, name: &str) -> &'a Value {
+    assembly["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == name)
+        .unwrap_or_else(|| panic!("assembly part {name}"))
+}
+
+#[test]
+fn recall_and_playbook_content_rides_charged_in_the_lead_message() {
+    let settings = settings();
+    let recall = "Remembered for you:\n- I take my coffee black.";
+    let playbook = "Playbook morning routine:\n1. Check the gate first.";
+    let (s, first) = AgentSession::begin(
+        &begin_parts_json(4096, serde_json::json!([]), recall, playbook),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    // The lead system message carries all five standing
+    // parts in order: identity, environment, skills
+    // index, memory recall, playbook.
+    let identity = expected_identity(&settings, "You are AlphaAide.");
+    let joined = format!(
+        "{identity}\n\nPhone, chat section.\n\nskills: none listed\n\n{recall}\n\n{playbook}"
+    );
+    let messages = first["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["role"], "system");
+    assert_eq!(messages[0]["content"], joined);
+    let content = messages[0]["content"].as_str().unwrap();
+    let mut at = 0;
+    for needle in [
+        "You are AlphaAide.",
+        "Phone, chat section.",
+        "skills: none listed",
+        "I take my coffee black.",
+        "Check the gate first.",
+    ] {
+        let found = content[at..]
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle} missing or out of order in the lead message"))
+            + at;
+        at = found + needle.len();
+    }
+    // The assembly charged for exactly the content
+    // given: each part's request is the estimate of its
+    // text, and everything loaded whole at this window.
+    let assembly = s.last_assembly().expect("assembly report");
+    let skills = assembly_part(&assembly, "skills_index");
+    assert_eq!(skills["requested"], estimate_tokens("skills: none listed"));
+    assert_eq!(skills["loaded"], estimate_tokens("skills: none listed"));
+    let memory = assembly_part(&assembly, "memory_recall");
+    assert_eq!(memory["requested"], estimate_tokens(recall));
+    assert_eq!(memory["loaded"], estimate_tokens(recall));
+    assert_eq!(memory["memory_ids"], serde_json::json!([7, 9]));
+    let play = assembly_part(&assembly, "playbook");
+    assert_eq!(play["requested"], estimate_tokens(playbook));
+    assert_eq!(play["loaded"], estimate_tokens(playbook));
+    assert_eq!(play["skills"], serde_json::json!(["morning routine"]));
+    // Perception is never a begin standing part: it
+    // requests and loads 0.
+    let perception = assembly_part(&assembly, "perception");
+    assert_eq!(perception["requested"], 0);
+    assert_eq!(perception["loaded"], 0);
+    // The trail line names all five parts that rode.
+    let line = format!(
+        "standing context rides as the lead system message: identity, environment, skills index, memory recall, playbook (about {} tokens)",
+        estimate_tokens(&joined)
+    );
+    let trail = trail_text(&first);
+    assert!(trail.contains(&line), "{trail}");
+}
+
+#[test]
+fn empty_recall_and_playbook_charge_zero_and_ride_nowhere() {
+    let settings = settings();
+    let (s, first) = AgentSession::begin(
+        &begin_parts_json(4096, serde_json::json!([]), "", ""),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let assembly = s.last_assembly().expect("assembly report");
+    let memory = assembly_part(&assembly, "memory_recall");
+    assert_eq!(memory["requested"], 0);
+    assert_eq!(memory["loaded"], 0);
+    assert_eq!(memory["memory_ids"], serde_json::json!([]));
+    let play = assembly_part(&assembly, "playbook");
+    assert_eq!(play["requested"], 0);
+    assert_eq!(play["loaded"], 0);
+    assert_eq!(play["skills"], serde_json::json!([]));
+    // The lead message is the three text parts only, and
+    // no other system message appears in the payload.
+    let identity = expected_identity(&settings, "You are AlphaAide.");
+    let joined = format!("{identity}\n\nPhone, chat section.\n\nskills: none listed");
+    let messages = first["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["content"], joined);
+    let system_count = messages.iter().filter(|m| m["role"] == "system").count();
+    assert_eq!(system_count, 1);
+    let trail = trail_text(&first);
+    assert!(
+        trail.contains(
+            "standing context rides as the lead system message: identity, environment, skills index (about"
+        ),
+        "{trail}"
+    );
+}
+
+#[test]
+fn recall_shed_to_zero_does_not_ride_and_its_ids_are_empty() {
+    // A 1024 token window, the smallest supported. The
+    // standing load before shedding is the floor parts
+    // (identity 284, environment 5, skills index 5) plus
+    // a 400 token tool family, 250 of recall, and 600 of
+    // playbook: 1544, plus 200 of reserves, over the
+    // window by 720. Perception offers nothing, so memory
+    // recall sheds its whole 250 to 0 and the playbook
+    // sheds the remaining 470.
+    let settings = settings();
+    let recall = format!("{}coffee", "coffee ".repeat(142));
+    assert_eq!(estimate_tokens(&recall), 250);
+    let playbook = "p".repeat(2400);
+    assert_eq!(estimate_tokens(&playbook), 600);
+    let (s, first) = AgentSession::begin(
+        &begin_parts_json(
+            1024,
+            serde_json::json!([{ "name": "files", "tokens": 400 }]),
+            &recall,
+            &playbook,
+        ),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let assembly = s.last_assembly().expect("assembly report");
+    let memory = assembly_part(&assembly, "memory_recall");
+    assert_eq!(memory["requested"], 250);
+    assert_eq!(memory["loaded"], 0);
+    assert_eq!(memory["memory_ids"], serde_json::json!([]));
+    // The shed recall text rides nowhere: the lead
+    // message holds no trace of it.
+    let messages = first["messages"].as_array().unwrap();
+    let lead = messages[0]["content"].as_str().unwrap();
+    assert!(!lead.contains("coffee"), "{lead}");
+    assert!(
+        messages
+            .iter()
+            .all(|m| !m["content"].as_str().unwrap_or("").contains("coffee")),
+        "{messages:?}"
+    );
+    // The trail says both halves: the assembly shed the
+    // part, and the session dropped the content.
+    let trail = trail_text(&first);
+    assert!(
+        trail.contains("memory recall shed 250 tokens (from 250 to 0)"),
+        "{trail}"
+    );
+    assert!(
+        trail.contains("the memory recall content was dropped"),
+        "{trail}"
+    );
+}
+
+#[test]
+fn recall_partially_shed_rides_cut_at_a_line_boundary() {
+    // The same 1024 window. Standing before shedding:
+    // floor parts 294, a 500 token tool family, and an
+    // 82 token recall of eight 40 character lines, 876
+    // in all, plus 200 of reserves, over the window by
+    // 52. Memory recall sheds 52 and loads 30, so the
+    // content is cut at a line boundary: two whole lines
+    // (21 estimated tokens) fit the 30 token budget, the
+    // third line (which would make 31) does not.
+    let settings = settings();
+    let lines: Vec<String> = (0..8)
+        .map(|i| {
+            let mut line = format!("recall line {i}");
+            while line.len() < 40 {
+                line.push('x');
+            }
+            line
+        })
+        .collect();
+    let recall = lines.join("\n");
+    assert_eq!(estimate_tokens(&recall), 82);
+    let (s, first) = AgentSession::begin(
+        &begin_parts_json(
+            1024,
+            serde_json::json!([{ "name": "files", "tokens": 500 }]),
+            &recall,
+            "",
+        ),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let assembly = s.last_assembly().expect("assembly report");
+    let memory = assembly_part(&assembly, "memory_recall");
+    assert_eq!(memory["requested"], 82);
+    assert_eq!(memory["loaded"], 30);
+    // The lead message carries the first two lines and
+    // none of the rest, and the estimate of what rode
+    // matches the loaded value within one line's slack.
+    let messages = first["messages"].as_array().unwrap();
+    let lead = messages[0]["content"].as_str().unwrap();
+    let kept = format!("{}\n{}", lines[0], lines[1]);
+    assert!(lead.contains(&kept), "{lead}");
+    for line in &lines[2..] {
+        assert!(!lead.contains(line.as_str()), "{lead}");
+    }
+    let sent = estimate_tokens(&kept);
+    assert!(sent <= 30, "sent {sent} over the loaded 30");
+    assert!(30 - sent <= 11, "slack {} over one line", 30 - sent);
+    // The trail names the cut and its budget.
+    let trail = trail_text(&first);
+    assert!(
+        trail.contains("the memory recall content was cut to fit its loaded budget of 30 tokens"),
+        "{trail}"
+    );
 }
 
 // -- 0.36.3: dictation robustness scripted drives --------

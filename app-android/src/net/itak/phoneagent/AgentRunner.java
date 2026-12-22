@@ -488,7 +488,11 @@ public class AgentRunner {
                 }
             }
             o.put("environment", env);
-            o.put("skills_index", "");
+            // Standing content contract: the shell does not mint
+            // standing content. The core's begin prep fills the
+            // content parts (skills index, memory recall, playbook)
+            // and the session derives their charges from the
+            // content itself, so this JSON carries none of them.
             String lower = lastUserText == null ? ""
                 : lastUserText.toLowerCase(Locale.US);
             githubActive = lower.contains("github");
@@ -689,8 +693,6 @@ public class AgentRunner {
                 families.put(fam);
             }
             o.put("tool_families", families);
-            o.put("memory_recall_tokens", 0);
-            o.put("perception_tokens", 0);
             o.put("brain_class", brainClassFor(eff));
             o.put("window_tokens", windowFor(eff));
             o.put("plan_auto_approved", options.planAutoApproved);

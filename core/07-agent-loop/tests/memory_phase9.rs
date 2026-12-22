@@ -169,7 +169,7 @@ fn begin_run(
     thread_id: &str,
     rung: u32,
     messages: Value,
-    memory_recall_tokens: u64,
+    memory_recall: String,
     memory_ids: Vec<u64>,
 ) -> (AgentSession, Value) {
     let begin_json = serde_json::json!({
@@ -181,9 +181,8 @@ fn begin_run(
         "environment": "Phone, chat section.",
         "skills_index": "skills: none listed",
         "tool_families": [{ "name": "memory", "tokens": 400 }],
-        "memory_recall_tokens": memory_recall_tokens,
+        "memory_recall": memory_recall,
         "memory_ids": memory_ids,
-        "perception_tokens": 0,
         "plan_auto_approved": false,
         "approval_rung": rung,
         "thread_id": thread_id,
@@ -275,7 +274,7 @@ fn phase9_teach_recall_derived_ask_and_forget() {
         serde_json::json!([
             { "role": "user", "content": "Remember this: I take my coffee black." }
         ]),
-        0,
+        String::new(),
         vec![],
     );
     let action = drive(
@@ -349,14 +348,15 @@ fn phase9_teach_recall_derived_ask_and_forget() {
         "t2",
         3,
         serde_json::json!([
-            { "role": "user", "content": "how do I take my coffee?" },
-            { "role": "system", "content": recall.block_text },
+            { "role": "user", "content": "how do I take my coffee?" }
         ]),
-        recall.token_estimate,
+        recall.block_text.clone(),
         recall_ids,
     );
     // The first call_model payload's messages contain the
-    // fact text under the heading.
+    // fact text under the heading: the recall rode as
+    // begin content, and the session put it in the lead
+    // system message it charges for.
     let messages = first2["messages"].as_array().unwrap();
     assert!(
         messages.iter().any(|m| {
@@ -474,7 +474,7 @@ fn phase9_teach_recall_derived_ask_and_forget() {
             serde_json::json!([
                 { "role": "user", "content": "how do I take my coffee?" }
             ]),
-            fresh.token_estimate,
+            fresh.block_text.clone(),
             fresh.memories.iter().map(|m| m.id).collect(),
         );
         let assembly = run3.last_assembly().expect("assembly report");
@@ -507,7 +507,7 @@ fn forget_through_a_run_emits_the_pulse_and_trail_line() {
         "t2",
         3,
         serde_json::json!([{ "role": "user", "content": "forget that coffee fact" }]),
-        0,
+        String::new(),
         vec![],
     );
     let action = drive(

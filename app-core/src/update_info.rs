@@ -1,13 +1,15 @@
 //! Parsing the self-update feed for `Core.nativeFetchUpdateInfo`.
 //!
 //! The feed is the public `version.json` from the releases repo:
-//! `versionName`, `versionCode`, `apkUrl`, `bytes`, and `notes`.
+//! `versionName`, `versionCode`, `apkUrl`, `bytes`, `notes`, and
+//! `sha256` (the APK's SHA-256 fingerprint, which the shell
+//! checks the downloaded file against before installing).
 //! The Java shell gets back a normalized object: `available` (the
 //! feed's version code is newer than the caller's), `versionName`,
-//! `versionCode`, `apkUrl`, `bytes`, and `notes` (the release
-//! notes the launch pop-up shows). Missing or mistyped fields
-//! fall back to empty or zero, matching the Java `optString` /
-//! `optLong` behavior in `Updater`.
+//! `versionCode`, `apkUrl`, `bytes`, `notes` (the release
+//! notes the launch pop-up shows), and `sha256`. Missing or
+//! mistyped fields fall back to empty or zero, matching the Java
+//! `optString` / `optLong` behavior in `Updater`.
 
 use serde_json::{json, Value};
 
@@ -31,6 +33,11 @@ pub fn update_info_json(feed_body: &str, current_version_code: i32) -> String {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
+    let sha256 = feed
+        .get("sha256")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     json!({
         "available": version_code > i64::from(current_version_code),
         "versionName": version_name,
@@ -38,6 +45,7 @@ pub fn update_info_json(feed_body: &str, current_version_code: i32) -> String {
         "apkUrl": apk_url,
         "bytes": bytes,
         "notes": notes,
+        "sha256": sha256,
     })
     .to_string()
 }
@@ -83,6 +91,22 @@ mod tests {
         assert_eq!(out["apkUrl"], "");
         assert_eq!(out["bytes"], 0);
         assert_eq!(out["notes"], "");
+    }
+
+    #[test]
+    fn feed_sha256_carries_through() {
+        let feed = r#"{"versionName":"0.36.5","versionCode":49,"apkUrl":"https://example.test/app.apk","bytes":999,"notes":"n","sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}"#;
+        let out = parse(&update_info_json(feed, 48));
+        assert_eq!(
+            out["sha256"],
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        );
+    }
+
+    #[test]
+    fn feed_without_sha256_yields_empty_string() {
+        let out = parse(&update_info_json(FEED, 11));
+        assert_eq!(out["sha256"], "");
     }
 
     #[test]
