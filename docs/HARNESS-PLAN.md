@@ -1356,6 +1356,109 @@ speaks.
 
 ---
 
+## Phase 19: goal runs, an end goal in and it runs
+
+Goal: hand the harness an end goal and have it run until
+the work is done, the way the original AndroidHarness does
+it, with its shape read from its source on 2026-12-22 and
+its weak points fixed. The running checklist is the
+visible spine of the run (David's requirement, 2026-12-22).
+
+Modules: the agent session and run management, the memory
+crate's state stores, 01-config, the chat surfaces (goal
+sheet, checklist dock, goal pill).
+
+The original's shape, adopted: a /goal command opens a
+setup sheet carrying the goal text (capped), a turn limit
+(default 20, maximum 100), an optional check command that
+must be seen passing after the last change, optional
+budgets (tokens, cost, minutes), and a keep-improving
+toggle with a user-written improvement queue, one
+improvement per pass. Starting saves a GoalState per chat
+inside the persisted run record, flushed to disk as the
+run goes, so the goal survives a kill and a resume carries
+it. After every finished turn, a judge runs: a separate
+tool-less model call that reads the conversation and the
+deterministic verification scan (which shell commands were
+test, build, or lint runs, passed, failed, or gone stale
+after later edits) and returns one verdict, met, continue,
+blocked, or improve, with the goal split into named parts
+and a done flag on each. A claim without evidence does not
+count. On continue or improve, the harness itself sends
+the next turn, carrying the check count, what changed, the
+reason, and the next step. The run stops on met, on
+blocked (it needs the user, and re-checks when the user
+replies), on the turn limit, or on a budget pause. A
+failed judge starts no new turn and says so. Plan runs
+never goal-check; the two mechanisms do not combine.
+
+Our corrections to the original, deliberate:
+
+1. **The checklist persists.** In the original it is
+   in-memory only and dies with the process while the
+   goal survives, so a resumed run restarts with an
+   empty list. Ours is stored with the goal record and
+   restored on resume. It stays model-written through
+   one checklist tool and re-injected every round, and
+   the user watches it in a view-only dock with progress,
+   like the original's.
+2. **Checklist discipline lives in code, not only in
+   the prompt.** One item in progress at a time is
+   enforced by the store, and an item may be marked
+   complete only when a tool result in the run ledger
+   supports it, which is Phase 16's deterministic layer
+   doing double duty.
+3. **The judge's parts and the checklist are one
+   list.** The original keeps the judge's breakdown and
+   the model's checklist as separate inventions that can
+   disagree. Ours: the judge's parts map onto checklist
+   items, so what the user watches is what the verdict
+   reads.
+4. **Budgets are offered, not silently unlimited.** The
+   original's all default off. The sheet shows the turn
+   limit and the budget fields with the named default
+   settings behind them, so an unlimited run is a thing
+   the user chose, not a thing nobody set.
+
+The Phase 16 tie: the goal check reuses Phase 16's two
+layers, the deterministic claims-against-the-ledger check
+first, the small evidence-fed judge second, under the
+same token discipline. Phase 19 is the goal-shaped caller
+of that machinery, not a second checker.
+
+Steps:
+
+1. GoalState and the persisted checklist in the run
+   record, with resume restoring both.
+2. The /goal sheet: goal text, turn limit, check
+   command, budgets, keep-improving with its queue.
+3. The verification scan (deterministic, in code) over
+   the run's shell calls.
+4. The judge call and its verdict parsing, fed the scan
+   and the conversation, returning met, continue,
+   blocked, or improve with per-part flags.
+5. The continuation turns, the stop rules, and the
+   notifications (reached, needs you, stopped at limit).
+6. The checklist dock and the goal pill on the chat
+   surface.
+7. Prove it on the emulator against the stub door: a
+   small end goal (build a named thing in the workspace)
+   chains its turns to met; the app is killed mid-run
+   and the resume carries goal and checklist both; a
+   blocked case stops and asks; a tiny turn limit stops
+   at the limit.
+
+Gate: a goal run reaches met on evidence, not on the
+model's say-so; the checklist on screen after a kill and
+resume is the checklist from before the kill; every stop
+rule fires in its proof drive.
+
+Unlocks: the harness as David described it, an end goal
+in, and it runs until the build is done, on the phone,
+with the checklist where he can watch it.
+
+---
+
 ## Context budget: the rent every request pays
 
 The AndroidHarness autopsy (2026-12-15, from its own source) is
@@ -2009,8 +2112,8 @@ the export is made.
   Today the app holds todo and checkpoint state inside
   the memory crate (2026-12-22 sweep), not a visible
   goal checklist; the goal-run phase that makes it one
-  is an Open item below, specced from the original
-  AndroidHarness's machinery.
+  is specced as Phase 19, from the original
+  AndroidHarness's machinery as read on 2026-12-22.
 
 ### Open (David's calls, with the trade in one line each)
 
@@ -2067,9 +2170,9 @@ the export is made.
   written from a focused read of the original
   AndroidHarness's goal machinery (how a goal enters,
   how its checklist drives the loop, what keeps it
-  going, what stops it), which is running as of
-  2026-12-22; the phase is specced when that read
-  lands, not from memory of it.
+  going, what stops it). The read landed 2026-12-22
+  and the phase is specced as Phase 19 in this guide.
+  The build starts only on David's go, like Phase 16.
 
 ---
 
