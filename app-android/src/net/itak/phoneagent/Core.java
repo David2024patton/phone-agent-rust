@@ -281,11 +281,15 @@ public final class Core {
      *  toggle-filtered workspace tool definitions (the
      *  file and shell tools that work inside the app
      *  workspace folder), read the workspace settings
-     *  sheet JSON, and save the workspace settings. All
+     *  sheet JSON, save the workspace settings, and read
+     *  the workspace snapshot JSON (the bounded count
+     *  and one-line statement of what is in the
+     *  workspace, stated before a run). All
      *  workspace logic lives in Rust; the Java side only
      *  moves strings across this seam. */
     public static native String nativeWorkspaceToolsJson();
     public static native String nativeWorkspaceSettingsJson();
+    public static native String nativeWorkspaceSnapshotJson();
     public static native boolean nativeSaveWorkspaceSettings(
         String json);
     /** Approvals (Phase 7, see ApprovalsActivity and the

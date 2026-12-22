@@ -457,6 +457,30 @@ public class AgentRunner {
             String env = date + " \u00B7 " + (code ? "Code" : "Chat")
                 + " \u00B7 " + Build.MODEL + " \u00B7 "
                 + (eff == null ? "No model" : eff.title);
+            if (code) {
+                // The workspace snapshot line rides the
+                // environment on Code runs, so the model is
+                // told the workspace state the app already
+                // knows instead of spending steps discovering
+                // it. The line is charged against the existing
+                // environment budget by the assembly, like the
+                // other environment facts. Any snapshot failure
+                // leaves env unchanged: it can never break a run.
+                try {
+                    String snapshot = Core.nativeWorkspaceSnapshotJson();
+                    if (snapshot != null && !snapshot.isEmpty()) {
+                        String line = new JSONObject(snapshot)
+                            .optString("line", "");
+                        if (line != null && !line.isEmpty()) {
+                            env = env + " \u00B7 " + line;
+                        }
+                    }
+                } catch (Throwable t) {
+                    Core.nativeDiag("agent run: workspace snapshot "
+                        + "line skipped: "
+                        + t.getClass().getSimpleName());
+                }
+            }
             o.put("environment", env);
             o.put("skills_index", "");
             String lower = lastUserText == null ? ""

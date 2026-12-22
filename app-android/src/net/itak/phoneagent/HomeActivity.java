@@ -690,13 +690,18 @@ public class HomeActivity extends Activity {
         }
         @Override public void onSuggestion(String text) {
             // A suggestion tap is a send: the card's text starts
-            // a new chat as its first message, for real.
-            openNewChatSending(text);
+            // a new chat as its first message, for real. The
+            // explore card is flagged as such: the empty
+            // workspace stop in MainActivity is scoped to the
+            // card, and typed text that happens to read the
+            // same is not the card.
+            openNewChatSending(text,
+                HomeSurface.EXPLORE_SUGGESTION.equals(text));
         }
         @Override public void onComposerSend(String text) {
             // The typed message starts a new chat the same way:
             // sent, not parked in the thread unsent.
-            openNewChatSending(text);
+            openNewChatSending(text, false);
         }
         @Override public String modelShortName() {
             ModelEntry current = currentModelEntry();
@@ -723,6 +728,10 @@ public class HomeActivity extends Activity {
      * nothing had been sent.
      */
     private void openNewChatSending(String text) {
+        openNewChatSending(text, false);
+    }
+
+    private void openNewChatSending(String text, boolean fromExploreCard) {
         ModelEntry current = currentModelEntry();
         ChatStore.ThreadData t = ChatStore.create(
             current == null ? "" : current.fileName);
@@ -747,6 +756,9 @@ public class HomeActivity extends Activity {
             i.putExtra(MainActivity.EXTRA_CODE_THREAD, true);
         }
         i.putExtra(MainActivity.EXTRA_RUN_TEXT, text);
+        if (fromExploreCard) {
+            i.putExtra(MainActivity.EXTRA_FROM_EXPLORE_CARD, true);
+        }
         startActivity(i);
     }
 

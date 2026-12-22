@@ -58,6 +58,21 @@ public class MainActivity extends Activity {
      * surface's suggestion cards and composer ride it.
      */
     public static final String EXTRA_RUN_TEXT = "run_text";
+    /** Intent extra: the run text came from the home surface's
+     *  explore card, not from typing. The empty workspace stop
+     *  is scoped to this flag, so typed text that happens to
+     *  read the same as the card still runs for real. */
+    public static final String EXTRA_FROM_EXPLORE_CARD = "from_explore_card";
+
+    /** The answer given locally, with no model run, when the
+     *  explore card is tapped and the workspace is empty: the
+     *  app states the state it already knows instead of
+     *  burning a run to summarize an empty folder. */
+    static final String EXPLORE_EMPTY_STOP =
+        "Your workspace is empty, so there is nothing to explore yet. "
+        + "Files the model builds for you live in this folder, and nothing has been built here yet. "
+        + "To get started, turn on Write in the Tools screen, then ask for something to be built here, like the landing page card. "
+        + "Repositories are separate: the GitHub tools work on your repos, not in this folder.";
 
     /** The red Stop fill for the composer button during a run. */
     private static final int RUN_STOP_BG = 0xFFB3261E;
@@ -117,6 +132,7 @@ public class MainActivity extends Activity {
         };
     private boolean codeThread = false;
     private String pendingRunText = null;
+    private boolean pendingFromExploreCard = false;
     private LinearLayout runBar;
     private TextView runStateText;
     private TextView runPauseBtn;
@@ -688,6 +704,57 @@ public class MainActivity extends Activity {
         return started;
     }
 
+    /** True only when the core's workspace snapshot parses
+     *  and reports zero files. Fail open: any exception, a
+     *  null snapshot, or a missing count returns false, so a
+     *  broken snapshot never stops a run. The failure is
+     *  logged by name only, with no snapshot values. */
+    private boolean workspaceIsEmpty() {
+        try {
+            String json = Core.nativeWorkspaceSnapshotJson();
+            if (json == null) {
+                Core.nativeDiag("workspace: snapshot returned null, "
+                    + "explore stop not applied");
+                return false;
+            }
+            return new JSONObject(json).optLong("file_count", -1) == 0;
+        } catch (Throwable t) {
+            Core.nativeDiag("workspace: snapshot read failed ("
+                + t.getClass().getSimpleName()
+                + "), explore stop not applied");
+            return false;
+        }
+    }
+
+    /** The explore card on an empty workspace, answered
+     *  locally: no AgentRunner.start and no RunStore record,
+     *  so no model run is burned summarizing an empty folder.
+     *  The card text and the plain answer are appended to the
+     *  opened thread and rendered into the chat log the way
+     *  the live paths render a finished exchange, and the
+     *  busy and run state stay untouched because nothing
+     *  started. */
+    private void stopExploreOnEmptyWorkspace(String text) {
+        ChatStore.ThreadData t = runner != null ? runner.thread() : null;
+        if (t == null) t = openThreadData;
+        if (t != null) {
+            if (ChatStore.DEFAULT_TITLE.equals(t.title)) {
+                t.title = ChatStore.titleFor(text);
+            }
+            t.messages.add(new ChatStore.Msg(
+                ChatRunner.ROLE_USER, text, System.currentTimeMillis()));
+            t.messages.add(new ChatStore.Msg(
+                ChatRunner.ROLE_ASSISTANT, EXPLORE_EMPTY_STOP,
+                System.currentTimeMillis()));
+            ChatStore.save(this, t);
+        }
+        chatLog.addUser(text);
+        TextView reply = chatLog.addAssistant();
+        chatLog.renderReply(reply, EXPLORE_EMPTY_STOP);
+        Core.nativeDiag("workspace: explore card stopped before a run, "
+            + "the workspace is empty");
+    }
+
     // ---- Lifecycle ---------------------------------------------------
 
     @Override
@@ -850,6 +917,8 @@ public class MainActivity extends Activity {
         }
         if (getIntent() != null) {
             pendingRunText = getIntent().getStringExtra(EXTRA_RUN_TEXT);
+            pendingFromExploreCard = getIntent().getBooleanExtra(
+                EXTRA_FROM_EXPLORE_CARD, false);
         }
         openThreadData = thread;
         // Carried B: resolve the thread's own model pick
@@ -1730,7 +1799,12 @@ public class MainActivity extends Activity {
             if (ok && pendingRunText != null && !pendingRunText.isEmpty()) {
                 String initial = pendingRunText;
                 pendingRunText = null;
-                if (isCodeSend()) {
+                boolean fromExploreCard = pendingFromExploreCard;
+                pendingFromExploreCard = false;
+                if (fromExploreCard && isCodeSend()
+                        && workspaceIsEmpty()) {
+                    stopExploreOnEmptyWorkspace(initial);
+                } else if (isCodeSend()) {
                     startAgentRun(initial);
                 } else if (runner != null) {
                     // The plain chat send, the same call the

@@ -53,10 +53,15 @@ public final class HomeSurface {
     private static final int SAVED_CHIP_PAD_H = 16;
     private static final int SAVED_ICON = 20;
 
+    /** The explore card's text, named so HomeActivity can
+     *  tell a tap on this card from typed text that happens
+     *  to read the same. */
+    public static final String EXPLORE_SUGGESTION = "Explore my workspace and summarize it";
+
     // The four suggestion cards, in the reference's order and words.
     private static final String[] SUGGESTIONS = {
         "Create a Python hello world and run it",
-        "Explore my workspace and summarize it",
+        EXPLORE_SUGGESTION,
         "Build a simple HTML landing page",
         "Set up a new project with a README",
     };

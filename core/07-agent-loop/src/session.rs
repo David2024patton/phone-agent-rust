@@ -385,7 +385,7 @@ impl AgentSession {
             &AssemblyInput {
                 brain_class: input.brain_class.clone(),
                 window_tokens: input.window_tokens,
-                identity,
+                identity: identity.clone(),
                 environment: input.environment.clone(),
                 skills_index: input.skills_index.clone(),
                 tool_families: input.tool_families.clone(),
@@ -420,6 +420,62 @@ impl AgentSession {
             let next = session.fail(FailureClass::Failure, &message);
             let action = session.emit(next);
             return (session, action);
+        }
+
+        // The standing context rides the wire: the
+        // identity, the environment facts, and the skills
+        // index were charged by the assembly above, so
+        // they are inserted here as the lead system
+        // message, ahead of the conversation, and every
+        // call_model payload carries them from the stored
+        // messages. Empty parts are skipped; when all
+        // three are empty nothing is inserted. A resumed
+        // run whose checkpoint messages already lead with
+        // this exact text does not gain a second copy.
+        {
+            let mut parts: Vec<(&str, &str)> = Vec::new();
+            if !identity.is_empty() {
+                parts.push(("identity", identity.as_str()));
+            }
+            if !input.environment.is_empty() {
+                parts.push(("environment", input.environment.as_str()));
+            }
+            if !input.skills_index.is_empty() {
+                parts.push(("skills index", input.skills_index.as_str()));
+            }
+            if !parts.is_empty() {
+                let joined = parts
+                    .iter()
+                    .map(|(_, text)| *text)
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                let already_leading = session
+                    .messages
+                    .first()
+                    .map(|m| {
+                        is_system(m)
+                            && m.get("content").and_then(|c| c.as_str()) == Some(joined.as_str())
+                    })
+                    .unwrap_or(false);
+                if !already_leading {
+                    let names = parts
+                        .iter()
+                        .map(|(name, _)| *name)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let tokens = estimate_tokens(&joined);
+                    session.messages.insert(
+                        0,
+                        serde_json::json!({
+                            "role": "system",
+                            "content": joined,
+                        }),
+                    );
+                    session.log(&format!(
+                        "standing context rides as the lead system message: {names} (about {tokens} tokens)"
+                    ));
+                }
+            }
         }
 
         session.state = RunState::Running;

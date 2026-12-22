@@ -1896,7 +1896,10 @@ fn checkpoint_rides_every_action_and_clears_at_the_end() {
     assert_eq!(cp["state"], "running");
     assert_eq!(cp["current_step"], 1);
     assert_eq!(cp["steps_used"], 0);
-    assert_eq!(cp["messages"].as_array().unwrap().len(), 1);
+    // Two messages ride the checkpoint: the standing
+    // system message begin inserted, then the user
+    // message the run was begun with.
+    assert_eq!(cp["messages"].as_array().unwrap().len(), 2);
 
     let mut script = Script::new(vec![text_outcome("all done")]);
     let d = script.report(&mut s);
@@ -2149,4 +2152,152 @@ fn emitted_tool_event_deltas_never_repeat_a_call() {
             assert_ne!(a, b, "tool event emitted twice: {a}");
         }
     }
+}
+
+/// A begin JSON with the standing parts set by the
+/// caller: identity, environment, and skills index ride
+/// the standard begin shape with these values.
+fn begin_standing_json(identity: &str, environment: &str, skills_index: &str) -> String {
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    ))
+    .unwrap();
+    v["identity"] = serde_json::json!(identity);
+    v["environment"] = serde_json::json!(environment);
+    v["skills_index"] = serde_json::json!(skills_index);
+    v.to_string()
+}
+
+/// The identity begin computes from a begin identity:
+/// the identity itself with the settings armor line
+/// stapled on, exactly as the assembly charges for it.
+fn expected_identity(settings: &Settings, identity: &str) -> String {
+    let mut out = identity.to_owned();
+    if !settings.agent_armor_line.is_empty() && !out.contains(&settings.agent_armor_line) {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&settings.agent_armor_line);
+    }
+    out
+}
+
+#[test]
+fn standing_context_rides_as_the_lead_system_message() {
+    let settings = settings();
+    let (_s, first) = AgentSession::begin(
+        &begin_standing_json(
+            "You are AlphaAide.",
+            "Phone, chat section.",
+            "skills: none listed",
+        ),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let messages = first["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    // The lead message is the standing system message:
+    // identity (armor line included), environment, and
+    // skills index, in that order, joined by blank lines.
+    let identity = expected_identity(&settings, "You are AlphaAide.");
+    let joined = format!("{identity}\n\nPhone, chat section.\n\nskills: none listed");
+    assert_eq!(messages[0]["role"], "system");
+    assert_eq!(messages[0]["content"], joined);
+    let content = messages[0]["content"].as_str().unwrap();
+    let identity_at = content.find("You are AlphaAide.").unwrap();
+    let environment_at = content.find("Phone, chat section.").unwrap();
+    let skills_at = content.find("skills: none listed").unwrap();
+    assert!(identity_at < environment_at && environment_at < skills_at);
+    assert!(content.contains(&settings.agent_armor_line));
+    // The conversation follows the standing message.
+    assert_eq!(messages[1]["role"], "user");
+    assert_eq!(messages[1]["content"], "do the job");
+}
+
+#[test]
+fn standing_context_with_empty_parts_is_the_identity_alone() {
+    let settings = settings();
+    let (_s, first) = AgentSession::begin(
+        &begin_standing_json("You are AlphaAide.", "", ""),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let messages = first["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["role"], "system");
+    assert_eq!(
+        messages[0]["content"],
+        expected_identity(&settings, "You are AlphaAide.")
+    );
+    assert_eq!(messages[1]["role"], "user");
+    // The trail names only the part that rode.
+    let trail = trail_text(&first);
+    assert!(
+        trail.contains("standing context rides as the lead system message: identity (about"),
+        "{trail}"
+    );
+}
+
+#[test]
+fn standing_context_is_not_duplicated_when_messages_already_lead_with_it() {
+    let settings = settings();
+    // A first begin builds the standing text.
+    let (_s, first) = AgentSession::begin(
+        &begin_standing_json(
+            "You are AlphaAide.",
+            "Phone, chat section.",
+            "skills: none listed",
+        ),
+        &settings,
+    );
+    let first = parse(&first);
+    let standing = first["messages"][0]["content"].as_str().unwrap().to_owned();
+
+    // A resumed begin whose messages already lead with
+    // that exact system text gains no second copy.
+    let mut v: Value = serde_json::from_str(&begin_standing_json(
+        "You are AlphaAide.",
+        "Phone, chat section.",
+        "skills: none listed",
+    ))
+    .unwrap();
+    v["messages"] = serde_json::json!([
+        { "role": "system", "content": standing },
+        { "role": "user", "content": "do the job" },
+    ]);
+    let (_s2, second) = AgentSession::begin(&v.to_string(), &settings);
+    let second = parse(&second);
+    assert_eq!(second["action"], "call_model");
+    let messages = second["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["role"], "system");
+    assert_eq!(messages[0]["content"], standing);
+    assert_eq!(messages[1]["role"], "user");
+}
+
+#[test]
+fn standing_context_trail_line_names_the_parts_and_the_estimate() {
+    let settings = settings();
+    let (_s, first) = AgentSession::begin(
+        &begin_standing_json(
+            "You are AlphaAide.",
+            "Phone, chat section.",
+            "skills: none listed",
+        ),
+        &settings,
+    );
+    let first = parse(&first);
+    let identity = expected_identity(&settings, "You are AlphaAide.");
+    let joined = format!("{identity}\n\nPhone, chat section.\n\nskills: none listed");
+    let line = format!(
+        "standing context rides as the lead system message: identity, environment, skills index (about {} tokens)",
+        estimate_tokens(&joined)
+    );
+    let trail = trail_text(&first);
+    assert!(trail.contains(&line), "{trail}");
+    // The line carries no standing text itself.
+    assert!(!trail.contains("Phone, chat section."), "{trail}");
 }

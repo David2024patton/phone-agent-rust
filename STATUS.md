@@ -1,5 +1,49 @@
 # STATUS
 
+2026-12-22 (0.36.2): the app states what it
+already knows, and the standing context
+actually rides. A new workspace snapshot
+(core/25-tools-workspace snapshot.rs,
+app-side, no model) reports exists,
+file_count, total_bytes, and top-level
+names under two named settings
+(workspace_snapshot_max_entries 5000,
+workspace_snapshot_names_cap 8), exposed
+as Core.nativeWorkspaceSnapshotJson with a
+one-line statement ("Workspace: empty, no
+files yet", "Workspace: 2 files:
+index.html, notes.md"). The explore card
+(and only the card, flagged
+EXTRA_FROM_EXPLORE_CARD) on an empty
+workspace now stops before any run starts:
+no runner start, no run record, no model
+call, just the card text and one plain
+message saying the workspace is empty and
+how to fill it; the check fails open. The
+snapshot line also rides in every Code
+run's environment, charged against the
+existing environment budget. The headline
+under the hood: AgentSession::begin used
+identity, environment, and skills_index
+only as budget inputs and never sent them;
+they now ride as the run's lead system
+message, with a dedupe guard for resumed
+runs, so the standing identity and skills
+index reach the model in agent runs for
+the first time (the plain Chat path was
+not audited). Gates: 1049 workspace tests,
+clippy and fmt clean, readelf sweep clean,
+signer 175b1863, no-secret grep clean.
+Emulator proof captures 225 to 236: the
+first run's Drives 2 and 3 failing on
+missing "Workspace:" text is what exposed
+the standing-context defect; after the
+fix, Drive 1 stopped with the stub count
+unchanged, Drive 2's lead message carried
+the seeded two-file line, Drive 3's the
+empty line. Detail in docs/DRIFT-0.36.2.md.
+David's phone is the closing proof.
+
 2026-12-22 (0.36.1): three fixes in the tool
 card and run record surfaces, all found by
 the 0.36.0 emulator proof. Result paths

@@ -52,5 +52,7 @@ pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
         bash_timeout_ms: 5_000,
         bash_max_output_bytes: 8_192,
         shell_path: "/bin/sh".to_string(),
+        snapshot_max_entries: 5000,
+        snapshot_names_cap: 8,
     }
 }

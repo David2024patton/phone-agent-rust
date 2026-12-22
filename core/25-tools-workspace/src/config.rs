@@ -37,6 +37,13 @@ pub struct WorkspaceConfig {
     /// The shell Bash runs commands through, called with
     /// "-c" and the command.
     pub shell_path: String,
+    /// Entry budget for one snapshot walk: the most
+    /// entries, files and folders together, the walk
+    /// visits before it stops and marks the snapshot
+    /// truncated.
+    pub snapshot_max_entries: u32,
+    /// Cap on the top-level names one snapshot lists.
+    pub snapshot_names_cap: u32,
 }
 
 impl WorkspaceConfig {
@@ -69,6 +76,8 @@ impl Default for WorkspaceConfig {
             bash_timeout_ms: 30_000,
             bash_max_output_bytes: 65_536,
             shell_path: "/bin/sh".to_string(),
+            snapshot_max_entries: 5000,
+            snapshot_names_cap: 8,
         }
     }
 }
@@ -83,6 +92,8 @@ mod tests {
         assert!(config.master_enabled);
         assert!(config.enabled("Glob"));
         assert!(config.enabled("Read"));
+        assert_eq!(config.snapshot_max_entries, 5000);
+        assert_eq!(config.snapshot_names_cap, 8);
         assert!(!config.enabled("Write"));
         assert!(!config.enabled("Edit"));
         assert!(!config.enabled("Bash"));

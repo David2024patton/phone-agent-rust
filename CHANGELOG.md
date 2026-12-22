@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.36.2 (build 46) - 2026-12-22
+- The app now says what it already knows.
+  If you tap the explore card before
+  anything has been built in your
+  workspace, it tells you the workspace is
+  empty and how to put something in it,
+  instead of starting a run to find that
+  out. The stop is only for the card:
+  typing the same words yourself still
+  runs as usual.
+- Every Code run now starts by telling
+  the model what is in the workspace (how
+  many files, and their names), so it does
+  not have to go looking first.
+- One under-the-hood fix that matters:
+  the standing instructions the app
+  prepares for a run (who the app is, the
+  run's facts, and the list of skills)
+  were counted in the run's budget but
+  never actually sent. They are sent now,
+  as the first message of every run.
+
 ## 0.36.1 (build 45) - 2026-12-22
 - Three fixes in the work cards. File paths
   in tool results print the short workspace

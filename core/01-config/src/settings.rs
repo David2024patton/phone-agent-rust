@@ -1349,6 +1349,25 @@ pub struct Settings {
     /// Core: wired by app-core's workspace_jni and
     /// run through pa-tools-workspace.
     pub workspace_shell_path: String,
+    /// Workspace tools: the most entries one workspace
+    /// snapshot walk may visit, files and folders
+    /// together, spelled
+    /// `workspace_snapshot_max_entries` in the
+    /// settings file. The snapshot is the bounded count
+    /// behind the workspace state line the app states
+    /// before a run, so a huge workspace cannot keep
+    /// the count busy forever. Core: wired by
+    /// app-core's workspace_jni and run through
+    /// pa-tools-workspace.
+    pub workspace_snapshot_max_entries: u32,
+    /// Workspace tools: the most top-level names one
+    /// workspace snapshot lists, spelled
+    /// `workspace_snapshot_names_cap` in the settings
+    /// file. Names past the cap are summarized in the
+    /// snapshot line, never listed. Core: wired by
+    /// app-core's workspace_jni and run through
+    /// pa-tools-workspace.
+    pub workspace_snapshot_names_cap: u32,
 }
 
 impl Settings {
@@ -1671,6 +1690,8 @@ impl Default for Settings {
             workspace_bash_timeout_ms: 30_000,
             workspace_bash_max_output_bytes: 65_536,
             workspace_shell_path: "/system/bin/sh".to_owned(),
+            workspace_snapshot_max_entries: 5000,
+            workspace_snapshot_names_cap: 8,
         }
     }
 }
@@ -2517,6 +2538,10 @@ mod tests {
         // Android's shell, as a setting so another
         // build can point elsewhere.
         assert_eq!(s.workspace_shell_path, "/system/bin/sh");
+        // The snapshot walk budget and the names cap
+        // for the workspace state line.
+        assert_eq!(s.workspace_snapshot_max_entries, 5000);
+        assert_eq!(s.workspace_snapshot_names_cap, 8);
     }
 
     #[test]

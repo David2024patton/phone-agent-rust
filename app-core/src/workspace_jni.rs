@@ -89,6 +89,8 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         bash_timeout_ms: settings.workspace_bash_timeout_ms,
         bash_max_output_bytes: settings.workspace_bash_max_output_bytes,
         shell_path: settings.workspace_shell_path.clone(),
+        snapshot_max_entries: settings.workspace_snapshot_max_entries,
+        snapshot_names_cap: settings.workspace_snapshot_names_cap,
     }
 }
 
@@ -216,6 +218,39 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeWorkspaceSettingsJson
         "bash_timeout_ms": settings.workspace_bash_timeout_ms,
         "bash_max_output_bytes": settings.workspace_bash_max_output_bytes,
         "shell_path": settings.workspace_shell_path,
+    })
+    .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeWorkspaceSnapshotJson()`: the workspace
+/// snapshot as one JSON object: whether the workspace
+/// folder exists, the file count and total bytes from
+/// the bounded walk, the capped top-level names, and
+/// the one-line plain-words statement of the snapshot.
+/// The shell states the line before a run so the model
+/// does not spend a run rediscovering the workspace.
+/// The names and the line are data for the shell in
+/// this returned JSON only; no name or path reaches a
+/// diagnostic here.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeWorkspaceSnapshotJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    let config = workspace_config(&settings);
+    let snap = pa_tools_workspace::snapshot(
+        &workspace_root(),
+        config.snapshot_max_entries,
+        config.snapshot_names_cap,
+    );
+    let json = serde_json::json!({
+        "exists": snap.exists,
+        "file_count": snap.file_count,
+        "total_bytes": snap.total_bytes,
+        "names": snap.top_names,
+        "line": pa_tools_workspace::snapshot_line(&snap),
     })
     .to_string();
     string_to_jstring(&mut env, &json)
