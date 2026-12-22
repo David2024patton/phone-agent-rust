@@ -1758,12 +1758,17 @@ fn chat_only_loads_zero_tool_schemas() {
 }
 
 #[test]
-fn default_identity_core_loads_189_tokens_with_no_identity_refusal() {
+fn default_identity_core_loads_388_tokens_with_no_identity_refusal() {
     // A begin with no identity of its own charges the
     // settings identity core with the armor line stapled
-    // on: 433 chars of core plus one newline plus the
-    // armor line estimates to 189 tokens, under the local
-    // identity cap, so no refusal names the identity part.
+    // on and, since 0.36.3, the dictation robustness
+    // block after it (its switch is on by default): 433
+    // chars of core plus one newline plus the armor line
+    // plus one newline plus the 793 char block estimates
+    // to 388 tokens, under the local identity cap, so no
+    // refusal names the identity part. The pre-0.36.3
+    // total was 189; the block alone estimates to 199
+    // tokens and the growth is exactly that.
     let st = Settings::default();
     let mut v: Value = serde_json::from_str(&begin_json(
         "act",
@@ -1782,7 +1787,8 @@ fn default_identity_core_loads_189_tokens_with_no_identity_refusal() {
         .iter()
         .find(|p| p["name"] == "identity")
         .expect("identity part in the assembly record");
-    assert_eq!(identity["loaded"], 189);
+    assert_eq!(identity["loaded"], 388);
+    assert_eq!(estimate_tokens(&st.dictation_robustness_block), 199);
     let refusals = assembly["refusals"].as_array().unwrap();
     assert!(
         refusals
@@ -1790,6 +1796,43 @@ fn default_identity_core_loads_189_tokens_with_no_identity_refusal() {
             .all(|r| !r.as_str().unwrap().contains("identity")),
         "{refusals:?}"
     );
+    // The block text itself rides in the lead system
+    // message, inside the identity part.
+    let lead = first["messages"][0]["content"].as_str().unwrap();
+    assert!(lead.contains(&st.dictation_robustness_block), "{lead}");
+}
+
+#[test]
+fn dictation_switch_off_loads_the_pre_0363_identity_of_189_tokens() {
+    // With dictation_robustness_enabled off, begin
+    // behaves exactly as it did before 0.36.3: the
+    // identity is the core plus one newline plus the
+    // armor line, 189 tokens, and no dictation block
+    // text rides in the lead system message.
+    let st = Settings {
+        dictation_robustness_enabled: false,
+        ..Default::default()
+    };
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "just chatting" }]),
+    ))
+    .unwrap();
+    v["identity"] = serde_json::json!("");
+    let (_s, out) = AgentSession::begin(&v.to_string(), &st);
+    let first = parse(&out);
+    assert_eq!(first["action"], "call_model");
+    let assembly = &first["assembly"];
+    assert_eq!(assembly["ok"], true);
+    let identity = assembly["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "identity")
+        .expect("identity part in the assembly record");
+    assert_eq!(identity["loaded"], 189);
+    let lead = first["messages"][0]["content"].as_str().unwrap();
+    assert!(!lead.contains(&st.dictation_robustness_block), "{lead}");
 }
 
 // -- Phase 9: provenance stamping, checkpoints, resume ---
@@ -2171,7 +2214,9 @@ fn begin_standing_json(identity: &str, environment: &str, skills_index: &str) ->
 
 /// The identity begin computes from a begin identity:
 /// the identity itself with the settings armor line
-/// stapled on, exactly as the assembly charges for it.
+/// stapled on, then the dictation robustness block when
+/// its switch is on, exactly as the assembly charges
+/// for it.
 fn expected_identity(settings: &Settings, identity: &str) -> String {
     let mut out = identity.to_owned();
     if !settings.agent_armor_line.is_empty() && !out.contains(&settings.agent_armor_line) {
@@ -2179,6 +2224,15 @@ fn expected_identity(settings: &Settings, identity: &str) -> String {
             out.push('\n');
         }
         out.push_str(&settings.agent_armor_line);
+    }
+    if settings.dictation_robustness_enabled
+        && !settings.dictation_robustness_block.is_empty()
+        && !out.contains(&settings.dictation_robustness_block)
+    {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&settings.dictation_robustness_block);
     }
     out
 }
@@ -2300,4 +2354,223 @@ fn standing_context_trail_line_names_the_parts_and_the_estimate() {
     assert!(trail.contains(&line), "{trail}");
     // The line carries no standing text itself.
     assert!(!trail.contains("Phone, chat section."), "{trail}");
+}
+
+// -- 0.36.3: dictation robustness scripted drives --------
+//
+// David dictates nearly everything, so his real input
+// carries speech to text garbles. The fixtures below are
+// his real garbles, verbatim: the dictated form and the
+// clean reading it stands for.
+//
+//   dictated        clean reading
+//   "Vivian"        Vivienne
+//   "pool request"  pull request
+//   "SAS"           SaaS
+//   "skeliton"      skeleton
+//   "ypdate"        update
+//   "wither"        either
+//   "Okove"         OK move forward
+//   "gas jam PDF"   compile it into a PDF
+//   "qwen Ford"     Qwen4
+//   "favored it"    favorite it
+//   "diagraphs"     diagrams
+//
+// Honesty note for both drives: a scripted drive proves
+// the machinery and the sent context only. The canned
+// model replies are written as the replies a model that
+// resolved the jumbles would give; nothing here proves a
+// live model resolves a jumble. What is proven is that
+// the dictation block was in the lead system message the
+// model was sent, that the session executed (or did not
+// execute) the tool calls the script called for, and
+// that the run landed where the clean reading leads.
+
+/// The garble fixtures as (dictated, clean) pairs, kept
+/// in one place so the drives below build their user
+/// turns from the same table.
+const DICTATION_GARBLES: [(&str, &str); 11] = [
+    ("Vivian", "Vivienne"),
+    ("pool request", "pull request"),
+    ("SAS", "SaaS"),
+    ("skeliton", "skeleton"),
+    ("ypdate", "update"),
+    ("wither", "either"),
+    ("Okove", "OK move forward"),
+    ("gas jam PDF", "compile it into a PDF"),
+    ("qwen Ford", "Qwen4"),
+    ("favored it", "favorite it"),
+    ("diagraphs", "diagrams"),
+];
+
+#[test]
+fn dictation_garble_fixtures_are_the_real_pairs() {
+    // The fixture table itself is pinned, so a drive
+    // below can never quietly drift away from the real
+    // garbles it claims to use.
+    assert_eq!(DICTATION_GARBLES.len(), 11);
+    for (dictated, clean) in DICTATION_GARBLES {
+        assert_ne!(dictated, clean);
+    }
+    assert!(DICTATION_GARBLES.contains(&("Vivian", "Vivienne")));
+    assert!(DICTATION_GARBLES.contains(&("pool request", "pull request")));
+    assert!(DICTATION_GARBLES.contains(&("SAS", "SaaS")));
+    assert!(DICTATION_GARBLES.contains(&("skeliton", "skeleton")));
+    assert!(DICTATION_GARBLES.contains(&("ypdate", "update")));
+    assert!(DICTATION_GARBLES.contains(&("wither", "either")));
+    assert!(DICTATION_GARBLES.contains(&("Okove", "OK move forward")));
+    assert!(DICTATION_GARBLES.contains(&("gas jam PDF", "compile it into a PDF")));
+    assert!(DICTATION_GARBLES.contains(&("qwen Ford", "Qwen4")));
+    assert!(DICTATION_GARBLES.contains(&("favored it", "favorite it")));
+    assert!(DICTATION_GARBLES.contains(&("diagraphs", "diagrams")));
+}
+
+#[test]
+fn dictation_stay_on_task_drive_executes_the_clean_readings_tool_call() {
+    // Stay-on-task drive: the user turns are dictated and
+    // jumbled, built from the fixtures above. The clean
+    // reading of the instruction is: check the pull
+    // request, update the skeleton notes, either way keep
+    // the diagrams, and tell Vivienne. The scripted model
+    // answers with the tool call that clean instruction
+    // would have produced (a read of the pull request),
+    // then finishes. The assertions are on the machinery:
+    // the lead system message the model was sent carries
+    // the dictation block, the session executed that one
+    // tool call, and the run finished on the original
+    // task with the model's closing text.
+    let settings = settings();
+    assert!(settings.dictation_robustness_enabled);
+    let (mut s, first) = begin(
+        &settings,
+        "act",
+        serde_json::json!([
+            { "role": "user", "content": "check the pool request and ypdate the skeliton notes, wither way keep the diagraphs in" },
+            { "role": "user", "content": "and tell Vivian what the pool request says" },
+        ]),
+    );
+    assert_eq!(first["action"], "call_model");
+    // The sent context: the lead system message the model
+    // was sent carries the dictation block.
+    let lead = first["messages"][0]["content"].as_str().unwrap();
+    assert_eq!(first["messages"][0]["role"], "system");
+    assert!(
+        lead.contains(&settings.dictation_robustness_block),
+        "{lead}"
+    );
+
+    s.set_registry(Box::new(EchoRegistry));
+    let mut script = Script::new(vec![
+        tool_outcome(vec![call(
+            "c1",
+            "echo",
+            "{\"check\":\"pull request\"}",
+        )]),
+        text_outcome("the pull request is checked, the skeleton notes are updated, and Vivienne has the summary"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["step"], 2);
+    // The session executed the clean reading's tool call:
+    // exactly one tool event, for that call, with proof
+    // executed.
+    let events = d["tool_events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["name"], "echo");
+    assert_eq!(events[0]["proof"], "executed");
+    let message = tool_message_for(&d, "c1");
+    assert_eq!(
+        message["content"],
+        "echo answered with {\"check\":\"pull request\"}"
+    );
+
+    // The run finishes on the original task.
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["state"], "done");
+    assert_eq!(d["steps_used"], 2);
+    assert_eq!(
+        d["text"],
+        "the pull request is checked, the skeleton notes are updated, and Vivienne has the summary"
+    );
+}
+
+#[test]
+fn dictation_one_question_drive_runs_no_tool_before_the_answer() {
+    // One-question drive: the dictated instruction has
+    // two plausible readings that lead to different work.
+    // "Okove" reads clean as OK move forward, but with
+    // "gas jam PDF" in the same breath the step it waves
+    // forward is genuinely unclear: move forward with the
+    // PDF, or with the qwen Ford notes first. The scripted
+    // model replies with one clarifying question and no
+    // tool call. The session must execute zero tools
+    // before the user's answer arrives; that fact is
+    // asserted from the session's tool events (the first
+    // run's action carries none), not from the reply text.
+    // The answer then arrives as the next user turn, and
+    // its run proceeds with the tool call.
+    let settings = settings();
+    let (mut s, first) = begin(
+        &settings,
+        "act",
+        serde_json::json!([
+            { "role": "user", "content": "Okove, and gas jam PDF with the qwen Ford notes" },
+        ]),
+    );
+    assert_eq!(first["action"], "call_model");
+    let lead = first["messages"][0]["content"].as_str().unwrap();
+    assert!(
+        lead.contains(&settings.dictation_robustness_block),
+        "{lead}"
+    );
+    s.set_registry(Box::new(EchoRegistry));
+    let mut script = Script::new(vec![text_outcome(
+        "One question before I start: should I move forward with the PDF first, or with the Qwen4 notes first?",
+    )]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(
+        d["text"],
+        "One question before I start: should I move forward with the PDF first, or with the Qwen4 notes first?"
+    );
+    // Zero tools executed before the answer: the tool
+    // events this run emitted are empty.
+    let events = d["tool_events"].as_array().unwrap();
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(s.state(), RunState::Done);
+
+    // The user's answer arrives as the next turn, and the
+    // new run for that turn proceeds: the scripted model
+    // now calls the tool, the session executes it, and
+    // the run finishes.
+    let (mut s2, first2) = begin(
+        &settings,
+        "act",
+        serde_json::json!([
+            { "role": "user", "content": "Okove, and gas jam PDF with the qwen Ford notes" },
+            { "role": "assistant", "content": "One question before I start: should I move forward with the PDF first, or with the Qwen4 notes first?" },
+            { "role": "user", "content": "the PDF first, and favored it when it is done" },
+        ]),
+    );
+    assert_eq!(first2["action"], "call_model");
+    let lead2 = first2["messages"][0]["content"].as_str().unwrap();
+    assert!(
+        lead2.contains(&settings.dictation_robustness_block),
+        "{lead2}"
+    );
+    s2.set_registry(Box::new(EchoRegistry));
+    let mut script2 = Script::new(vec![
+        tool_outcome(vec![call("c1", "echo", "{\"make\":\"pdf\"}")]),
+        text_outcome("the PDF is compiled and favorited"),
+    ]);
+    let d = script2.report(&mut s2);
+    assert_eq!(d["action"], "call_model");
+    let events = d["tool_events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["name"], "echo");
+    assert_eq!(events[0]["proof"], "executed");
+    let d = script2.report(&mut s2);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "the PDF is compiled and favorited");
 }

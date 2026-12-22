@@ -134,6 +134,7 @@ public class ChatRunner {
         }
         applyMemoryRecall(history);
         applySkills(history);
+        applyDictation(history);
         return history;
     }
 
@@ -233,6 +234,42 @@ public class ChatRunner {
             }
         } catch (Throwable t) {
             Core.nativeDiag("chat: skills prepare skipped: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * The dictation robustness block, the memory recall
+     * pattern: the core hands back the block text from the
+     * live settings when the dictation robustness switch
+     * is on, and an empty string when it is off, so an off
+     * switch appends nothing. It is applied after the
+     * skills load, so the lead system entry reads, in
+     * order: the thread's prompt, the memory recall block,
+     * the skills index and loaded text, then this block.
+     * It rides the lead entry for the same reason recall
+     * does: the local provider lifts only the last system
+     * entry it sees into the session's system slot, so
+     * everything rides the lead, and a thread with no lead
+     * gets one created at position 0 carrying the block.
+     * Any failure leaves the history exactly as it was;
+     * the block never blocks a chat.
+     */
+    private void applyDictation(List<String[]> history) {
+        if (history == null) return;
+        try {
+            String block = Core.nativeDictationBlock();
+            if (block == null || block.isEmpty()) return;
+            if (!history.isEmpty()
+                    && "system".equals(history.get(0)[0])) {
+                String lead = history.get(0)[1];
+                history.set(0, new String[]{"system",
+                    (lead == null ? "" : lead) + "\n\n" + block});
+            } else {
+                history.add(0, new String[]{"system", block});
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("chat: dictation block skipped: "
                 + t.getClass().getSimpleName());
         }
     }

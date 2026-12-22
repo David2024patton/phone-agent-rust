@@ -379,6 +379,29 @@ impl AgentSession {
             }
             identity.push_str(&settings.agent_armor_line);
         }
+        // The dictation robustness block rides inside the
+        // identity the same way, after the armor line and
+        // separated the same way, when its switch is on and
+        // the block is named and not already there (the
+        // contains-guard keeps a resumed run from gaining a
+        // second copy). Because the block is part of the
+        // identity string itself, it needs no new assembly
+        // field: the assembly charges for it as part of the
+        // identity part, and it rides the wire inside the
+        // identity part of the lead system message below, so
+        // the trail line that names the sent parts stays
+        // accurate as-is. When the switch is off, nothing is
+        // appended and the identity is exactly what it was
+        // before this block existed.
+        if settings.dictation_robustness_enabled
+            && !settings.dictation_robustness_block.is_empty()
+            && !identity.contains(&settings.dictation_robustness_block)
+        {
+            if !identity.is_empty() {
+                identity.push('\n');
+            }
+            identity.push_str(&settings.dictation_robustness_block);
+        }
 
         let conversation_tokens = messages_tokens(&session.messages);
         let report = assemble(

@@ -5,10 +5,11 @@
 //! settings the shell reads: the voice master switch, the
 //! transcription road and its two door URLs (plus the one
 //! currently active), the recording shape, the speech-out
-//! switch, the text-to-speech rate and voice, and the
-//! word-error-rate ceiling the voice checks grade against.
-//! Every value comes from pa-config, so the JSON is a wire
-//! shape only, never a second home for a value.
+//! switch, the text-to-speech rate and voice, the
+//! word-error-rate ceiling the voice checks grade against,
+//! and the dictation robustness switch. Every value comes
+//! from pa-config, so the JSON is a wire shape only, never
+//! a second home for a value.
 
 use pa_config::Settings;
 use serde_json::json;
@@ -29,6 +30,7 @@ pub fn voice_config_json(settings: &Settings) -> String {
         "ttsRate": settings.voice_tts_rate,
         "ttsVoice": settings.voice_tts_voice,
         "werCeilingPercent": settings.voice_wer_ceiling_percent,
+        "dictationRobustnessEnabled": settings.dictation_robustness_enabled,
     })
     .to_string()
 }
@@ -62,6 +64,10 @@ mod tests {
             root["werCeilingPercent"],
             defaults.voice_wer_ceiling_percent
         );
+        assert_eq!(
+            root["dictationRobustnessEnabled"],
+            defaults.dictation_robustness_enabled
+        );
     }
 
     #[test]
@@ -73,6 +79,7 @@ mod tests {
             speech_out_enabled: true,
             voice_tts_rate: 1.25,
             voice_tts_voice: "a different voice".to_string(),
+            dictation_robustness_enabled: false,
             ..Settings::default()
         };
         let root: serde_json::Value = serde_json::from_str(&voice_config_json(&settings))
@@ -83,5 +90,6 @@ mod tests {
         assert_eq!(root["speechOutEnabled"], true);
         assert_eq!(root["ttsRate"], 1.25);
         assert_eq!(root["ttsVoice"], "a different voice");
+        assert_eq!(root["dictationRobustnessEnabled"], false);
     }
 }

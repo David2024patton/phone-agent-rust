@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 0.36.3 (build 47) - 2026-12-22
+- The app now knows your words often come
+  from dictation. Every run and every chat
+  carries a standing note telling the model
+  your words are a voice transcript, not
+  exact words: read a jumbled word by the
+  conversation and the job in flight, never
+  let a garbled word change the task, ask
+  one short question only when two readings
+  would lead to different work (above all
+  before a write, a send, or a delete), and
+  act on a clear reading without making a
+  fuss about the correction.
+- The note is a named setting
+  (dictation robustness) and you can turn
+  it off on the Voice and speech screen.
+
 ## 0.36.2 (build 46) - 2026-12-22
 - The app now says what it already knows.
   If you tap the explore card before

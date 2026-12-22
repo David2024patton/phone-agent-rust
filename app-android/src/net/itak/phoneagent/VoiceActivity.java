@@ -18,8 +18,9 @@ import java.util.List;
 /**
  * The Voice & speech screen (Phase 13 part one), reached
  * from the Settings row of the same name. It carries the
- * voice master switch, the dictation card (which road, which
- * door, the door sign-in, and a door check), the plain
+ * voice master switch, the dictation card (which road, the
+ * dictation robustness switch, which door, the door sign-in,
+ * and a door check), the plain
  * statement about where words and audio go, and the speech
  * card (speak replies, the offline voice, its speed, and a
  * sample). Nothing here keeps a local copy of the settings:
@@ -141,6 +142,24 @@ public class VoiceActivity extends Activity {
                 + " this phone itself.");
         card.addView(roadLine, gapLp());
         card.addView(roadRow(cfg), gapLp());
+        card.addView(switchRow("Dictation robustness",
+            cfg.dictationRobustnessEnabled, checked -> {
+                boolean saved;
+                try {
+                    saved = Core.nativeSetDictationRobustnessEnabled(
+                        checked);
+                } catch (Throwable t) {
+                    Core.nativeDiag("voice: dictation robustness"
+                        + " save failed: "
+                        + t.getClass().getSimpleName());
+                    saved = false;
+                }
+                return saved;
+            }), gapLp());
+        TextView robustnessLine = mutedLine("Treat my words as a"
+            + " voice transcript: allow for jumbled words and"
+            + " stay on the task.");
+        card.addView(robustnessLine, gapLp());
         if (cfg.isOnDeviceRoad()) {
             card.addView(bodyLine(ON_DEVICE_LINE), gapLp());
             return card;

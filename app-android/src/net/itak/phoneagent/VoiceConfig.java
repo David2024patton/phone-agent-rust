@@ -7,10 +7,11 @@ import org.json.JSONObject;
  * core through Core.nativeVoiceConfigJson: the voice master
  * switch, the transcription road and its two door addresses
  * with the one currently active, the recording shape, the
- * speech-out switch, the text-to-speech rate and voice, and
- * the word-error ceiling the part two on-device road will be
- * judged against. Every value the voice surfaces enforce or
- * show comes from here, never from a literal in the UI code.
+ * speech-out switch, the text-to-speech rate and voice, the
+ * word-error ceiling the part two on-device road will be
+ * judged against, and the dictation robustness switch.
+ * Every value the voice surfaces enforce or show comes from
+ * here, never from a literal in the UI code.
  * A failed read reports through diagnostics and falls back to
  * voice off, so a broken config refuses instead of guessing.
  *
@@ -33,12 +34,14 @@ public final class VoiceConfig {
     public final double ttsRate;
     public final String ttsVoice;
     public final int werCeilingPercent;
+    public final boolean dictationRobustnessEnabled;
 
     private VoiceConfig(boolean enabled, String road, boolean usePublic,
                         String serverUrl, String publicUrl, String activeUrl,
                         int sampleRateHz, int maxRecordSeconds,
                         boolean speechOutEnabled, double ttsRate,
-                        String ttsVoice, int werCeilingPercent) {
+                        String ttsVoice, int werCeilingPercent,
+                        boolean dictationRobustnessEnabled) {
         this.enabled = enabled;
         this.road = road;
         this.usePublic = usePublic;
@@ -51,6 +54,7 @@ public final class VoiceConfig {
         this.ttsRate = ttsRate;
         this.ttsVoice = ttsVoice;
         this.werCeilingPercent = werCeilingPercent;
+        this.dictationRobustnessEnabled = dictationRobustnessEnabled;
     }
 
     private static VoiceConfig cached;
@@ -66,7 +70,7 @@ public final class VoiceConfig {
     public static synchronized VoiceConfig get() {
         if (cached != null) return cached;
         VoiceConfig cfg = new VoiceConfig(false, ROAD_SERVER, false,
-            "", "", "", 0, 0, false, 1.0, "", 0);
+            "", "", "", 0, 0, false, 1.0, "", 0, true);
         try {
             String json = Core.nativeVoiceConfigJson();
             if (json != null && !json.trim().isEmpty()) {
@@ -83,7 +87,8 @@ public final class VoiceConfig {
                     o.optBoolean("speechOutEnabled", false),
                     o.optDouble("ttsRate", 1.0),
                     o.optString("ttsVoice", ""),
-                    o.optInt("werCeilingPercent", 0));
+                    o.optInt("werCeilingPercent", 0),
+                    o.optBoolean("dictationRobustnessEnabled", true));
             } else {
                 Core.nativeDiag("voice config: core returned no config,"
                     + " voice stays off");

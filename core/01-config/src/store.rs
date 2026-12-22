@@ -140,6 +140,39 @@ mod tests {
     }
 
     #[test]
+    fn load_without_dictation_keys_uses_defaults() {
+        // A settings file written before 0.36.3 has no
+        // dictation keys. The container-level serde default
+        // on Settings fills them from the defaults: the
+        // switch on and the shipped block text.
+        let path = temp_path("no-dictation-keys");
+        std::fs::write(&path, r#"{"max_tokens": 2048}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.max_tokens, 2048);
+        assert!(loaded.dictation_robustness_enabled);
+        assert_eq!(
+            loaded.dictation_robustness_block,
+            Settings::default().dictation_robustness_block
+        );
+        assert!(!loaded.dictation_robustness_block.is_empty());
+    }
+
+    #[test]
+    fn load_dictation_switch_off_round_trips_off() {
+        let path = temp_path("dictation-off");
+        let s = Settings {
+            dictation_robustness_enabled: false,
+            ..Settings::default()
+        };
+        s.save(&path).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert!(!loaded.dictation_robustness_enabled);
+        assert_eq!(loaded, s);
+    }
+
+    #[test]
     fn save_then_load_round_trips() {
         let path = temp_path("roundtrip");
         let s = Settings {

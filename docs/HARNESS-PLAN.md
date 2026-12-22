@@ -1667,6 +1667,35 @@ guide carries them as an autopsy report, not as a citation.
   and the alphaaide://oauth scheme are unchanged.
   A formal USPTO trademark search is still owed
   before any public launch.
+- **Dictation robustness is standing behavior**
+  (David's order, given in the Inference room
+  2026-12-22): "We also need to make sure the
+  harness is set up for people like me that like
+  to do speech to text. So it knows not to get
+  off topic if a word gets jumbled up and to stay
+  on topic etc or just simply ask a question."
+  David dictates about 98 percent of his input
+  and his speech to text scrambles words
+  regularly, so this is core usability, not an
+  edge case. Landed in 0.36.3 as the named,
+  switchable behavior DICTATION_ROBUSTNESS:
+  the setting dictation_robustness_enabled
+  (default on, opt out by name) controls a
+  standing block (dictation_robustness_block in
+  01-config) that rides the standing context on
+  both the agent run path and the plain Chat
+  path. The block tells the model that voice
+  input is a transcript rather than exact words,
+  to read a jumbled word by the conversation and
+  the work in flight, to never let a garble
+  change the task, topic, or tools, to ask one
+  short clarifying question only when two
+  readings are both plausible and lead to
+  different work (above all before a write, a
+  send, or a delete), and to act on a clear
+  reading without narrating the correction.
+  The switch also sits on the Voice and speech
+  screen. Full record: docs/DRIFT-0.36.3.md.
 
 ### Open (David's calls, with the trade in one line each)
 

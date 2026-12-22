@@ -1,8 +1,10 @@
 //! The voice settings `Core` JNI exports (Phase 13 part
 //! one): the native methods declared in
 //! `app-android/src/net/itak/phoneagent/Core.java` for the
-//! voice config read, the voice setting saves, and the
-//! device gate the shell checks before recording.
+//! voice config read, the voice setting saves, the device
+//! gate the shell checks before recording, and the
+//! dictation robustness switch save plus the block read
+//! the plain chat seam consumes.
 //!
 //! Every export is a thin wire like the ones in
 //! `crate::multimodal_config_jni`: gather the arguments,
@@ -239,4 +241,45 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSetVoiceTtsVoice(
         settings.voice_tts_voice = voice;
         true
     })
+}
+
+/// `nativeSetDictationRobustnessEnabled(boolean enabled)`:
+/// set the dictation robustness switch and persist the
+/// settings, through the same save path as every other
+/// voice setting.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSetDictationRobustnessEnabled(
+    _env: JNIEnv,
+    _class: JClass,
+    enabled: jboolean,
+) -> jboolean {
+    let flag = enabled == JNI_TRUE;
+    save_voice_setting("dictation_robustness_enabled", move |settings| {
+        settings.dictation_robustness_enabled = flag;
+        true
+    })
+}
+
+/// `nativeDictationBlock()`: the dictation robustness
+/// block for one chat turn, following the plain chat seam
+/// pattern of `nativeMemoryRecallBlock` in
+/// `crate::memory_jni`. The return is the block text
+/// itself, read from the live settings: the pinned
+/// `dictation_robustness_block` wording when
+/// `dictation_robustness_enabled` is on, and an empty
+/// string when the switch is off, so the caller appends
+/// nothing. The text lives only in pa-config; this wire
+/// carries it across unchanged and never logs it.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeDictationBlock<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    let block = if settings.dictation_robustness_enabled {
+        settings.dictation_robustness_block.clone()
+    } else {
+        String::new()
+    };
+    string_to_jstring(&mut env, &block)
 }

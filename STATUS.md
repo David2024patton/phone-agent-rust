@@ -1,5 +1,46 @@
 # STATUS
 
+2026-12-22 (0.36.3): dictation robustness.
+David dictates about 98 percent of his
+input and his speech to text scrambles
+words regularly, so the harness now treats
+his words as transcripts by standing
+instruction. The named behavior
+DICTATION_ROBUSTNESS is two settings in
+01-config: dictation_robustness_enabled
+(default on, named opt-out) and
+dictation_robustness_block (the standing
+text, 793 characters, 199 tokens). On the
+agent path, AgentSession::begin staples the
+block into the run identity after the armor
+line, so the assembly charges it (identity
+189 tokens off, 388 on, under the 400 cap)
+and it rides the lead system message. On
+the plain Chat path, audited this build to
+close the 0.36.2 open check, the block now
+rides the chat lead system entry through
+Core.nativeDictationBlock and
+ChatRunner.applyDictation, after the
+thread prompt, memory recall, and skills;
+the agent identity core itself stays
+scoped to agent runs, as its settings doc
+has always said. The Voice and speech
+screen carries the switch. Scripted drives
+with David's 11 real garbles pin the
+machinery (stay on task; one question and
+no tool before the answer). Gates: 1056
+workspace tests, clippy and fmt clean,
+readelf sweep clean, signer 175b1863,
+no-secret grep clean. Emulator proof
+captures 237 to 244: stub full-body logs
+show the block in a Code run body and a
+plain Chat body with the switch on, and
+absent (identity still riding) with it
+off; one live Kilo free sample read "pool
+request" and "ypdate" correctly with no
+clarifying question. Full record:
+docs/DRIFT-0.36.3.md.
+
 2026-12-22 (0.36.2): the app states what it
 already knows, and the standing context
 actually rides. A new workspace snapshot

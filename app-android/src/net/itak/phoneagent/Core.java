@@ -102,6 +102,15 @@ public final class Core {
     public static native boolean nativeSetSpeechOutEnabled(boolean enabled);
     public static native boolean nativeSetVoiceTtsRate(double rate);
     public static native boolean nativeSetVoiceTtsVoice(String voice);
+    /** Set the dictation robustness switch and persist the
+     *  settings; true when the settings were written. */
+    public static native boolean nativeSetDictationRobustnessEnabled(
+        boolean enabled);
+    /** The dictation robustness block text from the live
+     *  settings when its switch is on, or an empty string
+     *  when it is off. ChatRunner appends it to the lead
+     *  system entry of a plain chat turn. */
+    public static native String nativeDictationBlock();
     public static native String nativeVoiceSessionStartJson();
     public static native String nativeVoiceSessionPushJson(byte[] pcmLe16);
     public static native String nativeVoiceSessionStopJson();
