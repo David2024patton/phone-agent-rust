@@ -2114,6 +2114,18 @@ the export is made.
   goal checklist; the goal-run phase that makes it one
   is specced as Phase 19, from the original
   AndroidHarness's machinery as read on 2026-12-22.
+- **A skill's tool list asks; only the user's own
+  Always approves** (David's ruling, 2026-12-22): a
+  third-party skill's allowed-tools list never runs a
+  tool on its own say-so, departing from the original
+  on purpose. The approval ladder decides, exactly as
+  if the model had asked. A tool a skill names runs
+  without asking only where David himself has already
+  granted an Always-style approval covering it, saved
+  and revocable the same way as any other Always. The
+  skill can point at the door; it cannot hold it open.
+  This is the treatment the skills cluster build
+  (sweep gap 21) follows.
 
 ### Open (David's calls, with the trade in one line each)
 
