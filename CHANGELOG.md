@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 0.35.0 (build 43) - 2026-12-21
+- The hero on the workspace home is your actual
+  logo image now, the shaded emblem with the 83,
+  not the flat vector redrawing. It moves as one
+  piece the way it did before the vector version:
+  it pulses on its own, steps quicker while it is
+  working, rises and grows with the voice level so
+  it looks like it is talking, and compresses when
+  you tap it. The vector version is parked in the
+  app, unused. The launcher icon is unchanged, and
+  nothing else changed.
+
 ## 0.34.0 (build 42) - 2026-12-21
 - Your new logo is in. The launcher icon is your
   new emblem with the silver 83, cut out of the

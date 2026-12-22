@@ -1,8 +1,11 @@
 package net.itak.phoneagent;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.MotionEvent;
@@ -15,33 +18,27 @@ import java.lang.ref.WeakReference;
 /**
  * The workspace hero emblem as a living mechanical mark.
  *
- * The hero draws the vector twin of David's emblem
- * (EmblemTwin): his triangular armored A redrawn as named
- * vector pieces, one path per plate, edge run, and silver
- * inlay, drawn into the slot at the size his flat artwork
- * sat at, the emblem alone on the screen background with
- * nothing drawn around it. The twin exists because a flat
- * picture cannot move its own pieces (David's order,
- * 2026-12-21: "turn it into a vector and each little piece
- * is its own little vector"). His original artwork is
- * untouched and still serves as the launcher icon and
- * everywhere else; the twin is the hero only.
+ * The hero is David's actual artwork: the 83 emblem
+ * (icon-source/10464_12_fvb4.jpg), drawn as one piece
+ * into the slot exactly as the artwork carries it, the
+ * emblem alone on the screen background with nothing
+ * drawn around it. The whole emblem animates as it did
+ * before the twin, as one piece.
  *
- * The pieces are the moving parts, and their motion is
- * mechanical: changes land in discrete held steps, out
- * and back, with no smooth easing and no drift between
- * steps. On each pulse the pieces spread a notch away
- * from the emblem center and lock back, each traveling
- * by its own weight, so the seams between them open and
- * close; the whole emblem still scales with the pulse,
- * as it did before the twin. States come from
- * GenerationState. IDLE is mostly still, with one small
- * stepped pulse on the idle cadence. WORKING (a chat turn
- * is thinking or answering) pulses at once and then on
- * the quicker working cadence. A tap gets a mechanical
- * answer only: the emblem compresses a fraction in steps
- * and its pieces squeeze in with it, then return. The
- * tap does nothing else; no action hides behind it.
+ * EmblemTwin remains in the tree complete but unused by
+ * the hero, parked at David's call on 2026-12-21
+ * ("No I'll just use this image").
+ *
+ * The emblem itself is the moving part, and its motion is
+ * mechanical: scale changes land in discrete held steps, out
+ * and back, with no smooth easing and no drift between steps.
+ * States come from GenerationState. IDLE is mostly still,
+ * with one small stepped scale pulse on the idle cadence.
+ * WORKING (a chat turn is thinking or answering) pulses the
+ * emblem at once and then on the quicker working cadence.
+ * A tap gets a mechanical answer only: the emblem itself
+ * compresses a fraction in steps and returns. The tap does
+ * nothing else; no action hides behind it.
  *
  * Voice level (Phase 13 part one). setLevel(float) stores a
  * 0..1 level and level() exposes it, and the level drives
@@ -49,14 +46,9 @@ import java.lang.ref.WeakReference;
  * the level sits above a small floor, the emblem's scale and
  * a slight upward shift follow the level in quantized steps,
  * so the emblem looks like it is talking, and a level peak
- * triggers one emblem scale pulse. The twin's pieces ride
- * the same detents at their own rates: the edge runs and
- * the silver inlays spread furthest and catch a light lift
- * as the level rises, the left edge at full rate and the
- * right edge slower, so the emblem talks with its pieces,
- * not as one block. When the level falls back under the
- * floor the emblem returns to its rest size and its
- * GenerationState cadence. The static feedVoiceLevel
+ * triggers one emblem scale pulse. When the level falls back
+ * under the floor the emblem returns to its rest size and
+ * its GenerationState cadence. The static feedVoiceLevel
  * entry point lets the microphone capture and the speech
  * player reach whichever instance is currently attached,
  * without holding it.
@@ -99,30 +91,6 @@ public class HeroEmblemView extends View {
     // Frame loop period while motion runs.
     private static final long FRAME_MS = 33;
 
-    // The twin's box inside the hero square, as fractions
-    // of the square: measured off the launcher foreground
-    // PNG (432 px: the emblem's non-transparent box runs
-    // x 84..348, y 95..337), so the twin occupies the size
-    // the flat picture occupied in this slot.
-    private static final float ART_LEFT_FRAC = 0.194f;
-    private static final float ART_TOP_FRAC = 0.220f;
-    private static final float ART_W_FRAC = 0.612f;
-    private static final float ART_H_FRAC = 0.560f;
-
-    // Piece spread: how far a full-weight piece travels in
-    // emblem units (of the twin's 1000 space) at pulse
-    // depth 1, and how far one voice detent moves it. The
-    // travel is small on purpose: the pieces shift and
-    // lock, they do not fly apart.
-    private static final float PIECE_SPREAD_PULSE_MAX = 13f;
-    private static final float PIECE_SPREAD_VOICE_STEP = 1.7f;
-
-    // Piece flare: the light lift on the flare pieces
-    // (edge runs, silver inlays) at full voice detent and
-    // at pulse depth 1, as white overlay alpha fractions.
-    private static final float PIECE_FLARE_VOICE_MAX = 0.18f;
-    private static final float PIECE_FLARE_PULSE = 0.10f;
-
     private static final String CONFIG_KEY_HERO_MOTION = "heroMotionEnabled";
 
     // Voice level drive (Phase 13 part one): the level must
@@ -143,10 +111,10 @@ public class HeroEmblemView extends View {
      *  never keeps a dead surface alive. */
     private static WeakReference<HeroEmblemView> attachedInstance;
 
-    // The flare overlay paint: white at a per-frame alpha,
-    // drawn over the flare pieces when the voice or a
-    // pulse lifts them.
-    private final Paint flarePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Bitmap emblem;
+    private final Paint emblemPaint = new Paint(Paint.ANTI_ALIAS_FLAG
+        | Paint.FILTER_BITMAP_FLAG);
+    private final RectF destRect = new RectF();
 
     private boolean motionEnabled = false;
     private boolean gateRead = false;
@@ -197,13 +165,14 @@ public class HeroEmblemView extends View {
 
     public HeroEmblemView(Context ctx) {
         super(ctx);
-        // Build the twin's piece map once, here, so the
-        // first draw does not pay for it, and say in the
-        // diagnostics which drawing is on the hero.
-        Core.nativeDiag("hero emblem: vector twin, "
-            + EmblemTwin.pieces().size() + " pieces");
-        flarePaint.setStyle(Paint.Style.FILL);
-        flarePaint.setColor(0xFFFFFFFF);
+        emblem = BitmapFactory.decodeResource(
+            getResources(), R.drawable.hero_emblem);
+        if (emblem != null) {
+            Core.nativeDiag("hero emblem: artwork bitmap "
+                + emblem.getWidth() + "x" + emblem.getHeight());
+        } else {
+            Core.nativeDiag("hero emblem: artwork bitmap failed to decode");
+        }
     }
 
     /**
@@ -509,79 +478,21 @@ public class HeroEmblemView extends View {
         float cy = getHeight() / 2f;
         float radius = size / 2f;
 
-        // The twin alone, with no clip and nothing drawn
-        // around it. The whole emblem still takes the
-        // stepped pulse scale and the voice lift, as it did
-        // as a flat picture; the pieces inside it take
-        // their own motion on top of that (below). When
-        // motion is off the twin sits at rest, pieces home.
+        // The emblem alone, drawn as the artwork carries it,
+        // with no clip and nothing drawn around it. It is the
+        // only moving part: when motion is enabled its size
+        // and height come from the stepped pulse and voice
+        // detent math; when motion is off it sits at rest size
+        // on the screen background.
         long now = SystemClock.uptimeMillis();
         float emblemScale = motionEnabled ? emblemScale(now) : 1f;
         float emblemShift = motionEnabled ? emblemShiftPx(size) : 0f;
-        float boxHalf = radius * emblemScale;
-        float boxSize = boxHalf * 2f;
-        float boxCx = cx;
-        float boxCy = cy + emblemShift;
-
-        // The twin's box inside the hero square, inset by
-        // the fractions the flat artwork carried, so the
-        // twin occupies the size the picture occupied.
-        float twinLeft = boxCx - boxHalf + ART_LEFT_FRAC * boxSize;
-        float twinTop = boxCy - boxHalf + ART_TOP_FRAC * boxSize;
-        float twinScaleX = ART_W_FRAC * boxSize / EmblemTwin.SPACE;
-        float twinScaleY = ART_H_FRAC * boxSize / EmblemTwin.SPACE;
-
-        // This frame's piece motion: the signed pulse depth
-        // (negative on the tap's compression) and the voice
-        // detent. Both are already quantized into held
-        // steps by the pulse and detent math, so the pieces
-        // land on their offsets and hold them.
-        float signedDepth = 0f;
-        if (motionEnabled) {
-            float depth = emblemPulseDepth(now);
-            if (depth > 0f) {
-                signedDepth = emblemPulseScale < 0f ? -depth : depth;
-            }
+        float emblemRadius = radius * emblemScale;
+        float emblemCy = cy + emblemShift;
+        if (emblem != null) {
+            destRect.set(cx - emblemRadius, emblemCy - emblemRadius,
+                cx + emblemRadius, emblemCy + emblemRadius);
+            canvas.drawBitmap(emblem, null, destRect, emblemPaint);
         }
-        int detent = motionEnabled ? voiceDetent() : 0;
-
-        canvas.save();
-        canvas.translate(twinLeft, twinTop);
-        canvas.scale(twinScaleX, twinScaleY);
-        for (EmblemTwin.Piece piece : EmblemTwin.pieces()) {
-            float mag = 0f;
-            if (motionEnabled && piece.spreadWeight > 0f) {
-                mag = signedDepth * PIECE_SPREAD_PULSE_MAX
-                        * piece.spreadWeight
-                    + detent * PIECE_SPREAD_VOICE_STEP
-                        * piece.spreadWeight * piece.voiceRate;
-            }
-            float dx = 0f;
-            float dy = 0f;
-            if (mag != 0f) {
-                float vx = piece.anchorX - EmblemTwin.CENTER_X;
-                float vy = piece.anchorY - EmblemTwin.CENTER_Y;
-                float len = (float) Math.sqrt(vx * vx + vy * vy);
-                if (len > 0f) {
-                    dx = vx / len * mag;
-                    dy = vy / len * mag;
-                }
-            }
-            canvas.save();
-            if (dx != 0f || dy != 0f) canvas.translate(dx, dy);
-            canvas.drawPath(piece.path, piece.fill);
-            if (piece.flare && motionEnabled) {
-                float flare = detent / (float) VOICE_SCALE_STEPS
-                        * piece.voiceRate * PIECE_FLARE_VOICE_MAX
-                    + Math.max(signedDepth, 0f) * PIECE_FLARE_PULSE;
-                if (flare > 0.01f) {
-                    flarePaint.setAlpha(
-                        (int) (255f * Math.min(flare, 1f)));
-                    canvas.drawPath(piece.path, flarePaint);
-                }
-            }
-            canvas.restore();
-        }
-        canvas.restore();
     }
 }
