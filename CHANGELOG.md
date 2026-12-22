@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 0.34.0 (build 42) - 2026-12-21
+- Your new logo is in. The launcher icon is your
+  new emblem with the silver 83, cut out of the
+  black the same way as the last one and sitting
+  on transparency, so the drawer shows the emblem
+  itself with the 83 readable in the middle. The
+  hero emblem on the workspace home carries the
+  83 too: the digits are drawn as their own
+  pieces, traced from your artwork's pixels, and
+  they ride with the center of the emblem when it
+  moves and talks. One honest note: at the
+  smallest old-style icon size (48 px, a fallback
+  current phones do not use) the 83 blurs into the
+  plate; at every size your phone actually shows,
+  it reads clearly. Nothing else changed.
+
 ## 0.33.0 (build 41) - 2026-12-21
 - Code mode works against your AlphaSi door now.
   Every agent run was dying before it started with

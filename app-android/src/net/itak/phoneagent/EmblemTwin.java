@@ -50,6 +50,17 @@ import java.util.List;
  * a flare flag (whether the voice and pulse light can
  * lift the piece's brightness). HeroEmblemView owns the
  * motion itself; this class owns the drawing.
+ *
+ * The 83 digits (0.34.0) are pieces of the same kind:
+ * David's new artwork (icon-source/10464_12_fvb4.jpg)
+ * carries a big silver 83 set into the center plate,
+ * and the twin's digit_8 and digit_3 are drawn over the
+ * center plates from contours measured off that
+ * artwork's pixels (marching squares over the silver
+ * mask, simplified, mapped through the silhouette box;
+ * the numbers are recorded in docs/DRIFT-0.34.0.md).
+ * They ride the center: the center plate's spread
+ * weight and voice rate, and no flare.
  */
 public final class EmblemTwin {
 
@@ -154,6 +165,17 @@ public final class EmblemTwin {
 
     private static Paint silver() {
         return gradient(500f, 240f, 500f, 940f,
+            new int[]{COLOR_SILVER_TOP, COLOR_SILVER_MID,
+                COLOR_SILVER_DEEP},
+            new float[]{0f, 0.55f, 1f});
+    }
+
+    // The digits' silver: the same steel stops, graded
+    // over the digits' own span (emblem y 518 to 708) so
+    // each digit is lit at its top and deep at its
+    // bottom bevel, as in the artwork.
+    private static Paint digitSilver() {
+        return gradient(500f, 518f, 500f, 708f,
             new int[]{COLOR_SILVER_TOP, COLOR_SILVER_MID,
                 COLOR_SILVER_DEEP},
             new float[]{0f, 0.55f, 1f});
@@ -270,6 +292,55 @@ public final class EmblemTwin {
             new B().m(434, 628).l(566, 628).l(646, 692).l(574, 766)
                 .l(426, 766).l(354, 692).z(),
             solid(COLOR_PLATE_CENTER), 500f, 695f, 0.4f, 0.5f, false));
+
+        // The 83, drawn over the center plates where the
+        // new artwork sets it into the plate: the digits
+        // span emblem y 522 to 705, crossing the seam
+        // between the two center plates, and nearly fill
+        // the center plate's width. Contours measured off
+        // the artwork's silver mask (DRIFT-0.34.0): the 8
+        // is one path of three subpaths (its outline and
+        // its two counters) under even-odd fill, the 3 a
+        // single outline. Both ride the center: the
+        // center plate's spread weight (0.3) and voice
+        // rate (0.45), anchors on their measured
+        // centroids, and no flare.
+        Paint digits = digitSilver();
+        B d8 = new B();
+        d8.m(378.4f, 521.8f).l(464.2f, 521.4f).l(489.3f, 547.8f)
+            .l(489.3f, 597.0f).l(474.0f, 613.7f).l(489.3f, 629.5f)
+            .l(489.3f, 678.7f).l(465.0f, 705.2f).l(378.8f, 705.2f)
+            .l(353.7f, 678.7f).l(353.7f, 629.5f).l(368.2f, 614.7f)
+            .l(353.7f, 596.1f).l(353.7f, 549.7f);
+        d8.p.close();
+        d8.m(393.8f, 554.3f).l(449.7f, 553.9f).l(456.9f, 562.7f)
+            .l(456.1f, 590.5f).l(449.7f, 597.5f).l(394.2f, 597.5f)
+            .l(386.1f, 588.7f).l(386.1f, 562.7f);
+        d8.p.close();
+        d8.m(394.6f, 628.6f).l(449.7f, 629.1f).l(456.9f, 637.9f)
+            .l(456.9f, 664.8f).l(448.8f, 673.6f).l(394.2f, 673.6f)
+            .l(386.1f, 664.8f).l(386.1f, 637.9f);
+        d8.p.close();
+        d8.p.setFillType(Path.FillType.EVEN_ODD);
+        out.add(new Piece("digit_8", d8.p, digits,
+            421.5f, 613.1f, 0.3f, 0.45f, false));
+        out.add(new Piece("digit_3",
+            new B().m(534.6f, 521.8f).l(620.3f, 521.4f)
+                .l(645.5f, 548.7f).l(645.5f, 596.1f)
+                .l(630.1f, 613.7f).l(645.5f, 629.5f)
+                .l(645.5f, 678.7f).l(621.2f, 705.2f)
+                .l(535.0f, 705.2f).l(509.8f, 678.7f)
+                .l(510.2f, 651.3f).l(541.8f, 651.3f)
+                .l(541.4f, 663.9f).l(550.3f, 673.6f)
+                .l(604.9f, 673.6f).l(613.1f, 663.9f)
+                .l(613.1f, 637.9f).l(606.7f, 630.0f)
+                .l(551.6f, 627.7f).l(552.0f, 597.5f)
+                .l(604.9f, 597.5f).l(612.2f, 588.7f)
+                .l(613.1f, 562.7f).l(605.8f, 553.9f)
+                .l(550.3f, 553.9f).l(542.2f, 561.7f)
+                .l(541.8f, 575.2f).l(510.2f, 576.1f)
+                .l(509.8f, 548.7f).z(),
+            digits, 586.0f, 613.2f, 0.3f, 0.45f, false));
 
         // Silver inlays, placed from the artwork's silver
         // pixel extents: the bent bars flanking the center

@@ -1,5 +1,41 @@
 # STATUS
 
+2026-12-21 (0.34.0): David's new logo (his words
+"The new logo", artwork 10464_12_fvb4.jpg: the
+armored emblem with a big silver 83 set into the
+center plate). The launcher icon was re-cut from
+the new artwork by the 0.20.0 silhouette method at
+the outgoing icons' measured placement fractions,
+so the on-screen size is unchanged; the generator
+is saved at app-android/icon-gen/
+generate_icon_from_art.py. The 83 is legible in
+the 108 px mdpi foreground and every larger asset,
+and NOT in the 48 px mdpi legacy fallback (the
+digits blur into one blob there; no current phone
+draws that file). The hero vector twin gains two
+pieces, digit_8 and digit_3 (21 to 23 pieces),
+drawn over the center plates from contours
+measured off the artwork's silver mask (marching
+squares, Douglas-Peucker, mapped through the
+silhouette box; digits span emblem x 354 to 645,
+y 522 to 705, gap 20.5, centroids (421.5, 613.1)
+and (586.0, 613.2)); they ride the center at
+plate_center's spread weight (0.3) and voice rate
+(0.45), no flare, silver graded over their own
+span. Every motion contract is unchanged. Gates:
+992 workspace tests, clippy and fmt clean, readelf
+sweep clean (six libraries), signer 175b1863, APK
+104,597,398 bytes. Emulator proof, captures 196
+to 199: the drawer icon labeled Alpha83 with the
+83 legible, the workspace hero with the 83 twin,
+the side-by-side at rest (rest verified by pixel
+measurement), and the voice-hold frame with the
+digits riding the center. The temporary proof
+activity was removed before the release build and
+the shipped dex carries no trace of it. Detail in
+docs/DRIFT-0.34.0.md. David's phone is the closing
+proof.
+
 2026-12-21 (0.33.0): one fix, proven on David's
 phone that evening (app 0.32.0): every Code-mode
 first message against his AlphaSi server door died
