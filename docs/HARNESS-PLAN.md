@@ -1327,6 +1327,53 @@ guide carries them as an autopsy report, not as a citation.
 
 ---
 
+## The open and private line
+
+David's ruling (2026-12-22): the harness itself is meant to
+be open source one day, while pieces of his own stack stay
+proprietary, the critic system above all. The line is drawn
+now, before more code lands, so no module has to be pried
+apart later. David moves the line; this section records
+where it stands.
+
+The working repo is private forever. A public repo publishes
+its whole history, not just today's code, so the open harness
+will be published as a clean export containing only the open
+crates. Nothing private was ever in that history because it
+was never in that repo.
+
+Open side, the grid and its standard tiles: the provider
+system and the router, the model library, the agent loop,
+the tool families and the workspace, approvals, memory,
+skills and playbooks, the forge connectors, voice, the app
+shell, and the Phase 16 check machinery with a small generic
+starter check pack.
+
+Private side, David's: the critic corpus and everything
+trained on it, including any model weights; his production
+check pack rule lines; the Critic Workbench and its
+rulebook; his server side (the front door, his corpus, his
+knowledge graph); his signing keys, update feed, and brand
+artwork.
+
+How the two sides meet: the open code holds only the socket,
+a generic interface, never the private piece itself. Private
+crates live in a private repo and are pulled into David's
+build behind Cargo feature switches; a public build compiles
+without them and the feature is simply absent. Interfaces
+stay generic on purpose, so the socket does not leak the
+design of what plugs into it. Data is not code: packs,
+corpora, and weights are files, shared separately or never,
+and nothing about them needs to live in any repo.
+
+Build discipline from this ruling forward: every new module
+lands on its side of the line at birth. A module that starts
+mixing the two sides gets split before it grows. Which
+license the open export carries is David's call, made when
+the export is made.
+
+---
+
 ## Decisions
 
 ### Settled (do not re-open without David saying so)
@@ -1807,6 +1854,17 @@ guide carries them as an autopsy report, not as a citation.
   Workbench stays stopped and is not part of this.
   Specced 2026-12-22; the build starts only on David's
   go.
+- **The open and private line is drawn** (David's
+  ruling, 2026-12-22): the harness is meant to be open
+  source one day; his critic system, corpus, trained
+  models, production check pack, server side, signing
+  keys, feed, and artwork stay proprietary. The working
+  repo stays private forever; the open harness will be
+  a clean export of the open crates only, so no private
+  material is ever in a public history. Private pieces
+  meet the open code only through generic interfaces,
+  from private crates behind build switches. Full
+  section: "The open and private line" in this guide.
 
 ### Open (David's calls, with the trade in one line each)
 
