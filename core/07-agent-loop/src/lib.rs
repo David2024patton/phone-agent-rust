@@ -17,6 +17,7 @@
 //! with nothing installed the registry is the honest empty
 //! one.
 
+pub mod announce;
 pub mod assembly;
 pub mod classify;
 pub mod compact;
@@ -30,6 +31,7 @@ pub mod state;
 pub mod validate;
 pub mod wire;
 
+pub use announce::{text_announced_unoffered, unoffered_line};
 pub use assembly::{assemble, AssemblyInput, AssemblyReport, Part, PartReport};
 pub use classify::{classify, Classification, ClassifyInput, FailureClass, NextMove};
 pub use compact::{

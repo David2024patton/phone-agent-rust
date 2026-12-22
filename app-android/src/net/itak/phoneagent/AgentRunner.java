@@ -187,6 +187,16 @@ public class AgentRunner {
         "skills_family_token_estimate");
     volatile boolean skillsActive = false;
 
+    /** The workspace family (0.36.0): the file and shell
+     *  tools (Glob, Read, Write, Edit, Bash) the core serves
+     *  from the app workspace folder. Its FamilyState
+     *  carries the begin JSON family name and its config
+     *  estimate key; the tools flag itself is the plain
+     *  "workspace_tools" key, set in buildBeginJson. */
+    private final FamilyState workspaceFam = new FamilyState("workspace",
+        "workspace_family_token_estimate");
+    volatile boolean workspaceActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -476,6 +486,9 @@ public class AgentRunner {
             skillsFam.active = skillsToolsWanted(lower);
             skillsActive = skillsFam.active;
             skillsFam.reset();
+            workspaceFam.active = workspaceWanted(lower);
+            workspaceActive = workspaceFam.active || palWantsWorkspace();
+            workspaceFam.reset();
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -624,6 +637,24 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (workspaceActive) {
+                // The workspace family installs under its
+                // own flag, the chat family shape: the
+                // contract key is the plain "workspace_tools".
+                o.put("workspace_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "workspace");
+                long estimate = familyEstimate(workspaceFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: workspace family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             o.put("memory_recall_tokens", 0);
             o.put("perception_tokens", 0);
@@ -682,6 +713,53 @@ public class AgentRunner {
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set resolution "
                 + "failed, keyword-only chat tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the workspace tools' talents: a
+     *  user message mentioning files, folders, a project, or
+     *  the shell installs the workspace family for the run. */
+    private static final String[] WORKSPACE_TOOL_KEYWORDS = {
+        "workspace", "explore", "file", "files", "folder",
+        "directory", "project", "python", "script", "shell",
+        "bash", "glob", "terminal", "command", "html",
+        "repository", "repo",
+    };
+
+    /** True when the workspace family installs for this run:
+     *  the user message names one of its talents. The Pal
+     *  check is folded into the active flag in
+     *  buildBeginJson (palWantsWorkspace), the same split
+     *  the flag block uses for this family. */
+    private boolean workspaceWanted(String lower) {
+        if (lower != null) {
+            for (String k : WORKSPACE_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families include
+     *  "workspace". The palWantsChatTools pattern, guarded
+     *  the same way: any failure degrades the install test
+     *  to keyword-only. */
+    private boolean palWantsWorkspace() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("workspace");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only workspace tool install: "
                 + t.getClass().getSimpleName());
         }
         return false;
@@ -1031,6 +1109,31 @@ public class AgentRunner {
         return chatFam.cache;
     }
 
+    /** The workspace tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativeWorkspaceToolsJson. */
+    String workspaceToolsJson() {
+        if (!workspaceActive) return null;
+        if (workspaceFam.tried) return workspaceFam.cache;
+        workspaceFam.tried = true;
+        try {
+            String json = Core.nativeWorkspaceToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                workspaceFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: workspace tools JSON empty, "
+                    + "offering no workspace tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: workspace tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return workspaceFam.cache;
+    }
+
     /** The perception tools definitions JSON for this run,
      *  fetched once from the core and cached, or null when
      *  the family is not active or the core returns nothing
@@ -1082,6 +1185,9 @@ public class AgentRunner {
             }
             if (perceptionActive) {
                 mergeTools(all, perceptionToolsJson());
+            }
+            if (workspaceActive) {
+                mergeTools(all, workspaceToolsJson());
             }
             return all.length() == 0 ? null : all.toString();
         } catch (Throwable t) {

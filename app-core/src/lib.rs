@@ -144,3 +144,4 @@ mod virtual_display_jni;
 mod voice_config;
 mod voice_config_jni;
 mod voice_jni;
+mod workspace_jni;

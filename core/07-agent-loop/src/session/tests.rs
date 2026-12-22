@@ -2018,3 +2018,80 @@ fn resume_at_the_ceiling_clamps_steps_used() {
         d["report"]
     );
 }
+
+/// A stub registry offering only the Bash and Glob tool
+/// schemas, for the text-announcement honesty tests.
+struct BashGlobRegistry;
+
+impl ToolRegistry for BashGlobRegistry {
+    fn lookup(&self, name: &str, _arguments: &Value) -> ToolOutcome {
+        ToolOutcome::ok(format!("{name} ran"))
+    }
+
+    fn tool_schemas(&self) -> Value {
+        serde_json::json!([
+            {
+                "type": "function",
+                "function": {
+                    "name": "Bash",
+                    "parameters": { "type": "object", "properties": {} },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "Glob",
+                    "parameters": { "type": "object", "properties": {} },
+                },
+            },
+        ])
+    }
+}
+
+#[test]
+fn text_announced_unoffered_tools_ride_the_finish() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "search the code" }]),
+    );
+    s.set_registry(Box::new(BashGlobRegistry));
+    let reply = "Tool call: Grep\n{\"pattern\": \"x\"}\n\nLet me run this.";
+    let mut script = Script::new(vec![text_outcome(reply)]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    // The run does not close as a clean success: the
+    // plain line naming Grep rides both the report and
+    // the stored reply text, and the state is done.
+    let line = "The model asked for tools this app does not have (Grep), written as text in its reply instead of real tool calls, so that work did not run.";
+    assert_eq!(d["report"], line);
+    assert!(d["text"].as_str().unwrap().ends_with(line));
+    assert_eq!(d["text"], format!("{reply}\n\n{line}"));
+    assert_eq!(s.state(), RunState::Done);
+    assert!(
+        trail_text(&d).contains("tools this run did not offer (Grep)"),
+        "{}",
+        trail_text(&d)
+    );
+}
+
+#[test]
+fn text_announced_offered_tool_finishes_clean() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "list the files" }]),
+    );
+    s.set_registry(Box::new(BashGlobRegistry));
+    let reply = "Tool call: Bash\n{\"command\": \"ls\"}";
+    let mut script = Script::new(vec![text_outcome(reply)]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    // Bash was offered, so nothing is flagged: the
+    // finish stays clean and the text is unchanged.
+    assert_eq!(d["report"], "");
+    assert_eq!(d["text"], reply);
+    assert_eq!(s.state(), RunState::Done);
+}

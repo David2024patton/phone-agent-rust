@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.36.0 (build 44) - 2026-12-22
+- The app has a workspace now. In Code mode the
+  model can list files in the app's own
+  workspace folder and read them. When you turn
+  them on in the Tools screen, it can also
+  write a file, change part of a file, and run
+  shell commands in that folder, and each of
+  those still asks for your OK first at the
+  usual setting. Nothing outside the folder can
+  be touched: a path that tries to climb out is
+  refused, with the reason written on the card.
+- One honesty fix: if a model only pretends to
+  call a tool by writing the call out as text
+  in its reply, the run no longer closes as if
+  the work ran. It says plainly that the model
+  asked for tools this app does not have, so
+  that work did not run.
+- Under the hood, the app package got smaller
+  (about 0.9 MB), which keeps your updates
+  flowing the usual way. Nothing about speed
+  changed on purpose.
+
 ## 0.35.0 (build 43) - 2026-12-21
 - The hero on the workspace home is your actual
   logo image now, the shaded emblem with the 83,

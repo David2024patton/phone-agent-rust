@@ -53,6 +53,7 @@ use pa_approvals::{Decision, StandingAnswer, StandingAnswers, TierBook};
 use pa_config::Settings;
 use serde_json::Value;
 
+use crate::announce::{text_announced_unoffered, unoffered_line};
 use crate::assembly::{assemble, AssemblyInput};
 use crate::classify::{classify, ClassifyInput, FailureClass, NextMove};
 use crate::compact::{
@@ -1579,7 +1580,41 @@ impl AgentSession {
 
     /// Build the finished action and land the run in Done.
     /// `report` is "" for a clean finish.
-    fn finish(&mut self, report: String, text: String) -> NextAction {
+    fn finish(&mut self, mut report: String, mut text: String) -> NextAction {
+        // The honesty rule: a final reply that announces
+        // tool calls as plain text for tools this run did
+        // not offer did not run that work, so the finish
+        // is not clean. A plain line naming those tools
+        // rides both the report and the reply text the
+        // thread stores. Text-form calls are never run.
+        if !text.is_empty() {
+            let mut offered = std::collections::HashSet::new();
+            if let Some(entries) = self.registry.tool_schemas().as_array() {
+                for entry in entries {
+                    let name = entry
+                        .get("function")
+                        .and_then(|f| f.get("name"))
+                        .or_else(|| entry.get("name"));
+                    if let Some(name) = name.and_then(|n| n.as_str()) {
+                        offered.insert(name.to_owned());
+                    }
+                }
+            }
+            let names = text_announced_unoffered(&text, &offered);
+            if !names.is_empty() {
+                let line = unoffered_line(&names);
+                text = format!("{text}\n\n{line}");
+                if report.is_empty() {
+                    report = line.clone();
+                } else {
+                    report = format!("{report} {line}");
+                }
+                self.log(&format!(
+                    "the final reply named tool calls as text for tools this run did not offer ({}); the run record carries the plain line instead of a clean finish",
+                    names.join(", ")
+                ));
+            }
+        }
         self.state = RunState::Done;
         self.pulse("agent_run_done");
         let groups = group_consecutive(&self.tool_names, self.settings.chat_tool_call_grouping);

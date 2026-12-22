@@ -19,7 +19,8 @@
 //! 19 to 24), `chat_tools` is the chat tools family
 //! from module 08-tools-chat, named in the Phase 6 plan,
 //! and `perception` is the perception family from module
-//! 09-perception, named in the Phase 8 plan.
+//! 09-perception, named in the Phase 8 plan. `workspace`
+//! is the workspace tools family from pa-tools-workspace.
 //! When a connector family is added or renamed, this list
 //! changes in the same cycle.
 
@@ -51,6 +52,10 @@ pub fn known_families() -> Vec<KnownFamily> {
         KnownFamily {
             id: "actions",
             display: "Actions (hands that act)",
+        },
+        KnownFamily {
+            id: "workspace",
+            display: "Workspace (files and shell)",
         },
         KnownFamily {
             id: "github_read",
@@ -140,6 +145,7 @@ mod tests {
                 "chat_tools",
                 "perception",
                 "actions",
+                "workspace",
                 "github_read",
                 "gitlab_read",
                 "forgejo_read",

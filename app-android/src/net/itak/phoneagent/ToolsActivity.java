@@ -59,11 +59,23 @@ public class ToolsActivity extends Activity {
     public static final String ENDPOINT_LINE =
         "The address of the search service the web search tool calls.";
 
+    public static final String WS_MASTER_TITLE = "Workspace tools";
+    public static final String WS_MASTER_LINE =
+        "File and shell tools that work inside the app workspace "
+            + "folder, and nowhere outside it.";
+    public static final String WS_FOOTER_LINE =
+        "Files live in the app workspace folder. Nothing outside "
+            + "that folder can be read or changed by these tools.";
+
     private static final int DIVIDER_H = 1;
 
     // The working copy of the settings JSON. Every control
     // reads from it and every save writes the whole of it.
     private JSONObject settings;
+    // The working copy of the workspace settings JSON, kept
+    // separate from the chat settings above: each family
+    // loads and saves through its own core call.
+    private JSONObject wsSettings;
     // True while a switch is being set from code (a revert),
     // so the change listener does not save a second time.
     private boolean syncing;
@@ -102,6 +114,20 @@ public class ToolsActivity extends Activity {
             root.addView(withGapView(toolsCard(tools)));
         }
         root.addView(withGapView(webCard()));
+
+        // The Workspace tools section, loaded and saved
+        // separately from the chat settings above. When the
+        // workspace settings cannot be loaded, the section
+        // is skipped and the chat screen renders as before.
+        wsSettings = loadWorkspaceSettings();
+        if (wsSettings != null) {
+            root.addView(withGapView(wsMasterCard()));
+            JSONArray wsTools = wsSettings.optJSONArray("tools");
+            if (wsTools != null && wsTools.length() > 0) {
+                root.addView(withGapView(wsToolsCard(wsTools)));
+            }
+            root.addView(withGapView(wsFooterCard()));
+        }
         setContentView(scroll);
     }
 
@@ -138,6 +164,70 @@ public class ToolsActivity extends Activity {
         } catch (Throwable t) {
             Core.nativeDiag("tools settings: save failed for " + what
                 + " (" + t.getClass().getSimpleName() + ")");
+            return false;
+        }
+    }
+
+    /** The workspace settings JSON from the core, or null
+     *  when it cannot be read or does not parse. The
+     *  loadSettings pattern; on failure the caller skips
+     *  the workspace section. */
+    private JSONObject loadWorkspaceSettings() {
+        try {
+            String json = Core.nativeWorkspaceSettingsJson();
+            if (json == null || json.isEmpty()) {
+                Core.nativeDiag("workspace tools settings: load failed, empty reply");
+                return null;
+            }
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("workspace tools settings: load failed ("
+                + t.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    /**
+     * Saves the workspace settings through the core. The
+     * payload is built fresh from the current switch
+     * states held in wsSettings: the master flag and one
+     * {"name","enabled"} entry per tool, nothing else, so
+     * the read-only facts the settings sheet carries (the
+     * size and timeout limits, each tool's class and
+     * description) never ride a save. Returns what the
+     * core answered; a refusal or a failure is written to
+     * the diagnostics here, and the caller reverts its
+     * control, the saveSettings pattern.
+     */
+    private boolean saveWorkspaceSettings(String what) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("master_enabled",
+                wsSettings.optBoolean("master_enabled", false));
+            JSONArray tools = new JSONArray();
+            JSONArray current = wsSettings.optJSONArray("tools");
+            if (current != null) {
+                for (int i = 0; i < current.length(); i++) {
+                    JSONObject tool = current.optJSONObject(i);
+                    if (tool == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("name", tool.optString("name", ""));
+                    entry.put("enabled",
+                        tool.optBoolean("enabled", false));
+                    tools.put(entry);
+                }
+            }
+            payload.put("tools", tools);
+            boolean ok = Core.nativeSaveWorkspaceSettings(
+                payload.toString());
+            if (!ok) {
+                Core.nativeDiag("workspace tools settings: save refused for "
+                    + what);
+            }
+            return ok;
+        } catch (Throwable t) {
+            Core.nativeDiag("workspace tools settings: save failed for "
+                + what + " (" + t.getClass().getSimpleName() + ")");
             return false;
         }
     }
@@ -201,17 +291,99 @@ public class ToolsActivity extends Activity {
         return row;
     }
 
+    // The workspace master card: the family switch and its
+    // plain line, the masterCard pattern over wsSettings.
+    private LinearLayout wsMasterCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout head = switchRow(WS_MASTER_TITLE, WS_MASTER_LINE,
+            null, wsSettings.optBoolean("master_enabled", false));
+        final Switch toggle = (Switch) head.getTag();
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = wsSettings.optBoolean("master_enabled", false);
+            try { wsSettings.put("master_enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveWorkspaceSettings("workspace master switch")) {
+                try { wsSettings.put("master_enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("workspace tools settings: master set to "
+                    + on);
+            }
+        });
+        card.addView(head);
+        return card;
+    }
+
+    // One card holding every workspace tool row, divided.
+    // The toolsCard pattern over the workspace tools array.
+    private LinearLayout wsToolsCard(JSONArray tools) {
+        LinearLayout card = UiTheme.rowCard(this);
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject tool = tools.optJSONObject(i);
+            if (tool == null) continue;
+            if (i > 0) card.addView(divider());
+            card.addView(wsToolRow(tool));
+        }
+        return card;
+    }
+
+    private LinearLayout wsToolRow(final JSONObject tool) {
+        String name = tool.optString("name", "");
+        LinearLayout row = switchRow(tool.optString("title", name),
+            tool.optString("description", ""), extraLineFor(name),
+            tool.optBoolean("enabled", false));
+        final Switch toggle = (Switch) row.getTag();
+        toggle.setContentDescription(tool.optString("title", name));
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = tool.optBoolean("enabled", false);
+            try { tool.put("enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveWorkspaceSettings("workspace tool " + name)) {
+                try { tool.put("enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("workspace tools settings: " + name
+                    + " set to " + on);
+            }
+        });
+        return row;
+    }
+
+    // The closing plain line card under the workspace rows.
+    private LinearLayout wsFooterCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        TextView line = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        line.setText(WS_FOOTER_LINE);
+        line.setLineSpacing(0, 1.3f);
+        card.addView(line);
+        return card;
+    }
+
     /** The extra plain line for the world-acting and
      *  sensitive tools, or null for the rest. */
     private static String extraLineFor(String name) {
-        if ("set_alarm".equals(name) || "set_reminder".equals(name)
-                || "open_app".equals(name)) {
+        if (isAsksFirst(name)) {
             return ASKS_FIRST_LINE;
         }
         if ("get_location".equals(name)) {
             return LOCATION_ASKS_FIRST_LINE;
         }
         return null;
+    }
+
+    /** True for the world-acting tools whose every use
+     *  still asks first: the chat family's alarm, reminder,
+     *  and app opener, and the workspace family's Write,
+     *  Edit, and Bash. */
+    private static boolean isAsksFirst(String name) {
+        return "set_alarm".equals(name) || "set_reminder".equals(name)
+            || "open_app".equals(name) || "Write".equals(name)
+            || "Edit".equals(name) || "Bash".equals(name);
     }
 
     // The Web reading card: the two text fields, each with

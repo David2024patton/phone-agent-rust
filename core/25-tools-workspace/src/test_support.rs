@@ -1,0 +1,56 @@
+//! Test helpers shared by the in-crate tests: a unique
+//! temporary workspace folder per test and a config that
+//! points the family at it. Only compiled under cfg(test).
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use crate::config::WorkspaceConfig;
+use crate::contract::TOOL_SPECS;
+
+static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+/// A unique temporary folder that is removed on drop.
+pub struct TempWorkspace {
+    /// The workspace root for the test.
+    pub root: PathBuf,
+}
+
+impl TempWorkspace {
+    pub fn new() -> Self {
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "pa-tools-workspace-test-{}-{n}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).expect("create temp workspace");
+        Self { root }
+    }
+}
+
+impl Drop for TempWorkspace {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// A config for tests: master on, every tool on, small
+/// caps, and the host shell for Bash.
+pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
+    let mut enabled = HashMap::new();
+    for spec in TOOL_SPECS {
+        enabled.insert(spec.name.to_string(), true);
+    }
+    WorkspaceConfig {
+        master_enabled: true,
+        enabled,
+        root: root.to_path_buf(),
+        read_max_bytes: 4_096,
+        write_max_bytes: 4_096,
+        glob_max_results: 100,
+        bash_timeout_ms: 5_000,
+        bash_max_output_bytes: 8_192,
+        shell_path: "/bin/sh".to_string(),
+    }
+}

@@ -276,6 +276,18 @@ public final class Core {
     public static native boolean nativeSaveToolSettings(String json);
     public static native String nativeToolGrammar(String toolsJson);
     public static native String nativeParseToolCall(String text);
+    /** Workspace tools (0.36.0, see the workspace tools
+     *  toggle sheet in ToolsActivity): read the
+     *  toggle-filtered workspace tool definitions (the
+     *  file and shell tools that work inside the app
+     *  workspace folder), read the workspace settings
+     *  sheet JSON, and save the workspace settings. All
+     *  workspace logic lives in Rust; the Java side only
+     *  moves strings across this seam. */
+    public static native String nativeWorkspaceToolsJson();
+    public static native String nativeWorkspaceSettingsJson();
+    public static native boolean nativeSaveWorkspaceSettings(
+        String json);
     /** Approvals (Phase 7, see ApprovalsActivity and the
      *  permissions sheet): read the approvals settings as
      *  one JSON object, save a partial approvals settings

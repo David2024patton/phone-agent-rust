@@ -606,6 +606,7 @@ dependencies = [
  "pa-skills",
  "pa-telemetry",
  "pa-tools-chat",
+ "pa-tools-workspace",
  "pa-virtual-display",
  "pa-voice-in",
  "pa-voice-out",
@@ -788,6 +789,14 @@ dependencies = [
  "serde",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "pa-tools-workspace"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

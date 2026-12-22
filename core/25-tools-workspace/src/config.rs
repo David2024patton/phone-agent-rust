@@ -1,0 +1,108 @@
+//! Plain values the shell passes in for the workspace
+//! tools.
+//!
+//! This crate is transport free and config free: it never
+//! reads 01-config itself. The shell reads the named
+//! settings there and hands this struct in, so the defaults
+//! here mirror the 01-config defaults for the same values.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use crate::contract::{class_default_on, TOOL_SPECS};
+
+/// The settings the workspace tools run under.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct WorkspaceConfig {
+    /// Master switch for the whole family.
+    pub master_enabled: bool,
+    /// Per tool toggles by tool name. A tool with no entry
+    /// falls back to its class default.
+    pub enabled: HashMap<String, bool>,
+    /// The workspace folder. Every tool path must resolve
+    /// inside this folder.
+    pub root: PathBuf,
+    /// Cap on bytes Read returns from one file.
+    pub read_max_bytes: u32,
+    /// Cap on bytes Write accepts for one file.
+    pub write_max_bytes: u32,
+    /// Cap on file paths one Glob call returns.
+    pub glob_max_results: u32,
+    /// Longest time one Bash command may run, in
+    /// milliseconds. A per call timeout never goes above
+    /// this.
+    pub bash_timeout_ms: u64,
+    /// Cap on combined Bash output, in bytes.
+    pub bash_max_output_bytes: u32,
+    /// The shell Bash runs commands through, called with
+    /// "-c" and the command.
+    pub shell_path: String,
+}
+
+impl WorkspaceConfig {
+    /// Whether one tool may run: its own toggle when it has
+    /// one, otherwise its class default.
+    pub fn enabled(&self, name: &str) -> bool {
+        if let Some(value) = self.enabled.get(name) {
+            return *value;
+        }
+        match crate::contract::spec_for(name) {
+            Some(spec) => class_default_on(spec.class),
+            None => false,
+        }
+    }
+}
+
+impl Default for WorkspaceConfig {
+    fn default() -> Self {
+        let mut enabled = HashMap::new();
+        for spec in TOOL_SPECS {
+            enabled.insert(spec.name.to_string(), class_default_on(spec.class));
+        }
+        Self {
+            master_enabled: true,
+            enabled,
+            root: PathBuf::from("workspace"),
+            read_max_bytes: 524_288,
+            write_max_bytes: 524_288,
+            glob_max_results: 200,
+            bash_timeout_ms: 30_000,
+            bash_max_output_bytes: 65_536,
+            shell_path: "/bin/sh".to_string(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_match_class_toggles() {
+        let config = WorkspaceConfig::default();
+        assert!(config.master_enabled);
+        assert!(config.enabled("Glob"));
+        assert!(config.enabled("Read"));
+        assert!(!config.enabled("Write"));
+        assert!(!config.enabled("Edit"));
+        assert!(!config.enabled("Bash"));
+        assert!(!config.enabled("unknown_tool"));
+    }
+
+    #[test]
+    fn explicit_toggle_beats_class_default() {
+        let mut config = WorkspaceConfig::default();
+        config.enabled.insert("Bash".to_string(), true);
+        config.enabled.insert("Read".to_string(), false);
+        assert!(config.enabled("Bash"));
+        assert!(!config.enabled("Read"));
+    }
+
+    #[test]
+    fn missing_toggle_falls_back_to_class_default() {
+        let mut config = WorkspaceConfig::default();
+        config.enabled.clear();
+        assert!(config.enabled("Glob"));
+        assert!(!config.enabled("Write"));
+    }
+}

@@ -25,6 +25,7 @@ members = [
   "core/22-connector-bitbucket",
   "core/23-connector-azuredevops",
   "core/24-connector-sourcehut",
+  "core/25-tools-workspace",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",
@@ -36,3 +37,13 @@ edition = "2021"
 
 [workspace.lints.clippy]
 all = "warn"
+
+[profile.release]
+# Size tuning (0.36.0): fat LTO and a single codegen unit shrink
+# libphoneagent.so enough to keep the APK under the releases feed
+# limit. opt-level stays at 3 on purpose: the app is
+# speed-sensitive on the phone, and size is never bought with
+# speed here.
+opt-level = 3
+lto = "fat"
+codegen-units = 1

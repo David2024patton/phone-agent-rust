@@ -40,6 +40,7 @@ use crate::skills_jni::SkillsRegistry;
 use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
 use crate::tools_jni::ChatToolsRegistry;
+use crate::workspace_jni::WorkspaceRegistry;
 
 /// Live agent sessions by handle.
 static SESSIONS: OnceLock<Mutex<HashMap<jlong, AgentSession>>> = OnceLock::new();
@@ -76,6 +77,7 @@ struct MultiRegistry {
     bitbucket: Option<BitbucketToolRegistry>,
     azure: Option<AzureToolRegistry>,
     sourcehut: Option<SourcehutToolRegistry>,
+    workspace: Option<WorkspaceRegistry>,
 }
 
 impl MultiRegistry {
@@ -94,6 +96,7 @@ impl MultiRegistry {
             || self.bitbucket.is_some()
             || self.azure.is_some()
             || self.sourcehut.is_some()
+            || self.workspace.is_some()
     }
 }
 
@@ -117,7 +120,8 @@ impl ToolRegistry for MultiRegistry {
             || (pa_connector_forgejo::is_forgejo_tool(name) && self.forgejo.is_some())
             || (pa_connector_bitbucket::is_bitbucket_tool(name) && self.bitbucket.is_some())
             || (pa_connector_azuredevops::is_azure_tool(name) && self.azure.is_some())
-            || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some());
+            || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some())
+            || (pa_tools_workspace::is_workspace_tool(name) && self.workspace.is_some());
         if matches_installed_family && self.tool_info(name).is_none() {
             return ToolOutcome::error(format!(
                 "The tool {name} did not run: the registry lists it for an installed family but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it."
@@ -168,6 +172,10 @@ impl ToolRegistry for MultiRegistry {
             if let Some(registry) = &self.sourcehut {
                 return registry.lookup(name, arguments);
             }
+        } else if pa_tools_workspace::is_workspace_tool(name) {
+            if let Some(registry) = &self.workspace {
+                return registry.lookup(name, arguments);
+            }
         }
         EmptyRegistry.lookup(name, arguments)
     }
@@ -210,6 +218,9 @@ impl ToolRegistry for MultiRegistry {
             extend(registry.tool_schemas());
         }
         if let Some(registry) = &self.sourcehut {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.workspace {
             extend(registry.tool_schemas());
         }
         serde_json::Value::Array(merged)
@@ -267,6 +278,11 @@ impl ToolRegistry for MultiRegistry {
             }
         }
         if let Some(registry) = &self.sourcehut {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.workspace {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
             }
@@ -819,6 +835,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let bitbucket_tools = begin_flag(&begin_value, "bitbucket_tools");
     let azure_tools = begin_flag(&begin_value, "azure_tools");
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
+    let workspace_tools = begin_flag(&begin_value, "workspace_tools");
     let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
         skills: None,
@@ -832,6 +849,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         bitbucket: None,
         azure: None,
         sourcehut: None,
+        workspace: None,
     };
     if skills_tools && settings.skills_enabled {
         registry.skills = Some(SkillsRegistry);
@@ -944,6 +962,28 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     } else if sourcehut_tools {
         state::diag_log(
             "agent: sourcehut tools were asked for but sourcehut_enabled is false, so no sourcehut registry was installed",
+        );
+    }
+    if workspace_tools && settings.tools_workspace_enabled {
+        let config = crate::workspace_jni::workspace_config(&settings);
+        let root = config.root.clone();
+        if let Err(error) = std::fs::create_dir_all(&root) {
+            state::diag_log(&format!(
+                "agent: workspace root could not be created at {}: {error}",
+                root.display()
+            ));
+        }
+        registry.workspace = Some(WorkspaceRegistry::new(
+            config,
+            crate::approvals_jni::tier_book(),
+        ));
+        state::diag_log(&format!(
+            "agent: workspace tool family installed for this run at {}",
+            root.display()
+        ));
+    } else if workspace_tools {
+        state::diag_log(
+            "agent: workspace_tools flag was requested but the tools_workspace_enabled setting is off, so no workspace tools were installed",
         );
     }
     if registry.any_installed() {
@@ -1122,6 +1162,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "bitbucket_family_token_estimate": settings.bitbucket_family_token_estimate,
         "azuredevops_family_token_estimate": settings.azuredevops_family_token_estimate,
         "sourcehut_family_token_estimate": settings.sourcehut_family_token_estimate,
+        "workspace_family_token_estimate": settings.workspace_family_token_estimate,
     })
     .to_string();
     string_to_jstring(&mut env, &json)

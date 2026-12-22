@@ -1,5 +1,44 @@
 # STATUS
 
+2026-12-22 (0.36.0): the workspace tool family
+and the release profile size fix. New crate
+core/25-tools-workspace gives the model five
+tools rooted in the workspace folder under the
+app files dir: Glob and Read (read-only, ship
+on), Write, Edit, and Bash (world-acting, ship
+off, turned on in the Tools screen, every call
+behind the approvals ladder). Every path must
+resolve inside the root; escapes are refused
+with the reason on the card, and Bash runs
+/system/bin/sh in the folder behind a pre-run
+scan that is a guard rail, not a sandbox, and
+says so. core/07-agent-loop gained the honesty
+rule for text-announced calls: a final reply
+that announces a "Tool call: Name" block for a
+tool the run did not offer now carries the
+plain line naming what did not run, instead of
+closing as a clean success. The feature grew
+libphoneagent.so by 207,416 bytes and the
+first APK came in 22,506 bytes over the feed
+limit; the fix is a workspace release profile
+(fat LTO, codegen-units 1, opt-level held at 3),
+bringing libphoneagent.so from 7,529,632 to
+6,582,488 bytes and the APK from 104,880,106 to
+103,933,930 bytes, 923,670 under the limit.
+Gates: 1035 workspace tests, clippy and fmt
+clean, readelf sweep clean (six libraries),
+signer 175b1863, no-secret grep clean, host
+smoke under the new profile SMOKE OK against
+the real SOMPOA model. Emulator proof against
+a stub door, captures 203 to 214: Glob listing
+exactly the three seeded files, a Write then
+Read round trip verified on disk through adb,
+the honesty line shown word for word for a
+text-announced Grep, and a Read of
+../secret.txt refused on its card. Edit was
+not driven live. Detail in docs/DRIFT-0.36.0.md.
+David's phone is the closing proof.
+
 2026-12-21 (0.35.0): the hero is David's actual
 artwork again, at his call ("No I'll just use this
 image", 2026-12-21, after the 0.34.0 side-by-side).
