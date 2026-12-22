@@ -1135,8 +1135,105 @@ phase only starts if David confirms he wants the surface at
 all (see Decisions).
 
 Unlocks: the harness becomes a platform other tools can stand
-on. This is the last phase in the guide; anything after it is a
+on. Phase 16 follows this one; anything after Phase 16 is a
 new guide.
+
+---
+
+## Phase 16: the built-in critic check
+
+Goal: every finished run gets checked before it is presented
+as done, and the check ships inside the harness itself. Any
+user, on any model they already have, local on the phone or
+over an API, gets the check for near zero tokens. Nothing in
+this phase needs David's critic system: not the Critic
+Workbench, not his critic corpus, not a specially trained
+model. Those stay his. (David's constraint, 2026-12-22: other
+people use this harness without needing his critic system, so
+the check is built in and token-minimal whether the model is
+local or API.)
+
+Modules: a new core module for the check (number assigned at
+build), 01-config, the agent session, the run store.
+
+The check has two layers, cheapest first:
+
+1. Code checks, zero model tokens. At run end, the run's own
+   summary is verified against the run ledger the app already
+   keeps. A claim of a written file needs an executed Write
+   event for that path. A claim of passing tests needs a
+   command event that ran them and an exit code that matches.
+   Counts, paths, and refusals in the summary must match the
+   records. This is plain code reading records, it runs on
+   every run, and it cannot be talked out of a failure. A
+   failed code check marks the run not done on its card, with
+   the mismatch stated in plain words, and no model call is
+   spent on a run whose own records already disagree with it.
+2. A model pass, small and bounded, only when the code checks
+   pass and the run did something worth judging. The model
+   never sees the transcript. It gets an evidence pack built
+   from the run store: the task line, the tool ledger in short
+   lines (tool, target, result), and the run's final summary.
+   It works from a check pack shipped with the app: short
+   distilled rule lines (claims need records, a fix claim
+   needs a reproduction, changes stay inside the ask, a
+   refusal says why), held as a named settings string like
+   the identity core, versioned with the app. It answers in
+   one tight shape: PASS, or findings as EXPECTED / SAW line
+   pairs, capped by a named maximum. The pass runs in its own
+   clean context on the user's selected model, under its own
+   named token budget, with thinking off or minimal where the
+   provider allows it. A malformed answer counts as no
+   verdict and is shown as no verdict, never as a pass.
+
+Settings, all named in 01-config: critic_check_enabled
+(master switch, default on), critic_model_check_enabled
+(the model pass, default on), critic_check_max_tokens (the
+budget for pack plus verdict), critic_check_max_findings,
+critic_check_pack (the rule lines themselves). Switches off
+return the pre-phase behavior exactly.
+
+Loop-back: findings feed one more attempt with the findings
+as its feedback. The same finding twice stops the run and
+escalates to the user; more attempts past that point buy
+nothing. The verdict renders as a critic card under the Work
+summary, findings in plain words.
+
+Steps:
+
+1. Build the code checks against the run ledger, with tests
+   drawn from real failure shapes: a summary claiming work no
+   event backs, an exit code that does not match the claim, a
+   path the ledger never touched.
+2. Build the evidence pack builder, with its size charged in
+   the run assembly budget and proven from a logged request.
+3. Write check pack v1: the generic harness rules above,
+   distilled to short lines. Lessons travel as constraints,
+   not as transcripts; the pack is the whole of what ships.
+4. Build the model pass and its verdict parser, with the
+   no-verdict rule for malformed answers.
+5. Wire the loop-back and the same-finding exit, and the
+   critic card under the Work summary.
+6. Prove it: stub-door drives showing the pack contents and
+   the spend per check against the named budget, plus one
+   live run on a free model checked end to end.
+
+Gate: a run whose summary lies about its own record is
+caught by the code checks with zero model tokens, proven by
+test; the model pass's spend per check stays under the named
+budget, proven from request logs; both switches off return
+the pre-phase behavior byte for byte.
+
+Boundary: this phase does not build, call, or restart the
+Critic Workbench, which stays stopped under David's
+2026-12-15 order. A user may point the model pass at any
+provider they hold, including a privately trained model,
+through the normal provider settings. That is configuration,
+not a dependency.
+
+Unlocks: a harness whose runs are graded against their own
+records first and a small independent read second, for any
+user on any model, with no second system to install.
 
 ---
 
@@ -1696,6 +1793,20 @@ guide carries them as an autopsy report, not as a citation.
   reading without narrating the correction.
   The switch also sits on the Voice and speech
   screen. Full record: docs/DRIFT-0.36.3.md.
+- **The critic check is built into the harness, for
+  everybody** (David's ruling, 2026-12-22): other people
+  use this harness without needing his critic system, so
+  the check ships inside the harness and stays
+  token-minimal whether the model is local or API. The
+  shape is specced as Phase 16: code checks against the
+  run ledger first at zero model tokens, then a small
+  model pass fed a compressed evidence pack under a
+  named budget, working from a distilled check pack that
+  ships with the app. His critic corpus and any model he
+  trains on it stay his private upgrade; the Critic
+  Workbench stays stopped and is not part of this.
+  Specced 2026-12-22; the build starts only on David's
+  go.
 
 ### Open (David's calls, with the trade in one line each)
 
