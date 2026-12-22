@@ -6,7 +6,11 @@
 //! standing load plus the reserves does not fit the
 //! window, parts shed in the plan's named order:
 //! perception shrinks first, then memory recall, then
-//! playbook, then the tool family narrows.
+//! playbook, then the tool family narrows. The
+//! reserves themselves are window-aware: each clamps
+//! to a named fraction of the effective window before
+//! any of that math, so a reserve sized for a huge
+//! window can never eat a small one whole.
 
 use pa_config::Settings;
 
@@ -80,6 +84,13 @@ pub struct AssemblyReport {
     /// standing total minus the answer reserve, floored
     /// at 0.
     pub conversation_budget: u64,
+    /// The conversation reserve actually charged, after
+    /// the window-aware clamp in `assemble`: the brain
+    /// class's reserve scaled to the effective window.
+    pub reserve_conversation: u64,
+    /// The answer reserve actually charged, after the
+    /// same clamp.
+    pub reserve_answer: u64,
     /// One plain-words line per shed, in shed order.
     pub shed: Vec<String>,
     /// One plain-words line per refusal: over-cap parts and
@@ -139,6 +150,8 @@ impl AssemblyReport {
             "standing_total": self.standing_total,
             "conversation_tokens": self.conversation_tokens,
             "conversation_budget": self.conversation_budget,
+            "reserve_conversation": self.reserve_conversation,
+            "reserve_answer": self.reserve_answer,
             "shed": self.shed,
             "refusals": self.refusals,
             "ok": self.ok,
@@ -196,6 +209,8 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
             standing_total: 0,
             conversation_tokens: input.conversation_tokens,
             conversation_budget: 0,
+            reserve_conversation: 0,
+            reserve_answer: 0,
             shed,
             refusals,
             ok: false,
@@ -263,7 +278,59 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         cap: caps.perception,
     });
 
-    let reserves = caps.reserve_conversation + caps.reserve_answer;
+    // Reserves are budgets, not tolls. The brain-class
+    // reserve rows are sized for their class's usual
+    // windows; charged whole against a smaller window
+    // they can exceed the window itself, and a fresh
+    // one-message run dies at the floor check before it
+    // starts (David's phone, 2026-12-21: the cloud
+    // reserves of 24,192 against an assumed window of
+    // 8,192). So each reserve clamps to a named fraction
+    // of the effective window, never below its named
+    // minimum, and when the floor still does not fit
+    // the reserves shrink toward those minimums before
+    // any refusal is written.
+    let window = input.window_tokens;
+    let floor_parts = identity_loaded + environment_loaded + skills_loaded;
+    let conv_min = settings
+        .reserve_conversation_min_tokens
+        .min(caps.reserve_conversation);
+    let ans_min = settings.reserve_answer_min_tokens.min(caps.reserve_answer);
+    let conv_frac = (window as f64 * settings.reserve_conversation_window_fraction) as u64;
+    let ans_frac = (window as f64 * settings.reserve_answer_window_fraction) as u64;
+    let mut reserve_conversation = caps
+        .reserve_conversation
+        .min(conv_frac.max(settings.reserve_conversation_min_tokens));
+    let mut reserve_answer = caps
+        .reserve_answer
+        .min(ans_frac.max(settings.reserve_answer_min_tokens));
+    if floor_parts + reserve_conversation + reserve_answer > window {
+        let available = window.saturating_sub(floor_parts);
+        if available >= conv_min + ans_min {
+            // Shrink both reserves toward their minimums,
+            // sharing what room is left in proportion to
+            // how far each sits above its minimum.
+            let slack = available - conv_min - ans_min;
+            let conv_extra = reserve_conversation - conv_min;
+            let ans_extra = reserve_answer - ans_min;
+            let total_extra = conv_extra + ans_extra;
+            if let Some(conv_share) = (slack * conv_extra).checked_div(total_extra) {
+                reserve_conversation = conv_min + conv_share;
+                reserve_answer = ans_min + (slack - conv_share);
+            } else {
+                reserve_conversation = conv_min;
+                reserve_answer = ans_min;
+            }
+        }
+    }
+    let reserves = reserve_conversation + reserve_answer;
+    if reserve_conversation != caps.reserve_conversation || reserve_answer != caps.reserve_answer {
+        shed.push(format!(
+            "the reserves scaled to the window of {window} tokens: conversation reserve {} to {reserve_conversation}, answer reserve {} to {reserve_answer}",
+            caps.reserve_conversation, caps.reserve_answer
+        ));
+    }
+
     let mut standing_total = identity_loaded
         + environment_loaded
         + skills_loaded
@@ -355,21 +422,26 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         }
     }
 
-    let floor = identity_loaded + environment_loaded + skills_loaded + reserves;
+    let floor = floor_parts + reserves;
     let mut ok = true;
-    if floor > input.window_tokens {
+    if floor > window {
         ok = false;
         refusals.push(format!(
-            "even after shedding, the floor does not fit: identity, environment, and skills index at their loaded sizes ({}) plus the conversation and answer reserves ({reserves}) come to {floor} tokens, over the window of {} tokens",
-            identity_loaded + environment_loaded + skills_loaded,
-            input.window_tokens
+            "even after shedding, the floor does not fit: identity, environment, and skills index at their loaded sizes ({floor_parts}) plus the conversation and answer reserves ({reserves}) come to {floor} tokens, over the window of {window} tokens. This model's window is too small for an agent run; pick a model with a bigger context window in the model picker"
+        ));
+    }
+    if window < settings.context_min_window_tokens {
+        ok = false;
+        refusals.push(format!(
+            "the window of {window} tokens is below the smallest window an agent run supports ({} tokens); pick a model with a bigger context window in the model picker",
+            settings.context_min_window_tokens
         ));
     }
 
     let conversation_budget = input
         .window_tokens
         .saturating_sub(standing_total)
-        .saturating_sub(caps.reserve_answer);
+        .saturating_sub(reserve_answer);
 
     // The ids ride the record only when recall actually
     // loaded: a part shed or capped to 0 loaded tokens
@@ -404,6 +476,8 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         standing_total,
         conversation_tokens: input.conversation_tokens,
         conversation_budget,
+        reserve_conversation,
+        reserve_answer,
         shed,
         refusals,
         ok,
@@ -699,7 +773,18 @@ mod tests {
         let mut caps = plan_local_caps();
         caps.reserve_conversation = 100;
         caps.reserve_answer = 100;
-        let settings = settings_with_local(caps);
+        let mut settings = settings_with_local(caps);
+        // This scenario predates the window-aware clamp
+        // and works at a 230 token window, below the
+        // supported minimum: pin the clamp settings so
+        // the class reserves charge whole, exactly the
+        // arithmetic the shed expectations below were
+        // written against.
+        settings.reserve_conversation_window_fraction = 1.0;
+        settings.reserve_answer_window_fraction = 1.0;
+        settings.reserve_conversation_min_tokens = 0;
+        settings.reserve_answer_min_tokens = 0;
+        settings.context_min_window_tokens = 0;
         let input = AssemblyInput {
             brain_class: "local".to_owned(),
             window_tokens: 230,
@@ -761,5 +846,144 @@ mod tests {
             .refusals
             .iter()
             .any(|r| r.contains("floor does not fit")));
+    }
+
+    #[test]
+    fn davids_phone_case_cloud_reserves_no_longer_refuse_an_8192_window() {
+        // The exact refusal from David's phone,
+        // 2026-12-21: cloud brain class, the loaded
+        // floor parts at 469 tokens, and the class
+        // reserves of 16,000 + 8,192 = 24,192 charged
+        // whole against an assumed window of 8,192, so
+        // a fresh Code run died before its first
+        // message. With the window-aware clamp the same
+        // assembly is admitted, with the reserves
+        // scaled to the named fractions of 8,192.
+        let settings = Settings::default();
+        let input = AssemblyInput {
+            brain_class: "cloud".to_owned(),
+            window_tokens: 8192,
+            identity: text_of_tokens(300),
+            environment: text_of_tokens(19),
+            skills_index: text_of_tokens(150),
+            tool_families: vec![("files".to_owned(), 1200)],
+            memory_recall_tokens: 0,
+            memory_ids: vec![],
+            playbook_tokens: 0,
+            playbook_names: vec![],
+            perception_tokens: 0,
+            conversation_tokens: 0,
+        };
+        let report = assemble(&input, &settings);
+        assert!(report.ok, "{:?}", report.refusals);
+        assert_eq!(report.reserve_conversation, 2048);
+        assert_eq!(report.reserve_answer, 1024);
+        // Floor is 469 + 3,072 = 3,541, inside 8,192,
+        // and the conversation keeps real room.
+        assert_eq!(report.conversation_budget, 8192 - (469 + 1200) - 1024);
+        assert!(report
+            .shed
+            .iter()
+            .any(|line| line.contains("the reserves scaled to the window of 8192 tokens")));
+    }
+
+    #[test]
+    fn fresh_agent_run_is_admitted_at_4096_and_2048() {
+        // The same fresh agent-mode assembly (cloud
+        // class, floor parts 469, one tool family) at
+        // the smaller supported windows: admitted at
+        // both, with the reserves at the named fractions
+        // and the budget math holding.
+        let settings = Settings::default();
+        for (window, want_conv, want_ans) in [(4096u64, 1024u64, 512u64), (2048, 512, 256)] {
+            let input = AssemblyInput {
+                brain_class: "cloud".to_owned(),
+                window_tokens: window,
+                identity: text_of_tokens(300),
+                environment: text_of_tokens(19),
+                skills_index: text_of_tokens(150),
+                tool_families: vec![("files".to_owned(), 1200)],
+                memory_recall_tokens: 0,
+                memory_ids: vec![],
+                playbook_tokens: 0,
+                playbook_names: vec![],
+                perception_tokens: 0,
+                conversation_tokens: 0,
+            };
+            let report = assemble(&input, &settings);
+            assert!(report.ok, "window {window}: {:?}", report.refusals);
+            assert_eq!(report.reserve_conversation, want_conv, "window {window}");
+            assert_eq!(report.reserve_answer, want_ans, "window {window}");
+            // Standing load plus the answer reserve
+            // never exceeds the window, and the
+            // conversation budget is what is left.
+            assert!(report.standing_total + report.reserve_answer <= window);
+            assert_eq!(
+                report.conversation_budget,
+                window - report.standing_total - report.reserve_answer
+            );
+        }
+    }
+
+    #[test]
+    fn reserves_stay_at_the_class_row_on_a_huge_window() {
+        // At 131,072 (AlphaSi's real window) the
+        // fractions allow more than the cloud row, so
+        // the row charges whole: the clamp only ever
+        // shrinks a reserve, never grows one, and no
+        // scale line is written.
+        let settings = Settings::default();
+        let input = AssemblyInput {
+            brain_class: "cloud".to_owned(),
+            window_tokens: 131_072,
+            identity: text_of_tokens(300),
+            environment: text_of_tokens(19),
+            skills_index: text_of_tokens(150),
+            tool_families: vec![],
+            memory_recall_tokens: 0,
+            memory_ids: vec![],
+            playbook_tokens: 0,
+            playbook_names: vec![],
+            perception_tokens: 0,
+            conversation_tokens: 0,
+        };
+        let report = assemble(&input, &settings);
+        assert!(report.ok, "{:?}", report.refusals);
+        assert_eq!(report.reserve_conversation, 16_000);
+        assert_eq!(report.reserve_answer, 8_192);
+        assert!(report.shed.is_empty(), "{:?}", report.shed);
+    }
+
+    #[test]
+    fn window_below_the_supported_minimum_refuses_in_plain_words() {
+        // A 512 token window is below the named minimum
+        // an agent run supports. The refusal names the
+        // way out instead of only reciting token counts.
+        let settings = Settings::default();
+        let input = AssemblyInput {
+            brain_class: "local".to_owned(),
+            window_tokens: 512,
+            identity: text_of_tokens(10),
+            environment: text_of_tokens(10),
+            skills_index: text_of_tokens(10),
+            tool_families: vec![],
+            memory_recall_tokens: 0,
+            memory_ids: vec![],
+            playbook_tokens: 0,
+            playbook_names: vec![],
+            perception_tokens: 0,
+            conversation_tokens: 0,
+        };
+        let report = assemble(&input, &settings);
+        assert!(!report.ok);
+        assert!(
+            report
+                .refusals
+                .iter()
+                .any(|r| r.contains("below the smallest window")
+                    && r.contains("pick a model with a bigger context window")),
+            "{:?}",
+            report.refusals
+        );
     }
 }

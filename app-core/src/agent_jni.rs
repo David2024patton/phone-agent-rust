@@ -1103,6 +1103,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "dual_planning_enabled": settings.dual_planning_enabled,
         "chat_tool_call_grouping": settings.chat_tool_call_grouping,
         "compaction_enabled": settings.compaction_enabled,
+        "assumed_window_unknown_tokens": settings.assumed_window_unknown_tokens,
         "agent_max_steps": settings.agent_max_steps,
         "agent_turn_token_budget": settings.agent_turn_token_budget,
         "compaction_trigger_fraction": settings.compaction_trigger_fraction,

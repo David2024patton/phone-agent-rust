@@ -476,7 +476,8 @@ fn token_budget_finishes_and_the_last_reply_still_lands() {
 }
 
 /// A conversation big enough to cross a 0.5 trigger on a
-/// 1000 token window: five 150-token user messages.
+/// 1024 token window (the smallest window an agent run
+/// supports): five 150-token user messages.
 fn big_conversation() -> Value {
     let mut messages = vec![serde_json::json!({ "role": "system", "content": "sys" })];
     for ch in ["a", "b", "c", "d", "e"] {
@@ -500,7 +501,7 @@ fn begin_big() -> (AgentSession, Value) {
     // Rebuild with the smaller window the trigger math
     // above assumes.
     let mut v: Value = serde_json::from_str(&json).unwrap();
-    v["window_tokens"] = serde_json::json!(1000);
+    v["window_tokens"] = serde_json::json!(1024);
     json = v.to_string();
     let (s, out) = AgentSession::begin(&json, &st);
     (s, parse(&out))

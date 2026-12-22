@@ -28,9 +28,13 @@ import java.util.Locale;
  */
 public class AgentRunner {
 
-    /** Window assumed for a remote entry whose catalog window
-     *  is unknown. Named here because the assumption is logged
-     *  every time it is used. */
+    /** Fallback mirror of the pa-config setting
+     *  assumed_window_unknown_tokens (8192): the window
+     *  assumed for a remote entry whose catalog window is
+     *  unknown. The setting is the source of truth and is
+     *  read through the agent config JSON; this constant
+     *  only stands in when that read fails. The assumption
+     *  is logged every time it is used. */
     public static final int ASSUMED_WINDOW_UNKNOWN = 8192;
 
     public static final String MODE_ACT = "act";
@@ -864,6 +868,17 @@ public class AgentRunner {
         }
     }
 
+    /** The unknown-window assumption from the agent config
+     *  JSON (the pa-config setting
+     *  assumed_window_unknown_tokens), or the
+     *  ASSUMED_WINDOW_UNKNOWN mirror when the config
+     *  carries no such value. */
+    private int assumedWindowUnknown() {
+        long v = familyEstimate("assumed_window_unknown_tokens");
+        if (v > 0 && v <= Integer.MAX_VALUE) return (int) v;
+        return ASSUMED_WINDOW_UNKNOWN;
+    }
+
     /** The GitHub family token estimate from the agent config
      *  JSON, or -1 when the config carries no such value. */
     private long githubFamilyEstimate() {
@@ -1109,10 +1124,11 @@ public class AgentRunner {
             if (facts != null && facts.window > 0) {
                 return (int) Math.min(Integer.MAX_VALUE, facts.window);
             }
+            int assumed = assumedWindowUnknown();
             Core.nativeDiag("agent run: window unknown for "
                 + e.title + ", assuming ASSUMED_WINDOW_UNKNOWN="
-                + ASSUMED_WINDOW_UNKNOWN);
-            return ASSUMED_WINDOW_UNKNOWN;
+                + assumed);
+            return assumed;
         }
         return LocalProvider.CTX_TOKENS;
     }

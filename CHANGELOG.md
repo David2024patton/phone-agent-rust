@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 0.33.0 (build 41) - 2026-12-21
+- Code mode works against your AlphaSi door now.
+  Every agent run was dying before it started with
+  a token count error: the app does not know
+  AlphaSi's context window (it is not in the model
+  catalog), so it assumed a small 8,192, but it was
+  also holding back a fixed 24,192 tokens for the
+  conversation and the answer, more than the whole
+  assumed window. The hold-backs now scale to the
+  window the run actually has, so a first message
+  in Code mode starts the run. Chat mode was never
+  affected. If a model's window is ever truly too
+  small for an agent run, the message now says to
+  pick a model with a bigger context window
+  instead of only reciting token counts.
+
 ## 0.32.0 (build 40) - 2026-12-21
 - The update installer failure is fixed. Your
   0.31.0 download was declared ready even though

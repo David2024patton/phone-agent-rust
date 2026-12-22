@@ -1,5 +1,46 @@
 # STATUS
 
+2026-12-21 (0.33.0): one fix, proven on David's
+phone that evening (app 0.32.0): every Code-mode
+first message against his AlphaSi server door died
+at context assembly. The door's window is unknown
+to the app (AlphaSi is not in the models.dev
+catalog), so the shell assumed 8,192, while the
+cloud brain-class reserves (conversation 16,000 +
+answer 8,192 = 24,192) were charged whole: floor
+469 + 24,192 = 24,661 over the 8,192 window, and
+shedding cannot touch the floor. The reserves are
+window-aware now: each clamps in the assembly to a
+named fraction of the effective window
+(reserve_conversation_window_fraction 0.25,
+reserve_answer_window_fraction 0.125), never below
+its named minimum (256 and 128), and shrinks
+further toward those minimums when the floor still
+does not fit. David's case now charges 2,048 +
+1,024 and the run starts; at a huge window the
+class row still charges whole. Supporting changes:
+context_min_window_tokens = 1024 names the smallest
+supported window, both refusal shapes now tell the
+user to pick a model with a bigger context window,
+the assembly report carries the charged reserves,
+and the unknown-window assumption moved from a
+Java constant to the pa-config setting
+assumed_window_unknown_tokens (8192, unchanged)
+read through the agent config JSON. Gates: 992
+workspace tests, clippy and fmt clean, readelf
+sweep clean (six libraries), signer 175b1863, APK
+104,585,110 bytes. Emulator proof, captures 192
+to 195: the shipped 0.32.0 reinstalled against a
+local stub door with an uncatalogued model
+reproduces the refusal word for word (floor parts
+474 on the emulator, reserves 24,192, window
+8,192, zero model calls), and this build runs the
+identical Code-mode card drive to a finished run
+(Work summary 1/1, the stub's answer in the
+thread, one model call). Detail in
+docs/DRIFT-0.33.0.md. David's phone is the closing
+proof: a Code-mode card tap against AlphaSi.
+
 2026-12-21 (0.32.0): three fixes from David's
 phone session (his phone still on 0.28.0). One,
 the update installer failure: the root cause is
