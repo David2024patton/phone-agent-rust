@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -27,10 +28,13 @@ import java.util.Set;
  * holding the search field, the switch-provider row, the All
  * models / Recent / Favourites tabs, the count line, and the model
  * rows, then a pinned options row and footer naming the current
- * model. One rebuild() re-renders the tabs, the count line, and
- * the rows whenever the tab, the search text, a favourite, the
- * thinking-only filter, or the show-all state changes, so they
- * never drift apart.
+ * model. The footer also carries the Thinking switch (since
+ * 0.36.4 the picker owns the thinking control): it reads and
+ * writes the thinking value for the scope the sheet is setting,
+ * through UiSettings. One rebuild() re-renders the tabs, the
+ * count line, and the rows whenever the tab, the search text, a
+ * favourite, the thinking-only filter, or the show-all state
+ * changes, so they never drift apart.
  *
  * The entry point matters, as in the reference captures: opened
  * from chat, the header carries the scope chip and the footer
@@ -135,6 +139,12 @@ public final class ModelPickerSheet {
         ModelEntry globalEntry;
         ModelEntry overrideEntry;
         TextView scopeLabel;
+        Switch thinkingSwitch;
+        TextView thinkingState;
+        /** True while refreshThinkingRow is setting the switch
+         *  from the stored value, so the flip listener does not
+         *  write the same value back. */
+        boolean thinkingSync;
         TextView footerScope;
         TextView footerName;
         TextView footerSub;
@@ -712,10 +722,115 @@ public final class ModelPickerSheet {
             + (current == null ? "No model" : current.title);
     }
 
+    /** The thinking value the sheet's current scope sets: the
+     *  thread's override under This chat, else the global
+     *  value. */
+    private static boolean thinkingValue(State st) {
+        if (st.thread != null && st.thisChat) {
+            return UiSettings.thinkingEnabled(st.act, st.thread.id);
+        }
+        return UiSettings.thinkingEnabled(st.act);
+    }
+
+    /** Writes a thinking flip at the sheet's current scope. */
+    private static void writeThinking(State st, boolean on) {
+        if (st.thread != null && st.thisChat) {
+            UiSettings.setThinkingForThread(st.act, st.thread.id, on);
+            Core.nativeDiag("picker thinking set for this chat: " + on);
+        } else {
+            UiSettings.setThinkingEnabled(st.act, on);
+            Core.nativeDiag("picker thinking set for all chats: " + on);
+        }
+    }
+
+    /**
+     * Re-reads the thinking row from the stored value and the
+     * current scope: the switch position and the state line,
+     * which names the scope the switch sets and, when the
+     * selected model cannot think or runs on the on-device
+     * engine, says that plainly.
+     */
+    private static void refreshThinkingRow(State st) {
+        if (st.thinkingSwitch == null) return;
+        boolean on = thinkingValue(st);
+        st.thinkingSync = true;
+        if (st.thinkingSwitch.isChecked() != on) {
+            st.thinkingSwitch.setChecked(on);
+        }
+        st.thinkingSync = false;
+        ModelEntry current = st.currentEntry != null
+            ? st.currentEntry : currentEntry(st);
+        String state;
+        if (current != null && !current.supportsThinking) {
+            state = "The selected model does not think.";
+        } else {
+            state = (on ? "On" : "Off")
+                + (st.thread != null && st.thisChat
+                    ? " for this chat" : " for all chats");
+            if (current != null && !current.isRemote()) {
+                state += ". The on-device engine manages its"
+                    + " own thinking.";
+            }
+        }
+        if (st.thinkingState != null) st.thinkingState.setText(state);
+    }
+
+    /**
+     * The footer's Thinking row: brain icon, the label and its
+     * state line, and the switch. Flipping the switch (or
+     * tapping the row) writes the value at the current scope
+     * at once; the menu of one control replaces the old header
+     * pill and QuickMenu row.
+     */
+    private static View thinkingRow(final State st) {
+        final Activity act = st.act;
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, UiTheme.dp(act, UiTheme.ROW_PAD_V),
+            0, UiTheme.dp(act, UiTheme.ROW_PAD_V));
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT));
+        android.widget.ImageView icon = UiTheme.iconView(act,
+            R.drawable.ic_brain, UiTheme.ICON_GLYPH, UiTheme.COLOR_TEXT);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+            UiTheme.dp(act, UiTheme.ICON_GLYPH),
+            UiTheme.dp(act, UiTheme.ICON_GLYPH));
+        ilp.rightMargin = UiTheme.dp(act, UiTheme.GAP);
+        icon.setLayoutParams(ilp);
+        row.addView(icon);
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView t = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        t.setText("Thinking");
+        col.addView(t);
+        st.thinkingState = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        col.addView(st.thinkingState);
+        row.addView(col);
+        st.thinkingSwitch = new Switch(act);
+        st.thinkingSwitch.setContentDescription("Thinking");
+        st.thinkingSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            if (st.thinkingSync) return;
+            writeThinking(st, checked);
+            refreshThinkingRow(st);
+        });
+        row.addView(st.thinkingSwitch);
+        row.setOnClickListener(v -> st.thinkingSwitch.setChecked(
+            !st.thinkingSwitch.isChecked()));
+        refreshThinkingRow(st);
+        return row;
+    }
+
     /** Rewrites the footer texts from the current scope. The
      *  footer views are built once, so a scope toggle updates
      *  them through the stored references. */
     private static void refreshFooter(State st) {
+        refreshThinkingRow(st);
         if (st.footerScope == null) return;
         ModelEntry current = st.currentEntry != null
             ? st.currentEntry : currentEntry(st);
@@ -786,6 +901,8 @@ public final class ModelPickerSheet {
             LinearLayout.LayoutParams.MATCH_PARENT,
             UiTheme.dp(act, DIVIDER_H)));
         col.addView(divider);
+
+        col.addView(thinkingRow(st));
 
         final ModelEntry current = st.currentEntry != null
             ? st.currentEntry : currentEntry(st);

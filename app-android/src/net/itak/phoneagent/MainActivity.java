@@ -31,7 +31,8 @@ import org.json.JSONObject;
 
 /**
  * The chat screen for one thread. This activity only renders: the
- * header (model name, thinking pill, folder, GitHub, quick menu),
+ * header (model name and the quick menu button; the thinking
+ * control lives in the model picker since 0.36.4),
  * the status and download rows, the message list, and the
  * composer. The App owns the ChatEngine (execution), the
  * ChatRunner owns the thread state and persistence, and the
@@ -81,7 +82,6 @@ public class MainActivity extends Activity {
     /** Activity result codes for the attach system picks. */
     private static final int REQ_ATTACH_IMAGE = 21;
     private static final int REQ_ATTACH_AUDIO = 22;
-    private static final int THINKING_ICON_DP = 16;
     private static final String READY_TEXT =
         "Ready. The brain is on this phone now. Say hello.";
     /** Estimate divisor for reply token counts, per drift 01. */
@@ -172,10 +172,6 @@ public class MainActivity extends Activity {
 
     // ---- Hosts for sheets and menus --------------------------------
 
-    private final ThinkingPopup.Host thinkingHost = new ThinkingPopup.Host() {
-        @Override public void onSwitchModel() { openPicker(); }
-    };
-
     /** The plus sheet host: picks go to the attach picker,
      *  and the open thread is the runner's thread when the
      *  runner holds one, else the thread loaded in onCreate,
@@ -199,9 +195,6 @@ public class MainActivity extends Activity {
         @Override public void onOpenPermissions() {
             PermissionsSheet.show(MainActivity.this,
                 MainActivity.this::refreshLockBtn);
-        }
-        @Override public void onOpenThinking() {
-            ThinkingPopup.show(MainActivity.this, thinkingHost);
         }
         @Override public void onOpenPicker() { openPicker(); }
     };
@@ -1114,39 +1107,12 @@ public class MainActivity extends Activity {
         modelBox.setOnClickListener(v -> openPicker());
         header.addView(modelBox);
 
-        // Thinking pill.
-        LinearLayout pillRow = new LinearLayout(this);
-        pillRow.setOrientation(LinearLayout.HORIZONTAL);
-        pillRow.setGravity(Gravity.CENTER);
-        pillRow.setBackground(UiTheme.pill(this, UiTheme.COLOR_ACCENT));
-        int ph = UiTheme.dp(this, 12);
-        int pv = UiTheme.dp(this, 6);
-        pillRow.setPadding(ph, pv, ph, pv);
-        pillRow.addView(UiTheme.iconView(this, R.drawable.ic_brain,
-            THINKING_ICON_DP, UiTheme.COLOR_ON_ACCENT));
-        TextView pillText = UiTheme.text(this, UiTheme.TEXT_CHIP,
-            UiTheme.COLOR_ON_ACCENT, true);
-        pillText.setText("Thinking");
-        LinearLayout.LayoutParams ptlp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        ptlp.leftMargin = UiTheme.dp(this, 4);
-        pillText.setLayoutParams(ptlp);
-        pillRow.addView(pillText);
-        pillRow.setOnClickListener(v ->
-            ThinkingPopup.show(MainActivity.this, thinkingHost));
-        header.addView(pillRow);
-
-        header.addView(headerButton(R.drawable.ic_folder, v ->
-            SlotActivity.open(this, "Chat files", "Phase 5",
-                "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
-        // One door for sign-ins: this button opens the
-        // dedicated sign-in list screen, whose whole
-        // content is the list of every forge the user can
-        // sign in to, and each row there opens its
-        // connector screen.
-        header.addView(headerButton(R.drawable.ic_logo_github, v ->
-            startActivity(new Intent(this, SignInListActivity.class))));
+        // Since 0.36.4 the header carries only the model
+        // button and the quick menu button: the thinking
+        // control lives in the model picker, and the folder
+        // and GitHub shortcut buttons are gone (sign-in still
+        // lives in the QuickMenu and in Settings, the
+        // workspace in the Tools screen).
         header.addView(headerButton(R.drawable.ic_dots_v, v ->
             QuickMenu.show(MainActivity.this, quickHost)));
 

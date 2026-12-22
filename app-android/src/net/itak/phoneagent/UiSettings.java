@@ -54,6 +54,9 @@ public final class UiSettings {
     public static final String KEY_RECENTS = "recents";
     public static final String KEY_HOME_MODE = "home_mode";
     public static final String KEY_THINKING_ONLY = "picker_thinking_only";
+    public static final String KEY_THINKING_ENABLED = "thinking_enabled";
+    public static final String KEY_THINKING_THREAD_PREFIX =
+        "thinking_thread_";
     public static final String KEY_LAST_OPENED_THREAD = "last_opened_thread";
     public static final String KEY_WORKSPACE_NAME = "workspace_name";
     public static final String KEY_PLAN_MODE = "plan_mode";
@@ -148,6 +151,58 @@ public final class UiSettings {
 
     public static void setThinkingOnly(Context ctx, boolean on) {
         prefs(ctx).edit().putBoolean(KEY_THINKING_ONLY, on).apply();
+    }
+
+    // ---- Thinking on/off (0.36.4) ------------------------------
+    // The thinking control lives in the model picker now, and
+    // it scopes the way the picker scopes: a global value for
+    // all chats, plus an optional per-thread override written
+    // only by a This chat toggle in the picker. The override
+    // is stored as the string "on" or "off" under a key naming
+    // the thread; no key means the thread follows the global
+    // value. Default is on, the state the old header pill and
+    // QuickMenu row always displayed.
+
+    /** The global thinking value: on unless turned off. */
+    public static boolean thinkingEnabled(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_THINKING_ENABLED, true);
+    }
+
+    public static void setThinkingEnabled(Context ctx, boolean on) {
+        prefs(ctx).edit().putBoolean(KEY_THINKING_ENABLED, on).apply();
+    }
+
+    /** True when the thread carries its own thinking override. */
+    public static boolean hasThinkingOverride(Context ctx,
+                                              String threadId) {
+        if (threadId == null || threadId.isEmpty()) return false;
+        return prefs(ctx).contains(KEY_THINKING_THREAD_PREFIX + threadId);
+    }
+
+    /** Writes the thread's thinking override ("on" / "off"). */
+    public static void setThinkingForThread(Context ctx, String threadId,
+                                            boolean on) {
+        if (threadId == null || threadId.isEmpty()) return;
+        prefs(ctx).edit()
+            .putString(KEY_THINKING_THREAD_PREFIX + threadId,
+                on ? "on" : "off")
+            .apply();
+    }
+
+    /**
+     * The effective thinking value for a chat: the thread's
+     * override when one is stored, else the global value. A
+     * null or empty thread id names no chat, so the global
+     * value answers.
+     */
+    public static boolean thinkingEnabled(Context ctx, String threadId) {
+        if (threadId != null && !threadId.isEmpty()) {
+            String v = prefs(ctx).getString(
+                KEY_THINKING_THREAD_PREFIX + threadId, null);
+            if ("on".equals(v)) return true;
+            if ("off".equals(v)) return false;
+        }
+        return thinkingEnabled(ctx);
     }
 
     /** Plan mode for Code runs: the agent plans before it acts. */

@@ -50,6 +50,18 @@ public class RemoteProvider implements Provider {
     private volatile boolean lastThought = false;
     private volatile String lastUsageJson = "";
 
+    /**
+     * Thinking off for this provider's requests, set by the
+     * engine from the chat's resolved thinking setting (the
+     * model picker's Thinking switch). When true, each request
+     * body carries the reasoning exclude object, the shape the
+     * OpenAI-style doors that speak it honor by returning no
+     * reasoning; doors that do not speak it ignore the field.
+     * When false the body is exactly what it was before the
+     * switch existed.
+     */
+    public volatile boolean thinkingOff = false;
+
     /** The tool calls the last generate's stream assembled, as
      *  a JSON array string of {"id","name","arguments"} rows,
      *  or "" when that generate carried none. Set inside
@@ -250,16 +262,26 @@ public class RemoteProvider implements Provider {
                 key = KeyVault.get(appCtx, rec.id);
                 String body = Core.nativeProviderBuildRequestJson(
                     messagesJson, modelId, maxTokens);
-                if (toolsJson != null && !toolsJson.isEmpty()
+                boolean hasTools = toolsJson != null
+                    && !toolsJson.isEmpty();
+                if ((hasTools || thinkingOff)
                         && body != null && !body.isEmpty()) {
                     try {
                         JSONObject bodyObj = new JSONObject(body);
-                        bodyObj.put("tools", new JSONArray(toolsJson));
+                        if (hasTools) {
+                            bodyObj.put("tools",
+                                new JSONArray(toolsJson));
+                        }
+                        if (thinkingOff) {
+                            JSONObject reasoning = new JSONObject();
+                            reasoning.put("exclude", true);
+                            bodyObj.put("reasoning", reasoning);
+                        }
                         body = bodyObj.toString();
                     } catch (Exception e) {
-                        Core.nativeDiag("remote generate: tools not "
-                            + "carried, the request body or the tool "
-                            + "definitions did not parse");
+                        Core.nativeDiag("remote generate: request "
+                            + "extras not carried, the request body "
+                            + "or the tool definitions did not parse");
                     }
                 }
                 HttpURLConnection conn =

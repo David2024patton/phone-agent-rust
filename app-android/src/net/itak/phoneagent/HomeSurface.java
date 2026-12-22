@@ -13,14 +13,16 @@ import org.json.JSONObject;
 
 /**
  * The 07 workspace surface: the home screen that sits behind the
- * drawer. Top bar (hamburger, model chip, thinking pill, and the
- * folder, GitHub, and overflow slots in the same shapes the chat
- * screen uses), the workspace selector row, the large AlphaAide
- * emblem, the headline and subtitle, the 2 by 2 suggestion
- * grid, and the bottom composer. Every action hands back to the
- * Host, which HomeActivity implements; this file only builds and
- * wires views. The reference's donation banner and Discord link
- * are the other product's content and are not built here.
+ * drawer. Top bar (hamburger, model chip, and the overflow slot
+ * in the same shapes the chat screen uses; the thinking control
+ * lives in the model picker since 0.36.4, and the folder and
+ * GitHub shortcut slots are gone), the workspace selector row,
+ * the large AlphaAide emblem, the headline and subtitle, the
+ * 2 by 2 suggestion grid, and the bottom composer. Every action
+ * hands back to the Host, which HomeActivity implements; this
+ * file only builds and wires views. The reference's donation
+ * banner and Discord link are the other product's content and
+ * are not built here.
  */
 public final class HomeSurface {
     private HomeSurface() {}
@@ -28,7 +30,6 @@ public final class HomeSurface {
     public interface Host {
         void onOpenDrawer();
         void onOpenModelPicker();
-        void onOpenThinking();
         void onOpenOverflow();
         /** A suggestion card tap: the text starts a new chat as its first sent message. */
         void onSuggestion(String text);
@@ -40,7 +41,6 @@ public final class HomeSurface {
     }
 
     private static final int TOP_BAR_H = 48;
-    private static final int THINKING_ICON = 16;
     // Mirror of the hero_emblem_size_dp config default,
     // used only when the config cannot be read.
     private static final int FALLBACK_BADGE_DP = 192;
@@ -251,43 +251,6 @@ public final class HomeSurface {
         chip.setOnClickListener(v -> host.onOpenModelPicker());
         bar.addView(chip);
 
-        // Thinking pill, in the chat screen's shape.
-        LinearLayout pill = new LinearLayout(act);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER);
-        pill.setBackground(UiTheme.pill(act, UiTheme.COLOR_ACCENT));
-        int ph = UiTheme.dp(act, 12);
-        int pv = UiTheme.dp(act, 6);
-        pill.setPadding(ph, pv, ph, pv);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        plp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
-        pill.setLayoutParams(plp);
-        pill.addView(UiTheme.iconView(act, R.drawable.ic_brain,
-            THINKING_ICON, UiTheme.COLOR_ON_ACCENT));
-        TextView pillText = UiTheme.text(act, UiTheme.TEXT_CHIP,
-            UiTheme.COLOR_ON_ACCENT, true);
-        pillText.setText("On");
-        LinearLayout.LayoutParams ptlp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        ptlp.leftMargin = UiTheme.dp(act, 4);
-        pillText.setLayoutParams(ptlp);
-        pill.addView(pillText);
-        pill.setOnClickListener(v -> host.onOpenThinking());
-        bar.addView(pill);
-
-        bar.addView(headerButton(act, R.drawable.ic_folder, v ->
-            SlotActivity.open(act, "Chat files", "Phase 5",
-                "Files and a workspace attach to a chat when the agent loop lands in Phase 5. For now a chat is words only.")));
-        // One door for sign-ins, same as the chat header:
-        // this button opens the dedicated sign-in list screen,
-        // whose whole content is the list of every forge the
-        // user can sign in to, and each row there opens its
-        // connector screen.
-        bar.addView(headerButton(act, R.drawable.ic_logo_github, v ->
-            act.startActivity(new Intent(act, SignInListActivity.class))));
         bar.addView(headerButton(act, R.drawable.ic_dots_v,
             v -> host.onOpenOverflow()));
         return bar;

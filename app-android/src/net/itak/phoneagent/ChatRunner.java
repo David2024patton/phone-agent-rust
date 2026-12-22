@@ -77,6 +77,19 @@ public class ChatRunner {
     }
 
     /**
+     * Resolves this chat's thinking value (the thread's
+     * override from the model picker, else the global value)
+     * onto the engine, which carries it onto its remote
+     * providers. Called before every turn, so a picker toggle
+     * lands on the very next send with no reload.
+     */
+    public void refreshThinking() {
+        if (engine == null) return;
+        engine.thinkingOff = !UiSettings.thinkingEnabled(ctx,
+            thread == null ? null : thread.id);
+    }
+
+    /**
      * Creates the thread when this chat has none yet, without
      * sending anything: the same creation the first send does
      * (a fresh thread inherits the active Pal first). The
@@ -441,6 +454,7 @@ public class ChatRunner {
         // an override pick is explicit for this chat, so the
         // engine pins the turn against routing.
         engine.setPerChatPinned(ModelScope.hasOverride(thread));
+        refreshThinking();
         if (engineMediaJson != null) {
             engine.executeMedia(text, history, engineMediaJson,
                 newTurnListener());
@@ -508,6 +522,7 @@ public class ChatRunner {
         ui.onPhase(PHASE_THINKING);
 
         engine.setPerChatPinned(ModelScope.hasOverride(thread));
+        refreshThinking();
         if (!lastUserMedia.isEmpty() && !"[]".equals(lastUserMedia)) {
             // A resend of a media turn re-uses its stored media:
             // the attachment files persist in the thread's

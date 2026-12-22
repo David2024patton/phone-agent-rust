@@ -12,7 +12,7 @@ import android.widget.TextView;
  * The header overflow menu, as a floating card anchored top-right
  * under the header (drift 07 entry E1): quick-open entries for
  * later phases, live connection rows for the signed-in forges
- * (ForgeConnections), live rows for thinking, permission, find in chat,
+ * (ForgeConnections), live rows for permission, find in chat,
  * the plan mode and dual planning switches (stored in
  * UiSettings), and the real Context & limits sheet. Slot rows dismiss the menu
  * first, then open their placeholder screen; live rows hand back
@@ -24,7 +24,6 @@ public final class QuickMenu {
     public interface Host {
         void onFindInChat();
         void onOpenPermissions();
-        void onOpenThinking();
         void onOpenPicker();
     }
 
@@ -82,12 +81,6 @@ public final class QuickMenu {
                 UiSettings.setDualPlanning(act, on);
                 Core.nativeDiag("quick menu: dual planning set to "
                     + on);
-            }));
-
-        content.addView(row(act, R.drawable.ic_brain, UiTheme.COLOR_TEXT,
-            "Thinking \u00B7 On", null, true, v -> {
-                dismiss(box);
-                if (host != null) host.onOpenThinking();
             }));
 
         int rung = UiSettings.rung(act);

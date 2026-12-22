@@ -663,18 +663,11 @@ public class HomeActivity extends Activity {
             current == null ? "" : current.fileName, homePickerCallback);
     }
 
-    private final ThinkingPopup.Host homeThinkingHost = new ThinkingPopup.Host() {
-        @Override public void onSwitchModel() { openHomePicker(); }
-    };
-
     private final QuickMenu.Host homeQuickHost = new QuickMenu.Host() {
         @Override public void onFindInChat() { openDrawer(); }
         @Override public void onOpenPermissions() {
             PermissionsSheet.show(HomeActivity.this,
                 () -> HomeSurface.refreshLock(HomeActivity.this));
-        }
-        @Override public void onOpenThinking() {
-            ThinkingPopup.show(HomeActivity.this, homeThinkingHost);
         }
         @Override public void onOpenPicker() { openHomePicker(); }
     };
@@ -682,9 +675,6 @@ public class HomeActivity extends Activity {
     private final HomeSurface.Host surfaceHost = new HomeSurface.Host() {
         @Override public void onOpenDrawer() { openDrawer(); }
         @Override public void onOpenModelPicker() { openHomePicker(); }
-        @Override public void onOpenThinking() {
-            ThinkingPopup.show(HomeActivity.this, homeThinkingHost);
-        }
         @Override public void onOpenOverflow() {
             QuickMenu.show(HomeActivity.this, homeQuickHost);
         }

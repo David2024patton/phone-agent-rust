@@ -428,7 +428,7 @@ public class Router {
                     } else {
                         result = runRemoteAttempt(appCtx, rec, modelId,
                             effectiveHistory, l, full,
-                            firstTokenTimeoutMs);
+                            firstTokenTimeoutMs, engine.thinkingOff);
                         if (result.ok) {
                             servedProviderId = providerId;
                             servedModelId = modelId;
@@ -627,9 +627,11 @@ public class Router {
     private AttemptResult runRemoteAttempt(
             Context ctx, ProviderStore.Record rec, String modelId,
             List<String[]> history, ChatEngine.ExecListener l,
-            StringBuilder full, int firstTokenTimeoutMs) {
+            StringBuilder full, int firstTokenTimeoutMs,
+            boolean thinkingOff) {
         final RemoteProvider provider =
             new RemoteProvider(ctx, rec, modelId);
+        provider.thinkingOff = thinkingOff;
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicBoolean providerDone = new AtomicBoolean(false);
         final AtomicBoolean attemptActive = new AtomicBoolean(true);

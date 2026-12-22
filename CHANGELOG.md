@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.4 (build 48) - 2026-12-22
+- The chat and home top bars are simpler:
+  the GitHub shortcut button and the
+  folder button are gone, and so is the
+  Thinking pill. Sign-in still lives in
+  the quick menu (the three dots) and in
+  Settings; the workspace lives in the
+  Tools screen.
+- Thinking now lives in the model picker.
+  Open the picker and the Thinking switch
+  sits at the bottom, over the current
+  model line. It applies the way the
+  picker already scopes: for all chats,
+  or for this chat only.
+- With Thinking off, an API model's
+  requests now carry the thinking-off
+  signal, so doors that speak it stop
+  spending on hidden thinking. The
+  on-device engine still manages its own
+  thinking, as it always has.
+
 ## 0.36.3 (build 47) - 2026-12-22
 - The app now knows your words often come
   from dictation. Every run and every chat

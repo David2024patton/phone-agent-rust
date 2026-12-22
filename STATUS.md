@@ -1,5 +1,39 @@
 # STATUS
 
+2026-12-22 (0.36.4): the top bar lets go of
+three buttons, at David's order from his
+own marked-up screenshots. The GitHub
+shortcut and folder buttons are gone from
+both top bars (chat and home): sign-in
+still lives in the QuickMenu and Settings,
+and the folder button only ever opened a
+stale Phase 5 placeholder, now gone with
+it. The Thinking pill, its placeholder
+popup, and the QuickMenu's fixed "Thinking
+· On" row are removed; the model picker's
+footer owns the control now, a switch that
+scopes like the picker (All chats global,
+This chat per-thread override, in
+UiSettings) and is wired for real: resolved
+per chat onto the engine's remote
+providers, thinking off adds
+"reasoning":{"exclude":true} to API
+request bodies and thinking on leaves
+bodies byte-identical. The on-device
+engine still manages its own thinking.
+Gates: 1056 workspace tests (no Rust
+changed), clippy and fmt clean, readelf
+sweep clean, signer 175b1863, no-secret
+grep clean, APK 103,954,410 bytes.
+Emulator proof captures 245 to 252: both
+top bars bare of the three, the QuickMenu
+without the row, the picker switch on and
+off, the stub's logged bodies with and
+without the reasoning field, and the
+sign-in list reached from the QuickMenu.
+Detail in docs/DRIFT-0.36.4.md. David's
+phone is the closing proof.
+
 2026-12-22 (0.36.3): dictation robustness.
 David dictates about 98 percent of his
 input and his speech to text scrambles

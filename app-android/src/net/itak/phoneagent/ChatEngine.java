@@ -41,6 +41,26 @@ public class ChatEngine {
     public static final String DIAG_FILE_NAME = "last-step.txt";
 
     private Provider provider;
+
+    /**
+     * The thinking off state for the current chat, resolved by
+     * the runner from UiSettings (the thread's override, else
+     * the global value) before every turn and run. Synced onto
+     * each remote provider this engine creates or holds, so the
+     * request the door receives carries it. The on-device
+     * provider ignores it: that engine manages its own
+     * thinking in this build.
+     */
+    public volatile boolean thinkingOff = false;
+
+    /** Pushes the current thinking state onto the loaded
+     *  provider when it is a remote one. */
+    private void syncThinking() {
+        Provider p = provider;
+        if (p instanceof RemoteProvider) {
+            ((RemoteProvider) p).thinkingOff = thinkingOff;
+        }
+    }
     private ModelEntry current;
     private volatile boolean busy = false;
     private volatile boolean loading = false;
@@ -264,6 +284,7 @@ public class ChatEngine {
         Core.nativeDiag("load start");
         final RemoteProvider next =
             new RemoteProvider(ctx, rec, e.remoteModelId);
+        next.thinkingOff = thinkingOff;
         next.load(ok -> finishLoad(next, e, ok, cb));
     }
 
@@ -340,6 +361,7 @@ public class ChatEngine {
             safeDone(l, false, 0, "");
             return;
         }
+        syncThinking();
         boolean forcedOnce = consumeForceRouteOnce();
         boolean routed = appCtx != null && current != null
             && Router.shouldRoute(appCtx, current, forcedOnce,
@@ -627,6 +649,7 @@ public class ChatEngine {
             safeStepDone(l, false, "", "", "", 0);
             return;
         }
+        syncThinking();
         final Provider p = provider;
         if (!(p instanceof RemoteProvider)
                 && !(p instanceof LocalProvider)) {

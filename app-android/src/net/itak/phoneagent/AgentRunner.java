@@ -311,6 +311,12 @@ public class AgentRunner {
         // mirror before the begin JSON reads it, so the rung in
         // force for this run is the core's rung.
         UiSettings.refreshRungFromCore(ctx);
+        // The chat's thinking value rides the same road as the
+        // plain turn's: resolved here, at run start, onto the
+        // engine, whose remote providers carry it in the
+        // request.
+        engine.thinkingOff = !UiSettings.thinkingEnabled(ctx,
+            thread.id);
         startedMs = System.currentTimeMillis();
         recordId = RunStore.create(ctx, thread.id, code,
             options.mode == null ? MODE_ACT : options.mode);

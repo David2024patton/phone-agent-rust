@@ -16,7 +16,7 @@ import android.widget.ScrollView;
  * The sheet shapes of the harness face: a full-width bottom sheet
  * with rounded top corners and a drag handle, a centered floating
  * card sheet, and the anchored floating cards the reference uses
- * for the plus sheet, the permissions sheet, the thinking popup,
+ * for the plus sheet, the permissions sheet,
  * and the more-options menu. Anchors and widths are fractions of
  * the screen, taken from the reference capture bounds in
  * docs/drift/07-sheets.md (entries A1, B4, D1, E1). Every shape
@@ -43,12 +43,9 @@ public final class SheetUi {
 
     // Anchored card geometry, as fractions of the screen size.
     private static final float CARD_W_WIDE = 0.71f;
-    private static final float CARD_W_THINKING = 0.60f;
     private static final float PLUS_LEFT = 0.054f;
     private static final float PERMS_LEFT = 0.176f;
     private static final float CARD_BOTTOM_GAP = 0.12f;
-    private static final float THINKING_LEFT = 0.046f;
-    private static final float THINKING_TOP = 0.104f;
     private static final float MENU_RIGHT = 0.024f;
     private static final float MENU_TOP = 0.053f;
 
@@ -128,12 +125,6 @@ public final class SheetUi {
     public static Dialog offsetCard(Activity act, View content) {
         return floatingCard(act, content, Gravity.BOTTOM | Gravity.LEFT,
             CARD_W_WIDE, PERMS_LEFT, CARD_BOTTOM_GAP);
-    }
-
-    /** Thinking popup: floating card dropping from the top left. */
-    public static Dialog topLeftCard(Activity act, View content) {
-        return floatingCard(act, content, Gravity.TOP | Gravity.LEFT,
-            CARD_W_THINKING, THINKING_LEFT, THINKING_TOP);
     }
 
     /** More-options menu: floating card dropping from the top right. */
