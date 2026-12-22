@@ -1,5 +1,11 @@
 # STATUS
 
+2026-12-22 (drift sweep): a fresh full drift sweep
+against the original AndroidHarness is filed as
+docs/DRIFT-SWEEP-2026-12-22.md: 76 MATCH, 44 KNOWN GAP,
+37 NEW GAP, 5 PLACEHOLDER IN OURS, 18 OURS AHEAD,
+16 EXTRA WORK IN OURS, 29 UNREAD. No code changed.
+
 2026-12-22 (0.36.4): the top bar lets go of
 three buttons, at David's order from his
 own marked-up screenshots. The GitHub
