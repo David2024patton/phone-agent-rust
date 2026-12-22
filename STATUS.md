@@ -31,7 +31,11 @@ body carrying the skills index and the seeded
 recall exactly once, the fingerprint refusal
 popup, and the wrong-signer refusal popup, the
 updates folder empty after each. The clean-offer
-drive against the real feed runs at publish.
+drive against the real feed landed after publish:
+0.36.4 read the new feed (sha256 field and all),
+offered 0.36.5, downloaded it, and the system
+installer completed the update to versionCode 49
+(captures 256 to 258).
 Detail in docs/DRIFT-0.36.5.md. David's phone is
 the closing proof.
 

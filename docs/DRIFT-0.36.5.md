@@ -130,7 +130,7 @@ APK 103,958,506 bytes, 899,094 under the
 104,857,600 limit. versionCode 49, versionName
 0.36.5.
 
-## Proof (emulator, captures 253 to 255)
+## Proof (emulator, captures 253 to 258)
 
 - 253, Drive A (Defect 1, the wire is the proof): a
   Code run against the stub door with a memory
@@ -163,11 +163,23 @@ APK 103,958,506 bytes, 899,094 under the
   different key than this app, so it is not an
   update from the same maker Nothing was installed."
   The updates folder was verified empty afterwards.
-- The clean-offer drive (0.36.4 installed, update
-  check against the real feed offering 0.36.5,
-  download to ready) runs after this file is
-  committed, as part of publishing; its result is
-  appended below when it lands.
+- 256 to 258, Drive B (clean offer, real feed,
+  run after publishing): 0.36.4 installed fresh,
+  default feed untouched. The old app read the new
+  version.json, sha256 field and all, and offered
+  0.36.5 cleanly ("Update available / Version
+  0.36.5 is ready." with the release notes, capture
+  256): the additive field does not break the old
+  app, proven live and not just by construction.
+  Update now downloaded all 103,958,506 bytes; the
+  diag log reads "update download: complete at
+  103958506 of 103958506 bytes" and "update ready:
+  0.36.5", the downloaded file's on-device SHA-256
+  matched the feed's published value, and the
+  system installer (captures 257 and 258) completed
+  the update. Final installed version: versionCode
+  49, versionName 0.36.5, and a relaunch offered
+  nothing, correctly current.
 
 ## Honest gaps
 
@@ -195,6 +207,13 @@ APK 103,958,506 bytes, 899,094 under the
   the books still balance; the slack is recorded.
 - All proof is emulator-side. David's phone is the
   closing proof, as with every release.
+- Seen on the real surface during Drive B, outside
+  this release's scope and not investigated:
+  onboarding completion did not survive a process
+  death on the emulator (the app returned to the
+  Welcome screen after a force-stop, and again
+  after the update install). Recorded here so it
+  is not lost; it is not a 0.36.5 change.
 
 ## Sweep dispositions
 
