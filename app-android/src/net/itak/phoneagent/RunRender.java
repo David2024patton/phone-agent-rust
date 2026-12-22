@@ -16,7 +16,9 @@ import net.itak.phoneagent.runui.WorkSummaryCard;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -119,25 +121,50 @@ public final class RunRender {
         col.setOrientation(LinearLayout.VERTICAL);
         Map<String, String> titles = toolTitles(ctx);
         if (groups != null && groups.length() > 0) {
-            // Groups fold consecutive calls in event order, so
-            // each group covers the next events of its name.
-            int cursor = 0;
+            // Index the events by name first, keeping event
+            // order inside each name's list. A group must open
+            // the records of the calls it folds, even if the
+            // ledger order and the group order disagree, so
+            // each group below draws from its own name's list
+            // instead of walking one shared positional cursor.
+            // A single cursor breaks on the first event of a
+            // different name and never advances past it, which
+            // starves every later group whose name differs.
+            Map<String, List<JSONObject>> byName =
+                new HashMap<String, List<JSONObject>>();
+            Map<String, Integer> taken =
+                new HashMap<String, Integer>();
+            if (events != null) {
+                for (int i = 0; i < events.length(); i++) {
+                    JSONObject e = events.optJSONObject(i);
+                    if (e == null) continue;
+                    String eventName = e.optString("name", "");
+                    List<JSONObject> named = byName.get(eventName);
+                    if (named == null) {
+                        named = new ArrayList<JSONObject>();
+                        byName.put(eventName, named);
+                    }
+                    named.add(e);
+                }
+            }
             for (int i = 0; i < groups.length(); i++) {
                 JSONObject g = groups.optJSONObject(i);
                 if (g == null) continue;
                 String name = g.optString("name", "");
                 int count = g.optInt("count", 0);
                 JSONArray mine = new JSONArray();
-                while (events != null && cursor < events.length()
-                        && mine.length() < count) {
-                    JSONObject e = events.optJSONObject(cursor);
-                    if (e == null
-                            || !name.equals(e.optString("name", ""))) {
-                        break;
-                    }
-                    mine.put(e);
-                    cursor++;
+                List<JSONObject> named = byName.get(name);
+                int start = 0;
+                Integer takenCount = taken.get(name);
+                if (takenCount != null) {
+                    start = takenCount.intValue();
                 }
+                while (named != null && start < named.size()
+                        && mine.length() < count) {
+                    mine.put(named.get(start));
+                    start++;
+                }
+                taken.put(name, Integer.valueOf(start));
                 View card;
                 if (count > 1) {
                     card = ToolCard.fromGroup(ctx, name, count, mine, titles);

@@ -1,5 +1,33 @@
 # STATUS
 
+2026-12-22 (0.36.1): three fixes in the tool
+card and run record surfaces, all found by
+the 0.36.0 emulator proof. Result paths
+print workspace relative again (the strip
+missed when the configured root and the
+canonical root spelled the same folder two
+ways, and the fallback dropped the leading
+slash). A call that parks for approval is
+recorded exactly once: the Java runner
+applied the decision action's prelude
+twice, once in the command method and once
+in the driver, and now applies each action
+object's prelude once under the lock. A
+folded group opens the records it folds:
+RunRender's per-name index replaces the
+positional cursor that starved any group
+behind an event of a different name. Gates:
+1038 workspace tests, clippy and fmt clean,
+readelf sweep clean (six libraries), signer
+175b1863, no-secret grep clean, APK
+103,933,930 bytes. Emulator proof captures
+215 to 224: one Bash card in the Drive A
+thread, the Read record inside its sheet
+in Drive B. Detail in docs/DRIFT-0.36.1.md;
+the findings are also recorded as the
+addendum in docs/DRIFT-0.36.0.md. David's
+phone is the closing proof.
+
 2026-12-22 (0.36.0): the workspace tool family
 and the release profile size fix. New crate
 core/25-tools-workspace gives the model five

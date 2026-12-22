@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.36.1 (build 45) - 2026-12-22
+- Three fixes in the work cards. File paths
+  in tool results print the short workspace
+  form again (alpha.txt, not a long doubled
+  folder path). A tool call you approve is
+  now recorded exactly once in the run
+  record, not twice. And a folded group of
+  calls opens the records it folds, instead
+  of saying no records were kept.
+
 ## 0.36.0 (build 44) - 2026-12-22
 - The app has a workspace now. In Code mode the
   model can list files in the app's own

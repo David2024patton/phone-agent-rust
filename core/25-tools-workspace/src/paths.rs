@@ -115,22 +115,34 @@ pub fn resolve_in_workspace(root: &Path, arg: &str) -> Result<PathBuf, String> {
 }
 
 /// The workspace relative form of `path`, with '/'
-/// separators, for result text. A path outside the root
-/// prints as given.
+/// separators, for result text. The path is matched
+/// against the root as given and against the canonical
+/// root, because resolved paths are built on the
+/// canonical root while the configured root may reach
+/// the same folder through a symlink (on Android the
+/// files folder is given as /data/data/<pkg>/... and
+/// canonicalizes to /data/user/0/<pkg>/...). A path
+/// under neither form prints as given, the full path
+/// exactly as passed in, leading slash intact.
 pub fn relative_display(root: &Path, path: &Path) -> String {
-    let relative = path.strip_prefix(root).unwrap_or(path);
-    let parts: Vec<String> = relative
-        .components()
-        .filter_map(|component| match component {
-            Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect();
-    if parts.is_empty() {
-        ".".to_string()
-    } else {
-        parts.join("/")
+    let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    for base in [root, canonical_root.as_path()] {
+        let Ok(relative) = path.strip_prefix(base) else {
+            continue;
+        };
+        let parts: Vec<String> = relative
+            .components()
+            .filter_map(|component| match component {
+                Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .collect();
+        if parts.is_empty() {
+            return ".".to_string();
+        }
+        return parts.join("/");
     }
+    path.display().to_string()
 }
 
 /// The file path argument of a tool call: "file_path"
@@ -203,6 +215,45 @@ mod tests {
         assert!(
             err.contains("only work inside the workspace folder"),
             "{err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relative_display_matches_path_under_canonical_root() {
+        // The device shape: the tools build result paths
+        // on the canonical root, while the configured root
+        // is the same folder reached through a symlink.
+        // The display must still come out workspace
+        // relative, never a slash-less absolute path.
+        let ws = TempWorkspace::new();
+        std::fs::write(ws.root.join("alpha.txt"), "a").unwrap();
+        std::fs::create_dir_all(ws.root.join("sub")).unwrap();
+        std::fs::write(ws.root.join("sub").join("inner.txt"), "b").unwrap();
+        let holder = TempWorkspace::new();
+        let link_root = holder.root.join("link-root");
+        if std::os::unix::fs::symlink(&ws.root, &link_root).is_err() {
+            // Symlink creation is not allowed here; this
+            // one test skips gracefully.
+            return;
+        }
+        assert_eq!(
+            relative_display(&link_root, &ws.root.join("alpha.txt")),
+            "alpha.txt"
+        );
+        assert_eq!(
+            relative_display(&link_root, &ws.root.join("sub").join("inner.txt")),
+            "sub/inner.txt"
+        );
+        assert_eq!(relative_display(&link_root, &ws.root), ".");
+    }
+
+    #[test]
+    fn relative_display_outside_path_prints_as_given() {
+        let ws = TempWorkspace::new();
+        assert_eq!(
+            relative_display(&ws.root, Path::new("/etc/passwd")),
+            "/etc/passwd"
         );
     }
 }

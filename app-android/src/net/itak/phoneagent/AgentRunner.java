@@ -242,6 +242,9 @@ public class AgentRunner {
     boolean loopPauseRequested = false;
     boolean stopSettled = false;
     JSONObject injectedAction = null;
+    /** The last action object whose prelude was applied,
+     *  guarded by lock: see the guard in onActionPrelude. */
+    private JSONObject preludeAppliedFor;
 
     public AgentRunner(Context ctx, ChatEngine engine, Callbacks cb) {
         this.ctx = ctx.getApplicationContext();
@@ -1394,6 +1397,22 @@ public class AgentRunner {
      *  action land in their homes before the action is driven. */
     void onActionPrelude(JSONObject action) {
         if (action == null) return;
+        // Apply each action object's prelude exactly once.
+        // A command answer (pause, resume, stop, plan
+        // approval or rejection, a tool ask answer) is
+        // preluded by its command method, and when that
+        // answer is drivable the same object is also stored
+        // in injectedAction, so the driver calls this method
+        // on it again when it drives it. Without this guard
+        // the action's tool_events delta would be appended
+        // to the run record and fired to the UI twice. The
+        // check and the record of it are one step under
+        // lock, because the command call runs on the UI
+        // thread and the driver call on the driver thread.
+        synchronized (lock) {
+            if (preludeAppliedFor == action) return;
+            preludeAppliedFor = action;
+        }
         JSONArray pulses = action.optJSONArray("pulses");
         if (pulses != null) {
             for (int i = 0; i < pulses.length(); i++) {

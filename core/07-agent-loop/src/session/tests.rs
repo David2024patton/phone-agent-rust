@@ -2095,3 +2095,58 @@ fn text_announced_offered_tool_finishes_clean() {
     assert_eq!(d["text"], reply);
     assert_eq!(s.state(), RunState::Done);
 }
+
+#[test]
+fn emitted_tool_event_deltas_never_repeat_a_call() {
+    // The Drive 1 shape from the 0.36.0 emulator run,
+    // pinned at the recording layer: one report carries
+    // two calls in a single batch, a read-only call that
+    // runs without asking and a world-acting call that
+    // parks for an answer. The session emits each call's
+    // tool event exactly once, in the tool_events delta
+    // of exactly one action, so a shell that applies
+    // every action's delta once sees each call once.
+    let (mut s, _lookups) = begin_counting(1);
+    let mut script = Script::new(vec![
+        tool_outcome(vec![
+            call("c1", "calc", "{}"),
+            call("c2", "needs_ask", "{}"),
+        ]),
+        text_outcome("all done"),
+    ]);
+
+    // Every action the run hands back, in order: the
+    // report answer (the batch parks on the second call),
+    // the decision answer (the parked call runs), and the
+    // final report answer (a text outcome finishes).
+    let report_answer = script.report(&mut s);
+    assert_eq!(report_answer["action"], "await_tool_approval");
+    let decision_answer = decision(&mut s, true);
+    assert_eq!(decision_answer["action"], "call_model");
+    let final_answer = script.report(&mut s);
+    assert_eq!(final_answer["action"], "finished");
+
+    // Collect the tool_events arrays from every action
+    // into one list, the way the shell's run ledger
+    // accumulates them.
+    let mut events: Vec<Value> = Vec::new();
+    for action in [&report_answer, &decision_answer, &final_answer] {
+        if let Some(delta) = action["tool_events"].as_array() {
+            events.extend(delta.iter().cloned());
+        }
+    }
+
+    // The deltas are disjoint and complete: two events
+    // in total, one per call, and no event repeats.
+    assert_eq!(events.len(), 2, "{events:?}");
+    let needs_ask: Vec<&Value> = events.iter().filter(|e| e["name"] == "needs_ask").collect();
+    assert_eq!(needs_ask.len(), 1, "{events:?}");
+    assert_eq!(needs_ask[0]["approval"], "allowed_once");
+    let calc: Vec<&Value> = events.iter().filter(|e| e["name"] == "calc").collect();
+    assert_eq!(calc.len(), 1, "{events:?}");
+    for (i, a) in events.iter().enumerate() {
+        for b in &events[i + 1..] {
+            assert_ne!(a, b, "tool event emitted twice: {a}");
+        }
+    }
+}

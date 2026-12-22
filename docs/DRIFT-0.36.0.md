@@ -289,3 +289,54 @@ risky actions.
   in the emulator's app and the Write and Bash
   toggles on there. The emulator is a test rig;
   nothing on David's phone was touched.
+
+## Addendum (2026-12-22): three defects the
+proof found, fixed in 0.36.1
+
+The proof crew's full handoff arrived after
+this note was committed. It carried three
+findings in the tool card and run record
+surfaces, all confirmed against the captures
+and the run ledger, and all fixed in 0.36.1
+(see DRIFT-0.36.1.md):
+
+1. Doubled-looking path prefix in result text.
+   Glob and Write results printed paths like
+   data/data/net.itak.phoneagent/files/
+   workspace/alpha.txt: the full absolute path
+   with its leading slash dropped. The result
+   paths are built on the canonical workspace
+   root, while relative_display in paths.rs
+   stripped the root as configured (on Android
+   the files folder is spelled /data/data/...
+   and canonicalizes to /data/user/0/...), so
+   the strip missed and the fallback rebuilt
+   the path from name components only, losing
+   the root slash. Captures 205, 206, 210, 211.
+2. One Bash call recorded twice. In Drive 1
+   the run ledger holds the Bash event twice,
+   identical, both allowed_once, and the UI
+   received it twice (a grouped strip entry
+   and a full card), while the group count
+   says Bash 1. The session emits each event
+   delta once; the Java runner applied the
+   decision action's prelude twice, once in
+   the command method that answered the ask
+   and once in the driver when the same action
+   object was injected and driven.
+3. A folded group with no kept records. In
+   Drive 2, the folded Read x1 group opened a
+   sheet saying "No call records were kept for
+   this group," while the Read record existed
+   in the ledger. RunRender handed groups
+   their events through one positional cursor
+   that stops at the first event of a
+   different name; the duplicated Write event
+   from finding 2 sat ahead of the Read event
+   and starved the Read group.
+
+One staging fact from the same handoff,
+recorded here so the next smoke run does not
+rediscover it: PA_LLAMA_LIB_DIR must point at
+a directory that also contains libmtmd.so, or
+the host smoke build fails at link.
