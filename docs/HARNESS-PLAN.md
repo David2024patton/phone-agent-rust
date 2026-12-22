@@ -1237,6 +1237,125 @@ user on any model, with no second system to install.
 
 ---
 
+## Phase 17: output rules, enforced by the harness
+
+Goal: standing output rules stop being advice to the model
+and become behavior of the harness itself. Rule one is
+David's dash rule: no em dashes and no double hyphens in
+assistant prose. The identity core keeps carrying the
+sentence as guidance; this phase is the guarantee behind it
+(David's ruling, 2026-12-22, reversing the guidance-only
+design of 0.29.0).
+
+Modules: a new small module for output rules (number
+assigned at build), 01-config, the chat and run render
+seams.
+
+Shape: a text transform in code, applied to assistant prose
+before it renders, on chat replies, run summaries, and any
+assistant prose surface. Prose only: fenced code, inline
+code, URLs and link targets, and file paths are never
+rewritten. Replacements follow the rule itself: commas,
+periods, or colons as the sentence wants. Zero model
+tokens, no repair loop back to the model. The transform
+runs on the completed reply at the render seam, never
+mid-stream, so partial words are never mangled. Speech
+reads the filtered text, so what is spoken matches what is
+on screen.
+
+Settings, named in 01-config: output_rules_enabled (master
+switch, default on) and one switch per rule, starting with
+output_rule_no_em_dash (default on). The module is shaped
+so the next rule David names lands as a setting and a small
+transform in the same place, not as a new feature.
+
+Steps:
+
+1. Build the module and the dash transform, with tests
+   drawn from real slips, including the AlphaSi run
+   replies of 2026-12-22 that carried em dashes to
+   David's phone.
+2. Wire it at the render seam for chat and run surfaces,
+   and at the speech seam.
+3. Add the settings and their line on the settings screen.
+4. Prove it: stub drives whose scripted replies are laden
+   with em dashes in prose and in code, showing the prose
+   rendered clean and the code untouched.
+
+Gate: a dash-laden reply renders with no em dashes in its
+prose and its code byte-identical, proven from captures and
+the transform's tests; the master switch off returns the
+pre-phase behavior byte for byte.
+
+Unlocks: house rules the harness keeps itself, on every
+model, including the local ones that ignore instructions.
+
+---
+
+## Phase 18: prompt economy, index in the prompt
+
+Goal: tools, skills, and MCP servers stop taxing every
+request with their full weight. The prompt carries an
+index; schemas and texts load on touch and only on touch
+(David's order, 2026-12-22: keep the tools, skills, and
+MCPs from bloating the prompt as much as possible).
+
+Modules: the tool registry and the agent session, the
+skills module, 01-config, and the MCP surface when it
+lands.
+
+Shape: each tool family advertises one index line, its
+name and a few words. A family's full schemas load when the
+conversation touches it: a call into the family, a mention
+the mention-gating already catches, or the model's own
+request through a small loader tool. Skills ride as names
+and one-liners under a hard index size cap; a skill's full
+text loads only when the skill is invoked. MCP servers
+register in the same index, and a server's schemas load per
+server on first touch under a per-server cap. One named
+ceiling covers the tool, skill, and MCP classes together,
+shed by relevance with every shed logged, riding the
+existing assembly budget and shed order. Mid-conversation
+hygiene belongs to this phase: stale tool results shrink
+and old images are evicted between compactions, under named
+settings (the 2026-12-22 sweep's NEW GAP 17).
+
+Settings, named in 01-config: prompt_economy_enabled,
+the combined ceiling and the per-class shares, the skill
+index cap, the per-server MCP cap, and the hygiene
+switches.
+
+Steps:
+
+1. Family index lines and touch loading for the built-in
+   tool families, the forge families first (they are the
+   fattest).
+2. The loader path for model-requested loads.
+3. The skills index cap made a hard rule, full text on
+   invocation only.
+4. The MCP index contract written now, so MCP is born
+   lean when it lands.
+5. The combined ceiling, shed by relevance, every shed
+   logged.
+6. Hygiene: stale result shrink and image eviction.
+7. Prove it: stub drives on a fat thread (every forge
+   signed in, the full skill library) measuring standing
+   load before and after, with request logs showing a
+   family's schemas absent until its touch and present
+   after.
+
+Gate: standing load on the fat thread drops by a measured
+amount stated in the release record; a family the thread
+never touches never sends a schema; the ceiling sheds and
+logs, never truncates in silence.
+
+Unlocks: a harness that stays lean as its tool and skill
+counts grow, which is the difference between a phone
+harness and a prompt that eats the window before the user
+speaks.
+
+---
+
 ## Context budget: the rent every request pays
 
 The AndroidHarness autopsy (2026-12-15, from its own source) is
@@ -1865,6 +1984,33 @@ the export is made.
   meet the open code only through generic interfaces,
   from private crates behind build switches. Full
   section: "The open and private line" in this guide.
+- **Phone first, always** (David's doctrine,
+  2026-12-22): every other company builds for the
+  computer and bridges to the phone; this harness does
+  it backwards. It is built 100 percent for the phone
+  first, because a person's phone never turns off, it
+  is on 24/7, so the phone is the seat the agent lives
+  in. Computers, TVs, and other machines are what the
+  phone agent reaches, its arms and eyes, not the home
+  it visits from. Other surfaces branch off the phone
+  later and stay subordinate to it. Server offload
+  (Phase 14) serves the phone; the phone never becomes
+  a thin client for a computer's harness.
+- **Output rules are enforced, and the prompt stays
+  lean** (David's rulings, 2026-12-22): the em dash
+  rule moves from identity guidance to a harness-side
+  output filter (specced as Phase 17, reversing the
+  guidance-only design of 0.29.0), and tools, skills,
+  and MCPs are kept from bloating the prompt by the
+  index-and-touch shape specced as Phase 18.
+- **The harness keeps a running checklist** (David's
+  requirement, 2026-12-22): work in flight carries a
+  live checklist, the spine a goal run drives from.
+  Today the app holds todo and checkpoint state inside
+  the memory crate (2026-12-22 sweep), not a visible
+  goal checklist; the goal-run phase that makes it one
+  is an Open item below, specced from the original
+  AndroidHarness's machinery.
 
 ### Open (David's calls, with the trade in one line each)
 
@@ -1913,6 +2059,17 @@ the export is made.
   each piece is real leverage in its home phase, against
   scope the plan has not priced yet. Nothing in it builds
   until David picks the piece.
+- **Goal runs.** A phase for handing the harness an end
+  goal and having it run until the build is done, with
+  the running checklist as its visible spine. Trade:
+  true autonomy against every stop rule, budget, and
+  escalation the loop needs to stay safe. The steps get
+  written from a focused read of the original
+  AndroidHarness's goal machinery (how a goal enters,
+  how its checklist drives the loop, what keeps it
+  going, what stops it), which is running as of
+  2026-12-22; the phase is specced when that read
+  lands, not from memory of it.
 
 ---
 
