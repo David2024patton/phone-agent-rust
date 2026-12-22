@@ -1904,6 +1904,15 @@ the export is made.
   the later phases stand on. (Raised by the five-critic panel
   on this guide, 2026-12-15; the order above is unchanged until
   David calls it.)
+- **Mined pieces awaiting David's pick.** On 2026-12-22
+  David dumped seven links in the Inference room and asked
+  what can be taken out of them for this harness. The mined
+  list (Magnitude, Decepticon, GPUI, the ASQ canon, Aikido)
+  is filed as study material in
+  docs/STUDY-2026-12-22-mined-for-the-harness.md. Trade:
+  each piece is real leverage in its home phase, against
+  scope the plan has not priced yet. Nothing in it builds
+  until David picks the piece.
 
 ---
 
