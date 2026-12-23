@@ -317,8 +317,8 @@ public class RouterActivity extends Activity {
             card.addView(line);
             return card;
         }
-        card.addView(configRow("First token wait",
-            formatSeconds(config.optLong("firstTokenTimeoutMs", 0))));
+        card.addView(configRow("First token notice after",
+            formatSeconds(config.optLong("firstTokenNoticeMs", 0))));
         card.addView(configRow("Slow door rest",
             formatSeconds(config.optLong("slowBackoffMs", 0))));
         long retries = config.optLong("rateLimitRetries", 0);

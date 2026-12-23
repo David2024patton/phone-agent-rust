@@ -75,7 +75,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
 /// `nativeProviderConfigJson()`: the provider timeouts and
 /// limits from Settings as `{"connectTimeoutMs":..,
 /// "readTimeoutMs":..,"probeTimeoutMs":..,
-/// "probeMaxTokens":..,"streamIdleTimeoutMs":..}`.
+/// "probeMaxTokens":..}`. There is no stream idle timeout:
+/// a silent stream is never killed by a clock (David's
+/// ruling, 2026-12-22), so the old
+/// `provider_stream_idle_timeout_ms` setting is gone and
+/// a stored value under that name is not read any more.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'local>(
     mut env: JNIEnv<'local>,
@@ -87,7 +91,6 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
         "readTimeoutMs": s.provider_read_timeout_ms,
         "probeTimeoutMs": s.provider_probe_timeout_ms,
         "probeMaxTokens": s.provider_probe_max_tokens,
-        "streamIdleTimeoutMs": s.provider_stream_idle_timeout_ms,
     })
     .to_string();
     string_to_jstring(&mut env, &json)

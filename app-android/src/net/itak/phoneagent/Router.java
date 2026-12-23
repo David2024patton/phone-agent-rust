@@ -30,14 +30,17 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class Router {
 
-    /** Router config key for the first token watchdog, in the
-     *  JSON Core.nativeRouterConfigJson hands back. */
-    public static final String CONFIG_FIRST_TOKEN_TIMEOUT_MS =
-        "firstTokenTimeoutMs";
+    /** Router config key for the first token notice
+     *  threshold, in the JSON Core.nativeRouterConfigJson
+     *  hands back. Notice only: passing it writes a diag
+     *  line, and no clock cancels an attempt (David's
+     *  ruling, 2026-12-22). */
+    public static final String CONFIG_FIRST_TOKEN_NOTICE_MS =
+        "firstTokenNoticeMs";
 
-    /** Fallback first token timeout, used only when the core
-     *  router config cannot be read. */
-    public static final int FALLBACK_FIRST_TOKEN_TIMEOUT_MS = 6000;
+    /** Fallback first token notice threshold, used only
+     *  when the core router config cannot be read. */
+    public static final int FALLBACK_FIRST_TOKEN_NOTICE_MS = 6000;
 
     /** Hard stop on decisions followed in one turn, so a core
      *  bug can never loop attempts forever. */
@@ -57,14 +60,10 @@ public class Router {
     public static final String ACTION_DONE = "done";
 
     /** Outcome code spellings this class reports to the core. */
-    public static final String CODE_FIRST_TOKEN_TIMEOUT =
-        "first_token_timeout";
     public static final String CODE_LOCAL_FAILED = "local_failed";
     public static final String CODE_NO_PROVIDER = "no_provider";
 
     /** Plain-words outcome messages this class words itself. */
-    public static final String MSG_FIRST_TOKEN_TIMEOUT =
-        "The door did not start answering in time.";
     public static final String MSG_NO_PROVIDER =
         "The provider record is missing.";
     public static final String MSG_NO_LOCAL_MODEL =
@@ -389,7 +388,7 @@ public class Router {
             int localWindow = localEntry != null
                 ? LocalProvider.CTX_TOKENS : 0;
             String warm = warmProviderId(appCtx, candidates);
-            int firstTokenTimeoutMs = firstTokenTimeoutMs();
+            int firstTokenNoticeMs = firstTokenNoticeMs();
 
             String beginJson = Core.nativeRouterBegin(
                 candidatesJson(candidates), estimate, localWindow, warm);
@@ -428,7 +427,7 @@ public class Router {
                     } else {
                         result = runRemoteAttempt(appCtx, rec, modelId,
                             effectiveHistory, l, full,
-                            firstTokenTimeoutMs, engine.thinkingOff);
+                            firstTokenNoticeMs, engine.thinkingOff);
                         if (result.ok) {
                             servedProviderId = providerId;
                             servedModelId = modelId;
@@ -554,20 +553,20 @@ public class Router {
         return "";
     }
 
-    private static int firstTokenTimeoutMs() {
+    private static int firstTokenNoticeMs() {
         try {
             String json = Core.nativeRouterConfigJson();
             if (json == null || json.isEmpty()) {
-                return FALLBACK_FIRST_TOKEN_TIMEOUT_MS;
+                return FALLBACK_FIRST_TOKEN_NOTICE_MS;
             }
             JSONObject o = new JSONObject(json);
-            int v = o.optInt(CONFIG_FIRST_TOKEN_TIMEOUT_MS, 0);
-            return v > 0 ? v : FALLBACK_FIRST_TOKEN_TIMEOUT_MS;
+            int v = o.optInt(CONFIG_FIRST_TOKEN_NOTICE_MS, 0);
+            return v > 0 ? v : FALLBACK_FIRST_TOKEN_NOTICE_MS;
         } catch (Exception e) {
             diag("router: config parse failed ("
                 + e.getClass().getSimpleName()
-                + "), using the fallback timeout");
-            return FALLBACK_FIRST_TOKEN_TIMEOUT_MS;
+                + "), using the fallback notice threshold");
+            return FALLBACK_FIRST_TOKEN_NOTICE_MS;
         }
     }
 
@@ -619,15 +618,19 @@ public class Router {
     /**
      * One remote attempt: generates on this thread (the provider
      * spawns its own thread; a latch waits for its onDone) while
-     * a watchdog cancels the provider when no first piece arrives
-     * inside the configured timeout. Pieces forward to the
-     * listener as they arrive. A settle guard keeps a late
-     * provider callback after a timeout from reporting twice.
+     * a notice thread writes one diag line when no first piece
+     * has arrived inside the configured notice threshold. The
+     * attempt itself is never cancelled by a clock (David's
+     * ruling, 2026-12-22): it waits for its first token as
+     * long as it takes, and door switching happens on
+     * provider errors and on the user's stop. Pieces forward
+     * to the listener as they arrive. A settle guard keeps a
+     * late provider callback from reporting twice.
      */
     private AttemptResult runRemoteAttempt(
             Context ctx, ProviderStore.Record rec, String modelId,
             List<String[]> history, ChatEngine.ExecListener l,
-            StringBuilder full, int firstTokenTimeoutMs,
+            StringBuilder full, int firstTokenNoticeMs,
             boolean thinkingOff) {
         final RemoteProvider provider =
             new RemoteProvider(ctx, rec, modelId);
@@ -636,21 +639,22 @@ public class Router {
         final AtomicBoolean providerDone = new AtomicBoolean(false);
         final AtomicBoolean attemptActive = new AtomicBoolean(true);
         final AtomicBoolean settledLatch = new AtomicBoolean(false);
-        final AtomicBoolean timeoutFired = new AtomicBoolean(false);
         final AtomicBoolean providerOk = new AtomicBoolean(false);
         final AtomicInteger pieceCount = new AtomicInteger(0);
         final AtomicLong firstPieceMs = new AtomicLong(0);
         final long attemptStartNs = System.nanoTime();
 
-        Thread watchdog = new Thread(() -> {
-            sleepQuietly(firstTokenTimeoutMs);
+        Thread notice = new Thread(() -> {
+            sleepQuietly(firstTokenNoticeMs);
             if (pieceCount.get() == 0 && !providerDone.get()) {
-                timeoutFired.set(true);
-                provider.cancel();
+                diag("router: " + rec.name
+                    + " has not answered after "
+                    + firstTokenNoticeMs
+                    + " ms; still waiting for its first token");
             }
         });
-        watchdog.setDaemon(true);
-        watchdog.start();
+        notice.setDaemon(true);
+        notice.start();
 
         Provider.GenListener genListener = new Provider.GenListener() {
             @Override
@@ -687,13 +691,7 @@ public class Router {
 
         AttemptResult result = new AttemptResult();
         long measuredFirst = firstPieceMs.get();
-        if (timeoutFired.get() && pieceCount.get() == 0) {
-            result.ok = false;
-            result.code = CODE_FIRST_TOKEN_TIMEOUT;
-            result.message = MSG_FIRST_TOKEN_TIMEOUT;
-            result.gotFirstToken = false;
-            result.firstTokenMs = firstTokenTimeoutMs;
-        } else if (providerOk.get()) {
+        if (providerOk.get()) {
             result.ok = true;
             result.code = "";
             result.message = "";
@@ -714,7 +712,7 @@ public class Router {
     /**
      * The local fallback attempt: loads the downloaded on-device
      * model, generates with pieces streaming to the listener (no
-     * watchdog: the local model is ours), and releases the
+     * notice thread: the local model is ours), and releases the
      * provider before the outcome is reported, so it is always
      * released by the time the turn ends.
      */
