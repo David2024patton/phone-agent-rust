@@ -745,6 +745,27 @@ public class OnboardingActivity extends Activity {
         return null;
     }
 
+    /**
+     * Every first-run exit lands here: the closing step's Start
+     * chatting button, backing out of the welcome step, any other
+     * finish the flow grows later. Leaving the first-run flow
+     * writes the onboarding-done mark (UiSettings), so a user who
+     * skipped setup and never downloaded a model or saved a
+     * provider is not offered onboarding again on every cold
+     * start (0.36.16, ledger NG38). Before this, the flow wrote
+     * nothing when it finished and the launch gate could only
+     * infer completion from a model or a provider. Pick-only
+     * mode is a model picker sub-screen, not onboarding, and
+     * never writes the mark.
+     */
+    @Override
+    public void finish() {
+        if (!pickOnly) {
+            UiSettings.setOnboardingDone(this);
+        }
+        super.finish();
+    }
+
     @Override
     public void onBackPressed() {
         if (!pickOnly) {

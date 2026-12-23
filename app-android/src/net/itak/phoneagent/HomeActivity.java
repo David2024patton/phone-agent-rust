@@ -102,7 +102,8 @@ public class HomeActivity extends Activity {
         mode = UiSettings.homeMode(this);
         buildUi();
         setContentView(root);
-        if (!hasAnyModel() && !onboardingLaunched) {
+        if (!UiSettings.onboardingDone(this) && !hasAnyModel()
+                && !onboardingLaunched) {
             onboardingLaunched = true;
             launchOnboarding(false);
         }
@@ -129,13 +130,24 @@ public class HomeActivity extends Activity {
     // A complete model, or a partial one to resume, counts as having one.
     // Since Phase 1 a saved provider also counts: a provider-only
     // user finished onboarding on purpose and must not be sent back
-    // into it on every cold start.
+    // into it on every cold start. Since 0.36.16 the first match is
+    // also remembered in UiSettings: the length check below compares
+    // against the current catalog's byte count, so a later release
+    // that changes an entry's count would read a held model as
+    // missing; the remembered mark keeps a matched model matched.
     private boolean hasAnyModel() {
+        if (UiSettings.modelSeen(this)) return true;
         for (ModelEntry e : models) {
             File f = new File(getFilesDir(), e.fileName);
-            if (f.exists() && f.length() == e.bytes) return true;
+            if (f.exists() && f.length() == e.bytes) {
+                UiSettings.setModelSeen(this);
+                return true;
+            }
             File part = new File(getFilesDir(), e.fileName + ".part");
-            if (part.exists() && part.length() > 0) return true;
+            if (part.exists() && part.length() > 0) {
+                UiSettings.setModelSeen(this);
+                return true;
+            }
         }
         if (!ProviderStore.list(this).isEmpty()) return true;
         return false;

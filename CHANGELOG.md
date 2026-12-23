@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0.36.16 (build 60) - 2026-12-23
+- Onboarding stays done. Finishing the first-run
+  setup, or leaving it partway, is now remembered:
+  a user who skipped setup and never downloaded a
+  model or connected a provider is no longer
+  offered the welcome flow again on every cold
+  start. The app also remembers that a model on
+  the phone has matched its catalog once, so a
+  future update that changes a catalog entry's
+  size cannot mistake a model you already have
+  for a missing one and send you back to setup.
 ## 0.36.15 (build 59) - 2026-12-23
 - A Pal's tool set now restricts. Before, a Pal
   with a small tool set still got every tool the

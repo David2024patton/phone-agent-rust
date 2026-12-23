@@ -6,7 +6,7 @@ This ledger lists only the four gap buckets: KNOWN GAP, NEW GAP, PLACEHOLDER, an
 
 Campaign totals after folding in the UNREAD dispositions: MATCH 82, KNOWN GAP 52, NEW GAP 44, PLACEHOLDER 7, OURS AHEAD 20, EXTRA WORK 17, PHONE-PROOF 3, of 225 compared items.
 
-Open build items at campaign open: 101 (103 gross gap items minus the two closed by 0.36.5). After batch 1 (0.36.7): 94. After batch 2 (0.36.9): 87. After batch 3 (0.36.12): 87 (NG9 and NG11 closed; NG38 and NG39 opened by the onboarding investigation recorded in DRIFT-0.36.12). After the skills cluster (0.36.14): 80 (NG19 to NG23 closed, and U20 and U22 settled with them). After U1 (0.36.15): 79 (U1 closed).
+Open build items at campaign open: 101 (103 gross gap items minus the two closed by 0.36.5). After batch 1 (0.36.7): 94. After batch 2 (0.36.9): 87. After batch 3 (0.36.12): 87 (NG9 and NG11 closed; NG38 and NG39 opened by the onboarding investigation recorded in DRIFT-0.36.12). After the skills cluster (0.36.14): 80 (NG19 to NG23 closed, and U20 and U22 settled with them). After U1 (0.36.15): 79 (U1 closed). After the onboarding fixes (0.36.16): 77 (NG38 and NG39 closed).
 
 Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
@@ -61,8 +61,8 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 | NG35 | No silent install route and no install-method choice | OPEN | Original can install silently via Root or Shizuku with a method setting; ours always ends in the user Install tap |
 | NG36 | Update check cadence and changelog links | OPEN | Original auto-checks on foreground with retries and renders changelog links; ours shows plain text notes with no foreground-check class |
 | NG37 | Troubleshooting diagnostic report | OPEN | Original runs live checks and renders a shareable READY, ISSUE, or OFF report per area; ours has a slot row and a log share only |
-| NG38 | Skipping onboarding is not remembered | OPEN | From the onboarding investigation in DRIFT-0.36.12: there is no onboarding-complete flag, so a user who skips and never downloads a model or saves a provider is re-offered onboarding on every cold start. Recorded, not fixed, in 0.36.12 |
-| NG39 | hasAnyModel compares against the current catalog's byte count | OPEN | From the same investigation: a future catalog byte-count change for a held model would un-mark it on update and re-offer onboarding. Recorded, not fixed, in 0.36.12 |
+| NG38 | Skipping onboarding is not remembered | CLOSED (0.36.16) | 0.36.16 persists an onboarding-done mark (UiSettings) written by OnboardingActivity.finish on every first-run exit, and the HomeActivity gate reads it. Proof in DRIFT-0.36.16 |
+| NG39 | hasAnyModel compares against the current catalog's byte count | CLOSED (0.36.16) | 0.36.16 persists a model-seen mark (UiSettings) the first time a model file matches the catalog; hasAnyModel reads the mark first, so a later catalog byte-count change cannot un-mark a held model. Proof in DRIFT-0.36.16 |
 
 ## Known gap
 
