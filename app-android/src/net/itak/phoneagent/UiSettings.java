@@ -155,56 +155,85 @@ public final class UiSettings {
         prefs(ctx).edit().putBoolean(KEY_THINKING_ONLY, on).apply();
     }
 
-    // ---- Thinking on/off (0.36.4) ------------------------------
-    // The thinking control lives in the model picker now, and
-    // it scopes the way the picker scopes: a global value for
-    // all chats, plus an optional per-thread override written
-    // only by a This chat toggle in the picker. The override
-    // is stored as the string "on" or "off" under a key naming
-    // the thread; no key means the thread follows the global
-    // value. Default is on, the state the old header pill and
-    // QuickMenu row always displayed.
+    // ---- Thinking level (NG10, 0.36.17) ---------------------
+    // The thinking control is a ladder level name now, not
+    // the 0.36.4 boolean. The global pick is stored here as
+    // a level word under KEY_THINKING_LEVEL; the per-thread
+    // pick lives on the thread record in ChatStore beside
+    // the model selection. The old boolean and the old
+    // per-thread "on"/"off" pref strings migrate on first
+    // read: the boolean true becomes the migration level
+    // (the core's thinking_default_level setting, "high"),
+    // false becomes "off", a per-thread "on" becomes the
+    // migration level, and "off" stays "off"; the old keys
+    // are deleted as they migrate, so no install changes
+    // behavior on upgrade.
 
-    /** The global thinking value: on unless turned off. */
-    public static boolean thinkingEnabled(Context ctx) {
-        return prefs(ctx).getBoolean(KEY_THINKING_ENABLED, true);
-    }
+    public static final String KEY_THINKING_LEVEL = "thinking_level";
 
-    public static void setThinkingEnabled(Context ctx, boolean on) {
-        prefs(ctx).edit().putBoolean(KEY_THINKING_ENABLED, on).apply();
-    }
-
-    /** True when the thread carries its own thinking override. */
-    public static boolean hasThinkingOverride(Context ctx,
-                                              String threadId) {
-        if (threadId == null || threadId.isEmpty()) return false;
-        return prefs(ctx).contains(KEY_THINKING_THREAD_PREFIX + threadId);
-    }
-
-    /** Writes the thread's thinking override ("on" / "off"). */
-    public static void setThinkingForThread(Context ctx, String threadId,
-                                            boolean on) {
-        if (threadId == null || threadId.isEmpty()) return;
-        prefs(ctx).edit()
-            .putString(KEY_THINKING_THREAD_PREFIX + threadId,
-                on ? "on" : "off")
-            .apply();
+    /** The level word a pre-NG10 "on" migrates to: the
+     *  core's thinking_default_level setting, read through
+     *  the provider config JSON, with the setting's own
+     *  default as the fallback when the core cannot be
+     *  read. */
+    public static String thinkingMigrationLevel(Context ctx) {
+        return ProviderPresets.configString(
+            ProviderPresets.CONFIG_THINKING_DEFAULT_LEVEL, "high");
     }
 
     /**
-     * The effective thinking value for a chat: the thread's
-     * override when one is stored, else the global value. A
-     * null or empty thread id names no chat, so the global
-     * value answers.
+     * The global stored thinking level word, or "" when no
+     * pick has ever been stored (a fresh install: the core
+     * resolves its thinking_default_level setting at
+     * resolve time). Reading migrates the pre-NG10 boolean
+     * the first time it is seen.
      */
-    public static boolean thinkingEnabled(Context ctx, String threadId) {
-        if (threadId != null && !threadId.isEmpty()) {
-            String v = prefs(ctx).getString(
-                KEY_THINKING_THREAD_PREFIX + threadId, null);
-            if ("on".equals(v)) return true;
-            if ("off".equals(v)) return false;
+    public static String thinkingLevel(Context ctx) {
+        SharedPreferences p = prefs(ctx);
+        if (p.contains(KEY_THINKING_LEVEL)) {
+            String v = p.getString(KEY_THINKING_LEVEL, "");
+            return v == null ? "" : v;
         }
-        return thinkingEnabled(ctx);
+        if (p.contains(KEY_THINKING_ENABLED)) {
+            boolean was = p.getBoolean(KEY_THINKING_ENABLED, true);
+            String migrated = was ? thinkingMigrationLevel(ctx) : "off";
+            p.edit()
+                .putString(KEY_THINKING_LEVEL, migrated)
+                .remove(KEY_THINKING_ENABLED)
+                .apply();
+            Core.nativeDiag("thinking: migrated the global "
+                + (was ? "on" : "off") + " setting to level "
+                + migrated);
+            return migrated;
+        }
+        return "";
+    }
+
+    /** Stores the global thinking level word. */
+    public static void setThinkingLevel(Context ctx, String level) {
+        prefs(ctx).edit()
+            .putString(KEY_THINKING_LEVEL,
+                level == null ? "" : level)
+            .apply();
+    }
+
+    /** The pre-NG10 per-thread pref value ("on" or "off"),
+     *  or null when the thread never carried one. Read by
+     *  the NG10 migration only. */
+    public static String legacyThreadThinking(Context ctx,
+                                              String threadId) {
+        if (threadId == null || threadId.isEmpty()) return null;
+        return prefs(ctx).getString(
+            KEY_THINKING_THREAD_PREFIX + threadId, null);
+    }
+
+    /** Deletes a migrated pre-NG10 per-thread pref. */
+    public static void clearLegacyThreadThinking(Context ctx,
+                                                 String threadId) {
+        if (threadId == null || threadId.isEmpty()) return;
+        prefs(ctx).edit()
+            .remove(KEY_THINKING_THREAD_PREFIX + threadId)
+            .apply();
     }
 
     /** Plan mode for Code runs: the agent plans before it acts. */

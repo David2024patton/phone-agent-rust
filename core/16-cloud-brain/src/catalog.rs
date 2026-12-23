@@ -54,6 +54,35 @@ pub struct CatalogHit {
     pub facts: ModelFacts,
 }
 
+/// The reasoning vocabulary facts a models.dev entry
+/// publishes in its `reasoning_options` array (NG10):
+/// the effort vocabulary when an "effort" option is
+/// present, the budget flag and bounds when a
+/// "budget_tokens" option is present, and the toggle flag
+/// when a "toggle" option is present. Absent options stay
+/// absent: an empty efforts list here means the entry
+/// published an effort option with no values, which is a
+/// different fact from publishing none (`None`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ReasoningFacts {
+    /// The entry's published reasoning flag itself, kept
+    /// as an Option because the thinking family rules
+    /// distinguish "published false" from "not published"
+    /// (the flat ModelFacts flag cannot).
+    pub reasoning: Option<bool>,
+    /// The published effort vocabulary, in published
+    /// order, when an "effort" reasoning option exists.
+    pub efforts: Option<Vec<String>>,
+    /// The entry publishes a "budget_tokens" option.
+    pub budget_tokens: bool,
+    /// The budget option's published floor, in tokens.
+    pub budget_min: Option<u64>,
+    /// The budget option's published ceiling, in tokens.
+    pub budget_max: Option<u64>,
+    /// The entry publishes a "toggle" option.
+    pub toggle: bool,
+}
+
 /// One provider's slice of the catalog, models sorted by id.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ProviderEntry {
@@ -68,6 +97,7 @@ pub(crate) struct CatalogEntry {
     pub(crate) model_id: String,
     pub(crate) model_name: String,
     pub(crate) facts: ModelFacts,
+    pub(crate) reasoning_facts: ReasoningFacts,
 }
 
 /// A parsed models.dev catalog. Providers are stored sorted
@@ -167,6 +197,25 @@ impl Catalog {
         hits
     }
 
+    /// The reasoning vocabulary facts for one model under
+    /// one of our provider keys, with the same lookup
+    /// order as [`Catalog::lookup`]: the mapped models.dev
+    /// provider first, then any provider carrying the
+    /// model id. `None` when nobody publishes the model.
+    pub fn reasoning_facts(&self, provider: &str, model: &str) -> Option<ReasoningFacts> {
+        if let Some(provider_id) = models_dev_provider_id(provider) {
+            if let Some(facts) = self.reasoning_facts_at(provider_id, model) {
+                return Some(facts);
+            }
+        }
+        self.providers.iter().find_map(|p| {
+            p.models
+                .iter()
+                .find(|m| m.model_id == model)
+                .map(|m| m.reasoning_facts.clone())
+        })
+    }
+
     /// Estimated cost in USD of one call at the published
     /// per-1M-token prices: `(input_tokens * input_price +
     /// output_tokens * output_price) / 1_000_000`. `None`
@@ -201,6 +250,18 @@ impl Catalog {
             .iter()
             .find(|m| m.model_id == model)
             .map(|m| m.facts)
+    }
+
+    /// Reasoning facts for a model id under one exact
+    /// provider id.
+    fn reasoning_facts_at(&self, provider_id: &str, model: &str) -> Option<ReasoningFacts> {
+        self.providers
+            .iter()
+            .find(|p| p.provider_id == provider_id)?
+            .models
+            .iter()
+            .find(|m| m.model_id == model)
+            .map(|m| m.reasoning_facts.clone())
     }
 }
 

@@ -158,6 +158,39 @@ pub fn build_body_from_json(messages_json: &str, model: &str, max_tokens: u32) -
     Some(build_body(&messages, model, max_tokens))
 }
 
+/// Merge a thinking patch (a JSON object string, the
+/// native fields of one NG10 resolution) into a built
+/// request body: each top-level key of the patch is set
+/// on the body, replacing any key the builder already
+/// set. An empty or unparseable patch, or a patch that is
+/// not an object, leaves the body exactly as built; a
+/// body that does not parse (it always does, the builders
+/// here made it) is returned untouched rather than lost.
+pub fn merge_patch(body: String, patch_json: &str) -> String {
+    if patch_json.trim().is_empty() {
+        return body;
+    }
+    let Ok(patch) = serde_json::from_str::<serde_json::Value>(patch_json) else {
+        return body;
+    };
+    let Some(patch) = patch.as_object() else {
+        return body;
+    };
+    if patch.is_empty() {
+        return body;
+    }
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return body;
+    };
+    let Some(object) = value.as_object_mut() else {
+        return body;
+    };
+    for (key, field) in patch {
+        object.insert(key.clone(), field.clone());
+    }
+    value.to_string()
+}
+
 /// Parse the shell's messages JSON into chat messages, or
 /// `None` when it does not parse into that shape. The wire
 /// builders in `request_anthropic` and `request_responses`

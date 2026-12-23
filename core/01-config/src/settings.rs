@@ -252,6 +252,42 @@ pub struct Settings {
     /// probe costs almost nothing.
     /// Java: read through `Core.nativeProviderConfigJson`.
     pub harness_probe_max_tokens: u32,
+    /// Thinking ladder (NG10): the stored level name a fresh
+    /// install starts with, one of the ladder words (off,
+    /// minimal, low, medium, high, xhigh, max, ultra). Ours
+    /// defaults to "high": David's app has defaulted thinking
+    /// on since the 0.36.4 switch, and the ladder keeps that
+    /// behavior as a named, deliberate difference from the
+    /// original's fresh-install "off". Read in Rust by the
+    /// thinking resolver's settings and handed to the shell
+    /// through `Core.nativeProviderThinkingJson` calls that
+    /// carry no stored level.
+    /// Java: the picker's global default, through UiSettings.
+    pub thinking_default_level: String,
+    /// Thinking ladder: tokens of answer room a positive
+    /// thinking budget always leaves in the request's output
+    /// cap (the resolved cap rises to at least budget plus
+    /// this reserve, still capped at the model's output max).
+    /// Java: read through the thinking resolution in
+    /// pa-cloud-brain.
+    pub thinking_answer_reserve_tokens: u64,
+    /// Thinking ladder: the output cap entering resolution
+    /// when the caller names none, in tokens.
+    /// Java: read through the thinking resolution in
+    /// pa-cloud-brain.
+    pub thinking_default_output_tokens: u64,
+    /// Thinking ladder: the default floor for a budget
+    /// family's thinking budget, in tokens, when neither the
+    /// family table nor the catalog names one.
+    /// Java: read through the thinking resolution in
+    /// pa-cloud-brain.
+    pub thinking_budget_min_default: u64,
+    /// Thinking ladder: the default ceiling for a budget
+    /// family's thinking budget, in tokens, when neither the
+    /// family table nor the catalog names one.
+    /// Java: read through the thinking resolution in
+    /// pa-cloud-brain.
+    pub thinking_budget_max_default: u64,
     /// Provider router: how long a door may take to produce its
     /// first reply token before the shell writes a plain diag
     /// line that the attempt is still waiting, in milliseconds.
@@ -1733,6 +1769,11 @@ impl Default for Settings {
             harness_probe_write_timeout_ms: 60_000,
             harness_probe_read_timeout_ms: 90_000,
             harness_probe_max_tokens: 16,
+            thinking_default_level: "high".to_owned(),
+            thinking_answer_reserve_tokens: 4_096,
+            thinking_default_output_tokens: 32_768,
+            thinking_budget_min_default: 1_024,
+            thinking_budget_max_default: 32_768,
             router_first_token_notice_ms: 6000,
             router_slow_backoff_ms: 30_000,
             router_rate_limit_retries: 2,
@@ -2126,6 +2167,11 @@ mod tests {
         assert_eq!(s.harness_probe_write_timeout_ms, 60_000);
         assert_eq!(s.harness_probe_read_timeout_ms, 90_000);
         assert_eq!(s.harness_probe_max_tokens, 16);
+        assert_eq!(s.thinking_default_level, "high");
+        assert_eq!(s.thinking_answer_reserve_tokens, 4_096);
+        assert_eq!(s.thinking_default_output_tokens, 32_768);
+        assert_eq!(s.thinking_budget_min_default, 1_024);
+        assert_eq!(s.thinking_budget_max_default, 32_768);
     }
 
     #[test]

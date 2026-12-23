@@ -109,30 +109,21 @@ public class ChatRunner {
     }
 
     /**
-     * Resolves this chat's thinking value (the thread's
-     * override from the model picker, else the global value)
-     * onto the engine, which carries it onto its remote
-     * providers. Called before every turn, so a picker toggle
-     * lands on the very next send with no reload.
+     * Resolves this chat's effective NG10 stored thinking
+     * level onto the engine, which carries it onto its
+     * remote providers: the Pal-seeded level where the
+     * thread carries one, else the thread's own pick, else
+     * the global pick (ThinkingSupport is the one seam both
+     * runners use). Called before every turn, so a picker
+     * pick lands on the very next send with no reload. The
+     * stored word is never rewritten by resolution; each
+     * request clamps it against the serving model's own
+     * vocabulary in the core.
      */
     public void refreshThinking() {
         if (engine == null) return;
-        engine.thinkingOff = !UiSettings.thinkingEnabled(ctx,
-            thread == null ? null : thread.id);
-        // A Pal snapshot on this thread can pin the thinking
-        // level for its own turns: "off" forces thinking off,
-        // and a named level ("low", "medium", or "high")
-        // forces thinking on. "custom" and an absent value
-        // keep the resolution above, exactly as a plain
-        // thread resolves it.
-        String thinking = snapshotField("thinking");
-        if ("off".equals(thinking)) {
-            engine.thinkingOff = true;
-        } else if ("low".equals(thinking)
-                || "medium".equals(thinking)
-                || "high".equals(thinking)) {
-            engine.thinkingOff = false;
-        }
+        engine.thinkingLevel = ThinkingSupport.effectiveLevel(
+            ctx, thread);
     }
 
     /** The Pal profile JSON stamped on this thread at

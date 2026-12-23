@@ -80,6 +80,25 @@ public final class ModelEntry {
      * when unknown or not marked. Null on every non-custom entry.
      */
     public final Boolean reasoning;
+    /**
+     * The reasoning flag the serving door itself reported for
+     * this model in its /models answer (NG10), or null when
+     * the door reported none. Filled by the remote fetch;
+     * null on local and pool entries.
+     */
+    public final Boolean reportedReasoning;
+    /**
+     * The effort vocabulary the door reported for this model
+     * (NG10), in the door's normalized order, or null when
+     * the door reported none.
+     */
+    public final String[] reasoningEfforts;
+    /**
+     * The default effort the door reported for this model
+     * (NG10), or null when it reported none or the default
+     * was not one of the reported efforts.
+     */
+    public final String defaultReasoningEffort;
 
     ModelEntry(String id, String title, String blurb, String speedLine,
                String url, String fileName, long bytes, String sizeText,
@@ -162,6 +181,56 @@ public final class ModelEntry {
         this.supportsAudio = supportsAudio;
         this.custom = custom;
         this.reasoning = reasoning;
+        this.reportedReasoning = null;
+        this.reasoningEfforts = null;
+        this.defaultReasoningEffort = null;
+    }
+
+    /**
+     * A copy of an existing entry carrying the door-reported
+     * NG10 reasoning facts (see withCustom for the sibling
+     * pattern). Every other fact is carried over unchanged.
+     */
+    ModelEntry(ModelEntry src, Boolean reportedReasoning,
+               String[] reasoningEfforts,
+               String defaultReasoningEffort) {
+        this.id = src.id;
+        this.title = src.title;
+        this.blurb = src.blurb;
+        this.speedLine = src.speedLine;
+        this.url = src.url;
+        this.fileName = src.fileName;
+        this.bytes = src.bytes;
+        this.sizeText = src.sizeText;
+        this.fit = src.fit;
+        this.recommended = src.recommended;
+        this.providerName = src.providerName;
+        this.contextTokens = src.contextTokens;
+        this.supportsThinking = src.supportsThinking;
+        this.supportsTools = src.supportsTools;
+        this.supportsImages = src.supportsImages;
+        this.rateLine = src.rateLine;
+        this.providerId = src.providerId;
+        this.remoteModelId = src.remoteModelId;
+        this.companionUrl = src.companionUrl;
+        this.companionFileName = src.companionFileName;
+        this.companionBytes = src.companionBytes;
+        this.senses = src.senses;
+        this.supportsAudio = src.supportsAudio;
+        this.custom = src.custom;
+        this.reasoning = src.reasoning;
+        this.reportedReasoning = reportedReasoning;
+        this.reasoningEfforts = reasoningEfforts;
+        this.defaultReasoningEffort = defaultReasoningEffort;
+    }
+
+    /** A copy of this entry with the door-reported NG10
+     *  reasoning facts attached. */
+    public ModelEntry withReported(Boolean reportedReasoning,
+                                   String[] reasoningEfforts,
+                                   String defaultReasoningEffort) {
+        return new ModelEntry(this, reportedReasoning,
+            reasoningEfforts, defaultReasoningEffort);
     }
 
     /**

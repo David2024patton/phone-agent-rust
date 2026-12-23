@@ -31,6 +31,9 @@ public class RemoteProvider implements Provider {
 
     /** Cap on an error body read for classification, in bytes. */
     private static final int ERROR_BODY_CAP = 8192;
+    /** Cap on a /models body read for the reported-facts
+     *  cache, in bytes. */
+    private static final int MODELS_BODY_CAP = 1048576;
     /** Stream read buffer, in bytes. */
     private static final int CHUNK_BYTES = 8192;
     /** Cap on a Harness wire probe reply read, in bytes. */
@@ -66,16 +69,32 @@ public class RemoteProvider implements Provider {
     private volatile String lastUsageJson = "";
 
     /**
-     * Thinking off for this provider's requests, set by the
-     * engine from the chat's resolved thinking setting (the
-     * model picker's Thinking switch). When true, each request
-     * body carries the reasoning exclude object, the shape the
-     * OpenAI-style doors that speak it honor by returning no
-     * reasoning; doors that do not speak it ignore the field.
-     * When false the body is exactly what it was before the
-     * switch existed.
+     * The chat's effective NG10 stored thinking level word,
+     * set by the engine before every turn and run (the Pal
+     * seed, the thread's pick, or the global pick, resolved
+     * by ThinkingSupport). Each request resolves it through
+     * the core against the attempt's own door, model, and
+     * wire, and the resolved native patch is merged into the
+     * body in Rust at build time. Empty means no stored
+     * pick: the core resolves its thinking_default_level
+     * setting. The stored word is never rewritten here.
      */
-    public volatile boolean thinkingOff = false;
+    public volatile String thinkingStoredLevel = "";
+
+    /** The current model entry as the engine knows it, set
+     *  alongside thinkingStoredLevel: its door-reported
+     *  reasoning facts feed the resolve as the live entry.
+     *  Null when the engine holds no entry for this provider
+     *  (router attempts), where the resolve runs on the
+     *  catalog and this provider's own /models cache. */
+    public volatile ModelEntry thinkingEntry;
+
+    /** Door-reported reasoning facts from this provider's
+     *  own /models answer at load time, by model id: each
+     *  value is one row of the core's reported-models JSON,
+     *  in the same shape the resolve reads as a live entry. */
+    private final java.util.Map<String, String> reportedCache =
+        new java.util.HashMap<>();
 
     /** The tool calls the last generate's stream assembled, as
      *  a JSON array string of {"id","name","arguments"} rows,
@@ -155,6 +174,90 @@ public class RemoteProvider implements Provider {
         return rec == null ? "" : CatalogRows.providerKey(rec);
     }
 
+    /** Caches the door-reported reasoning rows of one
+     *  /models body, by model id, for later resolves. A body
+     *  with no reported facts leaves the cache as it stands. */
+    private void cacheReported(String modelsBody) {
+        if (modelsBody == null || modelsBody.isEmpty()) return;
+        try {
+            String parsed = Core.nativeProviderReportedModelsJson(
+                modelsBody, false);
+            if (parsed == null || parsed.trim().isEmpty()) return;
+            JSONArray rows = new JSONArray(parsed.trim());
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                String id = row.optString("id", "");
+                if (!id.isEmpty()) reportedCache.put(id, row.toString());
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("remote load: reported reasoning "
+                + "facts not cached: " + e);
+        }
+    }
+
+    /**
+     * The live-entry JSON for this provider's model: the
+     * engine's current entry when it names this model, else
+     * this provider's /models cache row, else the stored
+     * custom-model tri-state for the model, else "" (no live
+     * facts: the resolve runs on the catalog alone).
+     */
+    private String liveJson() {
+        ModelEntry entry = thinkingEntry;
+        if (entry != null && modelId.equals(entry.remoteModelId)) {
+            String json = ThinkingSupport.liveJson(entry);
+            if (!json.isEmpty()) return json;
+        }
+        String cached = reportedCache.get(modelId);
+        if (cached != null) return cached;
+        if (appCtx != null && rec != null) {
+            try {
+                for (ProviderStore.CustomModel m
+                        : ProviderStore.customModels(appCtx, rec.id)) {
+                    if (m != null && modelId.equals(m.id)
+                            && m.reasoning != null) {
+                        return new JSONObject()
+                            .put("reasoning", m.reasoning)
+                            .toString();
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        return "";
+    }
+
+    /**
+     * Resolves this chat's stored thinking level for one
+     * attempt (door, model, wire) through the core, and logs
+     * the resolved detail line, the per-request thinking
+     * record the picker also shows. Null when the core
+     * cannot be reached: the caller then sends no patch and
+     * its own cap, as before NG10.
+     */
+    private JSONObject resolveThinking(String baseUrl,
+                                       String wireToken,
+                                       int maxTokens) {
+        try {
+            String json = Core.nativeProviderThinkingJson(
+                baseUrl == null ? "" : baseUrl, modelId,
+                wireToken == null ? "chat" : wireToken,
+                thinkingStoredLevel == null
+                    ? "" : thinkingStoredLevel,
+                liveJson(), maxTokens, false);
+            if (json == null || json.isEmpty()) return null;
+            JSONObject resolved = new JSONObject(json);
+            Core.nativeDiag("thinking: "
+                + resolved.optString("detail", "")
+                + " [" + modelId + "]");
+            return resolved;
+        } catch (Throwable t) {
+            Core.nativeDiag("thinking: resolve failed: "
+                + t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     @Override
     public void load(final LoadCallback cb) {
         new Thread(() -> {
@@ -176,7 +279,12 @@ public class RemoteProvider implements Provider {
                         ProviderPresets.CONFIG_READ_TIMEOUT_MS, 30000));
                     int status = conn.getResponseCode();
                     if (status >= 200 && status < 300) {
-                        drainQuietly(conn.getInputStream());
+                        // The /models body also carries the
+                        // door-reported NG10 reasoning facts;
+                        // cache its rows for the resolve.
+                        String modelsBody = readUpTo(
+                            conn.getInputStream(), MODELS_BODY_CAP);
+                        cacheReported(modelsBody);
                         lastErrorCode = "";
                         lastErrorMessage = "";
                         ok = true;
@@ -292,9 +400,13 @@ public class RemoteProvider implements Provider {
                     return;
                 }
                 key = KeyVault.get(appCtx, rec.id);
+                JSONObject resolved = resolveThinking(
+                    rec.baseUrl, "chat", maxTokens);
                 String body = Core.nativeProviderBuildRequestJson(
-                    messagesJson, modelId, maxTokens);
-                body = applyChatExtras(body, toolsJson);
+                    messagesJson, modelId,
+                    ThinkingSupport.capTokens(resolved, maxTokens),
+                    ThinkingSupport.patchJson(resolved));
+                body = applyTools(body, toolsJson);
                 HttpURLConnection conn =
                     open("chat/completions", key);
                 inFlight = conn;
@@ -368,31 +480,24 @@ public class RemoteProvider implements Provider {
     }
 
     /**
-     * The shell-side chat wire extras: a non-empty tools array
-     * and, when thinking is off, the reasoning exclude object,
+     * The shell-side chat wire extra: a non-empty tools array
      * added to a body the core built. Shared by the plain road
      * and the pooled Harness road, which speak the same chat
-     * wire. A body that does not parse is returned unchanged,
-     * with a diagnostic line saying the extras were not carried.
+     * wire. (The NG10 thinking fields are not added here any
+     * more: the core merges the resolved patch at build time.)
+     * A body that does not parse is returned unchanged, with a
+     * diagnostic line saying the tools were not carried.
      */
-    private String applyChatExtras(String body, String toolsJson) {
+    private String applyTools(String body, String toolsJson) {
         boolean hasTools = toolsJson != null && !toolsJson.isEmpty();
-        if ((hasTools || thinkingOff)
-                && body != null && !body.isEmpty()) {
+        if (hasTools && body != null && !body.isEmpty()) {
             try {
                 JSONObject bodyObj = new JSONObject(body);
-                if (hasTools) {
-                    bodyObj.put("tools", new JSONArray(toolsJson));
-                }
-                if (thinkingOff) {
-                    JSONObject reasoning = new JSONObject();
-                    reasoning.put("exclude", true);
-                    bodyObj.put("reasoning", reasoning);
-                }
+                bodyObj.put("tools", new JSONArray(toolsJson));
                 return bodyObj.toString();
             } catch (Exception e) {
                 Core.nativeDiag("remote generate: request "
-                    + "extras not carried, the request body "
+                    + "tools not carried, the request body "
                     + "or the tool definitions did not parse");
             }
         }
@@ -448,23 +553,13 @@ public class RemoteProvider implements Provider {
                 zenJson == null ? "{}" : zenJson);
             String url = joinUrl(zen.optString("base", ""),
                 zen.optString("path", ""));
+            JSONObject resolved = resolveThinking(
+                zen.optString("base", ""), wire, maxTokens);
             String body = Core.nativeProviderBuildWireRequestJson(
-                messagesJson, modelId, maxTokens,
-                toolsJson == null ? "" : toolsJson, wire);
-            if (thinkingOff && "chat".equals(wire)
-                    && body != null && !body.isEmpty()) {
-                try {
-                    JSONObject bodyObj = new JSONObject(body);
-                    JSONObject reasoning = new JSONObject();
-                    reasoning.put("exclude", true);
-                    bodyObj.put("reasoning", reasoning);
-                    body = bodyObj.toString();
-                } catch (Exception e) {
-                    Core.nativeDiag("harness generate: reasoning "
-                        + "exclude not carried, the built request "
-                        + "body did not parse");
-                }
-            }
+                messagesJson, modelId,
+                ThinkingSupport.capTokens(resolved, maxTokens),
+                toolsJson == null ? "" : toolsJson, wire,
+                ThinkingSupport.patchJson(resolved));
             HttpURLConnection conn = openAbsolute(url);
             inFlight = conn;
             conn.setRequestMethod("POST");
@@ -542,9 +637,13 @@ public class RemoteProvider implements Provider {
         String base = "kilo".equals(route)
             ? ProviderPresets.harnessKiloBaseUrl()
             : ProviderPresets.harnessPollinationsBaseUrl();
+        JSONObject resolved = resolveThinking(
+            base, "chat", maxTokens);
         String body = Core.nativeProviderBuildRequestJson(
-            messagesJson, modelId, maxTokens);
-        body = applyChatExtras(body, toolsJson);
+            messagesJson, modelId,
+            ThinkingSupport.capTokens(resolved, maxTokens),
+            ThinkingSupport.patchJson(resolved));
+        body = applyTools(body, toolsJson);
         HttpURLConnection conn = openAbsolute(
             joinUrl(base, "chat/completions"));
         inFlight = conn;
@@ -913,13 +1012,4 @@ public class RemoteProvider implements Provider {
         }
     }
 
-    private static void drainQuietly(InputStream in) {
-        if (in == null) return;
-        try {
-            byte[] buf = new byte[4096];
-            while (in.read(buf) != -1) {
-                // Discard: a models reply to a load probe is not used.
-            }
-        } catch (Exception ignored) {}
-    }
 }

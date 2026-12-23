@@ -112,8 +112,29 @@ public class PalEditActivity extends Activity {
     private static final int MAX_SKILL_CHARS = 8_000;
     private static final int MAX_SKILL_TOTAL_CHARS = 24_000;
 
-    private static final String[] THINKING_LABELS = {
-        "Off", "Low", "Medium", "High", "Custom",
+    /** Display label for one thinking level word, in the
+     *  ladder's own spelling. */
+    private static String thinkingLabel(String word) {
+        if ("off".equals(word)) return "Off";
+        if ("minimal".equals(word)) return "Minimal";
+        if ("low".equals(word)) return "Low";
+        if ("medium".equals(word)) return "Medium";
+        if ("high".equals(word)) return "High";
+        if ("xhigh".equals(word)) return "X-High";
+        if ("max".equals(word)) return "Max";
+        if ("ultra".equals(word)) return "Ultra";
+        if ("custom".equals(word)) return "Custom";
+        return "Off";
+    }
+
+    /** The level words the chooser offers as new picks: the
+     *  full NG10 ladder plus Custom. Ultra is readable for
+     *  older settings but is not offered as a new pick; a
+     *  Pal already carrying it keeps it in the list (see
+     *  chooseThinking) so it is never silently rewritten. */
+    private static final String[] THINKING_PICK_WORDS = {
+        "off", "minimal", "low", "medium", "high", "xhigh",
+        "max", "custom",
     };
     private static final String[] MEMORY_LABELS = {
         "Private", "Shared", "Off",
@@ -156,7 +177,7 @@ public class PalEditActivity extends Activity {
     private String brainProviderId = "";
     private String brainModelId = "";
     private String thinking = "off";
-    private final Map<String, Integer> thinkingCustom =
+    private final Map<String, String> thinkingCustom =
         new LinkedHashMap<>();
     private int strictness = UiSettings.RUNG_CONFIRM_RISKY;
     private final List<CheckBox> toolBoxes = new ArrayList<>();
@@ -528,21 +549,32 @@ public class PalEditActivity extends Activity {
     }
 
     private void chooseThinking() {
-        int current = 0;
-        for (int i = 0; i < Pals.THINKING_LEVELS.length; i++) {
-            if (Pals.THINKING_LEVELS[i].equals(thinking)) {
-                current = i;
-                break;
-            }
+        // The pick list is the full ladder plus Custom; a
+        // stored Ultra (readable, never a new pick) is
+        // included when this Pal already carries it, so the
+        // checked row is the stored word and picking nothing
+        // changes nothing.
+        java.util.List<String> words =
+            new java.util.ArrayList<>();
+        for (String w : THINKING_PICK_WORDS) words.add(w);
+        if ("ultra".equals(thinking)) {
+            words.add(words.size() - 1, "ultra");
         }
+        String[] labels = new String[words.size()];
+        int current = 0;
+        for (int i = 0; i < words.size(); i++) {
+            labels[i] = thinkingLabel(words.get(i));
+            if (words.get(i).equals(thinking)) current = i;
+        }
+        final java.util.List<String> pickWords = words;
         new AlertDialog.Builder(this)
             .setTitle("Thinking")
-            .setSingleChoiceItems(THINKING_LABELS, current,
+            .setSingleChoiceItems(labels, current,
                 (d, which) -> {
                     // Only the level word changes here. The
                     // stored custom map rides along untouched,
                     // whichever level is picked.
-                    thinking = Pals.THINKING_LEVELS[which];
+                    thinking = pickWords.get(which);
                     refreshThinkingButton();
                     d.dismiss();
                 })
@@ -591,13 +623,7 @@ public class PalEditActivity extends Activity {
     }
 
     private void refreshThinkingButton() {
-        for (int i = 0; i < Pals.THINKING_LEVELS.length; i++) {
-            if (Pals.THINKING_LEVELS[i].equals(thinking)) {
-                thinkingButton.setText(THINKING_LABELS[i]);
-                return;
-            }
-        }
-        thinkingButton.setText(THINKING_LABELS[0]);
+        thinkingButton.setText(thinkingLabel(thinking));
     }
 
     private void refreshBrainLine() {

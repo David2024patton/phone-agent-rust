@@ -213,10 +213,23 @@ public final class Core {
     public static native String nativeProviderPresetsJson();
     public static native String nativeProviderConfigJson();
     public static native String nativeProviderBuildRequestJson(
-        String messagesJson, String model, int maxTokens);
+        String messagesJson, String model, int maxTokens,
+        String thinkingPatchJson);
     public static native String nativeProviderBuildWireRequestJson(
         String messagesJson, String model, int maxTokens,
-        String toolsJson, String wireToken);
+        String toolsJson, String wireToken,
+        String thinkingPatchJson);
+    /** NG10 thinking ladder: the reported reasoning facts of
+     *  one /models answer, and the one resolve seam both the
+     *  picker and the request path use. All thinking logic
+     *  lives in Rust; the Java side only moves strings
+     *  across this seam. */
+    public static native String nativeProviderReportedModelsJson(
+        String body, boolean gemini);
+    public static native String nativeProviderThinkingJson(
+        String baseUrl, String modelId, String wireToken,
+        String storedLevel, String liveJson, int maxTokens,
+        boolean local);
     public static native long nativeProviderStreamNew();
     public static native long nativeProviderStreamNewWire(
         String wireToken);
