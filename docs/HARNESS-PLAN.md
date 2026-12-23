@@ -2126,6 +2126,30 @@ the export is made.
   skill can point at the door; it cannot hold it open.
   This is the treatment the skills cluster build
   (sweep gap 21) follows.
+- **Skills settlements** (David, 2026-12-22): skills
+  the agent writes itself land live, as in the
+  original, with no install gate. Skill pins do better
+  than the original: a pin keys on the skill's name
+  plus its source, so a user's copy and a project's
+  copy of the same skill pin independently. Skill
+  names allow a leading digit, the original's rule,
+  chosen on merit at David's "we want the best": a
+  skill name is data, not a code identifier, and the
+  stricter rule only ever rejected names a user would
+  naturally write.
+- **Telemetry is named Beacon** (David, 2026-12-22):
+  the harness's telemetry and diagnostics go to our
+  own collector (the site behind pulse.itak.live),
+  and Beacon is what the app and the docs call that
+  road. The endpoint address is plumbing; the name is
+  Beacon. OpenTelemetry is not required; the collector
+  is ours, which was the point of the law.
+- **The releases feed moves to David's own server**
+  (settled 2026-12-22, his call: whatever is best for
+  the phone): the GitHub releases feed stays as the
+  bridge until the switch release ships from both
+  doors; after that, releases publish to the server
+  door. This unblocks Phase 13 part two when it lands.
 
 ### Open (David's calls, with the trade in one line each)
 
