@@ -244,6 +244,17 @@ every request. Full notes in the lane proof file
 
 ## Honest gaps
 
+- The per-family definition exports in app-core
+  (the native *ToolsJson functions) are ungated
+  fetch functions: the forge ones check no setting,
+  token, or Pal in Rust. The gate is the shell's
+  family state (which the mask clears) plus the
+  core install (which the scrub intersects), and
+  the session refuses any call to a tool that is
+  not installed, so a definition fetched out of
+  band still cannot execute. Recorded so a future
+  shell caller of those exports knows it must go
+  through the family state like the current ones.
 - The actions, memory, and skills families have no
   wire offer on the agent loop in this build (a
   pre-existing shape, unchanged by U1). On that path
