@@ -93,6 +93,13 @@ public class MainActivity extends Activity {
     private static final int CHARS_PER_TOKEN_ESTIMATE = 4;
     /** Middle dot joining duration and finish time in a meta row. */
     private static final String META_SEPARATOR = " \u00B7 ";
+    /** The compact header (0.36.13, David's call: smaller):
+     *  40 dp tall with 36 dp buttons, scoped to this header
+     *  only. The shared UiTheme.ICON_BTN stays 44 for the
+     *  composer and every other button in the app. Matches
+     *  HomeSurface's top bar, its matched pair since 0.36.4. */
+    private static final int HEADER_H = 40;
+    private static final int HEADER_BTN = 36;
 
     private TextView status;
     private TextView modelName;
@@ -1114,10 +1121,16 @@ public class MainActivity extends Activity {
 
     private View iconButton(int resId, int tint, int bgColor,
                             View.OnClickListener click) {
+        return iconButton(resId, tint, bgColor, click,
+            UiTheme.ICON_BTN);
+    }
+
+    private View iconButton(int resId, int tint, int bgColor,
+                            View.OnClickListener click, int sizeDp) {
         LinearLayout box = new LinearLayout(this);
         box.setGravity(Gravity.CENTER);
         box.setBackground(UiTheme.pill(this, bgColor));
-        int s = UiTheme.dp(this, UiTheme.ICON_BTN);
+        int s = UiTheme.dp(this, sizeDp);
         box.setLayoutParams(new LinearLayout.LayoutParams(s, s));
         box.addView(UiTheme.iconView(this, resId, UiTheme.ICON_GLYPH, tint));
         if (click != null) box.setOnClickListener(click);
@@ -1126,7 +1139,7 @@ public class MainActivity extends Activity {
 
     private View headerButton(int resId, View.OnClickListener click) {
         View b = iconButton(resId, UiTheme.COLOR_TEXT,
-            UiTheme.COLOR_SURFACE, click);
+            UiTheme.COLOR_SURFACE, click, HEADER_BTN);
         LinearLayout.LayoutParams lp =
             (LinearLayout.LayoutParams) b.getLayoutParams();
         lp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
@@ -1139,17 +1152,23 @@ public class MainActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(this, 48)));
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            UiTheme.dp(this, HEADER_H)));
 
         header.addView(iconButton(R.drawable.ic_menu, UiTheme.COLOR_TEXT,
-            UiTheme.COLOR_SURFACE, v -> finish()));
+            UiTheme.COLOR_SURFACE, v -> finish(), HEADER_BTN));
 
-        // Model name plus chevron: one click target for the picker.
+        // Model name plus chevron in the same compact pill the
+        // home top bar carries: one click target for the picker.
         LinearLayout modelBox = new LinearLayout(this);
         modelBox.setOrientation(LinearLayout.HORIZONTAL);
         modelBox.setGravity(Gravity.CENTER_VERTICAL);
+        modelBox.setBackground(UiTheme.pill(this,
+            UiTheme.COLOR_SURFACE));
+        modelBox.setPadding(UiTheme.dp(this, 10), UiTheme.dp(this, 5),
+            UiTheme.dp(this, 10), UiTheme.dp(this, 5));
         LinearLayout.LayoutParams mblp = new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         mblp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
         modelBox.setLayoutParams(mblp);
         modelName = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
