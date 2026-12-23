@@ -127,6 +127,17 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHeartbeatMs(
     state::settings_or_default().heartbeat_ms as jlong
 }
 
+/// `nativeRunHeartbeatMs()`: the run heartbeat delay from
+/// settings, the cadence of the shell's run timer while a
+/// run is active.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeRunHeartbeatMs(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jlong {
+    state::settings_or_default().run_heartbeat_ms as jlong
+}
+
 /// `nativeMaxTokens()`: the per-reply token cap from settings.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMaxTokens(

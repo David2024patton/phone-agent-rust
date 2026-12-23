@@ -59,6 +59,13 @@ pub struct Settings {
     /// Delay between telemetry heartbeat pulses, in milliseconds.
     /// Java: `AppConfig.HEARTBEAT_MS`.
     pub heartbeat_ms: u64,
+    /// Delay between run record heartbeat writes while a
+    /// run is active, in milliseconds: the shell's run
+    /// timer rewrites the active run's heartbeat (current
+    /// step and when it started) on this cadence, so a
+    /// quiet run and a dead run stay distinguishable.
+    /// Java: read through `Core.nativeRunHeartbeatMs`.
+    pub run_heartbeat_ms: u64,
     /// Cap on tokens generated per reply.
     /// Java: `AppConfig.MAX_TOKENS`.
     pub max_tokens: u32,
@@ -329,6 +336,19 @@ pub struct Settings {
     /// never folded or trimmed by compaction. Core: read by
     /// the Phase 5 compaction step in app-core.
     pub compaction_keep_recent_messages: u32,
+    /// Compaction (run survival): how many compactions in
+    /// a row may land with no progress between them before
+    /// the run stops as failed. Progress means a new tool
+    /// result (an executed call whose name, arguments, and
+    /// result were never seen earlier in the run) or an
+    /// executed Write or Edit. Re-reading content the run
+    /// has already seen is not progress, and compacting
+    /// itself is never progress. A value of 0 disables the
+    /// guard: the named opt-out is
+    /// `compaction_no_progress_limit = 0` in the settings
+    /// file. Core: read by the Phase 5 agent loop in
+    /// app-core.
+    pub compaction_no_progress_limit: u32,
     /// Context assembly (Phase 5): the conversation
     /// reserve never exceeds this fraction of the
     /// effective window. A reserve is a budget, not a
@@ -1516,6 +1536,7 @@ impl Default for Settings {
             pulse_url: "https://pulse.itak.live/pulse".to_owned(),
             pulse_key: "phone-agent-pulse-v1".to_owned(),
             heartbeat_ms: 60_000,
+            run_heartbeat_ms: 5_000,
             max_tokens: 1024,
             diag_tail_lines: 10,
             diag_tail_chars: 1500,
@@ -1603,6 +1624,7 @@ impl Default for Settings {
             compaction_trigger_fraction: 0.75,
             compaction_summary_max_tokens: 512,
             compaction_keep_recent_messages: 6,
+            compaction_no_progress_limit: 3,
             reserve_conversation_window_fraction: 0.25,
             reserve_answer_window_fraction: 0.125,
             reserve_conversation_min_tokens: 256,
@@ -1850,6 +1872,7 @@ mod tests {
         assert_eq!(s.pulse_url, "https://pulse.itak.live/pulse");
         assert_eq!(s.pulse_key, "phone-agent-pulse-v1");
         assert_eq!(s.heartbeat_ms, 60_000);
+        assert_eq!(s.run_heartbeat_ms, 5_000);
         assert_eq!(s.max_tokens, 1024);
         assert_eq!(s.diag_tail_lines, 10);
         assert_eq!(s.diag_tail_chars, 1500);
@@ -1976,6 +1999,7 @@ mod tests {
         assert_eq!(s.compaction_trigger_fraction, 0.75);
         assert_eq!(s.compaction_summary_max_tokens, 512);
         assert_eq!(s.compaction_keep_recent_messages, 6);
+        assert_eq!(s.compaction_no_progress_limit, 3);
         assert_eq!(
             s.context_caps_for("local"),
             Some(ContextCaps {
