@@ -65,6 +65,8 @@ public final class UiSettings {
     public static final String KEY_PLANNING_MODEL = "planning_model";
     public static final String KEY_EXECUTION_PROVIDER = "execution_provider";
     public static final String KEY_EXECUTION_MODEL = "execution_model";
+    public static final String KEY_ONBOARDING_DONE = "onboarding_done";
+    public static final String KEY_MODEL_SEEN = "model_seen";
 
     /** The one workspace this build knows, until a workspace store lands. */
     public static final String DEFAULT_WORKSPACE_NAME = "App workspace";
@@ -349,6 +351,38 @@ public final class UiSettings {
     public static void setLastOpenedThread(Context ctx, String id) {
         prefs(ctx).edit()
             .putString(KEY_LAST_OPENED_THREAD, id == null ? "" : id).apply();
+    }
+
+    // ---- The onboarding marks (0.36.16) -----------------------
+    // Two durable facts the launch gate reads, written once and
+    // never cleared by anything but a data wipe. The done mark
+    // is written when the first-run onboarding flow finishes,
+    // by completion or by the user leaving it, so a user who
+    // skipped setup is not offered onboarding again on every
+    // cold start (ledger NG38). The model seen mark is written
+    // the first time a model file on disk matches the bundled
+    // catalog, so a later release that changes a catalog byte
+    // count cannot un-mark a user who already has their model
+    // (ledger NG39). Before these marks existed the gate
+    // inferred both facts fresh on every launch, and the
+    // inference is what failed.
+
+    /** True once first-run onboarding has finished or been left. */
+    public static boolean onboardingDone(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_ONBOARDING_DONE, false);
+    }
+
+    public static void setOnboardingDone(Context ctx) {
+        prefs(ctx).edit().putBoolean(KEY_ONBOARDING_DONE, true).apply();
+    }
+
+    /** True once a model file on disk has matched the catalog. */
+    public static boolean modelSeen(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_MODEL_SEEN, false);
+    }
+
+    public static void setModelSeen(Context ctx) {
+        prefs(ctx).edit().putBoolean(KEY_MODEL_SEEN, true).apply();
     }
 
     /** The primary workspace name, shown on the home surface and in Tools. */
