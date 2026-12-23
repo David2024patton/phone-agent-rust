@@ -15,9 +15,11 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Loads the model catalog the Rust core offers this phone. The
@@ -214,6 +216,25 @@ public final class ModelCatalog {
         if (preset != null && preset.rateLine != null) {
             rateLine = preset.rateLine;
         }
+        return buildRemoteEntry(ctx, rec, modelId, rateLine);
+    }
+
+    /**
+     * Like remoteEntry, but the entry's rate line is the given
+     * note instead of the preset's line. Used for pooled harness
+     * models, whose notes are per-model (each pool entry names
+     * its own route), so the preset line would be wrong for them.
+     */
+    public static ModelEntry remoteEntryWithNote(
+            android.content.Context ctx, ProviderStore.Record rec,
+            String modelId, String note) {
+        return buildRemoteEntry(ctx, rec, modelId,
+            note == null ? "" : note);
+    }
+
+    private static ModelEntry buildRemoteEntry(
+            android.content.Context ctx, ProviderStore.Record rec,
+            String modelId, String rateLine) {
         int window = 0;
         try {
             window = Router.resolveWindowTokens(ctx, rec, modelId);
@@ -226,6 +247,55 @@ public final class ModelCatalog {
             modelId, "", "", "", "", 0, "", "", false,
             rec.name, window, false, false, false, rateLine,
             rec.id, modelId);
+    }
+
+    /**
+     * Merges a provider's stored custom models (NG11) into a
+     * fetched or pooled entry list. Custom entries come first,
+     * in stored order. A fetched entry whose model id matches a
+     * custom id keeps its fetched data but is replaced by its
+     * withCustom copy, so it is marked custom and inherits the
+     * stored reasoning flag (fetched entries carry no reasoning
+     * of their own, so the stored value always applies). A
+     * custom id with no fetched entry is built fresh through
+     * remoteEntry and placed in the custom block at the front.
+     * A provider with no custom models gets its list back
+     * unchanged. Never throws: a store read failure is diagged
+     * and the unmerged list is returned.
+     */
+    public static List<ModelEntry> mergeCustomModels(
+            Context ctx, ProviderStore.Record rec,
+            List<ModelEntry> fetched) {
+        List<ProviderStore.CustomModel> customs;
+        try {
+            customs = ProviderStore.customModels(ctx, rec.id);
+        } catch (Exception e) {
+            Core.nativeDiag("custom models read failed for "
+                + rec.name + ": " + e);
+            return fetched;
+        }
+        if (customs == null || customs.isEmpty()) return fetched;
+        Map<String, ModelEntry> byId = new HashMap<>();
+        for (ModelEntry e : fetched) byId.put(e.remoteModelId, e);
+        List<ModelEntry> out = new ArrayList<>();
+        Set<String> placed = new HashSet<>();
+        for (ProviderStore.CustomModel cm : customs) {
+            if (cm == null || cm.id == null || cm.id.isEmpty()) {
+                continue;
+            }
+            ModelEntry hit = byId.get(cm.id);
+            if (hit != null) {
+                out.add(hit.withCustom(cm.reasoning));
+            } else {
+                out.add(remoteEntry(ctx, rec, cm.id)
+                    .withCustom(cm.reasoning));
+            }
+            placed.add(cm.id);
+        }
+        for (ModelEntry e : fetched) {
+            if (!placed.contains(e.remoteModelId)) out.add(e);
+        }
+        return out;
     }
 
     /** Result of a remote model list fetch: exactly one of the
@@ -251,6 +321,10 @@ public final class ModelCatalog {
             final ProviderStore.Record rec,
             final RemoteModelsCallback cb) {
         if (cb == null) return;
+        if (rec != null && "harness".equals(rec.presetId)) {
+            fetchHarnessModels(ctx, rec, cb);
+            return;
+        }
         if (rec == null || rec.baseUrl == null
                 || rec.baseUrl.trim().isEmpty()) {
             cb.onError("no address is set for this provider");
@@ -300,7 +374,7 @@ public final class ModelCatalog {
                             out.add(remoteEntry(appCtx, rec, modelId));
                         }
                     }
-                    cb.onModels(out);
+                    cb.onModels(mergeCustomModels(appCtx, rec, out));
                 } catch (Exception e) {
                     Core.nativeDiag("remote models fetch failed for "
                         + rec.name + ": " + e);
@@ -314,6 +388,96 @@ public final class ModelCatalog {
             }
         });
         t.start();
+    }
+
+    /**
+     * The refresh error that means the free pool is genuinely
+     * empty right now: no model survived the wire probing with
+     * tool support. Any other refresh failure is transient and
+     * the stored pool is served instead.
+     */
+    private static final String HARNESS_EMPTY_POOL_ERROR =
+        "Kilo has no free models with tool support available";
+
+    /**
+     * The harness provider's model list (NG9): there is no
+     * {baseUrl}/models to GET, because the harness is a pool of
+     * free models probed over the wire, stored by HarnessStore.
+     * The entries are built from the stored pool JSON, each with
+     * its own per-model note as its rate line, and the provider's
+     * custom models are merged in exactly as for a fetched list.
+     *
+     * Answer timing: fetchRemoteModels is already asynchronous
+     * and the picker shows its loading state meanwhile, so this
+     * path waits for the background HarnessStore.refresh to
+     * settle before answering, and the answer is the freshest
+     * pool that can honestly be served. On refresh success the
+     * entries are rebuilt from the refreshed pool (which also
+     * persists, so the next open starts from it). On the
+     * empty-survivors error there is nothing better to show, so
+     * the error is surfaced through onError instead of serving
+     * a stale pool as if it were live. On any other refresh
+     * failure the pre-refresh pool is served silently apart from
+     * a diag line: a network hiccup must not hide models that
+     * were working a moment ago.
+     */
+    private static void fetchHarnessModels(final Context ctx,
+            final ProviderStore.Record rec,
+            final RemoteModelsCallback cb) {
+        final Context appCtx = ctx.getApplicationContext();
+        final List<ModelEntry> prePool = harnessPoolEntries(appCtx, rec);
+        try {
+            HarnessStore.refresh(appCtx,
+                new HarnessStore.RefreshCallback() {
+                    @Override public void onRefreshed(int count) {
+                        cb.onModels(mergeCustomModels(appCtx, rec,
+                            harnessPoolEntries(appCtx, rec)));
+                    }
+                    @Override public void onError(String reason) {
+                        if (HARNESS_EMPTY_POOL_ERROR.equals(reason)) {
+                            cb.onError(reason);
+                            return;
+                        }
+                        Core.nativeDiag("harness refresh failed for "
+                            + rec.name + ": " + reason
+                            + "; serving the stored pool");
+                        cb.onModels(mergeCustomModels(appCtx, rec,
+                            prePool));
+                    }
+                });
+        } catch (Exception e) {
+            Core.nativeDiag("harness refresh start failed for "
+                + rec.name + ": " + e + "; serving the stored pool");
+            cb.onModels(mergeCustomModels(appCtx, rec, prePool));
+        }
+    }
+
+    /**
+     * Entries from the harness pool JSON HarnessStore stores:
+     * one entry per pool row, its note carried as the entry's
+     * rate line through remoteEntryWithNote. An unreadable or
+     * empty pool gives an empty list, never a throw.
+     */
+    private static List<ModelEntry> harnessPoolEntries(Context ctx,
+            ProviderStore.Record rec) {
+        List<ModelEntry> out = new ArrayList<>();
+        try {
+            String json = HarnessStore.poolJson(ctx);
+            if (json == null || json.trim().isEmpty()) return out;
+            JSONArray arr = new JSONArray(json.trim());
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String modelId = o.optString("id", "");
+                if (modelId.isEmpty()) continue;
+                out.add(remoteEntryWithNote(ctx, rec, modelId,
+                    o.optString("note", "")));
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("harness pool parse failed for "
+                + rec.name + ": " + e);
+        }
+        return out;
     }
 
     private static String readBody(InputStream in) throws Exception {
@@ -426,7 +590,7 @@ public final class ModelCatalog {
                                     String companionFileName,
                                     long companionBytes, String senses,
                                     boolean supportsAudio) {
-        return new ModelEntry(
+        ModelEntry copy = new ModelEntry(
             e.id, e.title, e.blurb, e.speedLine, e.url, e.fileName,
             e.bytes, e.sizeText, e.fit, e.recommended, e.providerName,
             e.contextTokens, e.supportsThinking, e.supportsTools,
@@ -434,6 +598,7 @@ public final class ModelCatalog {
             e.rateLine, e.providerId, e.remoteModelId,
             companionUrl, companionFileName, companionBytes, senses,
             supportsAudio);
+        return e.custom ? copy.withCustom(e.reasoning) : copy;
     }
 
     /**

@@ -1157,12 +1157,26 @@ public final class ModelPickerSheet {
             return;
         }
         ModelEntry e = ModelCatalog.remoteEntry(act, rec, hit.modelId);
+        // A catalog pick under This chat is a per-chat pick
+        // like any other row: the override is written and the
+        // global selection stays untouched. pickRemoteEntry
+        // carries exactly that logic.
+        pickRemoteEntry(st, e);
+    }
+
+    /**
+     * Selects a remote entry for the picker's current scope and
+     * closes the sheet, exactly the way a model row's card click
+     * selects a remote row: under This chat with an open thread
+     * the pick writes only the thread override and reports
+     * through onPickForChat; otherwise it writes the global
+     * active selection and reports through onPick.
+     */
+    private static void pickRemoteEntry(State st, ModelEntry e) {
+        Activity act = st.act;
         if (st.dialog != null) st.dialog.dismiss();
         if (st.cb == null) return;
         if (st.thisChat && st.thread != null) {
-            // A catalog pick under This chat is a per-chat pick
-            // like any other row: the override is written and
-            // the global selection stays untouched.
             writeOverride(st, e);
             st.cb.onPickForChat(e);
             return;
@@ -1170,6 +1184,64 @@ public final class ModelPickerSheet {
         ProviderStore.setActivePinned(act, e.providerId,
             e.remoteModelId);
         st.cb.onPick(e);
+    }
+
+    /**
+     * The AddCustomModelDialog callback: the model is already
+     * stored, so this builds its entry, puts it at the front of
+     * the provider's cached list for this sheet, and selects it
+     * at once for the current scope. The entry comes from the
+     * cache after a re-merge when the provider's list already
+     * carries the id (the fetched data wins, marked custom);
+     * otherwise it is built fresh through ModelCatalog and
+     * marked custom with the stored reasoning flag.
+     */
+    private static void onCustomModelAdded(final State st,
+            final ProviderStore.Record rec, final String modelId) {
+        Activity act = st.act;
+        Boolean reasoning = null;
+        try {
+            for (ProviderStore.CustomModel cm
+                    : ProviderStore.customModels(act, rec.id)) {
+                if (cm != null && modelId.equals(cm.id)) {
+                    reasoning = cm.reasoning;
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("custom model readback failed for "
+                + rec.name + ": " + e);
+        }
+        List<ModelEntry> cached = st.remoteModels.get(rec.id);
+        ModelEntry entry = null;
+        if (cached != null) {
+            List<ModelEntry> merged =
+                ModelCatalog.mergeCustomModels(act, rec, cached);
+            for (int i = 0; i < merged.size(); i++) {
+                if (modelId.equals(merged.get(i).remoteModelId)) {
+                    entry = merged.remove(i);
+                    break;
+                }
+            }
+            if (entry == null) {
+                entry = ModelCatalog.remoteEntry(act, rec, modelId)
+                    .withCustom(reasoning);
+            }
+            merged.add(0, entry);
+            st.remoteModels.put(rec.id, merged);
+        } else {
+            entry = ModelCatalog.remoteEntry(act, rec, modelId)
+                .withCustom(reasoning);
+            List<ModelEntry> fresh = new ArrayList<ModelEntry>();
+            fresh.add(entry);
+            st.remoteModels.put(rec.id, fresh);
+        }
+        st.remoteDone.add(rec.id);
+        st.remoteLoading.remove(rec.id);
+        st.remoteErrors.remove(rec.id);
+        Core.nativeDiag("picker custom model added and selected: "
+            + rec.name + "/" + modelId);
+        pickRemoteEntry(st, entry);
     }
 
     /**
@@ -1212,6 +1284,39 @@ public final class ModelPickerSheet {
             state.setText("Tap to load models");
         }
         header.addView(state);
+        // The custom model entry point (NG11) lives at the right
+        // end of the section header, after the state text: the
+        // reference puts it in an overflow menu, but this sheet
+        // has no overflow menu and its sections are per-provider,
+        // so the header of the provider's own section is where
+        // the provider is listed. Eligibility: sections exist
+        // only for remote provider records (local models never
+        // get a section here, so they are excluded by
+        // construction), and this app has no ChatGPT-subscription
+        // provider type, so no section needs excluding on that
+        // ground either. Every section is therefore eligible.
+        TextView custom = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_BADGE_TEXT, false);
+        custom.setText("Custom model");
+        custom.setContentDescription("Custom model");
+        LinearLayout.LayoutParams customLp =
+            new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        customLp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        custom.setLayoutParams(customLp);
+        custom.setPadding(UiTheme.dp(act, UiTheme.GAP), 0, 0, 0);
+        custom.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                AddCustomModelDialog.show(act, rec,
+                    new AddCustomModelDialog.Callback() {
+                        @Override public void onAdded(String modelId) {
+                            onCustomModelAdded(st, rec, modelId);
+                        }
+                    });
+            }
+        });
+        header.addView(custom);
         col.addView(header);
 
         if (error != null) {
@@ -1532,6 +1637,47 @@ public final class ModelPickerSheet {
         });
         row.addView(starBox);
 
+        if (e.custom) {
+            // The remove box for a custom model, a sibling of the
+            // star box in its own column, drawn with the sheet's
+            // existing close glyph. Tapping it removes the custom
+            // model from the store and drops the entry from this
+            // sheet's cache, then rebuilds. The cache is per
+            // sheet instance, so when the provider's own fetched
+            // list also carries this id, that plain fetched entry
+            // comes back on the next sheet open through the fresh
+            // fetch and merge; within this sheet the row is gone,
+            // which is the honest state after a removal.
+            LinearLayout removeBox = new LinearLayout(act);
+            removeBox.setGravity(Gravity.CENTER);
+            int removeSize = UiTheme.dp(act, STAR_BOX);
+            removeBox.setLayoutParams(
+                new LinearLayout.LayoutParams(removeSize, removeSize));
+            removeBox.setContentDescription("Remove custom model");
+            removeBox.addView(UiTheme.iconView(act, R.drawable.ic_close,
+                UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+            removeBox.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    ProviderStore.removeCustomModel(act, e.providerId,
+                        e.remoteModelId);
+                    List<ModelEntry> cached =
+                        st.remoteModels.get(e.providerId);
+                    if (cached != null) {
+                        for (int i = cached.size() - 1; i >= 0; i--) {
+                            if (cached.get(i).id.equals(e.id)) {
+                                cached.remove(i);
+                            }
+                        }
+                    }
+                    Core.nativeDiag("custom model removed: "
+                        + e.providerId + "/" + e.remoteModelId);
+                    rebuild(st);
+                }
+            });
+            row.addView(removeBox);
+        }
+
         card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1581,6 +1727,7 @@ public final class ModelPickerSheet {
                                    boolean onPhone) {
         StringBuilder sb = new StringBuilder();
         sb.append(e.providerName);
+        if (e.custom) sb.append(" \u00B7 Custom");
         if (isCurrent) sb.append(" \u00B7 Current");
         String ctx = e.contextLabel();
         if (!ctx.isEmpty()) sb.append(" \u00B7 ").append(ctx);

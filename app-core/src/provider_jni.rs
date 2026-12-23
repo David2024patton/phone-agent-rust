@@ -48,7 +48,8 @@ fn streams() -> std::sync::MutexGuard<'static, HashMap<jlong, StreamSession>> {
 
 /// `nativeProviderPresetsJson()`: the shipped preset
 /// catalog as `{"presets":[{id,name,baseUrl,altBaseUrl,
-/// keyPolicy,defaultModel,rateLine}]}`.
+/// keyPolicy,defaultModel,rateLine,freeShelf,
+/// defaultModelWindow}]}`.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'local>(
     mut env: JNIEnv<'local>,
@@ -65,6 +66,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
                 "keyPolicy": p.key_policy.as_str(),
                 "defaultModel": p.default_model,
                 "rateLine": p.rate_line,
+                "freeShelf": p.free_shelf,
+                "defaultModelWindow": p.default_model_window,
             })
         })
         .collect();
@@ -75,9 +78,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
 /// `nativeProviderConfigJson()`: the provider timeouts and
 /// limits from Settings as `{"connectTimeoutMs":..,
 /// "readTimeoutMs":..,"probeTimeoutMs":..,
-/// "probeMaxTokens":..}`. There is no stream idle timeout:
-/// a silent stream is never killed by a clock (David's
-/// ruling, 2026-12-22), so the old
+/// "probeMaxTokens":..}`, plus the harness pool's
+/// settings under the `harness*` keys. There is no stream
+/// idle timeout: a silent stream is never killed by a
+/// clock (David's ruling, 2026-12-22), so the old
 /// `provider_stream_idle_timeout_ms` setting is gone and
 /// a stored value under that name is not read any more.
 #[no_mangle]
@@ -91,9 +95,41 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
         "readTimeoutMs": s.provider_read_timeout_ms,
         "probeTimeoutMs": s.provider_probe_timeout_ms,
         "probeMaxTokens": s.provider_probe_max_tokens,
+        "harnessEnabled": s.harness_enabled,
+        "harnessProbeEnabled": s.harness_probe_enabled,
+        "harnessZenBaseUrl": s.harness_zen_base_url,
+        "harnessKiloBaseUrl": s.harness_kilo_base_url,
+        "harnessPollinationsBaseUrl": s.harness_pollinations_base_url,
+        "harnessDefaultModel": s.harness_default_model,
+        "harnessCatalogSourceTag": s.harness_catalog_source_tag,
+        "harnessProbeConnectTimeoutMs": s.harness_probe_connect_timeout_ms,
+        "harnessProbeWriteTimeoutMs": s.harness_probe_write_timeout_ms,
+        "harnessProbeReadTimeoutMs": s.harness_probe_read_timeout_ms,
+        "harnessProbeMaxTokens": s.harness_probe_max_tokens,
     })
     .to_string();
     string_to_jstring(&mut env, &json)
+}
+
+/// The harness pool config built from the current
+/// settings, the way every `nativeHarness*` export below
+/// starts.
+fn harness_cfg() -> pa_cloud_brain::HarnessConfig {
+    pa_cloud_brain::HarnessConfig::from_settings(&state::settings_or_default())
+}
+
+/// Parse a JSON array of id strings (the stored pool ids,
+/// or the user's custom model ids). Bad input, or entries
+/// that are not strings, yield what parses; a wholly bad
+/// string yields an empty list, never a panic.
+fn parse_id_list(text: &str) -> Vec<String> {
+    serde_json::from_str::<Vec<serde_json::Value>>(text)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// `nativeProviderBuildRequestJson(String messagesJson,
@@ -123,6 +159,281 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderBuildRequestJ
     }
 }
 
+/// `nativeProviderBuildWireRequestJson(String messagesJson,
+/// String model, int maxTokens, String toolsJson,
+/// String wireToken)`: the request body for those messages
+/// in the shape of the wire the token names, or "" when the
+/// messages JSON (or a non-empty tools JSON) does not parse
+/// (with a diag line saying so).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderBuildWireRequestJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    messages_json: JString<'local>,
+    model: JString<'local>,
+    max_tokens: jint,
+    tools_json: JString<'local>,
+    wire_token: JString<'local>,
+) -> JString<'local> {
+    let messages_text = jstring_to_string(&mut env, &messages_json);
+    let model_text = jstring_to_string(&mut env, &model);
+    let tools_text = jstring_to_string(&mut env, &tools_json);
+    let token_text = jstring_to_string(&mut env, &wire_token);
+    let cap = max_tokens.max(0) as u32;
+    let wire = pa_cloud_brain::Wire::from_token(&token_text);
+    let body = pa_cloud_brain::build_wire_body_from_json(
+        &messages_text,
+        &model_text,
+        cap,
+        &tools_text,
+        wire,
+    );
+    match body {
+        Some(body) => string_to_jstring(&mut env, &body),
+        None => {
+            state::diag_log(
+                "provider: wire request not built, the messages JSON did not parse as [{role, content}]",
+            );
+            string_to_jstring(&mut env, "")
+        }
+    }
+}
+
+/// `nativeHarnessFallbackPoolJson()`: the fallback harness
+/// pool (the configured default model on Kilo, plus the
+/// Pollinations model) as a pool JSON array string.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessFallbackPoolJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let cfg = harness_cfg();
+    let json = pa_cloud_brain::pool_to_json(&pa_cloud_brain::fallback_pool(&cfg));
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeHarnessPoolJson(String storedTag,
+/// String storedIdsJson)`: the harness pool in force for a
+/// stored source tag and a stored id list (a JSON array of
+/// id strings), as a pool JSON array string. A stale tag or
+/// a bad or empty id list yields the fallback pool.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessPoolJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    stored_tag: JString<'local>,
+    stored_ids_json: JString<'local>,
+) -> JString<'local> {
+    let tag_text = jstring_to_string(&mut env, &stored_tag);
+    let ids_text = jstring_to_string(&mut env, &stored_ids_json);
+    let cfg = harness_cfg();
+    let stored_ids = parse_id_list(&ids_text);
+    let pool = pa_cloud_brain::effective_pool(&cfg, &tag_text, &stored_ids);
+    let json = pa_cloud_brain::pool_to_json(&pool);
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeHarnessKiloFilterJson(String body)`: filter one
+/// Kilo `/models` body to the free tool-capable model ids,
+/// as `{"models":[...]}`; on a body that cannot be read or
+/// leaves no survivors, `{"error":"..."}` with the plain
+/// words from pa-cloud-brain.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessKiloFilterJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    body: JString<'local>,
+) -> JString<'local> {
+    let body_text = jstring_to_string(&mut env, &body);
+    let json = match pa_cloud_brain::filter_kilo_free_models(&body_text) {
+        Ok(models) => serde_json::json!({ "models": models }).to_string(),
+        Err(error) => serde_json::json!({ "error": error }).to_string(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeHarnessRouteJson(String poolJson,
+/// String modelId)`: the route a model rides in the pool,
+/// as `{"route":"kilo"}` or `{"route":"pollinations"}`;
+/// `{}` when the model is not pooled.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessRouteJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pool_json: JString<'local>,
+    model_id: JString<'local>,
+) -> JString<'local> {
+    let pool_text = jstring_to_string(&mut env, &pool_json);
+    let model_text = jstring_to_string(&mut env, &model_id);
+    let pool = pa_cloud_brain::pool_from_json(&pool_text);
+    let json = match pa_cloud_brain::route_for(&pool, &model_text) {
+        Some(route) => serde_json::json!({ "route": route.as_str() }).to_string(),
+        None => "{}".to_string(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeHarnessSanitize(String poolJson,
+/// String customIdsJson, String savedModel)`: the model a
+/// saved choice should become under this pool and the
+/// user's custom ids, as a plain string.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessSanitize<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pool_json: JString<'local>,
+    custom_ids_json: JString<'local>,
+    saved_model: JString<'local>,
+) -> JString<'local> {
+    let pool_text = jstring_to_string(&mut env, &pool_json);
+    let custom_text = jstring_to_string(&mut env, &custom_ids_json);
+    let saved_text = jstring_to_string(&mut env, &saved_model);
+    let cfg = harness_cfg();
+    let pool = pa_cloud_brain::pool_from_json(&pool_text);
+    let custom_ids = parse_id_list(&custom_text);
+    let model = pa_cloud_brain::sanitize_model(&cfg, &pool, &custom_ids, &saved_text);
+    string_to_jstring(&mut env, &model)
+}
+
+/// `nativeHarnessZenGateJson(String poolJson,
+/// String customIdsJson, String modelId)`: the Zen gate
+/// verdict as `{"ok":true}`, or `{"error":"..."}` with the
+/// plain refusal wording when the model may not be sent.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessZenGateJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pool_json: JString<'local>,
+    custom_ids_json: JString<'local>,
+    model_id: JString<'local>,
+) -> JString<'local> {
+    let pool_text = jstring_to_string(&mut env, &pool_json);
+    let custom_text = jstring_to_string(&mut env, &custom_ids_json);
+    let model_text = jstring_to_string(&mut env, &model_id);
+    let pool = pa_cloud_brain::pool_from_json(&pool_text);
+    let custom_ids = parse_id_list(&custom_text);
+    let json = match pa_cloud_brain::zen_gate(&pool, &custom_ids, &model_text) {
+        Ok(()) => serde_json::json!({ "ok": true }).to_string(),
+        Err(error) => serde_json::json!({ "error": error }).to_string(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeHarnessProbePlanJson(String modelId)`: the wire
+/// probe plan for one model, as a JSON array of
+/// `{"wire":..,"url":..,"body":..}` objects (the body as a
+/// string). "[]" when probing is off.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessProbePlanJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    model_id: JString<'local>,
+) -> JString<'local> {
+    let model_text = jstring_to_string(&mut env, &model_id);
+    let cfg = harness_cfg();
+    let steps: Vec<serde_json::Value> = pa_cloud_brain::probe_plan(&cfg, &model_text)
+        .iter()
+        .map(|step| {
+            serde_json::json!({
+                "wire": step.wire.token(),
+                "url": step.url,
+                "body": step.body,
+            })
+        })
+        .collect();
+    let json = serde_json::to_string(&steps).unwrap_or_else(|_| "[]".to_string());
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeHarnessProbeAccepts(int status, String body)`:
+/// true when a probe reply counts as the model answering
+/// on that wire (a 2xx that is not an Anthropic-shaped
+/// error body).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessProbeAccepts<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    status: jint,
+    body: JString<'local>,
+) -> jboolean {
+    let body_text = jstring_to_string(&mut env, &body);
+    let status_u16 = u16::try_from(status).unwrap_or(0);
+    if pa_cloud_brain::probe_accepts(status_u16, &body_text) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+/// `nativeHarnessWireToken(String pinName)`: the short
+/// wire token ("chat", "anthropic", or "responses") for a
+/// stored pin name.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessWireToken<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pin_name: JString<'local>,
+) -> JString<'local> {
+    let pin_text = jstring_to_string(&mut env, &pin_name);
+    let token = pa_cloud_brain::Wire::from_pin_name(&pin_text).token();
+    string_to_jstring(&mut env, token)
+}
+
+/// `nativeHarnessPinName(String wireToken)`: the stored
+/// pin name for a short wire token.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessPinName<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    wire_token: JString<'local>,
+) -> JString<'local> {
+    let token_text = jstring_to_string(&mut env, &wire_token);
+    let pin = pa_cloud_brain::Wire::from_token(&token_text).pin_name();
+    string_to_jstring(&mut env, pin)
+}
+
+/// `nativeHarnessZenUrlJson(String wireToken)`: the Zen
+/// door for one wire as `{"base":..,"path":..}`: the base
+/// the wire posts to (the Anthropic base has its `/v1`
+/// segment stripped) and the path under it.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessZenUrlJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    wire_token: JString<'local>,
+) -> JString<'local> {
+    let token_text = jstring_to_string(&mut env, &wire_token);
+    let cfg = harness_cfg();
+    let wire = pa_cloud_brain::Wire::from_token(&token_text);
+    let json = serde_json::json!({
+        "base": pa_cloud_brain::zen_base_for_wire(&cfg.zen_base_url, wire),
+        "path": pa_cloud_brain::wire_path(wire),
+    })
+    .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeHarnessBranded(String presetId, String baseUrl,
+/// String name)`: true when the door is the OpenCode Zen
+/// door by preset id, base URL, or display name.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessBranded<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    preset_id: JString<'local>,
+    base_url: JString<'local>,
+    name: JString<'local>,
+) -> jboolean {
+    let preset_text = jstring_to_string(&mut env, &preset_id);
+    let url_text = jstring_to_string(&mut env, &base_url);
+    let name_text = jstring_to_string(&mut env, &name);
+    if pa_cloud_brain::is_opencode_branded(&preset_text, &url_text, &name_text) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
 /// `nativeProviderStreamNew()`: a fresh stream session;
 /// returns its handle.
 #[no_mangle]
@@ -132,6 +443,25 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamNew(
 ) -> jlong {
     let id = NEXT_STREAM_ID.fetch_add(1, Ordering::Relaxed);
     streams().insert(id, StreamSession::new());
+    id
+}
+
+/// `nativeProviderStreamNewWire(String wireToken)`: a
+/// fresh stream session speaking the wire the token names
+/// ("chat", "anthropic", or "responses"; an unknown token
+/// is the chat wire, the fallthrough rule in pa-cloud-brain);
+/// returns its handle. Feed, thought, usage, tool calls,
+/// finish, and free are the same exports as a chat session.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamNewWire<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    wire_token: JString<'local>,
+) -> jlong {
+    let token_text = jstring_to_string(&mut env, &wire_token);
+    let wire = pa_cloud_brain::Wire::from_token(&token_text);
+    let id = NEXT_STREAM_ID.fetch_add(1, Ordering::Relaxed);
+    streams().insert(id, StreamSession::with_wire(wire));
     id
 }
 

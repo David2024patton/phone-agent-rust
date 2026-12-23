@@ -11,10 +11,9 @@
 //!
 //! Provider keys are our own preset and service keys; the
 //! mapping below turns one into the models.dev provider id
-//! that carries its facts. Pollinations is not in models.dev
-//! at all, so it maps to nothing: its models are only found
-//! if some other provider in the feed carries the same model
-//! id, which for its `openai-fast` default does not happen.
+//! that carries its facts. The harness preset's models are
+//! carried by the OpenCode Zen provider, so "harness" maps
+//! to "opencode"; keys we do not list pass through unchanged.
 
 use crate::catalog_parse::parse_models_dev;
 
@@ -81,13 +80,15 @@ pub struct Catalog {
 }
 
 /// Our provider key to the models.dev provider id that
-/// carries its facts, or `None` when the provider is not in
-/// models.dev at all. Keys we do not list pass through
+/// carries its facts. Keys we do not list pass through
 /// unchanged, so a key that already is a models.dev id (or a
-/// future one) still resolves.
+/// future one) still resolves; a key nobody publishes
+/// simply finds no facts at lookup time.
 pub fn models_dev_provider_id(key: &str) -> Option<&str> {
     match key {
-        "kilo" => Some("kilo"),
+        // The harness preset's models live under the
+        // OpenCode Zen provider in models.dev.
+        "harness" => Some("opencode"),
         "openrouter" => Some("openrouter"),
         "openai" => Some("openai"),
         "anthropic" => Some("anthropic"),
@@ -98,8 +99,6 @@ pub fn models_dev_provider_id(key: &str) -> Option<&str> {
         "together" => Some("togetherai"),
         "mistral" => Some("mistral"),
         "google" => Some("google"),
-        // Not in models.dev; maps to nothing on purpose.
-        "pollinations" => None,
         other => Some(other),
     }
 }
@@ -284,8 +283,11 @@ mod tests {
         // publishes no price for this model.
         assert_eq!(facts.input_price, None);
         assert_eq!(models_dev_provider_id("together"), Some("togetherai"));
+        // The harness preset resolves to the OpenCode Zen
+        // provider; kilo is no longer a preset of its own
+        // and passes through like any unlisted key.
+        assert_eq!(models_dev_provider_id("harness"), Some("opencode"));
         assert_eq!(models_dev_provider_id("kilo"), Some("kilo"));
-        assert_eq!(models_dev_provider_id("pollinations"), None);
         // Unknown keys pass through unchanged.
         assert_eq!(models_dev_provider_id("some-door"), Some("some-door"));
     }
@@ -305,8 +307,9 @@ mod tests {
     fn lookup_miss_and_pollinations_honesty() {
         let catalog = fixture();
         assert_eq!(catalog.lookup("kilo", "no/such-model"), None);
-        // Pollinations maps to nothing and openai-fast is
-        // carried by nobody: the honest answer is None.
+        // No provider in the fixture is "pollinations" and
+        // openai-fast is carried by nobody: the honest
+        // answer is None.
         assert_eq!(catalog.lookup("pollinations", "openai-fast"), None);
     }
 

@@ -59,13 +59,16 @@ public final class AddProviderSheet {
     };
 
     // Catalog name to core preset id, for rows the catalog spells
-    // differently from the preset list.
+    // differently from the preset list. Kilo and Pollinations are
+    // not separate presets any more: since 0.36.12 both free doors
+    // live inside the one built-in Harness provider, so both rows
+    // resolve to the harness preset and connect through it.
     private static final String[][] PRESET_ROWS = {
         {"Custom endpoint", "custom"},
         {"Ollama", "ollama"},
         {"LM Studio", "lmstudio"},
-        {"Kilo", "kilo"},
-        {"Pollinations", "pollinations"},
+        {"Kilo", "harness"},
+        {"Pollinations", "harness"},
     };
 
     public static void show(final Activity act) {

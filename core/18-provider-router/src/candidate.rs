@@ -69,15 +69,15 @@ mod tests {
     #[test]
     fn parses_the_shells_candidate_shape() {
         let list = parse_candidates(
-            r#"[{"key":"k1","providerId":"p1","presetId":"kilo","providerName":"Kilo (free)","modelId":"kilo-auto/free","windowTokens":256000}]"#,
+            r#"[{"key":"k1","providerId":"p1","presetId":"harness","providerName":"Harness","modelId":"kilo-auto/free","windowTokens":256000}]"#,
         )
         .expect("valid JSON parses");
         assert_eq!(list.len(), 1);
         let c = &list[0];
         assert_eq!(c.key, "k1");
         assert_eq!(c.provider_id, "p1");
-        assert_eq!(c.preset_id, "kilo");
-        assert_eq!(c.provider_name, "Kilo (free)");
+        assert_eq!(c.preset_id, "harness");
+        assert_eq!(c.provider_name, "Harness");
         assert_eq!(c.model_id, "kilo-auto/free");
         assert_eq!(c.window_tokens, 256_000);
     }

@@ -214,7 +214,12 @@ public final class Core {
     public static native String nativeProviderConfigJson();
     public static native String nativeProviderBuildRequestJson(
         String messagesJson, String model, int maxTokens);
+    public static native String nativeProviderBuildWireRequestJson(
+        String messagesJson, String model, int maxTokens,
+        String toolsJson, String wireToken);
     public static native long nativeProviderStreamNew();
+    public static native long nativeProviderStreamNewWire(
+        String wireToken);
     public static native String nativeProviderStreamFeed(long handle,
         byte[] chunk);
     public static native boolean nativeProviderStreamThought(long handle);
@@ -228,6 +233,32 @@ public final class Core {
         String body);
     public static native String nativeRedact(String text, String secret);
     public static native String nativeProviderUrlCheckJson(String baseUrl);
+    /** Harness pool (NG9, see HarnessPool in the shell): the
+     *  pooled free provider behind the harness preset. Pool
+     *  JSON, the Kilo free list filter, route lookup, model
+     *  sanitize and the Zen gate, the wire probe plan and
+     *  reply rule, wire pin names and tokens, the per-wire
+     *  Zen URL, and the OpenCode brand check. All pool logic
+     *  lives in Rust; the Java side only moves strings
+     *  across this seam. */
+    public static native String nativeHarnessFallbackPoolJson();
+    public static native String nativeHarnessPoolJson(String storedTag,
+        String storedIdsJson);
+    public static native String nativeHarnessKiloFilterJson(String body);
+    public static native String nativeHarnessRouteJson(String poolJson,
+        String modelId);
+    public static native String nativeHarnessSanitize(String poolJson,
+        String customIdsJson, String savedModel);
+    public static native String nativeHarnessZenGateJson(String poolJson,
+        String customIdsJson, String modelId);
+    public static native String nativeHarnessProbePlanJson(String modelId);
+    public static native boolean nativeHarnessProbeAccepts(int status,
+        String body);
+    public static native String nativeHarnessWireToken(String pinName);
+    public static native String nativeHarnessPinName(String wireToken);
+    public static native String nativeHarnessZenUrlJson(String wireToken);
+    public static native boolean nativeHarnessBranded(String presetId,
+        String baseUrl, String name);
     /** Provider router decision layer (see RouterSession use in
      *  the chat send path): config JSON, session begin returning
      *  a handle plus the first decision, outcome reports that
