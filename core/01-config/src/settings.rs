@@ -203,6 +203,55 @@ pub struct Settings {
     /// a probe costs almost nothing.
     /// Java: read through `Core.nativeProviderConfigJson`.
     pub provider_probe_max_tokens: u32,
+    /// Harness pool: the pooled free provider door (NG9) is on.
+    /// The named opt-out: set false and the harness preset
+    /// stops pooling free routes.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_enabled: bool,
+    /// Harness pool: base URL of the OpenCode Zen door the
+    /// wire probe walks (chat completions, Anthropic
+    /// messages, OpenAI responses).
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_zen_base_url: String,
+    /// Harness pool: base URL of the Kilo gateway door, the
+    /// route most pooled models ride.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_kilo_base_url: String,
+    /// Harness pool: base URL of the Pollinations door, the
+    /// route the openai-fast pooled model rides.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_pollinations_base_url: String,
+    /// Harness pool: the model preselected for the harness
+    /// preset and the first sanitize fallback.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_default_model: String,
+    /// Harness pool: source tag stamped on the cached Kilo
+    /// free model list. A stored list only counts as the
+    /// pool while its tag matches this value; bump the tag
+    /// to retire a stale cache.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_catalog_source_tag: String,
+    /// Harness pool: the wire probe (trying each wire shape
+    /// against the Zen door to learn which one a model
+    /// answers) is on. The named opt-out: set false.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_probe_enabled: bool,
+    /// Harness pool: HTTP connect timeout for one wire probe
+    /// request, in milliseconds.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_probe_connect_timeout_ms: u64,
+    /// Harness pool: HTTP write timeout for one wire probe
+    /// request, in milliseconds.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_probe_write_timeout_ms: u64,
+    /// Harness pool: HTTP read timeout for one wire probe
+    /// request, in milliseconds.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_probe_read_timeout_ms: u64,
+    /// Harness pool: token cap on a wire probe reply, so a
+    /// probe costs almost nothing.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_probe_max_tokens: u32,
     /// Provider router: how long a door may take to produce its
     /// first reply token before the shell writes a plain diag
     /// line that the attempt is still waiting, in milliseconds.
@@ -1601,6 +1650,17 @@ impl Default for Settings {
             provider_read_timeout_ms: 120_000,
             provider_probe_timeout_ms: 20_000,
             provider_probe_max_tokens: 16,
+            harness_enabled: true,
+            harness_zen_base_url: "https://opencode.ai/zen/v1".to_owned(),
+            harness_kilo_base_url: "https://api.kilo.ai/api/gateway".to_owned(),
+            harness_pollinations_base_url: "https://text.pollinations.ai/openai".to_owned(),
+            harness_default_model: "kilo-auto/free".to_owned(),
+            harness_catalog_source_tag: "kilo-free-v1".to_owned(),
+            harness_probe_enabled: true,
+            harness_probe_connect_timeout_ms: 30_000,
+            harness_probe_write_timeout_ms: 60_000,
+            harness_probe_read_timeout_ms: 90_000,
+            harness_probe_max_tokens: 16,
             router_first_token_notice_ms: 6000,
             router_slow_backoff_ms: 30_000,
             router_rate_limit_retries: 2,
@@ -1965,6 +2025,25 @@ mod tests {
         assert_eq!(s.provider_probe_timeout_ms, 20_000);
         assert_eq!(s.provider_probe_max_tokens, 16);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
+    }
+
+    #[test]
+    fn harness_defaults_match_ng9_spec() {
+        let s = Settings::default();
+        assert!(s.harness_enabled);
+        assert_eq!(s.harness_zen_base_url, "https://opencode.ai/zen/v1");
+        assert_eq!(s.harness_kilo_base_url, "https://api.kilo.ai/api/gateway");
+        assert_eq!(
+            s.harness_pollinations_base_url,
+            "https://text.pollinations.ai/openai"
+        );
+        assert_eq!(s.harness_default_model, "kilo-auto/free");
+        assert_eq!(s.harness_catalog_source_tag, "kilo-free-v1");
+        assert!(s.harness_probe_enabled);
+        assert_eq!(s.harness_probe_connect_timeout_ms, 30_000);
+        assert_eq!(s.harness_probe_write_timeout_ms, 60_000);
+        assert_eq!(s.harness_probe_read_timeout_ms, 90_000);
+        assert_eq!(s.harness_probe_max_tokens, 16);
     }
 
     #[test]

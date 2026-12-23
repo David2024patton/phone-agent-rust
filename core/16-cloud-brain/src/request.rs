@@ -154,12 +154,49 @@ fn build_body_inner(
 /// with no content that is not one of the tool shapes
 /// above, are rejected.
 pub fn build_body_from_json(messages_json: &str, model: &str, max_tokens: u32) -> Option<String> {
+    let messages = parse_messages_from_json(messages_json)?;
+    Some(build_body(&messages, model, max_tokens))
+}
+
+/// Parse the shell's messages JSON into chat messages, or
+/// `None` when it does not parse into that shape. The wire
+/// builders in `request_anthropic` and `request_responses`
+/// start from the same rows this parses, so every wire
+/// carries the same conversation.
+pub fn parse_messages_from_json(messages_json: &str) -> Option<Vec<ChatMessage>> {
     let rows: Vec<serde_json::Value> = serde_json::from_str(messages_json).ok()?;
     let mut messages = Vec::with_capacity(rows.len());
     for row in &rows {
         messages.push(parse_message_row(row)?);
     }
-    Some(build_body(&messages, model, max_tokens))
+    Some(messages)
+}
+
+/// The name, description, and parameter schema of one
+/// OpenAI-style tool entry, read from the nested `function`
+/// object when the entry carries one and from the entry
+/// itself otherwise. A missing name reads as "", a missing
+/// description as `None`, and a missing schema as an empty
+/// object schema; the per-wire builders decide how their
+/// shape carries each piece.
+pub(crate) fn tool_function_parts(
+    tool: &serde_json::Value,
+) -> (String, Option<String>, serde_json::Value) {
+    let function = tool.get("function").unwrap_or(tool);
+    let name = function
+        .get("name")
+        .and_then(|n| n.as_str())
+        .unwrap_or("")
+        .to_owned();
+    let description = function
+        .get("description")
+        .and_then(|d| d.as_str())
+        .map(str::to_owned);
+    let parameters = function
+        .get("parameters")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({ "type": "object" }));
+    (name, description, parameters)
 }
 
 /// Parse one messages-JSON row into a [`ChatMessage`], or
