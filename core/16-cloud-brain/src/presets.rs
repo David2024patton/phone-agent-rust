@@ -105,25 +105,14 @@ pub const PRESETS: &[Preset] = &[
         free_shelf: false,
     },
     Preset {
-        id: "kilo",
-        name: "Kilo (free)",
-        base_url: "https://api.kilo.ai/api/gateway",
+        id: "harness",
+        name: "Harness",
+        base_url: "https://opencode.ai/zen/v1",
         alt_base_url: "",
-        key_policy: KeyPolicy::None,
+        key_policy: KeyPolicy::Optional,
         default_model: "kilo-auto/free",
-        rate_line: "Free \u{b7} about 200 requests/hour per IP",
+        rate_line: "",
         default_model_window: 256_000,
-        free_shelf: true,
-    },
-    Preset {
-        id: "pollinations",
-        name: "Pollinations (free)",
-        base_url: "https://text.pollinations.ai/openai",
-        alt_base_url: "",
-        key_policy: KeyPolicy::None,
-        default_model: "openai-fast",
-        rate_line: "Free \u{b7} about 4 requests/minute per IP",
-        default_model_window: 0,
         free_shelf: true,
     },
 ];
@@ -143,18 +132,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_has_the_six_shipped_presets_in_order() {
+    fn catalog_has_the_five_shipped_presets_in_order() {
         let ids: Vec<&str> = presets().iter().map(|p| p.id).collect();
         assert_eq!(
             ids,
-            [
-                "server-door",
-                "custom",
-                "ollama",
-                "lmstudio",
-                "kilo",
-                "pollinations"
-            ]
+            ["server-door", "custom", "ollama", "lmstudio", "harness"]
         );
     }
 
@@ -169,17 +151,19 @@ mod tests {
     }
 
     #[test]
-    fn free_doors_carry_model_and_rate_line() {
-        let kilo = by_id("kilo").expect("kilo ships");
-        assert_eq!(kilo.base_url, "https://api.kilo.ai/api/gateway");
-        assert_eq!(kilo.key_policy, KeyPolicy::None);
-        assert_eq!(kilo.default_model, "kilo-auto/free");
-        assert!(kilo.rate_line.contains("200 requests/hour"));
-
-        let poll = by_id("pollinations").expect("pollinations ships");
-        assert_eq!(poll.base_url, "https://text.pollinations.ai/openai");
-        assert_eq!(poll.default_model, "openai-fast");
-        assert!(poll.rate_line.contains("4 requests/minute"));
+    fn harness_preset_is_the_pooled_free_door() {
+        // Kilo and Pollinations stopped being separate
+        // presets in 0.36.12: the harness pool (harness_pool)
+        // routes between them behind this one door.
+        let harness = by_id("harness").expect("harness ships");
+        assert_eq!(harness.name, "Harness");
+        assert_eq!(harness.base_url, "https://opencode.ai/zen/v1");
+        assert_eq!(harness.alt_base_url, "");
+        assert_eq!(harness.key_policy, KeyPolicy::Optional);
+        assert_eq!(harness.default_model, "kilo-auto/free");
+        assert_eq!(harness.rate_line, "");
+        assert_eq!(by_id("kilo"), None);
+        assert_eq!(by_id("pollinations"), None);
     }
 
     #[test]
@@ -194,13 +178,13 @@ mod tests {
     }
 
     #[test]
-    fn free_shelf_marks_only_the_two_free_doors() {
+    fn free_shelf_marks_only_harness() {
         let shelf: Vec<&str> = presets()
             .iter()
             .filter(|p| p.free_shelf)
             .map(|p| p.id)
             .collect();
-        assert_eq!(shelf, ["kilo", "pollinations"]);
+        assert_eq!(shelf, ["harness"]);
         for id in ["server-door", "custom", "ollama", "lmstudio"] {
             assert!(!by_id(id).unwrap().free_shelf, "{id}");
         }
@@ -209,17 +193,10 @@ mod tests {
     #[test]
     fn default_model_windows_only_where_published() {
         // The plan names kilo-auto/free as a 256K window.
-        assert_eq!(by_id("kilo").unwrap().default_model_window, 256_000);
-        // Pollinations publishes no window for openai-fast, and
-        // no other preset publishes one either: 0 means unknown,
+        assert_eq!(by_id("harness").unwrap().default_model_window, 256_000);
+        // No other preset publishes a window: 0 means unknown,
         // never an invented number.
-        for id in [
-            "server-door",
-            "custom",
-            "ollama",
-            "lmstudio",
-            "pollinations",
-        ] {
+        for id in ["server-door", "custom", "ollama", "lmstudio"] {
             assert_eq!(by_id(id).unwrap().default_model_window, 0, "{id}");
         }
     }

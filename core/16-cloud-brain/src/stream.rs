@@ -20,7 +20,50 @@ use std::collections::BTreeMap;
 
 use pa_inference::ThinkFilter;
 
+use crate::request::{build_body, build_body_with_tools, parse_messages_from_json};
+use crate::request_anthropic::build_body_anthropic;
+use crate::request_responses::build_body_responses;
 use crate::sse::{ChunkFact, SseParser, Usage};
+use crate::sse_anthropic::AnthropicSseParser;
+use crate::sse_responses::ResponsesSseParser;
+use crate::wire::Wire;
+
+/// The SSE parser for the wire a session speaks. Every
+/// variant emits the same [`ChunkFact`]s, so the absorb
+/// path below (think filtering, tool call assembly, usage
+/// and finish recording) is shared by all three wires.
+#[derive(Debug)]
+enum Parser {
+    Chat(SseParser),
+    Anthropic(AnthropicSseParser),
+    Responses(ResponsesSseParser),
+}
+
+impl Default for Parser {
+    /// The chat wire is the default: it is the shape every
+    /// door spoke before the other wires existed.
+    fn default() -> Self {
+        Parser::Chat(SseParser::new())
+    }
+}
+
+impl Parser {
+    fn feed(&mut self, bytes: &[u8]) -> Vec<ChunkFact> {
+        match self {
+            Parser::Chat(p) => p.feed(bytes),
+            Parser::Anthropic(p) => p.feed(bytes),
+            Parser::Responses(p) => p.feed(bytes),
+        }
+    }
+
+    fn finish(&mut self) -> Vec<ChunkFact> {
+        match self {
+            Parser::Chat(p) => p.finish(),
+            Parser::Anthropic(p) => p.finish(),
+            Parser::Responses(p) => p.finish(),
+        }
+    }
+}
 
 /// One tool call assembled from the fragments a stream
 /// carried for a single index.
@@ -40,7 +83,7 @@ pub struct ToolCall {
 /// A stateful session for one streaming reply.
 #[derive(Debug, Default)]
 pub struct StreamSession {
-    parser: SseParser,
+    parser: Parser,
     filter: ThinkFilter,
     thought: bool,
     usage: Option<Usage>,
@@ -50,9 +93,28 @@ pub struct StreamSession {
 }
 
 impl StreamSession {
-    /// A fresh session, nothing fed yet.
+    /// A fresh session, nothing fed yet. Speaks the chat
+    /// completions wire, the shape every door spoke before
+    /// the harness pool learned the other two.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A fresh session speaking the given wire: the reply
+    /// bytes are parsed by that wire's SSE parser, and
+    /// everything else (think filtering, tool call
+    /// assembly, usage, finish) behaves exactly as the
+    /// chat wire's session does.
+    pub fn with_wire(wire: Wire) -> Self {
+        let parser = match wire {
+            Wire::ChatCompletions => Parser::Chat(SseParser::new()),
+            Wire::AnthropicMessages => Parser::Anthropic(AnthropicSseParser::new()),
+            Wire::OpenAiResponses => Parser::Responses(ResponsesSseParser::new()),
+        };
+        Self {
+            parser,
+            ..Self::default()
+        }
     }
 
     /// Feed raw stream bytes; returns the answer text that
@@ -156,6 +218,47 @@ impl StreamSession {
     }
 }
 
+/// Build one request body in the shape of the given
+/// wire, from the shell's messages JSON and an OpenAI
+/// style tools JSON array string (empty when the turn
+/// offers no tools).
+///
+/// The messages are parsed once, then dispatched: the
+/// chat wire keeps the existing builder's behavior
+/// exactly (`build_body_with_tools` when tools are
+/// present, `build_body` when they are not), and the
+/// other two wires reshape the same conversation (see
+/// `request_anthropic` and `request_responses`). Returns
+/// `None` when the messages JSON does not parse, or when
+/// a non-empty tools string does not parse, so the
+/// caller can refuse in plain words instead of sending a
+/// broken request.
+pub fn build_wire_body_from_json(
+    messages_json: &str,
+    model: &str,
+    max_tokens: u32,
+    tools_json: &str,
+    wire: Wire,
+) -> Option<String> {
+    let messages = parse_messages_from_json(messages_json)?;
+    let tools: Option<serde_json::Value> = if tools_json.trim().is_empty() {
+        None
+    } else {
+        Some(serde_json::from_str(tools_json).ok()?)
+    };
+    let body = match wire {
+        Wire::ChatCompletions => match &tools {
+            Some(tools) => build_body_with_tools(&messages, model, max_tokens, Some(tools)),
+            None => build_body(&messages, model, max_tokens),
+        },
+        Wire::AnthropicMessages => {
+            build_body_anthropic(&messages, model, max_tokens, tools.as_ref())
+        }
+        Wire::OpenAiResponses => build_body_responses(&messages, model, max_tokens, tools.as_ref()),
+    };
+    Some(body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,6 +356,159 @@ mod tests {
         let out = s.feed(CHUNK) + &s.finish();
         assert_eq!(out, "Hello");
         assert!(s.tool_calls().is_empty());
+    }
+
+    const WIRE_MESSAGES_JSON: &str = concat!(
+        "[{\"role\":\"system\",\"content\":\"Be brief.\"},",
+        "{\"role\":\"user\",\"content\":\"Weather in Louisville?\"},",
+        "{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[",
+        "{\"id\":\"call_1\",\"type\":\"function\",\"function\":",
+        "{\"name\":\"lookup_weather\",\"arguments\":\"{\\\"city\\\":\\\"Louisville\\\"}\"}}]},",
+        "{\"role\":\"tool\",\"tool_call_id\":\"call_1\",\"content\":\"sunny\"}]"
+    );
+
+    const WIRE_TOOLS_JSON: &str = concat!(
+        "[{\"type\":\"function\",\"function\":{\"name\":\"lookup_weather\",",
+        "\"description\":\"Look up the weather for a city.\",",
+        "\"parameters\":{\"type\":\"object\",",
+        "\"properties\":{\"city\":{\"type\":\"string\"}}}}}]"
+    );
+
+    #[test]
+    fn wire_body_chat_shape_matches_the_existing_builder() {
+        let body = build_wire_body_from_json(
+            WIRE_MESSAGES_JSON,
+            "m",
+            256,
+            WIRE_TOOLS_JSON,
+            Wire::ChatCompletions,
+        )
+        .expect("messages parse");
+        let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
+        assert_eq!(v["stream"], true);
+        assert_eq!(v["max_tokens"], 256);
+        assert_eq!(v["messages"][0]["role"], "system");
+        assert_eq!(
+            v["messages"][2]["tool_calls"][0]["function"]["name"],
+            "lookup_weather"
+        );
+        assert_eq!(v["messages"][3]["tool_call_id"], "call_1");
+        assert_eq!(v["tools"][0]["function"]["name"], "lookup_weather");
+
+        // No tools string: exactly the plain builder's body.
+        let plain =
+            build_wire_body_from_json(WIRE_MESSAGES_JSON, "m", 256, "", Wire::ChatCompletions)
+                .expect("messages parse");
+        let messages = parse_messages_from_json(WIRE_MESSAGES_JSON).expect("messages parse");
+        assert_eq!(plain, build_body(&messages, "m", 256));
+    }
+
+    #[test]
+    fn wire_body_anthropic_shape() {
+        let body = build_wire_body_from_json(
+            WIRE_MESSAGES_JSON,
+            "m",
+            256,
+            WIRE_TOOLS_JSON,
+            Wire::AnthropicMessages,
+        )
+        .expect("messages parse");
+        let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
+        assert_eq!(v["system"], "Be brief.");
+        assert_eq!(v["max_tokens"], 256);
+        assert_eq!(v["messages"][1]["content"][0]["type"], "tool_use");
+        assert_eq!(
+            v["messages"][1]["content"][0]["input"],
+            serde_json::json!({"city": "Louisville"})
+        );
+        assert_eq!(v["messages"][2]["content"][0]["type"], "tool_result");
+        assert_eq!(v["tools"][0]["name"], "lookup_weather");
+        assert_eq!(
+            v["tools"][0]["input_schema"],
+            serde_json::json!({
+                "type": "object",
+                "properties": {"city": {"type": "string"}},
+            })
+        );
+        assert!(v["tools"][0].get("type").is_none());
+    }
+
+    #[test]
+    fn wire_body_responses_shape() {
+        let body = build_wire_body_from_json(
+            WIRE_MESSAGES_JSON,
+            "m",
+            256,
+            WIRE_TOOLS_JSON,
+            Wire::OpenAiResponses,
+        )
+        .expect("messages parse");
+        let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
+        assert_eq!(v["max_output_tokens"], 256);
+        assert_eq!(v["input"][0]["role"], "system");
+        assert_eq!(v["input"][2]["type"], "function_call");
+        assert_eq!(v["input"][2]["call_id"], "call_1");
+        assert_eq!(v["input"][3]["type"], "function_call_output");
+        assert_eq!(v["input"][3]["output"], "sunny");
+        assert_eq!(v["tools"][0]["type"], "function");
+        assert_eq!(v["tools"][0]["name"], "lookup_weather");
+        assert_eq!(
+            v["tools"][0]["parameters"],
+            serde_json::json!({
+                "type": "object",
+                "properties": {"city": {"type": "string"}},
+            })
+        );
+    }
+
+    #[test]
+    fn wire_body_rejects_bad_messages_and_bad_tools() {
+        assert!(build_wire_body_from_json("not json", "m", 8, "", Wire::ChatCompletions).is_none());
+        assert!(build_wire_body_from_json(
+            WIRE_MESSAGES_JSON,
+            "m",
+            8,
+            "not json",
+            Wire::AnthropicMessages
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn anthropic_session_assembles_text_tool_call_and_usage() {
+        let mut s = StreamSession::with_wire(Wire::AnthropicMessages);
+        let out = s.feed(crate::sse_anthropic::tests::CANNED_STREAM) + &s.finish();
+        assert_eq!(out, "Let me check. ");
+        assert_eq!(
+            s.tool_calls(),
+            vec![ToolCall {
+                id: "toolu_1".to_owned(),
+                name: "lookup_weather".to_owned(),
+                arguments: "{\"city\":\"Louisville\"}".to_owned(),
+            }]
+        );
+        assert_eq!(s.finish_reason(), Some("tool_use"));
+        assert_eq!(s.usage(), Some((11, 7, 18)));
+        assert!(s.done());
+        assert!(!s.thought());
+    }
+
+    #[test]
+    fn responses_session_assembles_text_tool_call_and_usage() {
+        let mut s = StreamSession::with_wire(Wire::OpenAiResponses);
+        let out = s.feed(crate::sse_responses::tests::CANNED_STREAM) + &s.finish();
+        assert_eq!(out, "Let me check. ");
+        assert_eq!(
+            s.tool_calls(),
+            vec![ToolCall {
+                id: "call_1".to_owned(),
+                name: "lookup_weather".to_owned(),
+                arguments: "{\"city\":\"Louisville\"}".to_owned(),
+            }]
+        );
+        assert_eq!(s.finish_reason(), Some("stop"));
+        assert_eq!(s.usage(), Some((11, 7, 18)));
+        assert!(s.done());
     }
 
     #[test]
