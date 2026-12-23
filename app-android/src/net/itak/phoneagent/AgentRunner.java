@@ -234,6 +234,12 @@ public class AgentRunner {
     volatile boolean ended = false;
     volatile String state = STATE_RUNNING;
     volatile int step = 0;
+    /** When the current step started, in wall clock millis,
+     *  written by AgentDriver at each step start beside the
+     *  record write. The run bar reads it to show how long
+     *  the run has been on its current step. 0 before the
+     *  first step. */
+    volatile long stepStartedMs = 0;
     volatile boolean stepInFlight = false;
     volatile boolean thoughtSeen = false;
 
@@ -324,7 +330,13 @@ public class AgentRunner {
             options.mode == null ? MODE_ACT : options.mode, startedMs);
         App.get(ctx).registerAgentRunner(thread.id, this);
 
+        // Read the resume flag before buildBeginJson consumes
+        // it: a resume begin links its new record back to the
+        // interrupted record it continues.
+        boolean resumeBegin = thread != null && thread.id != null
+            && thread.id.equals(resumeThreadId);
         String beginJson = buildBeginJson(code);
+        if (resumeBegin) stampResumedFrom();
         String beginOut;
         try {
             beginOut = Core.nativeAgentBegin(beginJson);
@@ -360,6 +372,8 @@ public class AgentRunner {
         loopPauseRequested = false;
         thoughtSeen = false;
         compactionAttempts = 0;
+        stepStartedMs = 0;
+        startHeartbeatLoop();
         setState(STATE_RUNNING, 0);
         armHandsForRun();
         final JSONObject first = firstAction;
@@ -370,6 +384,23 @@ public class AgentRunner {
         }, "agent-runner");
         worker.start();
         return true;
+    }
+
+    /** Links a resume run's record to the interrupted record
+     *  it continues: the thread's newest interrupted record,
+     *  other than the record just created. No interrupted
+     *  record means no link is written; the resume seam in
+     *  the core still decides whether a checkpoint exists. */
+    private void stampResumedFrom() {
+        try {
+            JSONObject prev = RunStore.latestInterruptedForThread(
+                ctx, thread.id, recordId);
+            if (prev == null) return;
+            String prevId = prev.optString("runId", "");
+            if (prevId.isEmpty()) return;
+            record.put("resumedFromRun", prevId);
+            RunStore.update(ctx, record);
+        } catch (Exception ignored) {}
     }
 
     private void failLocally(String cls, String msg) {
@@ -1584,6 +1615,71 @@ public class AgentRunner {
                 RunStore.update(ctx, record);
             } catch (Exception ignored) {}
         }
+        JSONObject checkpoint = action.optJSONObject("checkpoint");
+        if (checkpoint != null
+                && checkpoint.has("compaction_no_progress_count")) {
+            try {
+                record.put("compactionNoProgressCount",
+                    checkpoint.optLong("compaction_no_progress_count", 0));
+                RunStore.update(ctx, record);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    // ---- Heartbeat ------------------------------------------------
+
+    /** The heartbeat interval for a live run, from the core's
+     *  run heartbeat setting through nativeRunHeartbeatMs.
+     *  A 0, a negative value, or a failed read falls back to
+     *  5000 ms, and the fallback is stated in the diagnostics
+     *  when the read itself failed. */
+    private long runHeartbeatIntervalMs() {
+        try {
+            long v = Core.nativeRunHeartbeatMs();
+            if (v > 0) return v;
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: run heartbeat interval "
+                + "read failed, falling back to 5000 ms: "
+                + t.getClass().getSimpleName());
+        }
+        return 5000L;
+    }
+
+    private boolean heartbeatOn = false;
+
+    private final Runnable heartbeatTick = new Runnable() {
+        @Override public void run() {
+            if (!heartbeatOn || !active || ended) {
+                heartbeatOn = false;
+                return;
+            }
+            try {
+                if (record != null) {
+                    record.put("heartbeatMs",
+                        System.currentTimeMillis());
+                    RunStore.update(ctx, record);
+                }
+            } catch (Exception ignored) {}
+            // Refresh the run UI on the same beat, so the run
+            // bar's elapsed time on the current step stays
+            // live while a step runs quietly.
+            if (cb != null) cb.onRunState(state, step);
+            ui.postDelayed(this, runHeartbeatIntervalMs());
+        }
+    };
+
+    /** Starts the record heartbeat for this run. Called once
+     *  at run start; the loop stops itself at settle through
+     *  stopHeartbeatLoop in endSessionOnce. */
+    void startHeartbeatLoop() {
+        if (heartbeatOn) return;
+        heartbeatOn = true;
+        ui.postDelayed(heartbeatTick, runHeartbeatIntervalMs());
+    }
+
+    void stopHeartbeatLoop() {
+        heartbeatOn = false;
+        ui.removeCallbacks(heartbeatTick);
     }
 
     void setState(final String s, final int st) {
@@ -1653,6 +1749,7 @@ public class AgentRunner {
         if (ended) return;
         ended = true;
         active = false;
+        stopHeartbeatLoop();
         // Carried D run-level seam: every settle path (finished,
         // failed, stopped) flows through here exactly once, so
         // IDLE is set here and nowhere else in the run layer.
