@@ -66,47 +66,52 @@ Counts, counted from the rows in this file:
   Beside their 107, 0.17.0 registers 34 forge read tools of
   our own (Part 3's forge section: GitLab, Forgejo, Bitbucket,
   Azure DevOps, SourceHut), all PRESENT, so the agent registry
-  now carries 35 PRESENT named tools in total.
+  now carries 42 PRESENT named tools in total.
+  (Count correction, 0.36.7: this chain once counted the
+  github_file row as 1 tool instead of its 8 registered names,
+  so every running total from here on read 7 low. The totals
+  above and below are corrected; with the five workspace
+  tools of 0.36.0 the exposed total is 83.)
   0.18.0 adds the 12 chat tools of our own (Part 3's chat
   tools section: calculate, datetime, read_url, render_html,
   web_search, draft_email, draft_sms, get_time, set_alarm,
   set_reminder, open_app, get_location), all PRESENT, so the
-  registry now carries 47 PRESENT named tools in total.
+  registry now carries 54 PRESENT named tools in total.
   0.19.0 adds the four GitHub write tools of our own
   (github_prepare_pull_request, github_push_prepared,
   github_open_pull_request, github_comment_issue), all
   PRESENT behind the Phase 7 fence and the
   github_write_tools_enabled switch, so the registry now
-  carries 51 PRESENT named tools in total, and their
+  carries 58 PRESENT named tools in total, and their
   github_create_pull_request counts PRESENT through our
   prepare, push, and open tools doing its job in two
   approved stages.
   0.21.0 adds the three perception tools of our own
   (Part 3's perception section: current_app,
   screen_summary, screen_capture), all PRESENT, so the
-  registry now carries 54 PRESENT named tools in total.
+  registry now carries 61 PRESENT named tools in total.
   0.22.0 adds the seven action tools of our own
   (Part 3's action section: tap, long_press, scroll,
   swipe, type_text, launch_app, system_button), all
   PRESENT behind the Phase 7 fence, so the registry now
-  carries 61 PRESENT named tools in total.
+  carries 68 PRESENT named tools in total.
   0.23.0 adds the seven memory tools of our own
   (Part 3's memory section: remember, forget, memory_list,
   scratchpad_write, scratchpad_read, todo_set, todo_list),
   all PRESENT behind the Phase 7 fence, so the registry now
-  carries 68 PRESENT named tools in total, and their five
+  carries 75 PRESENT named tools in total, and their five
   memory names plus todo_write count PRESENT through our
   tools doing their jobs (recall as begin-time loading,
   not a tool).
   0.24.0 adds the three skills tools (Part 3's skills
   section: skills_list, skill_view, skill_manage) under
   their own names, all PRESENT behind the Phase 7 fence,
-  so the registry now carries 71 PRESENT named tools in
+  so the registry now carries 78 PRESENT named tools in
   total, and their three skills names count PRESENT
   through them.
   0.25.0 adds no agent tools (voice is a composer and
   settings surface, not a tool family), so the registry
-  still carries 71 PRESENT named tools in total.
+  still carries 78 PRESENT named tools in total.
 
 Update, 0.11.0 (2026-12-20): Phase 1 landed. The rows it moved
 were updated in place and the counts above recount them: the
