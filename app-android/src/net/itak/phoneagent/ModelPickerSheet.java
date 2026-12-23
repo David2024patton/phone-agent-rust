@@ -27,19 +27,20 @@ import java.util.Set;
  * The model picker bottom sheet: a pinned header, one scroll area
  * holding the search field, the switch-provider row, the All
  * models / Recent / Favourites tabs, the count line, and the model
- * rows, then a pinned options row and footer naming the current
- * model. The footer also carries the Thinking switch (since
- * 0.36.4 the picker owns the thinking control): it reads and
- * writes the thinking value for the scope the sheet is setting,
+ * rows, then a pinned options row. The current model's card
+ * carries the Thinking switch (since 0.36.4 the picker owns the
+ * thinking control; since 0.36.13 the switch lives on the
+ * current model's card, at David's call): it reads and writes
+ * the thinking value for the scope the sheet is setting,
  * through UiSettings. One rebuild() re-renders the tabs, the
  * count line, and the rows whenever the tab, the search text, a
  * favourite, the thinking-only filter, or the show-all state
  * changes, so they never drift apart.
  *
  * The entry point matters, as in the reference captures: opened
- * from chat, the header carries the scope chip and the footer
- * names the scope it is setting; opened from Providers, there
- * is no chip and the footer reads "For this selection".
+ * from chat, the header carries the scope chip and the Thinking
+ * row's state line names the scope it is setting; opened from
+ * Providers, there is no chip.
  *
  * Scope is real when the chat entry hands over an open thread:
  * the chip toggles between "All chats" and "This chat", starting
@@ -101,11 +102,8 @@ public final class ModelPickerSheet {
     private static final int STAR_BOX = 40;
     private static final int CHIP_GLYPH = 14;
     private static final int CHIP_GAP = 12;
-    private static final int INFO_RING = 26;
-    private static final int INFO_BOX = 44;
     private static final int OPTIONS_BOX = 44;
     private static final int OPTIONS_GLYPH = 22;
-    private static final int FOOTER_BTN_H = 52;
     private static final int ROW_GAP = 4;
     private static final int DIVIDER_H = 1;
     /** Rows shown before "Show all" expands the list. */
@@ -118,7 +116,7 @@ public final class ModelPickerSheet {
         String currentFile;
         /** The current entry itself, when the caller has it: the
          *  only way a remote current model (empty file name) can
-         *  be recognised for the check mark and the footer. */
+         *  be recognised for the check mark. */
         ModelEntry currentEntry;
         Callback cb;
         Dialog dialog;
@@ -134,8 +132,8 @@ public final class ModelPickerSheet {
         boolean hasOverride;
         /** The entry the global selection names, and the entry
          *  the thread override names (null when it is gone):
-         *  the footer and the current check follow whichever
-         *  the current scope sets. */
+         *  the current check follows whichever the current
+         *  scope sets. */
         ModelEntry globalEntry;
         ModelEntry overrideEntry;
         TextView scopeLabel;
@@ -145,10 +143,6 @@ public final class ModelPickerSheet {
          *  from the stored value, so the flip listener does not
          *  write the same value back. */
         boolean thinkingSync;
-        TextView footerScope;
-        TextView footerName;
-        TextView footerSub;
-        TextView footerBtnText;
         LinearLayout tabsBox;
         LinearLayout listBox;
         TextView countView;
@@ -169,7 +163,7 @@ public final class ModelPickerSheet {
         Set<String> remoteDone = new HashSet<String>();
     }
 
-    /** Chat entry point: scope chip shown, footer "For all chats". */
+    /** Chat entry point: scope chip shown. */
     public static void show(Activity act, List<ModelEntry> models,
                             String currentFile, Callback cb) {
         show(act, models, currentFile, cb, false);
@@ -200,8 +194,7 @@ public final class ModelPickerSheet {
 
     /**
      * Full entry point. fromProviders is the Providers entry: no
-     * scope chip, the provider row names all providers, and the
-     * footer reads "For this selection".
+     * scope chip, and the provider row names all providers.
      */
     public static void show(Activity act, List<ModelEntry> models,
                             String currentFile, Callback cb,
@@ -245,7 +238,7 @@ public final class ModelPickerSheet {
             if (st.thisChat && st.overrideEntry != null) {
                 // The sheet opens on the override: it is the
                 // current model for this scope, so the check
-                // mark and the footer name it.
+                // mark names it.
                 st.currentEntry = st.overrideEntry;
                 st.currentFile = st.overrideEntry.isRemote()
                     ? "" : st.overrideEntry.fileName;
@@ -264,8 +257,8 @@ public final class ModelPickerSheet {
         root.addView(headerRow(st));
 
         // One scroll area for search, provider row, tabs, count
-        // line, and rows, as in the reference: only the header,
-        // the options row, and the footer stay pinned.
+        // line, and rows, as in the reference: only the header
+        // and the options row stay pinned.
         LinearLayout scrollCol = new LinearLayout(act);
         scrollCol.setOrientation(LinearLayout.VERTICAL);
         scrollCol.addView(searchRow(st), gapTop(act));
@@ -285,7 +278,6 @@ public final class ModelPickerSheet {
         root.addView(scroll, scrollLp);
 
         root.addView(optionsRow(st), gapTop(act));
-        root.addView(footer(st), gapTop(act));
 
         st.dialog = SheetUi.bottomSheet(act, root);
         // The catalog cache refreshes in the background when it
@@ -690,9 +682,11 @@ public final class ModelPickerSheet {
 
     /**
      * Settles a scope change: the chip label, the display
-     * current (the check mark and the footer follow the scope
-     * being set), the footer wording, and the rows all re-render
-     * from the new scope.
+     * current (the check mark follows the scope being set),
+     * and the rows all re-render from the new scope. The
+     * rebuilt current card's Thinking row reads the new
+     * scope's value at build; the refresh here covers the
+     * switch still on screen until the rebuild lands.
      */
     private static void applyScope(State st) {
         if (st.scopeLabel != null) {
@@ -708,18 +702,8 @@ public final class ModelPickerSheet {
             st.currentEntry = display;
             st.currentFile = display.isRemote() ? "" : display.fileName;
         }
-        refreshFooter(st);
+        refreshThinkingRow(st);
         rebuild(st);
-    }
-
-    /** The footer scope line: the scope being set and the model
-     *  that scope currently names. The Providers entry keeps its
-     *  plain line, exactly as before. */
-    private static String footerScopeText(State st, ModelEntry current) {
-        if (st.fromProviders) return "For this selection";
-        String scope = st.thisChat ? "For this chat" : "For all chats";
-        return scope + ": "
-            + (current == null ? "No model" : current.title);
     }
 
     /** The thinking value the sheet's current scope sets: the
@@ -776,11 +760,11 @@ public final class ModelPickerSheet {
     }
 
     /**
-     * The footer's Thinking row: brain icon, the label and its
-     * state line, and the switch. Flipping the switch (or
-     * tapping the row) writes the value at the current scope
-     * at once; the menu of one control replaces the old header
-     * pill and QuickMenu row.
+     * The current model card's Thinking row: brain icon, the
+     * label and its state line, and the switch. Flipping the
+     * switch (or tapping the row) writes the value at the
+     * current scope at once; the menu of one control replaces
+     * the old header pill and QuickMenu row.
      */
     private static View thinkingRow(final State st) {
         final Activity act = st.act;
@@ -826,29 +810,6 @@ public final class ModelPickerSheet {
         return row;
     }
 
-    /** Rewrites the footer texts from the current scope. The
-     *  footer views are built once, so a scope toggle updates
-     *  them through the stored references. */
-    private static void refreshFooter(State st) {
-        refreshThinkingRow(st);
-        if (st.footerScope == null) return;
-        ModelEntry current = st.currentEntry != null
-            ? st.currentEntry : currentEntry(st);
-        st.footerScope.setText(footerScopeText(st, current));
-        if (st.footerName != null) {
-            st.footerName.setText(current == null
-                ? "No model" : current.title);
-        }
-        if (st.footerSub != null) {
-            st.footerSub.setText(current == null
-                ? ModelCatalog.PROVIDER_NAME : current.providerName);
-        }
-        if (st.footerBtnText != null) {
-            st.footerBtnText.setText(current == null
-                ? "No model selected" : "Current model");
-        }
-    }
-
     /**
      * Writes a This chat pick as the thread override, in the
      * (providerId, modelId) form ModelScope defines, and keeps
@@ -885,138 +846,6 @@ public final class ModelPickerSheet {
             + st.thread.id);
         if (st.dialog != null) st.dialog.dismiss();
         if (st.cb != null) st.cb.onUseGlobalModel();
-    }
-
-    // Footer: divider, the entry-dependent scope label, the
-    // current model name with its provider name and the details
-    // info button, and the disabled state-display button.
-    private static View footer(final State st) {
-        final Activity act = st.act;
-        LinearLayout col = new LinearLayout(act);
-        col.setOrientation(LinearLayout.VERTICAL);
-
-        View divider = new View(act);
-        divider.setBackgroundColor(UiTheme.COLOR_EDGE);
-        divider.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            UiTheme.dp(act, DIVIDER_H)));
-        col.addView(divider);
-
-        col.addView(thinkingRow(st));
-
-        final ModelEntry current = st.currentEntry != null
-            ? st.currentEntry : currentEntry(st);
-        st.footerScope = UiTheme.text(act, UiTheme.TEXT_CHIP,
-            UiTheme.COLOR_MUTED, false);
-        st.footerScope.setText(footerScopeText(st, current));
-        col.addView(st.footerScope, gapTop(act));
-
-        LinearLayout nameRow = new LinearLayout(act);
-        nameRow.setOrientation(LinearLayout.HORIZONTAL);
-        nameRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout nameCol = new LinearLayout(act);
-        nameCol.setOrientation(LinearLayout.VERTICAL);
-        st.footerName = UiTheme.text(act, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_TEXT, true);
-        st.footerName.setText(current == null ? "No model" : current.title);
-        nameCol.addView(st.footerName);
-        st.footerSub = UiTheme.text(act, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
-        st.footerSub.setText(current == null
-            ? ModelCatalog.PROVIDER_NAME : current.providerName);
-        nameCol.addView(st.footerSub);
-        nameRow.addView(nameCol, new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        nameRow.addView(infoButton(st, current));
-        col.addView(nameRow);
-
-        // State display only, as in the reference: the button is
-        // disabled, in disabled styling, and does not act.
-        LinearLayout btn = new LinearLayout(act);
-        btn.setOrientation(LinearLayout.HORIZONTAL);
-        btn.setGravity(Gravity.CENTER);
-        btn.setEnabled(false);
-        btn.setBackground(UiTheme.rounded(act, UiTheme.COLOR_FOOTER_BTN_BG,
-            UiTheme.RADIUS_CARD));
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            UiTheme.dp(act, FOOTER_BTN_H));
-        btnLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-        btn.setLayoutParams(btnLp);
-        st.footerBtnText = UiTheme.text(act, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_MUTED, false);
-        st.footerBtnText.setText(current == null
-            ? "No model selected" : "Current model");
-        btn.addView(st.footerBtnText);
-        if (current != null) {
-            LinearLayout.LayoutParams chkLp =
-                new LinearLayout.LayoutParams(
-                    UiTheme.dp(act, CHECK_GLYPH),
-                    UiTheme.dp(act, CHECK_GLYPH));
-            chkLp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
-            btn.addView(UiTheme.iconView(act, R.drawable.ic_check,
-                CHECK_GLYPH, UiTheme.COLOR_MUTED), chkLp);
-        }
-        col.addView(btn);
-        return col;
-    }
-
-    // The circled-i details button at the footer's right: drawn
-    // as a ring with an "i" glyph. It reports the selected model's
-    // real facts (provider, context, size, download state).
-    private static View infoButton(final State st,
-                                   final ModelEntry current) {
-        final Activity act = st.act;
-        LinearLayout box = new LinearLayout(act);
-        box.setGravity(Gravity.CENTER);
-        int boxSize = UiTheme.dp(act, INFO_BOX);
-        box.setLayoutParams(
-            new LinearLayout.LayoutParams(boxSize, boxSize));
-        box.setContentDescription("Selected model details");
-        LinearLayout ring = new LinearLayout(act);
-        ring.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(TRANSPARENT);
-        circle.setStroke(UiTheme.dp(act, 1), UiTheme.COLOR_MUTED);
-        ring.setBackground(circle);
-        int ringSize = UiTheme.dp(act, INFO_RING);
-        ring.setLayoutParams(
-            new LinearLayout.LayoutParams(ringSize, ringSize));
-        TextView glyph = UiTheme.text(act, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_MUTED, true);
-        glyph.setText("i");
-        glyph.setGravity(Gravity.CENTER);
-        ring.addView(glyph);
-        box.addView(ring);
-        box.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                // Read the scope's current at tap time, so the
-                // details follow a scope toggle made after the
-                // footer was built.
-                final ModelEntry current = st.currentEntry != null
-                    ? st.currentEntry : currentEntry(st);
-                if (current == null) {
-                    Core.nativeDiag("picker details: no model selected");
-                    Toast.makeText(act, "No model selected yet.",
-                        Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                String details = current.title + " - "
-                    + current.providerName + " - "
-                    + current.contextLabel() + " - "
-                    + current.sizeText + " - "
-                    + (current.isRemote()
-                        ? "Remote model"
-                        : (downloaded(act, current)
-                            ? "On this phone" : "Not downloaded"));
-                Core.nativeDiag("picker details: " + details);
-                Toast.makeText(act, details,
-                    Toast.LENGTH_LONG).show();
-            }
-        });
-        return box;
     }
 
     /**
@@ -1535,8 +1364,7 @@ public final class ModelPickerSheet {
         row.setLayoutParams(rowLp);
 
         LinearLayout card = new LinearLayout(act);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setOrientation(LinearLayout.VERTICAL);
         int hp = UiTheme.dp(act, UiTheme.PAD_CARD);
         int vp = UiTheme.dp(act, UiTheme.ROW_PAD_V);
         card.setPadding(hp, vp, hp, vp);
@@ -1551,7 +1379,18 @@ public final class ModelPickerSheet {
         }
         card.setLayoutParams(new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        card.addView(providerTile(act, e, isCurrent));
+
+        // The card's head row: provider tile, text column, and
+        // check badge, exactly the row the card has always
+        // shown. The card itself is vertical so the current
+        // model's card can carry the Thinking row under it.
+        LinearLayout head = new LinearLayout(act);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT));
+        head.addView(providerTile(act, e, isCurrent));
 
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -1611,9 +1450,30 @@ public final class ModelPickerSheet {
             }
             col.addView(pair);
         }
-        card.addView(col);
+        head.addView(col);
 
-        if (isCurrent) card.addView(checkBadge(act));
+        if (isCurrent) head.addView(checkBadge(act));
+        card.addView(head);
+
+        if (isCurrent) {
+            // The Thinking switch lives on the current model's
+            // card (David's call, 0.36.13): a divider, then the
+            // thinking row, inside the card's background. The
+            // row and its switch take their own taps, so
+            // flipping the switch never fires the card's pick
+            // listener; the proof drive checks this on the
+            // emulator.
+            View divider = new View(act);
+            divider.setBackgroundColor(UiTheme.COLOR_EDGE);
+            LinearLayout.LayoutParams dlp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    UiTheme.dp(act, DIVIDER_H));
+            dlp.topMargin = UiTheme.dp(act, UiTheme.ROW_PAD_V);
+            divider.setLayoutParams(dlp);
+            card.addView(divider);
+            card.addView(thinkingRow(st));
+        }
         row.addView(card);
 
         LinearLayout starBox = new LinearLayout(act);

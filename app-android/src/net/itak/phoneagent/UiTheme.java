@@ -45,11 +45,11 @@ public final class UiTheme {
     // Sheet family colors, pixel-sampled from the reference dark
     // captures (drift 07 entries C2, C9, C23, B3): the near-black
     // sheet ground, the muted slate used for a selected tab and
-    // the current model card, the disabled footer button fill,
-    // and the pale red of the Full auto bolt.
+    // the current model card, and the pale red of the Full auto
+    // bolt. (The disabled footer button fill went with the
+    // picker's footer in 0.36.13; nothing else used it.)
     public static final int COLOR_SHEET_BG = 0xFF121316;
     public static final int COLOR_SELECT_SLATE = 0xFF3F4759;
-    public static final int COLOR_FOOTER_BTN_BG = 0xFF27282B;
     public static final int COLOR_PALE_RED = 0xFFF2B8B5;
     // Context breakdown dots (drift 01 entry 10), in row order:
     // Messages, Tool definitions, System Prompt, Meta Context,

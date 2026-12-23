@@ -51,7 +51,12 @@ public final class HomeSurface {
         boolean hasModel();
     }
 
-    private static final int TOP_BAR_H = 48;
+    // The compact top bar (0.36.13, David's call: smaller):
+    // 40 dp tall with 36 dp buttons, scoped to this bar only.
+    // The shared UiTheme.ICON_BTN stays 44 for the composer
+    // and every other button in the app.
+    private static final int TOP_BAR_H = 40;
+    private static final int TOP_BAR_BTN = 36;
     // Mirror of the hero_emblem_size_dp config default,
     // used only when the config cannot be read.
     private static final int FALLBACK_BADGE_DP = 192;
@@ -358,10 +363,16 @@ public final class HomeSurface {
 
     private static View iconButton(Activity act, int resId, int tint,
                                    View.OnClickListener click) {
+        return iconButton(act, resId, tint, click, UiTheme.ICON_BTN);
+    }
+
+    private static View iconButton(Activity act, int resId, int tint,
+                                   View.OnClickListener click,
+                                   int sizeDp) {
         LinearLayout box = new LinearLayout(act);
         box.setGravity(Gravity.CENTER);
         box.setBackground(UiTheme.pill(act, UiTheme.COLOR_SURFACE));
-        int s = UiTheme.dp(act, UiTheme.ICON_BTN);
+        int s = UiTheme.dp(act, sizeDp);
         box.setLayoutParams(new LinearLayout.LayoutParams(s, s));
         box.addView(UiTheme.iconView(act, resId, UiTheme.ICON_GLYPH, tint));
         if (click != null) box.setOnClickListener(click);
@@ -370,7 +381,8 @@ public final class HomeSurface {
 
     private static View headerButton(Activity act, int resId,
                                      View.OnClickListener click) {
-        View b = iconButton(act, resId, UiTheme.COLOR_TEXT, click);
+        View b = iconButton(act, resId, UiTheme.COLOR_TEXT, click,
+            TOP_BAR_BTN);
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
         lp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
         b.setLayoutParams(lp);
@@ -384,7 +396,7 @@ public final class HomeSurface {
         bar.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, UiTheme.dp(act, TOP_BAR_H)));
         bar.addView(iconButton(act, R.drawable.ic_menu, UiTheme.COLOR_TEXT,
-            v -> host.onOpenDrawer()));
+            v -> host.onOpenDrawer(), TOP_BAR_BTN));
 
         // Model chip: the current model's short name plus a
         // chevron, one tap target for the model picker.
@@ -392,8 +404,8 @@ public final class HomeSurface {
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setGravity(Gravity.CENTER_VERTICAL);
         chip.setBackground(UiTheme.pill(act, UiTheme.COLOR_SURFACE));
-        int ch = UiTheme.dp(act, 12);
-        int cv = UiTheme.dp(act, 8);
+        int ch = UiTheme.dp(act, 10);
+        int cv = UiTheme.dp(act, 5);
         chip.setPadding(ch, cv, ch, cv);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);

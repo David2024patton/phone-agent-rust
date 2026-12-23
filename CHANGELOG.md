@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.13 (build 57) - 2026-12-23
+- The Thinking switch now sits on the current
+  model's card in the model picker, under a
+  divider, instead of in a section of its own at
+  the foot of the sheet. It works exactly as
+  before: the same This chat and All chats scopes,
+  the same state line, and the same note when the
+  on-device engine manages its own thinking. Other
+  models' cards do not carry a switch.
+- The picker's bottom section is gone: the "For
+  all chats" summary line, the current model's
+  name and provider row with its details button,
+  and the "Current model" button row are removed,
+  and nothing replaces them. The sheet now ends
+  with the options row.
+- The top bars are smaller. The home top bar and
+  the chat header are 40 dp tall with 36 dp
+  buttons, and the model name sits in the same
+  compact pill on both screens. Buttons elsewhere,
+  the composer's included, keep their size.
+
 ## 0.36.12 (build 56) - 2026-12-23
 - One free provider, named Harness. The separate
   Kilo and Pollinations entries are gone. Harness
