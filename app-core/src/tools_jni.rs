@@ -182,9 +182,14 @@ impl Net for UreqNet {
     fn fetch(&self, url: &str, timeout_ms: u64) -> Result<FetchReply, String> {
         let mut builder = ureq::AgentBuilder::new().redirects(0);
         if timeout_ms > 0 {
+            // Connect, read, and write bounds only. No
+            // global timeout: a fetch that keeps making
+            // progress is never killed by a clock
+            // (David's ruling, 2026-12-22). The read
+            // value bounds one stalled read, not the
+            // whole fetch.
             let timeout = Duration::from_millis(timeout_ms);
             builder = builder
-                .timeout(timeout)
                 .timeout_connect(timeout)
                 .timeout_read(timeout)
                 .timeout_write(timeout);
@@ -521,7 +526,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeToolSettingsJson<'loc
         "tools": tools,
         "read_url_allowed_hosts": settings.read_url_allowed_hosts.join(","),
         "web_search_endpoint": settings.web_search_endpoint,
-        "tool_host_timeout_ms": settings.tool_host_timeout_ms,
+        "tool_host_notice_ms": settings.tool_host_notice_ms,
         "local_tools_grammar_enabled": settings.local_tools_grammar_enabled,
     })
     .to_string();
