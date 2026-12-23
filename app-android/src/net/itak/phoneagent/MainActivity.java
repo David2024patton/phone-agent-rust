@@ -617,6 +617,17 @@ public class MainActivity extends Activity {
         if (AgentRunner.STATE_PAUSED.equals(state)) return "Paused";
         if (AgentRunner.STATE_PAUSING.equals(state)) return "Pausing...";
         if (AgentRunner.STATE_STOPPING.equals(state)) return "Stopping...";
+        // A step in flight shows how long it has been running,
+        // from the step start the runner holds, refreshed on
+        // the runner's heartbeat beat.
+        long stepStarted = agentRunner != null
+            ? agentRunner.stepStartedMs : 0;
+        if (stepStarted > 0) {
+            long secs = Math.max(0,
+                (System.currentTimeMillis() - stepStarted) / 1000);
+            return "Working, step " + Math.max(1, step)
+                + ", for " + secs + "s";
+        }
         return "Working, step " + Math.max(1, step);
     }
 
@@ -956,6 +967,7 @@ public class MainActivity extends Activity {
             if (agentRunner != null && agentRunner.isActive()) {
                 refreshRunControls(0);
             }
+            renderInterruptedRecordIfAny(thread);
         }
         maybeOfferCheckpointResume(thread);
 
@@ -989,6 +1001,34 @@ public class MainActivity extends Activity {
         }
 
         dlBtn.setOnClickListener(v -> startDownload());
+    }
+
+    /** Run survival: when a reopened thread's latest record
+     *  was swept to interrupted, render that record into the
+     *  chat the way finishRunUi renders a settled one: the
+     *  plan steps and tool rows it holds, the Work summary
+     *  shapes, and the interrupted card naming the last step.
+     *  A live runner for the thread means the record is not
+     *  the latest word, so nothing is rendered then. The
+     *  checkpoint resume dialog stays the resume offer; this
+     *  only shows what happened. */
+    private void renderInterruptedRecordIfAny(
+            ChatStore.ThreadData thread) {
+        if (thread == null || thread.id == null) return;
+        if (agentRunner != null && agentRunner.isActive()) return;
+        JSONObject rec = RunStore.forThread(this, thread.id);
+        if (rec == null) return;
+        if (!RunStore.STATE_INTERRUPTED.equals(
+                rec.optString("state", ""))) return;
+        View thoughts = RunRender.thoughtsRow(this, rec);
+        if (thoughts != null) chatLog.addRunView(thoughts);
+        JSONArray plan = rec.optJSONArray("plan");
+        if (plan != null && plan.length() > 0) {
+            chatLog.addRunView(RunRender.planSteps(this, plan));
+        }
+        chatLog.addRunView(RunRender.toolRows(this, rec));
+        chatLog.addRunView(RunRender.runCards(this, rec));
+        chatLog.addRunView(RunRender.interruptedCard(this, rec));
     }
 
     /** Phase 9: when the opened thread holds a live run

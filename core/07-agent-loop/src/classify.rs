@@ -18,6 +18,10 @@ pub enum FailureClass {
     ToolError,
     /// The conversation no longer fits the window.
     WindowOverflow,
+    /// Compactions kept landing with no progress between
+    /// them (the run survival livelock guard): the run was
+    /// folding and re-reading instead of moving.
+    CompactionNoProgress,
 }
 
 impl FailureClass {
@@ -30,6 +34,7 @@ impl FailureClass {
             FailureClass::BadOutput => "bad_output",
             FailureClass::ToolError => "tool_error",
             FailureClass::WindowOverflow => "window_overflow",
+            FailureClass::CompactionNoProgress => "compaction_no_progress",
         }
     }
 }

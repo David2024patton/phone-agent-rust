@@ -22,10 +22,6 @@ use crate::base64::encode_base64;
 /// byte for byte. It never appears in WAV audio in practice;
 /// the door parses on it the same either way.
 const BOUNDARY: &str = "----pa-voice-in-boundary-7d1a9c";
-/// Timeout for one door request, in seconds. Transcription
-/// of a capped recording is a few seconds of work on the
-/// door; 30 is a sane ceiling, not a hang.
-const DOOR_TIMEOUT_SECS: u64 = 30;
 
 /// One transcript back from the door.
 #[derive(Debug, Clone, PartialEq)]
@@ -80,13 +76,26 @@ pub struct Transcriber {
 impl Transcriber {
     /// A client for the door at `base_url` (a trailing
     /// slash is dropped, so settings values read the same
-    /// either way).
-    pub fn new(base_url: &str) -> Self {
+    /// either way). The two bounds come from the named
+    /// settings `transcription_connect_timeout_ms` and
+    /// `transcription_read_timeout_ms` in 01-config,
+    /// handed in by the shell. They bound connecting to
+    /// the door and one stalled read. There is no global
+    /// timeout: a transcription that keeps making
+    /// progress is never killed by a clock (David's
+    /// ruling, 2026-12-22). A zero value leaves that
+    /// bound unset, matching ureq's own default.
+    pub fn new(base_url: &str, connect_timeout_ms: u64, read_timeout_ms: u64) -> Self {
+        let mut builder = ureq::AgentBuilder::new();
+        if connect_timeout_ms > 0 {
+            builder = builder.timeout_connect(Duration::from_millis(connect_timeout_ms));
+        }
+        if read_timeout_ms > 0 {
+            builder = builder.timeout_read(Duration::from_millis(read_timeout_ms));
+        }
         Self {
             base_url: base_url.trim_end_matches('/').to_owned(),
-            agent: ureq::AgentBuilder::new()
-                .timeout(Duration::from_secs(DOOR_TIMEOUT_SECS))
-                .build(),
+            agent: builder.build(),
         }
     }
 
@@ -279,7 +288,7 @@ mod tests {
 
     #[test]
     fn base_url_trailing_slash_is_dropped() {
-        let t = Transcriber::new("http://100.69.46.95:19417/");
+        let t = Transcriber::new("http://100.69.46.95:19417/", 30_000, 30_000);
         assert_eq!(t.base_url, "http://100.69.46.95:19417");
     }
 }

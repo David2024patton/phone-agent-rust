@@ -43,10 +43,13 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class ToolHost {
 
-    /** Fallback wait for the main-thread work when the core's
-     *  tool settings cannot be read. The live value comes from
-     *  nativeToolSettingsJson's tool_host_timeout_ms. */
-    static final long DEFAULT_TIMEOUT_MS = 10000L;
+    /** Fallback notice threshold for the main-thread work
+     *  when the core's tool settings cannot be read. The live
+     *  value comes from nativeToolSettingsJson's
+     *  tool_host_notice_ms. Notice only: past this wait the
+     *  host writes a diag line and keeps waiting for the
+     *  work to finish. */
+    static final long DEFAULT_NOTICE_MS = 10000L;
 
     private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -58,8 +61,11 @@ public class ToolHost {
     /**
      * The one entry the core calls (registered through
      * Core.nativeRegisterToolHost). Runs the tool on the main
-     * thread, waiting at most the configured tool host timeout,
-     * and returns the result JSON string.
+     * thread and waits for it to finish, however long it
+     * takes: no clock gives up on the work (David's ruling,
+     * 2026-12-22). Passing the configured notice threshold
+     * only writes a diag line that the tool is still
+     * running. Returns the result JSON string.
      */
     public String executeTool(final String name, final String argsJson) {
         try {
@@ -81,10 +87,25 @@ public class ToolHost {
                     }
                 }
             });
-            boolean done = latch.await(timeoutMs(), TimeUnit.MILLISECONDS);
+            long noticeMs = noticeMs();
+            boolean done;
+            if (noticeMs > 0) {
+                done = latch.await(noticeMs, TimeUnit.MILLISECONDS);
+            } else {
+                latch.await();
+                done = true;
+            }
+            if (!done) {
+                try {
+                    Core.nativeDiag("tool host: " + name
+                        + " is still running after " + noticeMs
+                        + " ms; waiting for it to finish");
+                } catch (Throwable ignored) {}
+                latch.await();
+            }
             String out = result.get();
-            if (!done || out == null) {
-                return fail("The tool did not finish in time.");
+            if (out == null) {
+                return fail("The tool could not run.");
             }
             return out;
         } catch (Throwable t) {
@@ -93,21 +114,22 @@ public class ToolHost {
         }
     }
 
-    /** The tool host timeout from the core's tool settings,
-     *  defaulting to DEFAULT_TIMEOUT_MS when unreadable.
-     *  Contract (Phase 6, core lane): nativeToolSettingsJson is
-     *  declared on Core and its JSON carries
-     *  "tool_host_timeout_ms". */
-    private long timeoutMs() {
+    /** The tool host notice threshold from the core's tool
+     *  settings, defaulting to DEFAULT_NOTICE_MS when
+     *  unreadable. Contract (Phase 6, core lane):
+     *  nativeToolSettingsJson is declared on Core and its
+     *  JSON carries "tool_host_notice_ms". The old name
+     *  "tool_host_timeout_ms" is not read any more. */
+    private long noticeMs() {
         try {
             String json = Core.nativeToolSettingsJson();
             if (json != null && !json.isEmpty()) {
                 long v = new JSONObject(json)
-                    .optLong("tool_host_timeout_ms", DEFAULT_TIMEOUT_MS);
+                    .optLong("tool_host_notice_ms", DEFAULT_NOTICE_MS);
                 if (v > 0) return v;
             }
         } catch (Throwable ignored) {}
-        return DEFAULT_TIMEOUT_MS;
+        return DEFAULT_NOTICE_MS;
     }
 
     private static JSONObject parseArgs(String argsJson) {

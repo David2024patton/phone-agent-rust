@@ -178,6 +178,23 @@ pub struct AgentSession {
     compaction_attempt: u32,
     compaction_pending: Option<NextAction>,
     compaction_note: Option<String>,
+    /// Compactions in a row that landed with no progress
+    /// between them (run survival: the livelock guard).
+    /// Unlike `compaction_attempt`, this count survives a
+    /// landed compaction; it resets only when progress
+    /// lands, and it rides the checkpoint so a resume
+    /// continues the count instead of restarting it.
+    compaction_no_progress_count: u32,
+    /// The tool-event index the last landed compaction's
+    /// progress evaluation scanned up to: events at or
+    /// after this mark are the span the next landed
+    /// compaction judges.
+    progress_eval_mark: usize,
+    /// Fingerprints (name, arguments, result) of every
+    /// executed tool event seen in this run, kept across
+    /// compactions: a new executed event whose fingerprint
+    /// is already here is a re-read, not progress.
+    seen_tool_fingerprints: std::collections::HashSet<String>,
     trail: Vec<String>,
     pulses: Vec<String>,
     tool_events: Vec<Value>,
@@ -265,6 +282,9 @@ impl AgentSession {
             compaction_attempt: 0,
             compaction_pending: None,
             compaction_note: None,
+            compaction_no_progress_count: 0,
+            progress_eval_mark: 0,
+            seen_tool_fingerprints: std::collections::HashSet::new(),
             trail: Vec::new(),
             pulses: Vec::new(),
             tool_events: Vec::new(),
@@ -332,8 +352,10 @@ impl AgentSession {
         };
 
         // Resume from a session checkpoint (Phase 9): the
-        // earlier run's step counts and plan ride in, so
-        // this run continues where that one stopped. The
+        // earlier run's step counts, plan, tool-event
+        // ledger, plan proof states, and compaction
+        // no-progress count ride in, so this run continues
+        // where that one stopped. The
         // step ceiling still binds: steps_used is clamped
         // to it here, and the tail checks it again after
         // every step, so a resume at the ceiling finishes
@@ -355,9 +377,65 @@ impl AgentSession {
                 first_step = session.current_step;
             }
             if !resume.plan_text.is_empty() {
-                session.plan = Some(Plan::parse(&resume.plan_text));
+                let mut plan = Plan::parse(&resume.plan_text);
+                // Proof states ride back with the plan
+                // (run survival): the checkpoint's
+                // plan_proof words restore each step's
+                // proof as it stood when the earlier run
+                // was checkpointed. When the resume carries
+                // no proof words, the plan_claimed bools are
+                // the fallback, and a true bool restores
+                // claimed only, never proven.
+                if !resume.plan_proof.is_empty() {
+                    for (step, word) in plan.steps.iter_mut().zip(resume.plan_proof.iter()) {
+                        if let Some(proof) = Proof::from_word(word) {
+                            step.proof = proof;
+                        }
+                    }
+                } else {
+                    for (step, claimed) in plan.steps.iter_mut().zip(resume.plan_claimed.iter()) {
+                        if *claimed {
+                            step.proof = Proof::Claimed;
+                        }
+                    }
+                }
+                session.plan = Some(plan);
                 session.plan_text = resume.plan_text.clone();
             }
+            // The ledger rides in too (run survival): the
+            // resumed session counts its once-per-request
+            // caps from the same tool events, so a
+            // world-acting call the earlier run already
+            // executed keeps its completion mark and is not
+            // run again. The seeded events were already
+            // carried by the earlier run's outputs, so the
+            // sent watermark starts past them and nothing is
+            // emitted twice. The progress evaluation mark
+            // also starts past them: the restored count
+            // already covers the run up to the checkpoint,
+            // and progress after the resume is judged on
+            // events that land after it, against a seen set
+            // rebuilt from the whole seeded ledger, so a
+            // re-read of pre-kill content is still not
+            // progress.
+            if !resume.tool_events.is_empty() {
+                session.tool_events = resume.tool_events.clone();
+                session.tool_names = resume
+                    .tool_events
+                    .iter()
+                    .filter_map(|e| e.get("name").and_then(|n| n.as_str()).map(str::to_owned))
+                    .collect();
+                session.tool_events_sent = session.tool_events.len();
+                session.progress_eval_mark = session.tool_events.len();
+                for event in &session.tool_events {
+                    if event.get("proof").and_then(|p| p.as_str()) == Some("executed") {
+                        let fingerprint = tool_event_fingerprint(event);
+                        session.seen_tool_fingerprints.insert(fingerprint);
+                    }
+                }
+            }
+            session.compaction_no_progress_count =
+                resume.compaction_no_progress_count.min(u32::MAX as u64) as u32;
             session.log(&format!(
                 "run resumed from a checkpoint at step {} with {} steps already used",
                 session.current_step, session.steps_used
@@ -736,7 +814,15 @@ impl AgentSession {
                 ));
                 let next = self.compaction_pending.take().unwrap();
                 self.compaction_attempt = 0;
-                self.deliver(next)
+                // The compaction landed: the livelock
+                // guard judges the span since the previous
+                // one, and its failure replaces the held
+                // action when it trips.
+                if let Some(failed) = self.compaction_landed() {
+                    self.deliver(failed)
+                } else {
+                    self.deliver(next)
+                }
             }
             SummaryJudge::Incomplete => {
                 if attempt <= 1 {
@@ -781,10 +867,93 @@ impl AgentSession {
                     );
                     let next = self.compaction_pending.take().unwrap();
                     self.compaction_attempt = 0;
-                    self.deliver(next)
+                    // The fallback trim is a landed
+                    // compaction too: the guard judges it
+                    // the same way, and its failure replaces
+                    // the held action when it trips.
+                    if let Some(failed) = self.compaction_landed() {
+                        self.deliver(failed)
+                    } else {
+                        self.deliver(next)
+                    }
                 }
             }
         }
+    }
+
+    /// Judge the span since the last landed compaction
+    /// for progress, at the moment a compaction lands
+    /// (run survival: no compaction without progress).
+    /// Every trigger path lands here, the begin fold, the
+    /// tool queue tail fold, and the window overflow retry
+    /// fold alike, because all three deliver through
+    /// `report_compaction`. Progress in the span means an
+    /// executed tool event whose fingerprint was never
+    /// seen earlier in this run, or an executed Write or
+    /// Edit event (a write counts as progress in itself).
+    /// Stopped calls (proof refused, denied, or blocked)
+    /// and errored calls never count, and a compaction is
+    /// never progress: it appends no tool event, so it
+    /// never appears in the span. Progress resets the
+    /// no-progress count; no progress raises it. When the
+    /// count reaches the named limit, the run fails
+    /// through the plain fail path and the failed action
+    /// is returned; a limit of 0 disables the guard.
+    /// Otherwise `None`: the held action proceeds.
+    fn compaction_landed(&mut self) -> Option<NextAction> {
+        let limit = self.settings.compaction_no_progress_limit;
+        let mut progress = false;
+        let start = self.progress_eval_mark.min(self.tool_events.len());
+        for index in start..self.tool_events.len() {
+            let (name, fingerprint, executed) = {
+                let event = &self.tool_events[index];
+                (
+                    event
+                        .get("name")
+                        .and_then(|n| n.as_str())
+                        .unwrap_or("")
+                        .to_owned(),
+                    tool_event_fingerprint(event),
+                    event.get("proof").and_then(|p| p.as_str()) == Some("executed"),
+                )
+            };
+            if !executed {
+                continue;
+            }
+            if name == "Write" || name == "Edit" {
+                self.seen_tool_fingerprints.insert(fingerprint);
+                progress = true;
+            } else if self.seen_tool_fingerprints.insert(fingerprint) {
+                progress = true;
+            }
+        }
+        self.progress_eval_mark = self.tool_events.len();
+        if limit == 0 {
+            self.compaction_no_progress_count = 0;
+            return None;
+        }
+        if progress {
+            if self.compaction_no_progress_count > 0 {
+                self.log(&format!(
+                    "compaction landed with progress since the previous one (a new tool result or a write), so the no-progress count resets from {} to 0",
+                    self.compaction_no_progress_count
+                ));
+                self.compaction_no_progress_count = 0;
+            }
+            return None;
+        }
+        self.compaction_no_progress_count += 1;
+        let count = self.compaction_no_progress_count;
+        self.log(&format!(
+            "compaction landed with no progress since the previous one: no new tool result and no new write in between; that is {count} in a row against a limit of {limit} (compaction_no_progress_limit)"
+        ));
+        if count >= limit {
+            let message = format!(
+                "The run stopped as failed: {count} compactions in a row landed with no progress between them. No new tool result and no new write landed between those compactions; the run was folding and re-reading what it had already seen instead of moving. The limit is {limit} (compaction_no_progress_limit); set it to 0 in the settings file to switch this guard off."
+            );
+            return Some(self.fail(FailureClass::CompactionNoProgress, &message));
+        }
+        None
     }
 
     /// Run one command: pause, resume, stop, approve_plan,
@@ -1735,6 +1904,15 @@ impl AgentSession {
                 self.fail(FailureClass::ToolError, &classification.message)
             }
             FailureClass::Failure => self.fail(FailureClass::Failure, &classification.message),
+            FailureClass::CompactionNoProgress => {
+                // The classifier never sorts a step outcome
+                // into this class: it is the livelock
+                // guard's own stop, raised at a landed
+                // compaction, never from a step outcome. If
+                // one ever arrived here it would surface as
+                // a plain failure with its class kept.
+                self.fail(FailureClass::CompactionNoProgress, &classification.message)
+            }
         }
     }
 
@@ -1818,14 +1996,26 @@ impl AgentSession {
     }
 
     /// Build the failed action and land the run in Failed.
+    /// A compaction_no_progress failure also carries the
+    /// count at the limit as a top-level
+    /// "compaction_no_progress_count" field: the terminal
+    /// action's checkpoint is the clear marker, so the
+    /// count cannot ride the checkpoint to the shell, and
+    /// the action itself is the only road the count at the
+    /// limit can take to the run record.
     fn fail(&mut self, class: FailureClass, message: &str) -> NextAction {
         self.state = RunState::Failed;
         self.pulse("agent_run_failed");
-        NextAction::Static(serde_json::json!({
+        let mut action = serde_json::json!({
             "action": "failed",
             "class": class.as_str(),
             "message": message,
-        }))
+        });
+        if class == FailureClass::CompactionNoProgress {
+            action["compaction_no_progress_count"] =
+                serde_json::json!(self.compaction_no_progress_count);
+        }
+        NextAction::Static(action)
     }
 
     /// Start a compaction: hold `pending` and return the
@@ -1998,6 +2188,22 @@ impl AgentSession {
                                 .collect()
                         })
                         .unwrap_or_default();
+                    // The proof words ride beside the
+                    // claimed bools (run survival): the
+                    // bools stay for compatibility, and the
+                    // words are what a resume restores from,
+                    // so proven survives a kill as proven
+                    // instead of degrading to claimed.
+                    let plan_proof: Vec<String> = self
+                        .plan
+                        .as_ref()
+                        .map(|plan| {
+                            plan.steps
+                                .iter()
+                                .map(|step| step.proof.as_str().to_owned())
+                                .collect()
+                        })
+                        .unwrap_or_default();
                     serde_json::json!({
                         "thread_id": self.thread_id,
                         "state": self.state.as_str(),
@@ -2006,6 +2212,9 @@ impl AgentSession {
                         "spent_tokens": self.spent_tokens,
                         "plan_text": self.plan_text,
                         "plan_claimed": plan_claimed,
+                        "plan_proof": plan_proof,
+                        "tool_events": self.tool_events,
+                        "compaction_no_progress_count": self.compaction_no_progress_count,
                         "messages": self.messages,
                     })
                 };
@@ -2022,6 +2231,23 @@ impl AgentSession {
     fn pulse(&mut self, name: &str) {
         self.pulses.push(name.to_owned());
     }
+}
+
+/// The fingerprint of one ledger event for the livelock
+/// guard's seen set: the tool name, the arguments, and
+/// the result text, joined so two events match only when
+/// all three match. A re-read of a file that changed in
+/// between carries the same name and arguments but a
+/// different result, so it does not match and counts as
+/// new.
+fn tool_event_fingerprint(event: &Value) -> String {
+    let name = event.get("name").and_then(|n| n.as_str()).unwrap_or("");
+    let arguments = event
+        .get("arguments")
+        .map(|a| a.to_string())
+        .unwrap_or_default();
+    let result = event.get("result").and_then(|r| r.as_str()).unwrap_or("");
+    format!("{name}\u{1}{arguments}\u{1}{result}")
 }
 
 /// The memory id in an outcome text's "[memory:<id>]"
@@ -2231,6 +2457,7 @@ fn next_move_for(class: FailureClass) -> NextMove {
         FailureClass::BadOutput => NextMove::RetryStep,
         FailureClass::ToolError => NextMove::FeedBack,
         FailureClass::Failure => NextMove::Surface,
+        FailureClass::CompactionNoProgress => NextMove::Surface,
     }
 }
 

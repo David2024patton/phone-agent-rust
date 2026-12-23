@@ -290,11 +290,17 @@ public class RemoteProvider implements Provider {
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(ProviderPresets.configInt(
                     ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS, 15000));
-                int idle = ProviderPresets.configInt(
-                    ProviderPresets.CONFIG_STREAM_IDLE_TIMEOUT_MS, -1);
-                conn.setReadTimeout(idle > 0 ? idle
-                    : ProviderPresets.configInt(
-                        ProviderPresets.CONFIG_READ_TIMEOUT_MS, 120000));
+                // No read timeout on a streaming generate: a
+                // silent stream is never killed by a clock
+                // (David's ruling, 2026-12-22). The old
+                // stream idle timeout is gone; a stream that
+                // goes quiet waits until the user stops it,
+                // and cancel() still cuts it at once. The
+                // connect timeout above stays: it only
+                // bounds waiting for the door to answer at
+                // all. Read timeout 0 means no timeout in
+                // HttpURLConnection.
+                conn.setReadTimeout(0);
                 conn.setRequestProperty("Content-Type",
                     "application/json");
                 conn.setDoOutput(true);

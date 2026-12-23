@@ -11,8 +11,10 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The run layer for agent turns (Phase 5): one live runner per
@@ -234,6 +236,12 @@ public class AgentRunner {
     volatile boolean ended = false;
     volatile String state = STATE_RUNNING;
     volatile int step = 0;
+    /** When the current step started, in wall clock millis,
+     *  written by AgentDriver at each step start beside the
+     *  record write. The run bar reads it to show how long
+     *  the run has been on its current step. 0 before the
+     *  first step. */
+    volatile long stepStartedMs = 0;
     volatile boolean stepInFlight = false;
     volatile boolean thoughtSeen = false;
 
@@ -324,7 +332,13 @@ public class AgentRunner {
             options.mode == null ? MODE_ACT : options.mode, startedMs);
         App.get(ctx).registerAgentRunner(thread.id, this);
 
+        // Read the resume flag before buildBeginJson consumes
+        // it: a resume begin links its new record back to the
+        // interrupted record it continues.
+        boolean resumeBegin = thread != null && thread.id != null
+            && thread.id.equals(resumeThreadId);
         String beginJson = buildBeginJson(code);
+        if (resumeBegin) stampResumedFrom();
         String beginOut;
         try {
             beginOut = Core.nativeAgentBegin(beginJson);
@@ -360,6 +374,8 @@ public class AgentRunner {
         loopPauseRequested = false;
         thoughtSeen = false;
         compactionAttempts = 0;
+        stepStartedMs = 0;
+        startHeartbeatLoop();
         setState(STATE_RUNNING, 0);
         armHandsForRun();
         final JSONObject first = firstAction;
@@ -370,6 +386,23 @@ public class AgentRunner {
         }, "agent-runner");
         worker.start();
         return true;
+    }
+
+    /** Links a resume run's record to the interrupted record
+     *  it continues: the thread's newest interrupted record,
+     *  other than the record just created. No interrupted
+     *  record means no link is written; the resume seam in
+     *  the core still decides whether a checkpoint exists. */
+    private void stampResumedFrom() {
+        try {
+            JSONObject prev = RunStore.latestInterruptedForThread(
+                ctx, thread.id, recordId);
+            if (prev == null) return;
+            String prevId = prev.optString("runId", "");
+            if (prevId.isEmpty()) return;
+            record.put("resumedFromRun", prevId);
+            RunStore.update(ctx, record);
+        } catch (Exception ignored) {}
     }
 
     private void failLocally(String cls, String msg) {
@@ -495,10 +528,12 @@ public class AgentRunner {
                     o.put("foreground_package", fp);
                 }
             }
+            boolean resumeBegin = false;
             if (thread != null && thread.id != null
                     && thread.id.equals(resumeThreadId)) {
                 o.put("resume_checkpoint", true);
                 resumeThreadId = null;
+                resumeBegin = true;
             }
             if (thread != null && thread.pins != null
                     && !thread.pins.trim().isEmpty()) {
@@ -589,6 +624,13 @@ public class AgentRunner {
             workspaceFam.active = workspaceWanted(lower);
             workspaceActive = workspaceFam.active || palWantsWorkspace();
             workspaceFam.reset();
+            if (resumeBegin) {
+                // A resume begin also reinstates the families
+                // the interrupted run already used, on top of
+                // the keyword selection above, before the
+                // begin JSON below is assembled from the flags.
+                reinstateResumeFamilies();
+            }
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -764,6 +806,139 @@ public class AgentRunner {
             Core.nativeDiag("agent run: begin JSON build failed: " + e);
             return "{}";
         }
+    }
+
+    /** Reinstate, on a resume begin only, the tool families
+     *  the interrupted run this thread continues already used
+     *  (run survival, the Java half of the core's
+     *  family-from-ledger rule): family selection for a fresh
+     *  run is keyword driven from the triggering message, so
+     *  a resume message like "continue" selects nothing, and
+     *  without this step the driver would offer the model
+     *  none of the families the earlier run had, even though
+     *  the core reinstates them on its side from the same
+     *  ledger. The ledger here is the interrupted record's
+     *  stored tool events, read through the same RunStore
+     *  lookup that stamps the resume link (stampResumedFrom).
+     *  The family that owns a tool name is resolved from the
+     *  family's own tool definitions, the same JSON the
+     *  driver fetches to offer that family on model steps
+     *  (activeToolsJson and the per-family fetch methods),
+     *  never a second hand-written name list. Setting a
+     *  family's active flags here, before buildBeginJson
+     *  assembles the begin from them, makes the begin take
+     *  the family's normal selected path: its tools flag,
+     *  its tool_families charge entry, and, for the GitHub
+     *  and forge families, the stored KeyVault token under
+     *  its token key, exactly as a fresh keyword selection
+     *  produces (the github block above and addFamily read
+     *  the vault when the flag is set, so a reinstated forge
+     *  family carries its credential with no separate
+     *  handling here). A family the message already selected
+     *  is left exactly as it was. No interrupted record, or
+     *  a record with no tool events, changes nothing. The
+     *  actions, memory, and skills families have no
+     *  driver-offered definitions JSON to resolve ownership
+     *  from, so they are not reinstated on this side; the
+     *  core's own reinstatement covers their begin flags. */
+    private void reinstateResumeFamilies() {
+        try {
+            if (thread == null || thread.id == null) return;
+            JSONObject prev = RunStore.latestInterruptedForThread(
+                ctx, thread.id, recordId);
+            if (prev == null) return;
+            JSONArray events = prev.optJSONArray("toolEvents");
+            if (events == null || events.length() == 0) return;
+            Set<String> names = new HashSet<String>();
+            for (int i = 0; i < events.length(); i++) {
+                JSONObject ev = events.optJSONObject(i);
+                if (ev == null) continue;
+                String name = ev.optString("name",
+                    ev.optString("tool", ""));
+                if (name != null && !name.isEmpty()) {
+                    names.add(name);
+                }
+            }
+            if (names.isEmpty()) return;
+            if (!githubActive && definitionsNameAny(
+                    Core.nativeGithubToolsJson(), names)) {
+                githubActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the github tool family from the "
+                    + "interrupted run's tool ledger");
+            }
+            for (FamilyState st : forgeFamilies()) {
+                if (st.active) continue;
+                if (definitionsNameAny(fetchToolsJson(st.name),
+                        names)) {
+                    st.active = true;
+                    Core.nativeDiag("agent run: resume reinstated "
+                        + "the " + st.name + " tool family from "
+                        + "the interrupted run's tool ledger");
+                }
+            }
+            if (!chatActive && definitionsNameAny(
+                    Core.nativeChatToolsJson(), names)) {
+                chatFam.active = true;
+                chatActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + chatFam.name + " tool family from "
+                    + "the interrupted run's tool ledger");
+            }
+            if (!perceptionActive && definitionsNameAny(
+                    Core.nativePerceptionToolsJson(), names)) {
+                perceptionFam.active = true;
+                perceptionActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + perceptionFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!workspaceActive && definitionsNameAny(
+                    Core.nativeWorkspaceToolsJson(), names)) {
+                workspaceFam.active = true;
+                workspaceActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + workspaceFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: resume family "
+                + "reinstatement failed: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
+    /** True when a family's tool definitions JSON names any
+     *  of the given tools. The definitions are the OpenAI
+     *  style array the driver offers models: each entry
+     *  carries its tool name under function.name (a plain
+     *  top-level name is also accepted). An unusable JSON
+     *  string names nothing. */
+    private boolean definitionsNameAny(String toolsJson,
+                                       Set<String> names) {
+        if (toolsJson == null || toolsJson.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            JSONArray defs = new JSONArray(toolsJson);
+            for (int i = 0; i < defs.length(); i++) {
+                JSONObject def = defs.optJSONObject(i);
+                if (def == null) continue;
+                String name = "";
+                JSONObject fn = def.optJSONObject("function");
+                if (fn != null) name = fn.optString("name", "");
+                if (name.isEmpty()) {
+                    name = def.optString("name", "");
+                }
+                if (!name.isEmpty() && names.contains(name)) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: tools JSON did not "
+                + "parse for resume family matching");
+        }
+        return false;
     }
 
     /** Keyword set covering the chat tools' talents: a user
@@ -1584,6 +1759,85 @@ public class AgentRunner {
                 RunStore.update(ctx, record);
             } catch (Exception ignored) {}
         }
+        JSONObject checkpoint = action.optJSONObject("checkpoint");
+        if (checkpoint != null
+                && checkpoint.has("compaction_no_progress_count")) {
+            try {
+                record.put("compactionNoProgressCount",
+                    checkpoint.optLong("compaction_no_progress_count", 0));
+                RunStore.update(ctx, record);
+            } catch (Exception ignored) {}
+        }
+        // The terminal failed action for the compaction
+        // no-progress class carries the count at the limit
+        // as its own top-level field, because that action's
+        // checkpoint is the clear marker and carries no
+        // count. Copy an action-level count into the record
+        // whenever an action carries one, so the record's
+        // field always agrees with its failMessage.
+        if (action.has("compaction_no_progress_count")) {
+            try {
+                record.put("compactionNoProgressCount",
+                    action.optLong("compaction_no_progress_count", 0));
+                RunStore.update(ctx, record);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    // ---- Heartbeat ------------------------------------------------
+
+    /** The heartbeat interval for a live run, from the core's
+     *  run heartbeat setting through nativeRunHeartbeatMs.
+     *  A 0, a negative value, or a failed read falls back to
+     *  5000 ms, and the fallback is stated in the diagnostics
+     *  when the read itself failed. */
+    private long runHeartbeatIntervalMs() {
+        try {
+            long v = Core.nativeRunHeartbeatMs();
+            if (v > 0) return v;
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: run heartbeat interval "
+                + "read failed, falling back to 5000 ms: "
+                + t.getClass().getSimpleName());
+        }
+        return 5000L;
+    }
+
+    private boolean heartbeatOn = false;
+
+    private final Runnable heartbeatTick = new Runnable() {
+        @Override public void run() {
+            if (!heartbeatOn || !active || ended) {
+                heartbeatOn = false;
+                return;
+            }
+            try {
+                if (record != null) {
+                    record.put("heartbeatMs",
+                        System.currentTimeMillis());
+                    RunStore.update(ctx, record);
+                }
+            } catch (Exception ignored) {}
+            // Refresh the run UI on the same beat, so the run
+            // bar's elapsed time on the current step stays
+            // live while a step runs quietly.
+            if (cb != null) cb.onRunState(state, step);
+            ui.postDelayed(this, runHeartbeatIntervalMs());
+        }
+    };
+
+    /** Starts the record heartbeat for this run. Called once
+     *  at run start; the loop stops itself at settle through
+     *  stopHeartbeatLoop in endSessionOnce. */
+    void startHeartbeatLoop() {
+        if (heartbeatOn) return;
+        heartbeatOn = true;
+        ui.postDelayed(heartbeatTick, runHeartbeatIntervalMs());
+    }
+
+    void stopHeartbeatLoop() {
+        heartbeatOn = false;
+        ui.removeCallbacks(heartbeatTick);
     }
 
     void setState(final String s, final int st) {
@@ -1653,6 +1907,7 @@ public class AgentRunner {
         if (ended) return;
         ended = true;
         active = false;
+        stopHeartbeatLoop();
         // Carried D run-level seam: every settle path (finished,
         // failed, stopped) flows through here exactly once, so
         // IDLE is set here and nowhere else in the run layer.

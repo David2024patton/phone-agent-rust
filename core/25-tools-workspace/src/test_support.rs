@@ -49,7 +49,7 @@ pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
         read_max_bytes: 4_096,
         write_max_bytes: 4_096,
         glob_max_results: 100,
-        bash_timeout_ms: 5_000,
+        bash_notice_ms: 200,
         bash_max_output_bytes: 8_192,
         shell_path: "/bin/sh".to_string(),
         snapshot_max_entries: 5000,

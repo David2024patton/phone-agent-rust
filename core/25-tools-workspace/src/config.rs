@@ -28,10 +28,12 @@ pub struct WorkspaceConfig {
     pub write_max_bytes: u32,
     /// Cap on file paths one Glob call returns.
     pub glob_max_results: u32,
-    /// Longest time one Bash command may run, in
-    /// milliseconds. A per call timeout never goes above
-    /// this.
-    pub bash_timeout_ms: u64,
+    /// How long one Bash command may run before a
+    /// plain notice line says it is still running, in
+    /// milliseconds. Notice only: the command runs
+    /// until it exits or the run is stopped, never
+    /// until a clock kills it.
+    pub bash_notice_ms: u64,
     /// Cap on combined Bash output, in bytes.
     pub bash_max_output_bytes: u32,
     /// The shell Bash runs commands through, called with
@@ -87,7 +89,7 @@ impl Default for WorkspaceConfig {
             read_max_bytes: 524_288,
             write_max_bytes: 524_288,
             glob_max_results: 200,
-            bash_timeout_ms: 30_000,
+            bash_notice_ms: 30_000,
             bash_max_output_bytes: 65_536,
             shell_path: "/bin/sh".to_string(),
             snapshot_max_entries: 5000,

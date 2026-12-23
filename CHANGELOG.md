@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## 0.36.11 (build 55) - 2026-12-23
+- Runs survive. Every run now writes a heartbeat
+  into its own record as it goes: the step it is on
+  and when that step started, refreshed on a timer
+  while it works. If the app dies mid-run, the next
+  start marks the run interrupted in the open, with
+  the last step named, and the chat shows an
+  interrupted card for it. Resume picks up from the
+  last checkpoint with the run's tool ledger and
+  plan marks intact, so a finished step is not run
+  twice. A run can no longer end as done without a
+  report written into its own record, and a run
+  with child runs cannot be called finished while
+  a child is unaccounted for.
+- No clock kills work any more. The Bash command
+  deadline, the tool host deadline, the provider
+  first-token watchdog, the transcription deadline,
+  and the total deadlines on web and forge requests
+  are gone: a call runs until it finishes or you
+  stop it. The old deadlines survive only as notice
+  thresholds that note in the diagnostics that work
+  is still running. The run bar shows the step you
+  are on and how long it has been there.
+- The update pop-up tells the truth now. It shows
+  the real state of an update at all times, and
+  turning the phone during a download shows the
+  download still in flight instead of offering the
+  same update again. A real progress bar, with
+  percent and megabytes, sits on the pop-up and on
+  the Settings Updates row, through downloading and
+  checking, up to the install prompt.
+- Compaction cannot loop in silence. Folding old
+  messages only counts as progress when new tool
+  results or new writes landed since the last
+  fold. After 3 folds in a row with no progress
+  (the named setting compaction_no_progress_limit;
+  0 turns the guard off), the run stops as failed
+  with the reason written into its own record.
+
 ## 0.36.10 (build 54) - 2026-12-23
 - Documents are built in. A Pal's knowledge can now
   come from a PDF or a photo of a document, not

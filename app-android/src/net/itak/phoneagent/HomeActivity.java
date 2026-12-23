@@ -75,6 +75,7 @@ public class HomeActivity extends Activity {
     private boolean heartbeatStarted = false;
     private String pendingPromptName;
     private String pendingPromptNotes;
+    private UpdateState.Snapshot pendingPromptState;
 
     private void diag(String msg) { Core.nativeDiag(msg); }
     private File stepFile() { return new File(getFilesDir(), "last-step.txt"); }
@@ -160,19 +161,36 @@ public class HomeActivity extends Activity {
         }
     }
 
-    private void runUpdateCheck() {
-        updater = new Updater(this, new Updater.Callback() {
+    private Updater newUpdater() {
+        return new Updater(this, new Updater.Callback() {
             @Override public void onStatus(String msg) { diag("update status: " + msg); }
             @Override public void onUpToDate() { diag("update check: up to date"); }
             @Override public void onUpdateReady(File apk, String versionName) {
                 diag("update ready: " + versionName + " at " + apk.getAbsolutePath());
                 pendingUpdateApk = apk;
-                // The launch pop-up already asked; install straight
-                // away instead of parking a button on the home column.
-                updater.install(apk);
+                // While the update pop-up surface is open it owns
+                // the ready shape and its Install button. With no
+                // surface open, the launch pop-up already asked;
+                // install straight away instead of parking a
+                // button on the home column.
+                if (!UpdatePrompt.isStateSurfaceOpen() && updater != null) {
+                    updater.install(apk);
+                }
             }
         });
+    }
+
+    private void runUpdateCheck() {
+        updater = newUpdater();
         updater.check();
+    }
+
+    // Install the finished update file through a fresh updater
+    // bound to this activity. The state surface's Install
+    // button runs this.
+    private void installPendingUpdate() {
+        updater = newUpdater();
+        updater.install(UpdateState.finalFile(this));
     }
 
     // Info only, no download. Up to date and failures stay silent: diag only.
@@ -189,6 +207,14 @@ public class HomeActivity extends Activity {
                     return;
                 }
                 diag("update available: " + versionName);
+                // Consult the persisted record before offering
+                // anything: an in-flight, ready, refused, or
+                // failed state for this version is shown as
+                // that state, never as a fresh offer. A stale
+                // record or a ready record with no file is
+                // cleared inside forFeed.
+                pendingPromptState =
+                    UpdateState.forFeed(HomeActivity.this, versionName, 0);
                 pendingPromptName = versionName;
                 pendingPromptNotes = notes;
                 showPendingUpdatePrompt();
@@ -206,12 +232,37 @@ public class HomeActivity extends Activity {
         updatePromptShown = true;
         final String name = pendingPromptName;
         final String notes = pendingPromptNotes == null ? "" : pendingPromptNotes;
+        final UpdateState.Snapshot state = pendingPromptState;
         pendingPromptName = null;
         pendingPromptNotes = null;
+        pendingPromptState = null;
+        if (state != null) {
+            // The record holds a real state for this version:
+            // show that shape. Resume and Install run through
+            // an updater bound to this activity, so nothing
+            // fires through the destroyed one a rotation left.
+            updater = newUpdater();
+            updater.bind();
+            UpdatePrompt.showState(this, state,
+                () -> {
+                    diag("update pop-up: resume for " + name);
+                    runUpdateCheck();
+                },
+                () -> {
+                    diag("update pop-up: install for " + name);
+                    installPendingUpdate();
+                },
+                () -> diag("update pop-up: later for " + name));
+            return;
+        }
         UpdatePrompt.show(this, name, notes,
             () -> {
                 diag("update pop-up: update now for " + name);
                 runUpdateCheck();
+            },
+            () -> {
+                diag("update pop-up: install for " + name);
+                installPendingUpdate();
             },
             () -> diag("update pop-up: later for " + name));
     }

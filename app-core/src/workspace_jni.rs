@@ -88,7 +88,7 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         read_max_bytes: settings.workspace_read_max_bytes,
         write_max_bytes: settings.workspace_write_max_bytes,
         glob_max_results: settings.workspace_glob_max_results,
-        bash_timeout_ms: settings.workspace_bash_timeout_ms,
+        bash_notice_ms: settings.workspace_bash_notice_ms,
         bash_max_output_bytes: settings.workspace_bash_max_output_bytes,
         shell_path: settings.workspace_shell_path.clone(),
         snapshot_max_entries: settings.workspace_snapshot_max_entries,
@@ -149,6 +149,9 @@ impl ToolRegistry for WorkspaceRegistry {
         // themselves decide from the config alone.
         let _ = &self.tiers;
         let outcome = pa_tools_workspace::run_tool(name, arguments, &self.config);
+        for notice in &outcome.notices {
+            state::diag_log(notice);
+        }
         let base = if outcome.is_error {
             ToolOutcome::error(outcome.text)
         } else {
@@ -220,7 +223,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeWorkspaceSettingsJson
         "read_max_bytes": settings.workspace_read_max_bytes,
         "write_max_bytes": settings.workspace_write_max_bytes,
         "glob_max_results": settings.workspace_glob_max_results,
-        "bash_timeout_ms": settings.workspace_bash_timeout_ms,
+        "bash_notice_ms": settings.workspace_bash_notice_ms,
         "bash_max_output_bytes": settings.workspace_bash_max_output_bytes,
         "shell_path": settings.workspace_shell_path,
     })
@@ -382,11 +385,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSaveWorkspaceSettings
         );
         return JNI_FALSE;
     }
-    let bash_timeout_ms = match save_cap(&parsed, "bash_timeout_ms", 250, 600_000) {
+    let bash_notice_ms = match save_cap(&parsed, "bash_notice_ms", 250, 600_000) {
         Ok(value) => value,
         Err(()) => {
             state::diag_log(
-                "workspace: workspace settings save refused, bash_timeout_ms was not an integer in range",
+                "workspace: workspace settings save refused, bash_notice_ms was not an integer in range",
             );
             return JNI_FALSE;
         }
@@ -434,8 +437,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSaveWorkspaceSettings
         if let Some(value) = glob_max_results {
             state.settings.workspace_glob_max_results = value;
         }
-        if let Some(value) = bash_timeout_ms {
-            state.settings.workspace_bash_timeout_ms = value;
+        if let Some(value) = bash_notice_ms {
+            state.settings.workspace_bash_notice_ms = value;
         }
         if let Some(value) = bash_max_output_bytes {
             state.settings.workspace_bash_max_output_bytes = value;

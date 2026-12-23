@@ -57,6 +57,13 @@ public final class Core {
     public static native boolean nativePulseIsOn();
     public static native void nativePulseSetOn(boolean on);
     public static native long nativeHeartbeatMs();
+    /** The run record heartbeat interval in milliseconds: how
+     *  often a live run rewrites its record heartbeat and
+     *  refreshes its elapsed step display. Declared beside
+     *  nativeHeartbeatMs, which serves the telemetry pulse;
+     *  this one serves run survival. A return of 0 means the
+     *  core named no interval and the shell falls back. */
+    public static native long nativeRunHeartbeatMs();
     public static native int nativeMaxTokens();
     public static native boolean nativeLastGenerateThought();
     public static native String nativeChooserJson(long totalRamBytes);

@@ -59,6 +59,13 @@ pub struct Settings {
     /// Delay between telemetry heartbeat pulses, in milliseconds.
     /// Java: `AppConfig.HEARTBEAT_MS`.
     pub heartbeat_ms: u64,
+    /// Delay between run record heartbeat writes while a
+    /// run is active, in milliseconds: the shell's run
+    /// timer rewrites the active run's heartbeat (current
+    /// step and when it started) on this cadence, so a
+    /// quiet run and a dead run stay distinguishable.
+    /// Java: read through `Core.nativeRunHeartbeatMs`.
+    pub run_heartbeat_ms: u64,
     /// Cap on tokens generated per reply.
     /// Java: `AppConfig.MAX_TOKENS`.
     pub max_tokens: u32,
@@ -196,19 +203,17 @@ pub struct Settings {
     /// a probe costs almost nothing.
     /// Java: read through `Core.nativeProviderConfigJson`.
     pub provider_probe_max_tokens: u32,
-    /// Cloud provider: how long a streaming reply may sit silent
-    /// (no chunk at all) before the stream counts as stalled, in
-    /// milliseconds. Java: read through
-    /// `Core.nativeProviderConfigJson`.
-    pub provider_stream_idle_timeout_ms: u64,
     /// Provider router: how long a door may take to produce its
-    /// first reply token before the router treats it as slow and
-    /// moves on, in milliseconds. From the Jarvis study: their
-    /// first-token line is 6 seconds. Java: read through the
-    /// router config JSON (`pa_provider_router::config_json`);
-    /// the dashboard router surface shows it as the first-token
-    /// timeout.
-    pub router_first_token_timeout_ms: u64,
+    /// first reply token before the shell writes a plain diag
+    /// line that the attempt is still waiting, in milliseconds.
+    /// Notice only: no clock cancels an attempt or switches
+    /// doors (David's ruling, 2026-12-22); door switching
+    /// happens on provider errors and on the user's stop. From
+    /// the Jarvis study: their first-token line is 6 seconds.
+    /// Java: read through the router config JSON
+    /// (`pa_provider_router::config_json`); the dashboard
+    /// router surface shows it as the first-token notice.
+    pub router_first_token_notice_ms: u64,
     /// Provider router: how long a slow door, or a door that
     /// failed mid-stream, is skipped before the router tries it
     /// again, in milliseconds. From the Jarvis study: their
@@ -331,6 +336,19 @@ pub struct Settings {
     /// never folded or trimmed by compaction. Core: read by
     /// the Phase 5 compaction step in app-core.
     pub compaction_keep_recent_messages: u32,
+    /// Compaction (run survival): how many compactions in
+    /// a row may land with no progress between them before
+    /// the run stops as failed. Progress means a new tool
+    /// result (an executed call whose name, arguments, and
+    /// result were never seen earlier in the run) or an
+    /// executed Write or Edit. Re-reading content the run
+    /// has already seen is not progress, and compacting
+    /// itself is never progress. A value of 0 disables the
+    /// guard: the named opt-out is
+    /// `compaction_no_progress_limit = 0` in the settings
+    /// file. Core: read by the Phase 5 agent loop in
+    /// app-core.
+    pub compaction_no_progress_limit: u32,
     /// Context assembly (Phase 5): the conversation
     /// reserve never exceeds this fraction of the
     /// effective window. A reserve is a budget, not a
@@ -789,11 +807,14 @@ pub struct Settings {
     /// Core: read by the Phase 6 read URL tool in
     /// app-core.
     pub read_url_max_redirects: u32,
-    /// Chat tools (Phase 6): timeout for one read URL
-    /// fetch, in milliseconds, spelled
-    /// `read_url_timeout_ms` in the settings file.
-    /// Core: read by the Phase 6 read URL tool in
-    /// app-core.
+    /// Chat tools (Phase 6): connect timeout and
+    /// single-read timeout for one read URL fetch, in
+    /// milliseconds, spelled `read_url_timeout_ms` in
+    /// the settings file. The read value bounds one
+    /// stalled read, never the whole fetch: there is
+    /// no total deadline on a fetch that keeps making
+    /// progress (David's ruling, 2026-12-22). Core:
+    /// read by the Phase 6 read URL tool in app-core.
     pub read_url_timeout_ms: u64,
     /// Chat tools (Phase 6): maximum bytes the read URL
     /// tool keeps from one fetched page, spelled
@@ -838,11 +859,16 @@ pub struct Settings {
     /// tools in app-core.
     pub local_tools_grammar_enabled: bool,
     /// Chat tools (Phase 6): how long a tool call may
-    /// wait on the phone's own apps, in milliseconds,
-    /// spelled `tool_host_timeout_ms` in the settings
-    /// file. Core: read by the Phase 6 chat tools in
-    /// app-core.
-    pub tool_host_timeout_ms: u64,
+    /// run on the phone's own apps before the shell
+    /// writes a plain diag line that it is still
+    /// running, in milliseconds, spelled
+    /// `tool_host_notice_ms` in the settings file.
+    /// Notice only: the host waits for the work to
+    /// finish, however long it takes (David's ruling,
+    /// 2026-12-22). The old name `tool_host_timeout_ms`
+    /// is not read any more. Core: read by the Phase 6
+    /// chat tools in app-core.
+    pub tool_host_notice_ms: u64,
     /// Approvals (Phase 7): the master switch for the
     /// Phase 7 approvals ladder, with
     /// `approvals_enabled = false` in the settings file
@@ -976,6 +1002,20 @@ pub struct Settings {
     /// file. Core: read by the road helper in
     /// core/05-voice-in.
     pub transcription_use_public: bool,
+    /// Voice (Phase 13 part one): connect timeout for
+    /// one transcription door request, in milliseconds:
+    /// how long the client waits for the door to answer
+    /// at all. Core: read by the transcriber in
+    /// core/05-voice-in.
+    pub transcription_connect_timeout_ms: u64,
+    /// Voice (Phase 13 part one): read timeout for one
+    /// transcription door request, in milliseconds. It
+    /// bounds one stalled read, never the whole
+    /// request: there is no total deadline on a
+    /// transcription that keeps making progress
+    /// (David's ruling, 2026-12-22). Core: read by the
+    /// transcriber in core/05-voice-in.
+    pub transcription_read_timeout_ms: u64,
     /// Voice (Phase 13 part one): sample rate of the
     /// recorded audio the voice pipeline works in, in
     /// hertz. Core: read by the segmenter and the WAV
@@ -1378,12 +1418,19 @@ pub struct Settings {
     /// app-core's workspace_jni and run through
     /// pa-tools-workspace.
     pub workspace_glob_max_results: u32,
-    /// Workspace tools: the longest one bash call may
-    /// run, in milliseconds, spelled
-    /// `workspace_bash_timeout_ms` in the settings
-    /// file. Core: wired by app-core's workspace_jni
-    /// and run through pa-tools-workspace.
-    pub workspace_bash_timeout_ms: u64,
+    /// Workspace tools: how long one bash call may
+    /// run before the step writes a plain diag line
+    /// that the command is still running, in
+    /// milliseconds, spelled
+    /// `workspace_bash_notice_ms` in the settings
+    /// file. Notice only: a bash command runs until it
+    /// exits or the run is stopped, never until a
+    /// clock kills it (David's ruling, 2026-12-22).
+    /// The old name `workspace_bash_timeout_ms` is not
+    /// read any more. Core: wired by app-core's
+    /// workspace_jni and run through
+    /// pa-tools-workspace.
+    pub workspace_bash_notice_ms: u64,
     /// Workspace tools: the most output one bash call
     /// returns, in bytes, spelled
     /// `workspace_bash_max_output_bytes` in the
@@ -1489,6 +1536,7 @@ impl Default for Settings {
             pulse_url: "https://pulse.itak.live/pulse".to_owned(),
             pulse_key: "phone-agent-pulse-v1".to_owned(),
             heartbeat_ms: 60_000,
+            run_heartbeat_ms: 5_000,
             max_tokens: 1024,
             diag_tail_lines: 10,
             diag_tail_chars: 1500,
@@ -1553,8 +1601,7 @@ impl Default for Settings {
             provider_read_timeout_ms: 120_000,
             provider_probe_timeout_ms: 20_000,
             provider_probe_max_tokens: 16,
-            provider_stream_idle_timeout_ms: 120_000,
-            router_first_token_timeout_ms: 6000,
+            router_first_token_notice_ms: 6000,
             router_slow_backoff_ms: 30_000,
             router_rate_limit_retries: 2,
             router_rate_limit_retry_delay_ms: 3000,
@@ -1577,6 +1624,7 @@ impl Default for Settings {
             compaction_trigger_fraction: 0.75,
             compaction_summary_max_tokens: 512,
             compaction_keep_recent_messages: 6,
+            compaction_no_progress_limit: 3,
             reserve_conversation_window_fraction: 0.25,
             reserve_answer_window_fraction: 0.125,
             reserve_conversation_min_tokens: 256,
@@ -1706,7 +1754,7 @@ impl Default for Settings {
             web_search_max_results: 5,
             tools_location_coarse: true,
             local_tools_grammar_enabled: true,
-            tool_host_timeout_ms: 10_000,
+            tool_host_notice_ms: 10_000,
             approvals_enabled: true,
             approval_rung: 1,
             approval_auto_continue: false,
@@ -1725,6 +1773,8 @@ impl Default for Settings {
             transcription_server_url: "http://100.69.46.95:19417".to_owned(),
             transcription_public_url: "https://omi.itak.live".to_owned(),
             transcription_use_public: false,
+            transcription_connect_timeout_ms: 30_000,
+            transcription_read_timeout_ms: 30_000,
             voice_sample_rate_hz: 16_000,
             voice_max_record_seconds: 180,
             voice_vad_energy_threshold: 350,
@@ -1793,7 +1843,7 @@ impl Default for Settings {
             workspace_read_max_bytes: 262_144,
             workspace_write_max_bytes: 262_144,
             workspace_glob_max_results: 200,
-            workspace_bash_timeout_ms: 30_000,
+            workspace_bash_notice_ms: 30_000,
             workspace_bash_max_output_bytes: 65_536,
             workspace_shell_path: "/system/bin/sh".to_owned(),
             workspace_snapshot_max_entries: 5000,
@@ -1822,6 +1872,7 @@ mod tests {
         assert_eq!(s.pulse_url, "https://pulse.itak.live/pulse");
         assert_eq!(s.pulse_key, "phone-agent-pulse-v1");
         assert_eq!(s.heartbeat_ms, 60_000);
+        assert_eq!(s.run_heartbeat_ms, 5_000);
         assert_eq!(s.max_tokens, 1024);
         assert_eq!(s.diag_tail_lines, 10);
         assert_eq!(s.diag_tail_chars, 1500);
@@ -1913,7 +1964,6 @@ mod tests {
         assert_eq!(s.provider_read_timeout_ms, 120_000);
         assert_eq!(s.provider_probe_timeout_ms, 20_000);
         assert_eq!(s.provider_probe_max_tokens, 16);
-        assert_eq!(s.provider_stream_idle_timeout_ms, 120_000);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
     }
 
@@ -1949,6 +1999,7 @@ mod tests {
         assert_eq!(s.compaction_trigger_fraction, 0.75);
         assert_eq!(s.compaction_summary_max_tokens, 512);
         assert_eq!(s.compaction_keep_recent_messages, 6);
+        assert_eq!(s.compaction_no_progress_limit, 3);
         assert_eq!(
             s.context_caps_for("local"),
             Some(ContextCaps {
@@ -2232,7 +2283,7 @@ mod tests {
         assert_eq!(s.web_search_max_results, 5);
         assert!(s.tools_location_coarse);
         assert!(s.local_tools_grammar_enabled);
-        assert_eq!(s.tool_host_timeout_ms, 10_000);
+        assert_eq!(s.tool_host_notice_ms, 10_000);
     }
 
     #[test]
@@ -2252,7 +2303,7 @@ mod tests {
             web_search_max_results: 3,
             tools_location_coarse: false,
             local_tools_grammar_enabled: false,
-            tool_host_timeout_ms: 2500,
+            tool_host_notice_ms: 2500,
             ..Settings::default()
         };
         let text = serde_json::to_string(&s).unwrap();
@@ -2275,7 +2326,7 @@ mod tests {
         assert_eq!(loaded.web_search_max_results, 3);
         assert!(!loaded.tools_location_coarse);
         assert!(!loaded.local_tools_grammar_enabled);
-        assert_eq!(loaded.tool_host_timeout_ms, 2500);
+        assert_eq!(loaded.tool_host_notice_ms, 2500);
     }
 
     #[test]
@@ -2319,7 +2370,7 @@ mod tests {
             loaded.local_tools_grammar_enabled,
             d.local_tools_grammar_enabled
         );
-        assert_eq!(loaded.tool_host_timeout_ms, d.tool_host_timeout_ms);
+        assert_eq!(loaded.tool_host_notice_ms, d.tool_host_notice_ms);
     }
 
     #[test]
@@ -2426,6 +2477,8 @@ mod tests {
         // The tailnet door is the default; the public twin is
         // the named opt-in.
         assert!(!s.transcription_use_public);
+        assert_eq!(s.transcription_connect_timeout_ms, 30_000);
+        assert_eq!(s.transcription_read_timeout_ms, 30_000);
         assert_eq!(s.voice_sample_rate_hz, 16_000);
         assert_eq!(s.voice_max_record_seconds, 180);
         assert_eq!(s.voice_vad_energy_threshold, 350);
@@ -2679,7 +2732,7 @@ mod tests {
         assert_eq!(s.workspace_read_max_bytes, 262_144);
         assert_eq!(s.workspace_write_max_bytes, 262_144);
         assert_eq!(s.workspace_glob_max_results, 200);
-        assert_eq!(s.workspace_bash_timeout_ms, 30_000);
+        assert_eq!(s.workspace_bash_notice_ms, 30_000);
         assert_eq!(s.workspace_bash_max_output_bytes, 65_536);
         // Android's shell, as a setting so another
         // build can point elsewhere.
@@ -2693,7 +2746,7 @@ mod tests {
     #[test]
     fn router_defaults_match_phase2_spec() {
         let s = Settings::default();
-        assert_eq!(s.router_first_token_timeout_ms, 6000);
+        assert_eq!(s.router_first_token_notice_ms, 6000);
         assert_eq!(s.router_slow_backoff_ms, 30_000);
         assert_eq!(s.router_rate_limit_retries, 2);
         assert_eq!(s.router_rate_limit_retry_delay_ms, 3000);

@@ -25,6 +25,19 @@ impl Proof {
             Proof::Proven => "proven",
         }
     }
+
+    /// The proof state a wire word names, or `None` when
+    /// the word names none. The inverse of `as_str`; the
+    /// checkpoint resume path reads proof words back with
+    /// it.
+    pub fn from_word(word: &str) -> Option<Proof> {
+        match word {
+            "open" => Some(Proof::Open),
+            "claimed" => Some(Proof::Claimed),
+            "proven" => Some(Proof::Proven),
+            _ => None,
+        }
+    }
 }
 
 /// One step of a plan.

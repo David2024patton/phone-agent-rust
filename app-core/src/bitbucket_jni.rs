@@ -40,7 +40,10 @@ const BITBUCKET_USER_AGENT: &str = "AlphaAide";
 /// The production `Http` transport for the Bitbucket
 /// connector, built on ureq. The timeout comes from
 /// settings (`bitbucket_request_timeout_ms`), never a
-/// literal here. A zero timeout in settings means no
+/// literal here. The value sets only the connect, read,
+/// and write timeouts: there is no global deadline on a
+/// request that keeps making progress (David's ruling,
+/// 2026-12-22). A zero timeout in settings means no
 /// timeout is set, matching ureq's own default.
 pub(crate) struct UreqHttp {
     agent: ureq::Agent,
@@ -54,7 +57,6 @@ impl UreqHttp {
         if settings.bitbucket_request_timeout_ms > 0 {
             let timeout = Duration::from_millis(settings.bitbucket_request_timeout_ms);
             builder = builder
-                .timeout(timeout)
                 .timeout_connect(timeout)
                 .timeout_read(timeout)
                 .timeout_write(timeout);

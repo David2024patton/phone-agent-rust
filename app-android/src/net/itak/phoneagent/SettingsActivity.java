@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -66,19 +67,26 @@ public class SettingsActivity extends Activity {
         final String subtitle;
         final Runnable action;
         final boolean isPulse;
+        final boolean isUpdates;
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action) {
-            this(iconRes, title, subtitle, action, false);
+            this(iconRes, title, subtitle, action, false, false);
         }
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action, boolean isPulse) {
+            this(iconRes, title, subtitle, action, isPulse, false);
+        }
+
+        RowData(int iconRes, String title, String subtitle,
+                Runnable action, boolean isPulse, boolean isUpdates) {
             this.iconRes = iconRes;
             this.title = title;
             this.subtitle = subtitle;
             this.action = action;
             this.isPulse = isPulse;
+            this.isUpdates = isUpdates;
         }
 
         boolean matches(String query) {
@@ -119,6 +127,36 @@ public class SettingsActivity extends Activity {
     private LinearLayout listHost;
     private TextView pulseState;
     private Updater updater;
+    // The Updates row's live state views, held as fields the
+    // way the pulse row holds its state view, so the row can be
+    // updated in place from the updater's persisted plus live
+    // state without rebuilding the list.
+    private TextView updatesSub;
+    private TextView updatesState;
+    private ProgressBar updatesBar;
+    private String updatesFeedSubtitle = "";
+    private final android.os.Handler updatesPoller =
+        new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable updatesPollTick = new Runnable() {
+        @Override public void run() {
+            refreshUpdatesRow();
+            updatesPoller.postDelayed(this, UpdatePrompt.POLL_MS);
+        }
+    };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshUpdatesRow();
+        updatesPoller.removeCallbacks(updatesPollTick);
+        updatesPoller.postDelayed(updatesPollTick, UpdatePrompt.POLL_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        updatesPoller.removeCallbacks(updatesPollTick);
+        super.onPause();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -630,10 +668,11 @@ public class SettingsActivity extends Activity {
             "Revisit the app setup steps",
             () -> startActivity(new Intent(this,
                 OnboardingActivity.class))));
+        updatesFeedSubtitle = updatesSubtitle();
         help.rows.add(new RowData(R.drawable.ic_download,
             "Updates",
-            updatesSubtitle(),
-            this::checkForUpdates));
+            updatesFeedSubtitle,
+            this::checkForUpdates, false, true));
         help.rows.add(new RowData(R.drawable.ic_star,
             "About",
             "Version, license, credits and links",
@@ -668,6 +707,9 @@ public class SettingsActivity extends Activity {
         if (listHost == null) return;
         listHost.removeAllViews();
         pulseState = null;
+        updatesSub = null;
+        updatesState = null;
+        updatesBar = null;
         for (Section section : sections) {
             boolean headerHit = section.headerMatches(query);
             List<RowData> visible = new ArrayList<>();
@@ -754,6 +796,32 @@ public class SettingsActivity extends Activity {
             SettingsPalette.COLOR_MUTED, false);
         sub.setText(row.subtitle);
         col.addView(sub);
+        if (row.isUpdates) {
+            // The mirrored updater state: a state line and a
+            // real progress bar under the feed door subtitle,
+            // updated in place by refreshUpdatesRow(). Hidden
+            // while the updater is idle.
+            updatesSub = sub;
+            updatesState = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                SettingsPalette.COLOR_TEXT, false);
+            updatesState.setVisibility(View.GONE);
+            col.addView(updatesState);
+            updatesBar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+            updatesBar.setMax(1000);
+            updatesBar.setProgressTintList(
+                android.content.res.ColorStateList.valueOf(
+                    UiTheme.COLOR_ACCENT));
+            LinearLayout.LayoutParams blp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            blp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+            updatesBar.setLayoutParams(blp);
+            updatesBar.setVisibility(View.GONE);
+            col.addView(updatesBar);
+            refreshUpdatesRow();
+        }
         card.addView(col);
 
         if (row.isPulse) {
@@ -813,10 +881,71 @@ public class SettingsActivity extends Activity {
         return "Check for a newer build";
     }
 
-    // The update check, mirroring MainActivity: info first, and
-    // an available update announces itself in the pop-up. "Update
-    // now" there runs the full check() flow, whose onUpdateReady
-    // hands the APK to the installer. Outcomes land in the
+    // Mirror the updater's real state on the Updates row, from
+    // the same persisted record plus live fields the pop-up
+    // surface reads. Idle keeps the feed door subtitle and
+    // hides the state line and bar; an active phase shows its
+    // state, and downloading shows the bar with percent and MB
+    // of total. A downloading record with nothing running (the
+    // process died mid download) reads as paused at the part
+    // file's byte count, which is the truth: tapping the row
+    // resumes it through check().
+    private void refreshUpdatesRow() {
+        if (updatesState == null || updatesBar == null) return;
+        UpdatePrompt.Eff e = UpdatePrompt.effective(this, "");
+        long mb = 1_000_000;
+        if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
+            updatesState.setVisibility(View.VISIBLE);
+            if (e.running) {
+                updatesState.setText("Downloading " + e.name + ": "
+                    + e.percent() + "%, " + (e.done / mb) + " of "
+                    + (e.total / mb) + " MB");
+            } else {
+                updatesState.setText("Download paused for " + e.name
+                    + ": " + e.percent() + "%, " + (e.done / mb)
+                    + " of " + (e.total / mb) + " MB. Tap to resume.");
+            }
+            updatesBar.setVisibility(View.VISIBLE);
+            updatesBar.setIndeterminate(e.total <= 0);
+            if (e.total > 0) {
+                updatesBar.setProgress((int) (e.done * 1000 / e.total));
+            }
+        } else if (e.phase.equals(UpdateState.PHASE_VERIFYING)) {
+            updatesState.setVisibility(View.VISIBLE);
+            updatesState.setText("Checking the update file for "
+                + e.name + "...");
+            updatesBar.setVisibility(View.VISIBLE);
+            updatesBar.setIndeterminate(true);
+        } else if (e.phase.equals(UpdateState.PHASE_READY)) {
+            updatesState.setVisibility(View.VISIBLE);
+            updatesState.setText("Version " + e.name
+                + " is ready to install. Tap to install.");
+            updatesBar.setVisibility(View.VISIBLE);
+            updatesBar.setIndeterminate(false);
+            updatesBar.setProgress(1000);
+        } else if (e.phase.equals(UpdateState.PHASE_REFUSED)
+                || e.phase.equals(UpdateState.PHASE_FAILED)) {
+            updatesState.setVisibility(View.VISIBLE);
+            updatesState.setText(e.reason.isEmpty()
+                ? "The last update did not finish." : e.reason);
+            updatesBar.setVisibility(View.GONE);
+        } else {
+            updatesState.setVisibility(View.GONE);
+            updatesBar.setVisibility(View.GONE);
+            if (updatesSub != null) {
+                updatesSub.setText(updatesFeedSubtitle);
+            }
+        }
+    }
+
+    // The update check: info first, then the persisted record
+    // is consulted before anything is offered, so an in-flight,
+    // ready, refused, or failed state for the offered version
+    // opens the pop-up in that shape instead of a fresh offer.
+    // A fresh offer's "Update now" runs the full check() flow;
+    // while the pop-up surface is open it owns the ready shape
+    // and its Install button, otherwise onUpdateReady hands
+    // the APK to the installer. Outcomes land in the
     // diagnostics log as well as in toasts.
     private void checkForUpdates() {
         Core.nativeDiag("settings: update check requested");
@@ -836,7 +965,11 @@ public class SettingsActivity extends Activity {
                     String versionName) {
                 Core.nativeDiag("update ready: " + versionName
                     + " at " + apk.getAbsolutePath());
-                if (updater != null) updater.install(apk);
+                refreshUpdatesRow();
+                if (!UpdatePrompt.isStateSurfaceOpen()
+                        && updater != null) {
+                    updater.install(apk);
+                }
             }
         });
         updater.fetchInfo(new Updater.InfoCallback() {
@@ -844,6 +977,7 @@ public class SettingsActivity extends Activity {
                     String versionName, String notes) {
                 if (!available) {
                     Core.nativeDiag("update check: up to date");
+                    refreshUpdatesRow();
                     Toast.makeText(SettingsActivity.this,
                         "Alpha83 is up to date",
                         Toast.LENGTH_SHORT).show();
@@ -851,12 +985,46 @@ public class SettingsActivity extends Activity {
                 }
                 Core.nativeDiag("update available: " + versionName);
                 final String name = versionName;
+                // The record first: a real state for this
+                // version opens in its own shape, never as a
+                // second fresh offer.
+                UpdateState.Snapshot state = UpdateState.forFeed(
+                    SettingsActivity.this, name, 0);
+                if (state != null) {
+                    if (updater != null) updater.bind();
+                    UpdatePrompt.showState(SettingsActivity.this,
+                        state,
+                        () -> {
+                            Core.nativeDiag("update pop-up: resume "
+                                + "for " + name);
+                            if (updater != null) updater.check();
+                        },
+                        () -> {
+                            Core.nativeDiag("update pop-up: install "
+                                + "for " + name);
+                            if (updater != null) {
+                                updater.install(UpdateState.finalFile(
+                                    SettingsActivity.this));
+                            }
+                        },
+                        () -> Core.nativeDiag("update pop-up: later "
+                            + "for " + name));
+                    return;
+                }
                 UpdatePrompt.show(SettingsActivity.this, name,
                     notes == null ? "" : notes,
                     () -> {
                         Core.nativeDiag("update pop-up: update now "
                             + "for " + name);
                         if (updater != null) updater.check();
+                    },
+                    () -> {
+                        Core.nativeDiag("update pop-up: install "
+                            + "for " + name);
+                        if (updater != null) {
+                            updater.install(UpdateState.finalFile(
+                                SettingsActivity.this));
+                        }
                     },
                     () -> Core.nativeDiag("update pop-up: later "
                         + "for " + name));

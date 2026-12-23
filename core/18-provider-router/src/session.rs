@@ -210,12 +210,18 @@ impl RouterSession {
                 };
                 d
             }
+            // Kept for shells that still report this code.
+            // The Android shell no longer does: its first
+            // token clock is a notice only and never
+            // cancels an attempt (David's ruling,
+            // 2026-12-22), so this arm is not reached from
+            // the shipped shell.
             OutcomeKind::FirstTokenTimeout => {
                 self.log(&format!(
                     "{} on {} produced no first token inside {} ms; treating the door as slow",
                     current.model_id,
                     current.provider_name,
-                    self.settings.router_first_token_timeout_ms
+                    self.settings.router_first_token_notice_ms
                 ));
                 self.mark_backoff(&current, now_ms);
                 self.pulse("router_switch_timeout");

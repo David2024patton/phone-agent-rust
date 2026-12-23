@@ -63,9 +63,34 @@ public class Updater {
     // The expected fingerprint for the update in flight lives
     // in its own small preferences file, written before the
     // download starts so install() can check the file against
-    // it again at the last gate.
-    private static final String CHECK_PREFS = "update_checks";
-    private static final String KEY_EXPECTED_SHA256 = "expected_sha256";
+    // it again at the last gate. The same file now also holds
+    // the persisted state record (UpdateState): phase, offered
+    // version, total bytes, and the refusal reason.
+    private static final String CHECK_PREFS = UpdateState.PREFS;
+    private static final String KEY_EXPECTED_SHA256 = UpdateState.KEY_SHA256;
+
+    // Live state for surfaces, copied from the DownloadService
+    // pattern: static volatile fields a surface can poll at the
+    // MainActivity precedent's 600 ms cadence instead of relying
+    // on a callback into a possibly dead activity. These fields
+    // are the in-process mirror only; the persisted record in
+    // UpdateState is the truth that survives recreation and
+    // process death, and done bytes there are derived from the
+    // part file on disk.
+    public static volatile String livePhase = UpdateState.PHASE_IDLE;
+    public static volatile long liveDoneBytes = 0;
+    public static volatile long liveTotalBytes = 0;
+    public static volatile String liveVersionName = "";
+    public static volatile int liveVersionCode = 0;
+    public static volatile boolean downloadRunning = false;
+
+    // The Updater a surface most recently bound to. A download
+    // thread reports completion through this owner, not through
+    // the instance that started it, so a recreation that
+    // rebinds (bind()) never leaves an install firing through a
+    // dead activity.
+    private static volatile Updater activeUpdater;
+    private static final Object DOWNLOAD_LOCK = new Object();
 
     private final Activity activity;
     private final Callback cb;
@@ -76,11 +101,23 @@ public class Updater {
         this.cb = cb;
     }
 
+    /** Make this instance the live owner surfaces and the
+     *  in-flight download report through. */
+    public void bind() { activeUpdater = this; }
+
+    private Updater owner() {
+        Updater o = activeUpdater;
+        return o != null ? o : this;
+    }
+
     private void status(String msg) { ui.post(() -> cb.onStatus(msg)); }
 
-    /** Shows the update-refused pop-up on the UI thread. */
+    /** Shows the update-refused pop-up on the UI thread,
+     *  through the currently bound owner, so the pop-up lands
+     *  on a live activity when one has rebound. */
     private void showRefused(String reason) {
-        ui.post(() -> UpdatePrompt.showRefused(activity, reason));
+        Updater o = owner();
+        o.ui.post(() -> UpdatePrompt.showRefused(o.activity, reason));
     }
 
     private void stashExpectedSha256(String sha256) {
@@ -98,6 +135,15 @@ public class Updater {
     private void clearStashedSha256() {
         activity.getSharedPreferences(CHECK_PREFS, Activity.MODE_PRIVATE)
             .edit().remove(KEY_EXPECTED_SHA256).apply();
+    }
+
+    private static void setLive(String phase, String name, int code,
+                                long done, long total) {
+        livePhase = phase;
+        liveVersionName = name == null ? "" : name;
+        liveVersionCode = code;
+        liveDoneBytes = done;
+        liveTotalBytes = total;
     }
 
     private int myVersionCode() throws Exception {
@@ -124,6 +170,18 @@ public class Updater {
                     boolean available = j.optBoolean("available", false);
                     String name = j.optString("versionName", "");
                     String notes = j.optString("notes", "");
+                    if (available) {
+                        // Record the offer in the persisted
+                        // state record. An active state for this
+                        // same version already standing is never
+                        // overwritten by an offer.
+                        UpdateState.writeOffering(activity, name,
+                            j.optInt("versionCode", 0),
+                            j.optLong("bytes", 0));
+                    } else {
+                        UpdateState.clear(activity);
+                        setLive(UpdateState.PHASE_IDLE, "", 0, 0, 0);
+                    }
                     ui.post(() -> icb.onInfo(available, name, notes));
                 }
             } catch (Exception e) {
@@ -134,82 +192,215 @@ public class Updater {
     }
 
     public void check() {
+        bind();
         new Thread(() -> {
+            boolean claimed = false;
+            boolean started = false;
+            String dlName = "";
+            int dlCode = 0;
+            long dlBytes = 0;
             try {
                 int mine = myVersionCode();
                 String info = Core.nativeFetchUpdateInfo(mine);
                 JSONObject j = new JSONObject(info);
                 if (j.has("error")) {
                     status("Update check failed: " + j.optString("error", ""));
-                } else if (!j.optBoolean("available", false)) {
+                    return;
+                }
+                if (!j.optBoolean("available", false)) {
+                    UpdateState.clear(activity);
+                    setLive(UpdateState.PHASE_IDLE, "", 0, 0, 0);
                     ui.post(cb::onUpToDate);
-                } else {
-                    String name = j.optString("versionName", "");
-                    String apkUrl = j.optString("apkUrl", "");
-                    long bytes = j.optLong("bytes", 0);
-                    int versionCode = j.optInt("versionCode", 0);
-                    String sha256 = j.optString("sha256", "");
-                    if (sha256.isEmpty()) {
-                        // Fail closed: without the feed's
-                        // fingerprint the downloaded file cannot
-                        // be checked, so nothing downloads. A
-                        // missing fingerprint is never a skipped
-                        // check.
-                        Core.nativeDiag("update refused: the feed gave no"
-                            + " SHA-256 fingerprint for " + name + ", so"
-                            + " the update was not downloaded");
-                        showRefused("The update feed did not include the"
-                            + " file's fingerprint, so the update cannot"
-                            + " be checked and was refused.");
+                    return;
+                }
+                String name = j.optString("versionName", "");
+                String apkUrl = j.optString("apkUrl", "");
+                long bytes = j.optLong("bytes", 0);
+                int versionCode = j.optInt("versionCode", 0);
+                String sha256 = j.optString("sha256", "");
+                dlName = name;
+                dlCode = versionCode;
+                dlBytes = bytes;
+
+                // Dedupe and reattach, judged against the
+                // persisted record before anything is offered
+                // or downloaded. A record for a version the
+                // feed no longer offers is stale and cleared
+                // inside forFeed.
+                UpdateState.Snapshot rec =
+                    UpdateState.forFeed(activity, name, versionCode);
+                if (rec != null && rec.is(UpdateState.PHASE_REFUSED)) {
+                    // A refused update replays its stored
+                    // reason; it is never silently re-downloaded.
+                    showRefused(rec.reason);
+                    return;
+                }
+                if (rec != null && rec.is(UpdateState.PHASE_READY)) {
+                    // Already downloaded and verified: hand the
+                    // existing file over, no second download.
+                    File apk = UpdateState.finalFile(activity);
+                    setLive(UpdateState.PHASE_READY, name, versionCode,
+                        bytes, bytes);
+                    Updater o = owner();
+                    o.ui.post(() -> o.cb.onUpdateReady(apk, name));
+                    return;
+                }
+                synchronized (DOWNLOAD_LOCK) {
+                    if (downloadRunning) {
+                        if (liveVersionCode == versionCode) {
+                            // The same update is already in
+                            // flight. Rebind the surface to the
+                            // live state (bind() above already
+                            // made this instance the owner) and
+                            // start nothing second: two writers
+                            // on one part file is the hazard this
+                            // dedupe exists to close.
+                            Core.nativeDiag("update check: download of "
+                                + name + " already in flight, reattached");
+                            status("Downloading update: "
+                                + (liveDoneBytes / 1_000_000) + " of "
+                                + (liveTotalBytes / 1_000_000) + " MB");
+                            return;
+                        }
+                        status("Update check failed: another update is"
+                            + " already downloading.");
                         return;
                     }
-                    if (bytes <= 0) {
-                        // Without the feed's byte count the
-                        // finished file cannot be checked, so the
-                        // download does not start.
-                        Core.nativeDiag("update refused: the feed gave no byte"
-                            + " count for " + name + ", so the update was not"
-                            + " downloaded");
-                        status("Update check failed: the update feed did not"
-                            + " say how large the update file is, so it was"
-                            + " not downloaded.");
-                        return;
-                    }
-                    // Stash the expected fingerprint before the
-                    // download starts, so install() can check
-                    // the file against it again at the last gate.
-                    stashExpectedSha256(sha256);
+                    // Claim the one download slot. What the
+                    // claim runs is decided below: a verifying
+                    // record with its finished file on disk
+                    // verifies that file, anything else goes
+                    // through the native download, which resumes
+                    // a downloading record from its part file.
+                    downloadRunning = true;
+                    claimed = true;
+                }
+                boolean resumeVerify = rec != null
+                    && rec.is(UpdateState.PHASE_VERIFYING)
+                    && UpdateState.finalFile(activity).exists();
+
+                if (sha256.isEmpty()) {
+                    // Fail closed: without the feed's
+                    // fingerprint the downloaded file cannot
+                    // be checked, so nothing downloads. A
+                    // missing fingerprint is never a skipped
+                    // check.
+                    Core.nativeDiag("update refused: the feed gave no"
+                        + " SHA-256 fingerprint for " + name + ", so"
+                        + " the update was not downloaded");
+                    String reason = "The update feed did not include the"
+                        + " file's fingerprint, so the update cannot"
+                        + " be checked and was refused.";
+                    UpdateState.write(activity, UpdateState.PHASE_REFUSED,
+                        name, versionCode, bytes, reason);
+                    setLive(UpdateState.PHASE_REFUSED, name, versionCode,
+                        0, bytes);
+                    showRefused(reason);
+                    return;
+                }
+                if (bytes <= 0) {
+                    // Without the feed's byte count the
+                    // finished file cannot be checked, so the
+                    // download does not start. This refusal now
+                    // gets the same pop-up shape as the
+                    // fingerprint refusal above.
+                    Core.nativeDiag("update refused: the feed gave no byte"
+                        + " count for " + name + ", so the update was not"
+                        + " downloaded");
+                    String reason = "The update feed did not say how large"
+                        + " the update file is, so it was not downloaded.";
+                    UpdateState.write(activity, UpdateState.PHASE_REFUSED,
+                        name, versionCode, bytes, reason);
+                    setLive(UpdateState.PHASE_REFUSED, name, versionCode,
+                        0, bytes);
+                    showRefused(reason);
+                    return;
+                }
+                // Stash the expected fingerprint before the
+                // download starts, so install() can check
+                // the file against it again at the last gate.
+                stashExpectedSha256(sha256);
+                started = true;
+                String err = "";
+                if (!resumeVerify) {
+                    UpdateState.write(activity,
+                        UpdateState.PHASE_DOWNLOADING,
+                        name, versionCode, bytes, "");
+                    long have = UpdateState.deriveDone(activity,
+                        versionCode, bytes, UpdateState.PHASE_DOWNLOADING);
+                    setLive(UpdateState.PHASE_DOWNLOADING, name,
+                        versionCode, have, bytes);
                     status("Update " + name + " found. Downloading it in the background.");
                     final long[] last = {0};
-                    String err = Core.nativeDownloadUpdate(apkUrl, bytes, versionCode,
+                    err = Core.nativeDownloadUpdate(apkUrl, bytes, versionCode,
                         (done, total) -> {
+                            // The live fields update on every
+                            // callback, unthrottled, so a polling
+                            // surface sees the bar move; only the
+                            // status string keeps its 1 second
+                            // throttle.
+                            long t = total > 0 ? total : bytes;
+                            liveDoneBytes = done;
+                            liveTotalBytes = t;
                             long now = System.currentTimeMillis();
                             if (now - last[0] > 1000) {
                                 last[0] = now;
-                                long t = total > 0 ? total : bytes;
                                 status("Downloading update: " + (done / 1_000_000)
                                     + " of " + (t / 1_000_000) + " MB");
                             }
                         });
                     if (err == null) err = "download failed";
-                    if (err.isEmpty()) {
-                        File apk = new File(activity.getFilesDir(),
-                            "updates/update.apk");
-                        String problem = verifyUpdateFile(apk, bytes, sha256);
-                        if (problem == null) {
-                            ui.post(() -> cb.onUpdateReady(apk, name));
-                        } else {
-                            Core.nativeDiag("update file refused: " + problem);
-                            deleteUpdateLeftovers();
-                            showRefused("The update was refused: " + problem
-                                + " Nothing was installed.");
-                        }
+                }
+                if (err.isEmpty()) {
+                    File apk = UpdateState.finalFile(activity);
+                    // Publish the verifying phase before the
+                    // check runs, so a surface can show it: the
+                    // fingerprint pass over the whole file is
+                    // not instant.
+                    UpdateState.writePhase(activity,
+                        UpdateState.PHASE_VERIFYING, "");
+                    setLive(UpdateState.PHASE_VERIFYING, name,
+                        versionCode, bytes, bytes);
+                    String problem = verifyUpdateFile(apk, bytes, sha256);
+                    if (problem == null) {
+                        UpdateState.writePhase(activity,
+                            UpdateState.PHASE_READY, "");
+                        setLive(UpdateState.PHASE_READY, name,
+                            versionCode, bytes, bytes);
+                        Updater o = owner();
+                        o.ui.post(() -> o.cb.onUpdateReady(apk, name));
                     } else {
-                        status("Update check failed: " + err);
+                        Core.nativeDiag("update file refused: " + problem);
+                        deleteUpdateLeftovers();
+                        String reason = "The update was refused: " + problem
+                            + " Nothing was installed.";
+                        UpdateState.write(activity,
+                            UpdateState.PHASE_REFUSED,
+                            name, versionCode, bytes, reason);
+                        setLive(UpdateState.PHASE_REFUSED, name,
+                            versionCode, 0, bytes);
+                        showRefused(reason);
                     }
+                } else {
+                    UpdateState.write(activity, UpdateState.PHASE_FAILED,
+                        name, versionCode, bytes, err);
+                    setLive(UpdateState.PHASE_FAILED, name, versionCode,
+                        liveDoneBytes, bytes);
+                    status("Update check failed: " + err);
                 }
             } catch (Exception e) {
+                if (started) {
+                    UpdateState.write(activity, UpdateState.PHASE_FAILED,
+                        dlName, dlCode, dlBytes,
+                        String.valueOf(e.getMessage()));
+                    setLive(UpdateState.PHASE_FAILED, dlName, dlCode,
+                        liveDoneBytes, dlBytes);
+                }
                 status("Update check failed: " + e.getMessage());
+            } finally {
+                if (claimed) {
+                    synchronized (DOWNLOAD_LOCK) { downloadRunning = false; }
+                }
             }
         }).start();
     }
@@ -352,8 +543,13 @@ public class Updater {
         String problem = verifyUpdateFile(apk, 0, stashedExpectedSha256());
         if (problem != null) {
             Core.nativeDiag("install refused: " + problem);
-            showRefused("The update was refused: " + problem
-                + " Nothing was installed.");
+            String reason = "The update was refused: " + problem
+                + " Nothing was installed.";
+            UpdateState.writePhase(activity,
+                UpdateState.PHASE_REFUSED, reason);
+            setLive(UpdateState.PHASE_REFUSED, liveVersionName,
+                liveVersionCode, 0, liveTotalBytes);
+            showRefused(reason);
             return;
         }
         try {
@@ -377,6 +573,12 @@ public class Updater {
                         | android.app.PendingIntent.FLAG_MUTABLE);
                 session.commit(pending.getIntentSender());
             }
+            // The handoff happened: the record has done its
+            // job and clears, so the next launch does not show
+            // a ready state for an install already handed over.
+            UpdateState.clear(activity);
+            clearStashedSha256();
+            setLive(UpdateState.PHASE_IDLE, "", 0, 0, 0);
         } catch (Exception e) {
             status("Install failed to start: " + e.getMessage());
         }

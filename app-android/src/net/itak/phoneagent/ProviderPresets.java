@@ -35,8 +35,6 @@ public final class ProviderPresets {
     public static final String CONFIG_READ_TIMEOUT_MS = "readTimeoutMs";
     public static final String CONFIG_PROBE_TIMEOUT_MS = "probeTimeoutMs";
     public static final String CONFIG_PROBE_MAX_TOKENS = "probeMaxTokens";
-    public static final String CONFIG_STREAM_IDLE_TIMEOUT_MS =
-        "streamIdleTimeoutMs";
 
     /** One preset row from the core, fields exactly as shipped. */
     public static final class Preset {
