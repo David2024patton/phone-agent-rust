@@ -60,6 +60,14 @@ pub struct WorkspaceConfig {
     /// 01-config `documents_write_base_font_points`
     /// default.
     pub pdf_base_font_points: f64,
+    /// The real folders of the winning, enabled, approved
+    /// skills (module 13-skills' folders() equivalent),
+    /// computed by the shell from the live catalog. Bash
+    /// commands may read and run what is inside them
+    /// through the reader command set, but never change
+    /// them: the scan in bash.rs enforces it. Empty when
+    /// no skill qualifies, which is the common case.
+    pub skill_folders: Vec<PathBuf>,
 }
 
 impl WorkspaceConfig {
@@ -97,6 +105,7 @@ impl Default for WorkspaceConfig {
             pdf_page_size: "A4".to_string(),
             pdf_margin_points: 50.0,
             pdf_base_font_points: 11.0,
+            skill_folders: Vec::new(),
         }
     }
 }

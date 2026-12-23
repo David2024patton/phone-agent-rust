@@ -98,19 +98,10 @@ mod tests {
     use crate::model::Source;
 
     fn skill(name: &str, apps: &[&str], keywords: &[&str]) -> Skill {
-        Skill {
-            name: name.to_owned(),
-            description: format!("The {name} skill"),
-            when: String::new(),
-            apps: apps.iter().map(|s| s.to_string()).collect(),
-            tools: Vec::new(),
-            keywords: keywords.iter().map(|s| s.to_string()).collect(),
-            source: Source::BuiltIn,
-            folder: name.to_owned(),
-            body: String::new(),
-            body_bytes: 0,
-            hash: String::new(),
-        }
+        let mut skill = crate::model::tests::demo_skill(name, Source::BuiltIn);
+        skill.apps = apps.iter().map(|s| s.to_string()).collect();
+        skill.keywords = keywords.iter().map(|s| s.to_string()).collect();
+        skill
     }
 
     #[test]

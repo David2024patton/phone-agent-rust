@@ -1,10 +1,14 @@
 ---
 name: app-messages
-description: Read and draft text messages in Messages
+description: Guides work inside the Google Messages app: reading conversation threads, scrolling back through older texts, searching by person or by a word from a message, and drafting messages without sending. Use when the user asks about texts, wants a thread read, or wants a message drafted.
 when: The owner asks about texts, wants a thread read, or wants a message drafted
 apps: com.google.android.apps.messaging
 tools: current_app, screen_summary, screen_capture, tap, scroll, type_text, launch_app, system_button
 keywords: messages, text, sms, texting, thread
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.google.android.apps.messaging, then read `screen_summary`.
 The home screen lists conversations, most recent first, each with a name or number and a preview.

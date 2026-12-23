@@ -1,10 +1,14 @@
 ---
 name: app-youtube
-description: Find and play videos, and manage the watch queue in YouTube
+description: Guides work inside the YouTube app: searching for videos by title, topic, or channel, checking the channel name and length before playing, reading the up next list, and handling ads that play first. Use when the user asks to watch, find, or play a video or channel.
 when: The owner asks to watch, find, or play a video or channel
 apps: com.google.android.youtube
 tools: current_app, screen_summary, screen_capture, tap, scroll, type_text, launch_app, system_button
 keywords: youtube, video, watch, channel, play
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.google.android.youtube, then read `screen_summary`.
 The home tab lists suggested videos with titles, channels, and lengths.

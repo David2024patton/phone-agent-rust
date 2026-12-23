@@ -1,10 +1,14 @@
 ---
 name: app-maps
-description: Look up places, check travel time, and start directions in Maps
+description: Guides work inside the Google Maps app: searching for places, reading place details such as the address, hours, and rating, checking travel time, and comparing routes before starting directions. Use when the user asks where a place is, how far it is, or wants directions started.
 when: The owner asks where a place is, how far it is, or wants directions started
 apps: com.google.android.apps.maps
 tools: current_app, screen_summary, screen_capture, tap, scroll, type_text, launch_app, system_button
 keywords: maps, directions, navigate, distance, traffic
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.google.android.apps.maps, then read `screen_summary`.
 Tap the search box and use `type_text` for the place name or address the owner gives.

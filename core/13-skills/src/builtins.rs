@@ -42,4 +42,19 @@ pub const BUILTINS: &[(&str, &str)] = &[
         "app-whatsapp",
         include_str!("../playbooks/app-whatsapp/SKILL.md"),
     ),
+    (
+        "capability-router",
+        include_str!("../playbooks/capability-router/SKILL.md"),
+    ),
 ];
+
+/// The built-in support table: (folder, support key,
+/// text) for every support file a built-in playbook
+/// carries. Support files cannot ride `include_str!` of
+/// SKILL.md alone, so they are tabled here keyed exactly
+/// the way folder scans key them.
+pub const BUILTIN_SUPPORT: &[(&str, &str, &str)] = &[(
+    "capability-router",
+    "references/decision-points.md",
+    include_str!("../playbooks/capability-router/references/decision-points.md"),
+)];

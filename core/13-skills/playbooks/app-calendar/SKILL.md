@@ -1,10 +1,14 @@
 ---
 name: app-calendar
-description: Read the calendar, find free time, and add or change events
+description: Guides work inside the Google Calendar app: reading the schedule view, opening events to see the title, time, place, notes, and guests, watching for all day events and overlaps, checking the time zone, and adding events. Use when the user asks what is on, when something is, or wants an event added or moved.
 when: The owner asks what is on, when something is, or wants an event added or moved
 apps: com.google.android.calendar
 tools: current_app, screen_summary, screen_capture, tap, scroll, swipe, type_text, launch_app, system_button
 keywords: calendar, event, appointment, schedule, meeting
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.google.android.calendar, then read `screen_summary` to see the current view.
 The schedule view lists days and events in order; `swipe` moves between days and weeks.

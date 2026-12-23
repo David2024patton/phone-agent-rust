@@ -96,6 +96,7 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         pdf_page_size: settings.documents_write_page_size.clone(),
         pdf_margin_points: settings.documents_write_margin_points,
         pdf_base_font_points: settings.documents_write_base_font_points,
+        skill_folders: crate::skills_jni::skill_folders_for_shell(),
     }
 }
 

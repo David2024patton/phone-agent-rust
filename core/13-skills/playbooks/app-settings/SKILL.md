@@ -1,10 +1,14 @@
 ---
 name: app-settings
-description: Change phone settings like Wi-Fi, Bluetooth, brightness, and sound
+description: Guides work inside the Android Settings app: checking and changing Wi-Fi, Bluetooth, brightness, sound, battery, display, and app settings, and verifying each change on screen. Use when the user asks to change a device setting or check how the phone is set up.
 when: The owner asks to change a device setting or check how the phone is set up
 apps: com.android.settings
 tools: current_app, screen_summary, screen_capture, tap, scroll, swipe, type_text, launch_app, system_button
 keywords: settings, wifi, bluetooth, brightness, volume
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.android.settings, then read `screen_summary` to see the top level list.
 The home screen shows rows like Network and internet, Connected devices, Apps, Battery, Display, and Sound.

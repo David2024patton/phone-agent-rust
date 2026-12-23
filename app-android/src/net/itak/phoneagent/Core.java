@@ -526,6 +526,15 @@ public final class Core {
     public static native String nativeSkillsImportUser(String text);
     public static native String nativeSkillsPrepareJson(
         String foregroundPackage, String query, String brainClass);
+    public static native boolean nativeSkillsSetSkillEnabled(String name,
+        boolean on);
+    public static native int nativeSkillsSetSkillsEnabled(String namesJson,
+        boolean on);
+    public static native String nativeSkillsDocumentJson(String name);
+    public static native String nativeSkillsSaveUser(String text);
+    public static native String nativeSkillsValidateUser(String text);
+    public static native String nativeSkillsSlashNames();
+    public static native String nativeSkillsTemplate();
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,
