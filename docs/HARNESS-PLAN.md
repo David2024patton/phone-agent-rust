@@ -1536,6 +1536,69 @@ labeled instead of hidden.
 
 ---
 
+## Run survival: agents do not die silently
+
+Settled by David's order on 2026-12-22, after a
+coordinator agent on our own build side ended marked
+completed with no report and nothing delivered. The
+harness he carries must never do that to him. This
+section is law for the agent loop and for goal runs,
+and its gate is a kill test, not a code read.
+
+The record is the run. Every run writes its state to
+its disk-backed record as it goes: the task, the
+checklist, the step ledger, and a heartbeat naming the
+last step and when it happened, flushed on every step
+and on a short timer (Phase 19 keeps the original's
+flush shape). If the process dies, the record survives,
+and the run is resumable from it.
+
+No silent endings. A run ends in exactly four honest
+states: finished with a report, failed with a reason,
+stopped by the user, or interrupted. Interrupted is
+detected, never assumed and never dressed as success:
+on startup and on a timer, the harness sweeps for
+records that say active while their heartbeat is stale
+past a named setting, and marks them interrupted in the
+open, with the last step named. A run can never show as
+completed without a terminal report written into its
+own record by the harness itself.
+
+Bounded calls, visible quiet. Every tool call and
+outside call runs under a named timeout; a hung call
+fails as a step, with the failure in the ledger, and
+the run continues by its rules instead of dying with
+the call. Heartbeats carry the current step, so working
+quietly and being dead are distinguishable at a glance.
+
+Resume, never restart blind. An interrupted run offers
+resume from its last checkpoint. Completed steps are
+not redone; the ledger is the evidence. Steps with
+outside effects, writes and sends above all, carry
+completion marks so a resume never double-writes or
+double-sends.
+
+Children are watched the same way. A run that spawns
+child agents lists them in its record with their own
+heartbeats. A child that ends without a report is
+marked interrupted and surfaced to the parent, and the
+parent may never report success over a child that
+vanished. That is the exact failure this section
+exists to forbid.
+
+Gate, the kill test: start a run, kill the app process
+mid-step, relaunch. The run shows interrupted with its
+last step named, and resume finishes it without
+repeating a completed step. This test rides the ship
+gates for any release that touches the agent loop.
+
+Build note: the persistence half rides Phase 19, where
+it already lives; the sweep, the bounded calls, and the
+kill test are agent-loop work, scheduled with Phase 19
+unless David pulls them forward.
+
+---
+
 ## Context budget: the rent every request pays
 
 The AndroidHarness autopsy (2026-12-15, from its own source) is
@@ -2221,6 +2284,12 @@ the export is made.
   road. The endpoint address is plumbing; the name is
   Beacon. OpenTelemetry is not required; the collector
   is ours, which was the point of the law.
+- **Run survival** (David, 2026-12-22): agents in the
+  harness do not die silently. The record is the run,
+  endings are finished, failed, stopped, or detected
+  interrupted, calls are bounded, children are watched,
+  and a mid-run kill test gates the agent loop.
+  Specced in its own section of this plan.
 - **The proof shelf** (David, 2026-12-22): Rattle's
   discipline enters the harness as tool contracts
   checked against the ledger, property laws in the
