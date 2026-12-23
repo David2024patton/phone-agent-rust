@@ -1,5 +1,50 @@
 # STATUS
 
+2026-12-23 (0.36.13): the picker and top bar
+release, David's calls from his phone screenshots
+of 2026-12-22. Landed through pull request #4:
+branch release/0.36.13 off the 0.36.12 merge,
+judge verdict PASS with receipts posted on the
+PR, squash merge fdc999e, branch deleted, feed
+published from the merged tree. The Thinking
+switch now lives on the current model's card in
+the model picker (a divider, then the thinking
+row inside the card); the 0.36.4 code behind it
+(thinkingValue, writeThinking, refreshThinkingRow,
+the UiSettings pair) is unchanged, so the This
+chat and All chats scoping works exactly as
+before. The picker's bottom section is deleted
+whole: the scope summary line, the current model
+name and provider row with its details button,
+and the Current model button; the sheet ends with
+the options row. Both top bars are compact: 40 dp
+tall, 36 dp buttons scoped to the bars, and the
+model name rides in the same pill on the home
+screen and the chat header; UiTheme.ICON_BTN
+stays 44 everywhere else, the composer included.
+Proof on the emulator, captures 386 to 392: the
+switch on the current card with no bottom
+section, the flip with the sheet staying open,
+persistence across a reopen, the home pill naming
+the picked model, and the Code chat header pill
+against capture 313's old bar. Two honest items
+ride in DRIFT-0.36.13: the This chat thinking
+flip was not driven end to end (the shared
+emulator was taken over by a parallel crew
+mid-drive; the write path is the unchanged code),
+and the wire-level reasoning proof rests on
+0.36.4's. 1,182 workspace tests, fmt and clippy
+clean, full-tree javac clean on the branch and on
+the judge's test-merge, readelf sweep clean,
+signer unchanged. The APK was built on
+ubuntu-server from the merged tree (this VM
+OOM-kills the fat-LTO link); the first merged
+build failed on a shared cargo target dir that a
+parallel crew's tree had rebuilt under it, and
+the shipped build used a private target dir.
+APK 133,920,746 bytes against the 146,800,640
+cap, sha256 begins d1e55285.
+
 2026-12-23 (0.36.12): parity batch 3, shipped
 whole through pull request #2: branch
 release/0.36.12, judge verdict with receipts posted
