@@ -36,6 +36,31 @@ public final class ProviderPresets {
     public static final String CONFIG_PROBE_TIMEOUT_MS = "probeTimeoutMs";
     public static final String CONFIG_PROBE_MAX_TOKENS = "probeMaxTokens";
 
+    /** Config keys for the built-in Harness provider (NG9 and
+     *  NG11), read through configString, configBoolean, and
+     *  configInt from the same core provider config JSON. */
+    public static final String CONFIG_HARNESS_ENABLED = "harnessEnabled";
+    public static final String CONFIG_HARNESS_PROBE_ENABLED =
+        "harnessProbeEnabled";
+    public static final String CONFIG_HARNESS_ZEN_BASE_URL =
+        "harnessZenBaseUrl";
+    public static final String CONFIG_HARNESS_KILO_BASE_URL =
+        "harnessKiloBaseUrl";
+    public static final String CONFIG_HARNESS_POLLINATIONS_BASE_URL =
+        "harnessPollinationsBaseUrl";
+    public static final String CONFIG_HARNESS_DEFAULT_MODEL =
+        "harnessDefaultModel";
+    public static final String CONFIG_HARNESS_CATALOG_SOURCE_TAG =
+        "harnessCatalogSourceTag";
+    public static final String CONFIG_HARNESS_PROBE_CONNECT_TIMEOUT_MS =
+        "harnessProbeConnectTimeoutMs";
+    public static final String CONFIG_HARNESS_PROBE_WRITE_TIMEOUT_MS =
+        "harnessProbeWriteTimeoutMs";
+    public static final String CONFIG_HARNESS_PROBE_READ_TIMEOUT_MS =
+        "harnessProbeReadTimeoutMs";
+    public static final String CONFIG_HARNESS_PROBE_MAX_TOKENS =
+        "harnessProbeMaxTokens";
+
     /** One preset row from the core, fields exactly as shipped. */
     public static final class Preset {
         public final String id;
@@ -141,5 +166,106 @@ public final class ProviderPresets {
                 + "), using fallback for key " + key);
             return fallback;
         }
+    }
+
+    /**
+     * One string from the core provider config, by key. The config
+     * JSON is parsed once and cached, shared with configInt. A
+     * missing key, a failed read, or a failed parse returns the
+     * caller's fallback and leaves a diagnostic line; this method
+     * never throws.
+     */
+    public static synchronized String configString(String key,
+                                                   String fallback) {
+        if (key == null) return fallback;
+        try {
+            if (cachedConfig == null) {
+                String json = Core.nativeProviderConfigJson();
+                cachedConfig = new JSONObject(json);
+            }
+            String v = cachedConfig.optString(key, fallback);
+            return v == null ? fallback : v;
+        } catch (Exception e) {
+            diag("provider config: read failed ("
+                + e.getClass().getSimpleName()
+                + "), using fallback for key " + key);
+            return fallback;
+        }
+    }
+
+    /**
+     * One boolean from the core provider config, by key, with the
+     * same caching and never-throws contract as configInt.
+     */
+    public static synchronized boolean configBoolean(String key,
+                                                     boolean fallback) {
+        if (key == null) return fallback;
+        try {
+            if (cachedConfig == null) {
+                String json = Core.nativeProviderConfigJson();
+                cachedConfig = new JSONObject(json);
+            }
+            return cachedConfig.optBoolean(key, fallback);
+        } catch (Exception e) {
+            diag("provider config: read failed ("
+                + e.getClass().getSimpleName()
+                + "), using fallback for key " + key);
+            return fallback;
+        }
+    }
+
+    /** True when the built-in Harness provider is switched on. */
+    public static boolean harnessEnabled() {
+        return configBoolean(CONFIG_HARNESS_ENABLED, false);
+    }
+
+    /** True when wire probing for custom Harness models is on. */
+    public static boolean harnessProbeEnabled() {
+        return configBoolean(CONFIG_HARNESS_PROBE_ENABLED, false);
+    }
+
+    /** Base URL of the Harness Zen door for custom models. */
+    public static String harnessZenBaseUrl() {
+        return configString(CONFIG_HARNESS_ZEN_BASE_URL, "");
+    }
+
+    /** Base URL of the Harness Kilo door for pooled models. */
+    public static String harnessKiloBaseUrl() {
+        return configString(CONFIG_HARNESS_KILO_BASE_URL, "");
+    }
+
+    /** Base URL of the Harness Pollinations door for pooled models. */
+    public static String harnessPollinationsBaseUrl() {
+        return configString(CONFIG_HARNESS_POLLINATIONS_BASE_URL, "");
+    }
+
+    /** The Harness model used when no saved model is available. */
+    public static String harnessDefaultModel() {
+        return configString(CONFIG_HARNESS_DEFAULT_MODEL, "");
+    }
+
+    /** The source tag stored beside a refreshed Harness catalog. */
+    public static String harnessCatalogSourceTag() {
+        return configString(CONFIG_HARNESS_CATALOG_SOURCE_TAG, "");
+    }
+
+    /** Connect timeout for one Harness wire probe step, in ms. */
+    public static int harnessProbeConnectTimeoutMs() {
+        return configInt(CONFIG_HARNESS_PROBE_CONNECT_TIMEOUT_MS, 15000);
+    }
+
+    /** Write timeout for one Harness wire probe step, in ms. */
+    public static int harnessProbeWriteTimeoutMs() {
+        return configInt(CONFIG_HARNESS_PROBE_WRITE_TIMEOUT_MS, 15000);
+    }
+
+    /** Read timeout for one Harness wire probe step, in ms. */
+    public static int harnessProbeReadTimeoutMs() {
+        return configInt(CONFIG_HARNESS_PROBE_READ_TIMEOUT_MS, 30000);
+    }
+
+    /** Token cap for one Harness wire probe step. */
+    public static int harnessProbeMaxTokens() {
+        return configInt(CONFIG_HARNESS_PROBE_MAX_TOKENS, 16);
     }
 }

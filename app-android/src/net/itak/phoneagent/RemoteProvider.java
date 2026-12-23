@@ -14,6 +14,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * A provider that serves one model from a remote OpenAI-style
@@ -32,6 +33,20 @@ public class RemoteProvider implements Provider {
     private static final int ERROR_BODY_CAP = 8192;
     /** Stream read buffer, in bytes. */
     private static final int CHUNK_BYTES = 8192;
+    /** Cap on a Harness wire probe reply read, in bytes. */
+    private static final int PROBE_BODY_CAP = 65536;
+    /** The stored key literal that means no key on the Harness
+     *  Zen road: it counts as empty and is never sent. */
+    private static final String KEYLESS_KEY = "harness-keyless";
+    /** Referer sent on anonymous Harness Zen requests. */
+    private static final String ANON_REFERER =
+        "https://github.com/Sanuu7/AndroidHarness";
+    /** Title sent on anonymous Harness Zen requests. */
+    private static final String ANON_TITLE = "Harness";
+    /** One stable session id for the whole process, sent as the
+     *  x-opencode-session header on every Harness Zen request. */
+    private static final String SESSION_ID =
+        UUID.randomUUID().toString();
 
     private final Context appCtx;
     private final ProviderStore.Record rec;
@@ -78,7 +93,19 @@ public class RemoteProvider implements Provider {
                           String modelId) {
         this.appCtx = ctx != null ? ctx.getApplicationContext() : null;
         this.rec = rec;
-        this.modelId = modelId == null ? "" : modelId;
+        String wanted = modelId == null ? "" : modelId;
+        if (appCtx != null && HarnessStore.isHarness(rec)) {
+            String sanitized = HarnessStore.sanitize(
+                appCtx, rec, wanted);
+            if (!wanted.equals(sanitized)) {
+                try {
+                    Core.nativeDiag("harness: saved model " + wanted
+                        + " is not available, using " + sanitized);
+                } catch (Throwable ignored) {}
+            }
+            wanted = sanitized;
+        }
+        this.modelId = wanted;
     }
 
     @Override
@@ -259,31 +286,15 @@ public class RemoteProvider implements Provider {
                     if (l != null) l.onDone(false);
                     return;
                 }
+                if (HarnessStore.isHarness(rec)) {
+                    generateHarness(messagesJson, maxTokens,
+                        toolsJson, l);
+                    return;
+                }
                 key = KeyVault.get(appCtx, rec.id);
                 String body = Core.nativeProviderBuildRequestJson(
                     messagesJson, modelId, maxTokens);
-                boolean hasTools = toolsJson != null
-                    && !toolsJson.isEmpty();
-                if ((hasTools || thinkingOff)
-                        && body != null && !body.isEmpty()) {
-                    try {
-                        JSONObject bodyObj = new JSONObject(body);
-                        if (hasTools) {
-                            bodyObj.put("tools",
-                                new JSONArray(toolsJson));
-                        }
-                        if (thinkingOff) {
-                            JSONObject reasoning = new JSONObject();
-                            reasoning.put("exclude", true);
-                            bodyObj.put("reasoning", reasoning);
-                        }
-                        body = bodyObj.toString();
-                    } catch (Exception e) {
-                        Core.nativeDiag("remote generate: request "
-                            + "extras not carried, the request body "
-                            + "or the tool definitions did not parse");
-                    }
-                }
+                body = applyChatExtras(body, toolsJson);
                 HttpURLConnection conn =
                     open("chat/completions", key);
                 inFlight = conn;
@@ -356,6 +367,360 @@ public class RemoteProvider implements Provider {
         }).start();
     }
 
+    /**
+     * The shell-side chat wire extras: a non-empty tools array
+     * and, when thinking is off, the reasoning exclude object,
+     * added to a body the core built. Shared by the plain road
+     * and the pooled Harness road, which speak the same chat
+     * wire. A body that does not parse is returned unchanged,
+     * with a diagnostic line saying the extras were not carried.
+     */
+    private String applyChatExtras(String body, String toolsJson) {
+        boolean hasTools = toolsJson != null && !toolsJson.isEmpty();
+        if ((hasTools || thinkingOff)
+                && body != null && !body.isEmpty()) {
+            try {
+                JSONObject bodyObj = new JSONObject(body);
+                if (hasTools) {
+                    bodyObj.put("tools", new JSONArray(toolsJson));
+                }
+                if (thinkingOff) {
+                    JSONObject reasoning = new JSONObject();
+                    reasoning.put("exclude", true);
+                    bodyObj.put("reasoning", reasoning);
+                }
+                return bodyObj.toString();
+            } catch (Exception e) {
+                Core.nativeDiag("remote generate: request "
+                    + "extras not carried, the request body "
+                    + "or the tool definitions did not parse");
+            }
+        }
+        return body;
+    }
+
+    /**
+     * The Harness generate road (NG9), run on the same worker
+     * thread as the plain generate that branched here. Pooled
+     * models post keyless to their pool door on the chat wire;
+     * custom models go through the Zen gate, a wire probe when
+     * no pin is stored and probing is on, and the Zen door on
+     * the pinned or probed wire. Every field contract of the
+     * plain road (lastErrorCode, lastErrorMessage,
+     * lastToolCallsJson, lastThought, usage) settles here too,
+     * and the listener's onDone fires exactly once.
+     */
+    private void generateHarness(final String messagesJson,
+                                 final int maxTokens,
+                                 final String toolsJson,
+                                 final GenListener l) {
+        boolean done = false;
+        String key = null;
+        try {
+            String route = HarnessStore.route(appCtx, modelId);
+            if (!route.isEmpty()) {
+                done = generateHarnessPooled(route, messagesJson,
+                    maxTokens, toolsJson, l);
+                return;
+            }
+            String gateError = HarnessStore.zenGateError(
+                appCtx, rec, modelId);
+            if (gateError != null && !gateError.isEmpty()) {
+                lastErrorCode = "model_unavailable";
+                lastErrorMessage = gateError;
+                Core.nativeDiag("harness generate failed: "
+                    + gateError);
+                Core.nativePulse("provider_request_error");
+                if (l != null) l.onDone(false);
+                return;
+            }
+            String effectiveKey = effectiveHarnessKey();
+            key = effectiveKey.isEmpty() ? null : effectiveKey;
+            String token = HarnessStore.pinToken(appCtx, modelId);
+            if ((token == null || token.isEmpty())
+                    && ProviderPresets.harnessProbeEnabled()) {
+                token = runProbe(modelId, effectiveKey);
+            }
+            String wire = token == null || token.isEmpty()
+                ? "chat" : token;
+            String zenJson = Core.nativeHarnessZenUrlJson(wire);
+            JSONObject zen = new JSONObject(
+                zenJson == null ? "{}" : zenJson);
+            String url = joinUrl(zen.optString("base", ""),
+                zen.optString("path", ""));
+            String body = Core.nativeProviderBuildWireRequestJson(
+                messagesJson, modelId, maxTokens,
+                toolsJson == null ? "" : toolsJson, wire);
+            if (thinkingOff && "chat".equals(wire)
+                    && body != null && !body.isEmpty()) {
+                try {
+                    JSONObject bodyObj = new JSONObject(body);
+                    JSONObject reasoning = new JSONObject();
+                    reasoning.put("exclude", true);
+                    bodyObj.put("reasoning", reasoning);
+                    body = bodyObj.toString();
+                } catch (Exception e) {
+                    Core.nativeDiag("harness generate: reasoning "
+                        + "exclude not carried, the built request "
+                        + "body did not parse");
+                }
+            }
+            HttpURLConnection conn = openAbsolute(url);
+            inFlight = conn;
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(ProviderPresets.configInt(
+                ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS, 15000));
+            conn.setReadTimeout(0);
+            conn.setRequestProperty("Content-Type",
+                "application/json");
+            applyZenHeaders(conn, effectiveKey);
+            conn.setDoOutput(true);
+            byte[] payload = (body == null ? "" : body)
+                .getBytes(StandardCharsets.UTF_8);
+            OutputStream out = conn.getOutputStream();
+            out.write(payload);
+            out.close();
+            int status = conn.getResponseCode();
+            if (status >= 200 && status < 300) {
+                streamReply(conn, l,
+                    Core.nativeProviderStreamNewWire(wire));
+                lastErrorCode = "";
+                lastErrorMessage = "";
+                Core.nativePulse("provider_request_ok");
+                done = true;
+                if (l != null) l.onDone(true);
+            } else {
+                String errBody = readUpTo(conn.getErrorStream(),
+                    ERROR_BODY_CAP);
+                storeClassify(status, errBody);
+                diagRedacted("harness generate failed: "
+                    + lastErrorCode + ": " + lastErrorMessage, key);
+                Core.nativePulse("provider_request_error");
+                done = true;
+                if (l != null) l.onDone(false);
+            }
+            conn.disconnect();
+        } catch (IOException e) {
+            if (cancelled) {
+                storeCancelled();
+                Core.nativeDiag("harness generate cancelled");
+            } else {
+                storeUnreachable();
+                diagRedacted("harness generate failed: unreachable",
+                    key);
+            }
+            Core.nativePulse("provider_request_error");
+            if (!done && l != null) l.onDone(false);
+        } catch (Throwable t) {
+            if (cancelled) {
+                storeCancelled();
+                Core.nativeDiag("harness generate cancelled");
+            } else {
+                lastErrorCode = "request_failed";
+                lastErrorMessage = "The request failed unexpectedly.";
+                diagRedacted("harness generate failed: "
+                    + "request_failed", key);
+            }
+            Core.nativePulse("provider_request_error");
+            if (!done && l != null) l.onDone(false);
+        }
+    }
+
+    /**
+     * The pooled Harness road: a keyless chat wire post to the
+     * pool door for this model's route. No Authorization, no
+     * x-api-key, and no Zen headers are sent, even when a key
+     * exists for the record. Returns true when the listener has
+     * been settled by this call's outcome handling.
+     */
+    private boolean generateHarnessPooled(String route,
+                                          String messagesJson,
+                                          int maxTokens,
+                                          String toolsJson,
+                                          GenListener l)
+            throws IOException {
+        String base = "kilo".equals(route)
+            ? ProviderPresets.harnessKiloBaseUrl()
+            : ProviderPresets.harnessPollinationsBaseUrl();
+        String body = Core.nativeProviderBuildRequestJson(
+            messagesJson, modelId, maxTokens);
+        body = applyChatExtras(body, toolsJson);
+        HttpURLConnection conn = openAbsolute(
+            joinUrl(base, "chat/completions"));
+        inFlight = conn;
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(ProviderPresets.configInt(
+            ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS, 15000));
+        // No read timeout on a streaming generate, the same
+        // ruling as the plain road: read timeout 0 means no
+        // timeout in HttpURLConnection.
+        conn.setReadTimeout(0);
+        conn.setRequestProperty("Content-Type", "application/json");
+        conn.setRequestProperty("User-Agent",
+            HarnessStore.USER_AGENT);
+        conn.setDoOutput(true);
+        byte[] payload = (body == null ? "" : body)
+            .getBytes(StandardCharsets.UTF_8);
+        OutputStream out = conn.getOutputStream();
+        out.write(payload);
+        out.close();
+        int status = conn.getResponseCode();
+        boolean settled;
+        if (status >= 200 && status < 300) {
+            streamReply(conn, l);
+            lastErrorCode = "";
+            lastErrorMessage = "";
+            Core.nativePulse("provider_request_ok");
+            settled = true;
+            if (l != null) l.onDone(true);
+        } else {
+            String errBody = readUpTo(conn.getErrorStream(),
+                ERROR_BODY_CAP);
+            storeClassify(status, errBody);
+            diagRedacted("harness generate failed: "
+                + lastErrorCode + ": " + lastErrorMessage, null);
+            Core.nativePulse("provider_request_error");
+            settled = true;
+            if (l != null) l.onDone(false);
+        }
+        conn.disconnect();
+        return settled;
+    }
+
+    /**
+     * The effective Zen key for this record: its own stored key
+     * first, else a borrowed OpenCode-branded key, with the
+     * keyless literal counting as empty in both places. An
+     * empty string means the request goes out anonymously.
+     */
+    private String effectiveHarnessKey() {
+        String own = KeyVault.get(appCtx, rec.id);
+        if (own != null && !own.isEmpty()
+                && !KEYLESS_KEY.equals(own)) {
+            return own;
+        }
+        String borrowed = HarnessStore.borrowedKey(appCtx, rec);
+        if (borrowed != null && !borrowed.isEmpty()
+                && !KEYLESS_KEY.equals(borrowed)) {
+            return borrowed;
+        }
+        return "";
+    }
+
+    /**
+     * The Zen header set, shared by the wire probe and the
+     * custom generate: the process-stable session id, a fresh
+     * request id, the client and project names, and the Harness
+     * user agent. With an effective key the request carries a
+     * bearer header; with none it carries no Authorization and
+     * no x-api-key, and instead sends the anonymous referer and
+     * title headers.
+     */
+    private void applyZenHeaders(HttpURLConnection conn, String key) {
+        conn.setRequestProperty("x-opencode-session", SESSION_ID);
+        conn.setRequestProperty("x-opencode-request",
+            UUID.randomUUID().toString());
+        conn.setRequestProperty("x-opencode-client", "harness");
+        conn.setRequestProperty("x-opencode-project", "default");
+        conn.setRequestProperty("User-Agent",
+            HarnessStore.USER_AGENT);
+        if (key != null && !key.isEmpty()) {
+            conn.setRequestProperty("Authorization", "Bearer " + key);
+        } else {
+            conn.setRequestProperty("HTTP-Referer", ANON_REFERER);
+            conn.setRequestProperty("X-Title", ANON_TITLE);
+        }
+    }
+
+    /**
+     * Runs the core's wire probe plan for one custom model, in
+     * plan order, on this worker thread, and returns the wire
+     * token of the first step the core accepts, pinning that
+     * wire for the model. Returns an empty string when no step
+     * accepts, in which case no pin is saved and the caller
+     * defaults to the chat wire. Probe failures are swallowed
+     * with a diagnostic line and treated as no winner.
+     * HttpURLConnection has no write timeout, so the config's
+     * harnessProbeWriteTimeoutMs value cannot be applied here;
+     * the probe applies the connect and read timeouts only.
+     */
+    private String runProbe(String probeModelId, String key) {
+        try {
+            String planJson = Core.nativeHarnessProbePlanJson(
+                probeModelId);
+            JSONArray plan = new JSONArray(
+                planJson == null ? "[]" : planJson);
+            for (int i = 0; i < plan.length(); i++) {
+                JSONObject step = plan.optJSONObject(i);
+                if (step == null) continue;
+                String wire = step.optString("wire", "");
+                String url = step.optString("url", "");
+                String stepBody = step.optString("body", "");
+                if (url.isEmpty()) continue;
+                HttpURLConnection conn = null;
+                try {
+                    conn = openAbsolute(url);
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(
+                        ProviderPresets.harnessProbeConnectTimeoutMs());
+                    conn.setReadTimeout(
+                        ProviderPresets.harnessProbeReadTimeoutMs());
+                    conn.setRequestProperty("Content-Type",
+                        "application/json");
+                    applyZenHeaders(conn, key);
+                    conn.setDoOutput(true);
+                    OutputStream out = conn.getOutputStream();
+                    out.write((stepBody == null ? "" : stepBody)
+                        .getBytes(StandardCharsets.UTF_8));
+                    out.close();
+                    int status = conn.getResponseCode();
+                    InputStream in = status >= 200 && status < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream();
+                    String reply = readUpTo(in, PROBE_BODY_CAP);
+                    boolean accepts;
+                    try {
+                        accepts = Core.nativeHarnessProbeAccepts(
+                            status, reply == null ? "" : reply);
+                    } catch (Throwable t) {
+                        accepts = false;
+                    }
+                    if (accepts) {
+                        HarnessStore.savePin(appCtx, probeModelId,
+                            wire);
+                        Core.nativeDiag("harness probe: model "
+                            + probeModelId + " pinned to wire "
+                            + wire);
+                        return wire;
+                    }
+                } catch (Throwable t) {
+                    Core.nativeDiag("harness probe: one step failed ("
+                        + t.getClass().getSimpleName()
+                        + "), trying the next step");
+                } finally {
+                    if (conn != null) {
+                        try { conn.disconnect(); }
+                        catch (Throwable ignored) {}
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("harness probe failed ("
+                + t.getClass().getSimpleName()
+                + "), using the default wire");
+        }
+        return "";
+    }
+
+    /** Opens a connection to a full absolute URL, with no
+     *  headers set. The Harness roads name whole URLs (pool
+     *  doors, Zen doors, probe steps), unlike the plain road's
+     *  base plus path joins. */
+    private HttpURLConnection openAbsolute(String url)
+            throws IOException {
+        return (HttpURLConnection) new URL(url).openConnection();
+    }
+
     @Override
     public void release() {
         ready = false;
@@ -372,7 +737,20 @@ public class RemoteProvider implements Provider {
      */
     private void streamReply(HttpURLConnection conn, GenListener l)
             throws IOException {
-        long handle = Core.nativeProviderStreamNew();
+        streamReply(conn, l, Core.nativeProviderStreamNew());
+    }
+
+    /**
+     * streamReply over a stream session the caller already
+     * opened: the plain and pooled roads pass a session from
+     * nativeProviderStreamNew (through the overload above, so
+     * their behavior is unchanged), and the custom Harness road
+     * passes a wire session from nativeProviderStreamNewWire.
+     * Feeding, finishing, and freeing are identical either way.
+     */
+    private void streamReply(HttpURLConnection conn, GenListener l,
+                             long handle)
+            throws IOException {
         try {
             InputStream in = conn.getInputStream();
             byte[] buf = new byte[CHUNK_BYTES];
