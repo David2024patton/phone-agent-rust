@@ -67,6 +67,19 @@ public final class ModelEntry {
      * a remote entry. Empty for a local entry.
      */
     public final String remoteModelId;
+    /**
+     * True when this entry is one of the user's own custom model
+     * ids for its provider (ProviderStore custom models), whether
+     * the provider's fetched list also carries the id or not.
+     * False for every catalog and fetched entry.
+     */
+    public final boolean custom;
+    /**
+     * The user's stored reasoning flag for a custom model:
+     * Boolean.TRUE when they marked it a reasoning model, null
+     * when unknown or not marked. Null on every non-custom entry.
+     */
+    public final Boolean reasoning;
 
     ModelEntry(String id, String title, String blurb, String speedLine,
                String url, String fileName, long bytes, String sizeText,
@@ -107,6 +120,22 @@ public final class ModelEntry {
                String rateLine, String providerId, String remoteModelId,
                String companionUrl, String companionFileName,
                long companionBytes, String senses, boolean supportsAudio) {
+        this(id, title, blurb, speedLine, url, fileName, bytes, sizeText,
+            fit, recommended, providerName, contextTokens,
+            supportsThinking, supportsTools, supportsImages, rateLine,
+            providerId, remoteModelId, companionUrl, companionFileName,
+            companionBytes, senses, supportsAudio, false, null);
+    }
+
+    ModelEntry(String id, String title, String blurb, String speedLine,
+               String url, String fileName, long bytes, String sizeText,
+               String fit, boolean recommended, String providerName,
+               int contextTokens, boolean supportsThinking,
+               boolean supportsTools, boolean supportsImages,
+               String rateLine, String providerId, String remoteModelId,
+               String companionUrl, String companionFileName,
+               long companionBytes, String senses, boolean supportsAudio,
+               boolean custom, Boolean reasoning) {
         this.id = id;
         this.title = title;
         this.blurb = blurb;
@@ -131,6 +160,39 @@ public final class ModelEntry {
         this.companionBytes = companionBytes;
         this.senses = senses == null ? "" : senses;
         this.supportsAudio = supportsAudio;
+        this.custom = custom;
+        this.reasoning = reasoning;
+    }
+
+    /**
+     * A copy of this entry marked as one of the user's custom
+     * models, with its reasoning flag set to exactly the given
+     * stored value (Boolean.TRUE or null). Every other fact is
+     * carried over unchanged.
+     */
+    public ModelEntry withCustom(Boolean reasoning) {
+        return new ModelEntry(
+            id, title, blurb, speedLine, url, fileName, bytes, sizeText,
+            fit, recommended, providerName, contextTokens,
+            supportsThinking, supportsTools, supportsImages, rateLine,
+            providerId, remoteModelId, companionUrl, companionFileName,
+            companionBytes, senses, supportsAudio, true, reasoning);
+    }
+
+    /**
+     * A copy of this entry with the custom mark cleared and the
+     * reasoning flag dropped: the plain fetched or catalog entry
+     * again, for when the user removes the custom model but the
+     * provider's own list still carries the id.
+     */
+    public ModelEntry withoutCustom() {
+        if (!custom && reasoning == null) return this;
+        return new ModelEntry(
+            id, title, blurb, speedLine, url, fileName, bytes, sizeText,
+            fit, recommended, providerName, contextTokens,
+            supportsThinking, supportsTools, supportsImages, rateLine,
+            providerId, remoteModelId, companionUrl, companionFileName,
+            companionBytes, senses, supportsAudio, false, null);
     }
 
     /** True when this entry names a companion file. */
