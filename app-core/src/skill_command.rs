@@ -176,8 +176,9 @@ mod tests {
     fn expansion_fills_arguments_defers_shell_and_inlines_files() {
         let ws = temp_dir("ws");
         std::fs::write(ws.join("notes.txt"), "NOTE BODY").unwrap();
+        std::fs::write(ws.join("appendix.txt"), "APPENDIX BODY").unwrap();
         let skill = command_skill(
-            "Do $1 then $2 with $ARGUMENTS. Run !`echo MARKER42` and read @notes.txt and @{notes.txt} and @missing.txt. Mail me@example.com.",
+            "Do $1 then $2 with $ARGUMENTS. Run !`echo MARKER42` and read @notes.txt and @{notes.txt} and @appendix.txt and @missing.txt. Mail me@example.com.",
         );
         let out = expand_command(&skill, "build \"release build\" now", &ws, true, 4_194_304);
         assert!(out.contains("Do build then release build"), "{out}");
@@ -186,11 +187,15 @@ mod tests {
             out.contains("(Run `echo MARKER42` and use its output.)"),
             "{out}"
         );
-        assert!(!out.contains("MARKER42`"), "{out}");
-        // Gemini form inlined in place; Claude form appended.
+        assert!(!out.contains("!`echo"), "{out}");
+        // Gemini form inlined in place. A path named in
+        // both forms is inlined once and not appended (the
+        // original's distinct-plus-rest rule); a Claude-only
+        // path is appended as a Contents block.
         assert!(out.contains("\n```\nNOTE BODY\n```\n"), "{out}");
+        assert!(!out.contains("Contents of notes.txt:"), "{out}");
         assert!(
-            out.contains("Contents of notes.txt:\n```\nNOTE BODY\n```"),
+            out.contains("Contents of appendix.txt:\n```\nAPPENDIX BODY\n```"),
             "{out}"
         );
         // Missing file stays literal; the email is untouched.
