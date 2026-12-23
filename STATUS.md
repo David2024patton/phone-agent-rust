@@ -1,5 +1,48 @@
 # STATUS
 
+2026-12-23 (0.36.14): the skills cluster, shipped
+whole through pull request #5: branch
+release/0.36.14, judge verdict with receipts posted
+on the PR, squash merge, branch deleted, feed
+published from the merged result. NG19 to NG23
+close together, and U20 and U22 settle with them;
+the ledger open count goes 87 to 80. Playbooks
+carry support files now (references, templates,
+scripts, assets), read in full through skill_view,
+with bundled scripts runnable through the shell
+under its new skill-folder carve-out. Workspace
+playbooks live in .harness/skills and win over
+your copies, which win over the built-ins; pins
+are keyed by name plus source. The compatibility
+layer expands the skill variables, fills slash
+arguments, defers inline shell to a placeholder
+(David's ruling: an allowed-tools list is data,
+never an approval), and inlines @path files. Each
+skill has an enable switch, a category, and the
+two invocation flags; skill_manage speaks create,
+patch, and delete, and agent-written skills land
+live. All eleven bundled playbooks converted to
+the adopted Agent Skills shape, the eleventh
+being the new capability router: it routes a
+situation across skills, tool families, and
+connected accounts from the real registries,
+reads full definitions before describing them,
+and names the decision points. Proof on the
+emulator, captures 406 to 410 plus the stub drive
+log: support reads, bad-path refusals, the script
+run, the shell fences, variable expansion, the
+index rules, both router situations, the rename
+appearing in the route with no router edit, and
+the manage strings all passed; the workspace
+precedence and the note inlining first failed on
+fixture files the app could not read (SELinux
+labels from an earlier install instance, DRIFT
+0.36.14), and precedence passed after the
+relabel. The on-device note inlining after the
+relabel was not re-captured and stands as a proof
+remainder. Workspace tests 1,229 passed, 0 failed
+on the rebased tree.
+
 2026-12-23 (0.36.13): the picker and top bar
 release, David's calls from his phone screenshots
 of 2026-12-22. Landed through pull request #4:

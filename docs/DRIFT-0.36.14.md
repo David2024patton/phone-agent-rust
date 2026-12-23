@@ -137,3 +137,39 @@ teaches (reading the up next list).
 - The directory-backed support read (with its too-large refusal)
   cannot fire for any source the app has today; it is proven by
   crate unit test only.
+
+## Proof drive findings (emulator, proof build of this branch)
+
+- The Pal tool-set gate: with the built-in Aide Pal active (tool set
+  "none"), a run installs no tool families and every tool call answers
+  with the not-connected line. That is the Pal system working as
+  designed, recorded here because it cost the drive its first pass:
+  proof runs for tool families need a Pal whose tool set includes
+  those families.
+- Fixture files pushed into the app's internal files folder carry the
+  SELinux MLS category set of the install instance that was live at
+  push time. After the app is reinstalled (a new instance, a new
+  category set), those files become unreadable to the app despite
+  world-readable Unix permissions: the project skill layer scanned
+  empty and the workspace note would not inline, with no refusal
+  recorded anywhere, because the reads failed below the app. The cure
+  is to relabel the fixtures to the app's current category set (read
+  it off a file the app wrote itself, such as settings.json) with
+  chcon, or to create fixture files through the app. After the
+  relabel, the Playbooks screen showed the project layer winning
+  (Your skills 6, This workspace 4) and the diag held-back list named
+  the four project copies (app-maps, app-youtube, demo-plain,
+  project-only-demo), each waiting for its own source-keyed pin.
+- Two skill_manage checks were answered by run-level guards before
+  the tool could speak: a repeated identical action in one request is
+  stopped by the once-per-request rule, and an action outside the
+  schema enum is rejected by schema validation. The tool's own
+  strings for those cases stand in manage.rs and its registry
+  wording, covered by the crate tests for the sibling cases.
+- The slash drive's workspace file inlining was proven in the crate
+  tests (the expansion reads workspace files first, capped) and the
+  fixture note is relabeled now, but the on-device inline after the
+  relabel was not re-captured: the stub provider record had vanished
+  from the app again (it does not survive every reinstall cycle) and
+  the drive was not re-run. Recorded as an open proof remainder, not
+  a defect found.

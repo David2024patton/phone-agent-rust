@@ -1,5 +1,48 @@
 # CHANGELOG
 
+## 0.36.14 (build 58) - 2026-12-23
+- Playbooks grow their missing half. A playbook
+  can now carry extra files (references,
+  templates, scripts, and assets folders), and
+  the model can open them by name, run a
+  playbook's own script through the shell tool,
+  and read a playbook in full, frontmatter and
+  all.
+- Playbooks can live in the workspace too, in
+  its .harness/skills folder, and a workspace
+  copy wins over your own copy of the same
+  name, which wins over the built-in one.
+- Foreign playbooks fit in: skill files written
+  for other harnesses keep their extra fields,
+  their $VARIABLES are filled in, slash
+  commands take arguments, and @file mentions
+  inline the file's text. A playbook's
+  allowed-tools list is kept as information;
+  it never approves a tool by itself. Only
+  your own Always answers do that.
+- Each playbook has its own on/off switch on
+  the Playbooks screen, with categories,
+  search, and filters. A playbook can say the
+  model may not start it on its own, or that
+  it is not a slash command.
+- The agent can write playbooks now: create a
+  new one from a full SKILL.md, patch one with
+  an exact find-and-replace, or delete one of
+  yours. New playbooks you ask it to write are
+  live right away.
+- New built-in playbook: the capability
+  router. Ask which skill, tool family, or
+  connected account fits a job and it answers
+  from the real lists, reading the full
+  definition before it describes anything, and
+  names the points where a person has to
+  decide. It recommends; it never runs
+  anything itself.
+- All eleven built-in playbooks are rewritten
+  in the shared skill format: the description
+  says what the skill does and when to use it,
+  and requirements are declared up front.
+
 ## 0.36.13 (build 57) - 2026-12-23
 - The Thinking switch now sits on the current
   model's card in the model picker, under a
