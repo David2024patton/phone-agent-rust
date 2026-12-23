@@ -47,5 +47,6 @@ pa-connector-bitbucket = { path = "../core/22-connector-bitbucket" }
 pa-connector-azuredevops = { path = "../core/23-connector-azuredevops" }
 pa-connector-sourcehut = { path = "../core/24-connector-sourcehut" }
 pa-tools-workspace = { path = "../core/25-tools-workspace" }
+pa-output-rules = { path = "../core/26-output-rules" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

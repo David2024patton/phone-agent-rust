@@ -111,6 +111,25 @@ public final class Core {
      *  when it is off. ChatRunner appends it to the lead
      *  system entry of a plain chat turn. */
     public static native String nativeDictationBlock();
+    /** Filter one completed assistant text through the
+     *  harness output rules (Phase 17) read from the live
+     *  settings; with a switch off, the text comes back
+     *  unchanged. */
+    public static native String nativeFilterAssistantText(String text);
+    /** Set the output rules master switch (Phase 17) and
+     *  persist the settings; false when the save failed. */
+    public static native boolean nativeSetOutputRulesEnabled(
+        boolean enabled);
+    /** Set the no em dash rule switch (Phase 17) and
+     *  persist the settings; false when the save failed. */
+    public static native boolean nativeSetOutputRuleNoEmDash(
+        boolean enabled);
+    /** The current output rules master switch, from the
+     *  live settings, for the settings screen. */
+    public static native boolean nativeOutputRulesEnabled();
+    /** The current no em dash rule switch, from the live
+     *  settings, for the settings screen. */
+    public static native boolean nativeOutputRuleNoEmDash();
     public static native String nativeVoiceSessionStartJson();
     public static native String nativeVoiceSessionPushJson(byte[] pcmLe16);
     public static native String nativeVoiceSessionStopJson();

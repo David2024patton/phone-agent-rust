@@ -98,6 +98,10 @@
 //!   hands a state word, an event word, and the shell's
 //!   measured facts to pa-virtual-display's session
 //!   policy and hands its step back as JSON.
+//! - `output_rules_jni` holds the output rules `Core`
+//!   JNI exports (Phase 17): the completed assistant text
+//!   filter wire over pa-output-rules, plus the two
+//!   output rule switch saves and their state reads.
 //! - `voice_config` builds the voice config JSON from
 //!   pa-config settings, `voice_config_jni` holds its
 //!   `Core` JNI exports plus the voice setting saves and
@@ -125,6 +129,7 @@ mod memory_jni;
 mod multimodal_config;
 mod multimodal_config_jni;
 mod multimodal_jni;
+mod output_rules_jni;
 mod pals_jni;
 mod perception_jni;
 mod poster;

@@ -472,8 +472,19 @@ final class AgentDriver {
     }
 
     private void settleFinished(JSONObject action) {
-        String text = action.optString("text", "");
-        String report = action.optString("report", "");
+        // The output rules seam for runs (Phase 17): the
+        // run's final assistant text and its report (the run
+        // summary) are completed prose, so both go through
+        // the filter here, before either is stored: the
+        // report on the run record and the text (or report)
+        // as the thread's assistant message, which is what
+        // the run render and speech read back. Tool events
+        // and their outputs on the record are not prose and
+        // are never filtered.
+        String text = ChatRunner.filterAssistantText(
+            action.optString("text", ""));
+        String report = ChatRunner.filterAssistantText(
+            action.optString("report", ""));
         try {
             if (!report.isEmpty()) r.record.put("report", report);
             JSONArray plan = action.optJSONArray("plan");

@@ -2,7 +2,22 @@
 
 - Keystore: app-android/alphaaide.keystore (in this repo)
 - Alias: alphaaide
-- Store and key password: 0f4e5940f450f88bd9915e3ac7c2200b
+- Store and key password: not stored in this repo. The value
+  lives outside the repo checkout in
+  ~/workspace/phone-agent-rust/keystore-password.txt
+  (permissions 600, the password as its only line). It was moved
+  out of this repo on 2026-12-22 at David's order; the value
+  itself was not changed (no rotation).
+- How the scripts read it: app-android/build.sh reads the
+  password from that file into a shell variable and passes that
+  variable to keytool and apksigner. app-android/release.sh
+  checks the same file before it runs build.sh, so a release
+  stops early instead of failing partway through publishing.
+  Set the environment variable ALPHA83_KEYSTORE_PASSWORD_FILE
+  to point both scripts at a different password file; when it
+  is unset they use the default file above. If the file is
+  missing or empty, both scripts stop with a plain message
+  naming the file. There is no fallback password in any script.
 - RSA 4096, self-signed, CN=AlphaAide, created 2026-12-20.
 - Cert SHA-256: 17:5B:18:63:42:95:5D:25:F3:C7:CA:77:06:6E:EC:91:1A:B4:BC:26:0A:2B:5B:84:38:F8:BD:45:EC:85:CB:7D
 - This is the permanent AlphaAide key (David's call, 2026-12-20).

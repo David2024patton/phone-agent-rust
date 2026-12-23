@@ -5,6 +5,25 @@
 set -e
 
 APP="$HOME/workspace/phone-agent-rust/repo/app-android"
+
+# Keystore password: read from a file outside this repo, never a
+# literal in this script. Default file:
+#   $HOME/workspace/phone-agent-rust/keystore-password.txt
+# Override the file location with ALPHA83_KEYSTORE_PASSWORD_FILE.
+# If the file is missing or empty, stop before doing any work.
+KEYSTORE_PASSWORD_FILE="${ALPHA83_KEYSTORE_PASSWORD_FILE:-$HOME/workspace/phone-agent-rust/keystore-password.txt}"
+if [ ! -s "$KEYSTORE_PASSWORD_FILE" ]; then
+    echo "build.sh: keystore password file is missing or empty: $KEYSTORE_PASSWORD_FILE" >&2
+    echo "Create that file with the keystore password as its only line (permissions 600), or set ALPHA83_KEYSTORE_PASSWORD_FILE to the file that holds it." >&2
+    exit 1
+fi
+KEYSTORE_PASSWORD="$(cat "$KEYSTORE_PASSWORD_FILE")"
+if [ -z "$KEYSTORE_PASSWORD" ]; then
+    echo "build.sh: keystore password file is missing or empty: $KEYSTORE_PASSWORD_FILE" >&2
+    echo "Create that file with the keystore password as its only line (permissions 600), or set ALPHA83_KEYSTORE_PASSWORD_FILE to the file that holds it." >&2
+    exit 1
+fi
+
 TOOLING="$HOME/workspace/tooling"
 SDK="$TOOLING/android-sdk"
 NDK="$TOOLING/android-ndk-r27c"
@@ -85,10 +104,10 @@ echo "== zipalign and sign"
 if [ ! -f "$APP/alphaaide.keystore" ]; then
     keytool -genkeypair -keystore "$APP/alphaaide.keystore" \
         -alias alphaaide -keyalg RSA -keysize 4096 -validity 10000 \
-        -storepass 0f4e5940f450f88bd9915e3ac7c2200b -keypass 0f4e5940f450f88bd9915e3ac7c2200b -dname "CN=AlphaAide"
+        -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -dname "CN=AlphaAide"
 fi
 "$BT/apksigner" sign --ks "$APP/alphaaide.keystore" \
-    --ks-pass pass:0f4e5940f450f88bd9915e3ac7c2200b --key-pass pass:0f4e5940f450f88bd9915e3ac7c2200b \
+    --ks-pass "pass:$KEYSTORE_PASSWORD" --key-pass "pass:$KEYSTORE_PASSWORD" \
     --out "$APP/phone-agent.apk" "$OUT/app-aligned.apk"
 
 echo "== verify"

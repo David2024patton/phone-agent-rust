@@ -26,6 +26,7 @@ members = [
   "core/23-connector-azuredevops",
   "core/24-connector-sourcehut",
   "core/25-tools-workspace",
+  "core/26-output-rules",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

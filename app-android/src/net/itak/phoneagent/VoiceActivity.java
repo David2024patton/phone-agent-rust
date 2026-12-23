@@ -20,7 +20,9 @@ import java.util.List;
  * from the Settings row of the same name. It carries the
  * voice master switch, the dictation card (which road, the
  * dictation robustness switch, which door, the door sign-in,
- * and a door check), the plain
+ * and a door check), the output rules card (Phase 17: the
+ * master switch and the no em dash rule switch, the
+ * standing-behavior toggles' home), the plain
  * statement about where words and audio go, and the speech
  * card (speak replies, the offline voice, its speed, and a
  * sample). Nothing here keeps a local copy of the settings:
@@ -102,6 +104,7 @@ public class VoiceActivity extends Activity {
         host.removeAllViews();
         host.addView(withGap(masterCard(cfg)));
         host.addView(withGap(dictationCard(cfg)));
+        host.addView(withGap(outputRulesCard()));
         host.addView(withGap(noteCard(PRIVACY_LINE)));
         host.addView(withGap(speechCard(cfg)));
         host.addView(withGap(noteCard(
@@ -191,6 +194,82 @@ public class VoiceActivity extends Activity {
         check.setOnClickListener(v -> checkDoor());
         card.addView(check, gapLp());
         return card;
+    }
+
+    /**
+     * The output rules card (Phase 17): the master switch
+     * and the no em dash rule switch. This screen is the
+     * home of the standing-behavior toggles (the dictation
+     * robustness switch above), and the general Settings
+     * screen carries no switches of its own, only rows to
+     * screens like this one, so the output rules line lives
+     * here. The switches read their state from the core on
+     * every refresh, like every other row on this screen,
+     * and save through the native setters; a failed save
+     * reverts the switch and shows the failure note, the
+     * switchRow shape.
+     */
+    private View outputRulesCard() {
+        LinearLayout card = card();
+        card.addView(sectionHeader("Output rules"));
+        card.addView(switchRow("Output rules",
+            outputRulesEnabled(), checked -> {
+                boolean saved;
+                try {
+                    saved = Core.nativeSetOutputRulesEnabled(
+                        checked);
+                } catch (Throwable t) {
+                    Core.nativeDiag("output rules: master switch"
+                        + " save failed: "
+                        + t.getClass().getSimpleName());
+                    saved = false;
+                }
+                return saved;
+            }), gapLp());
+        TextView body = mutedLine("On means the app itself"
+            + " keeps the standing output rules in every"
+            + " reply, on every model. Off means replies show"
+            + " exactly as the model wrote them.");
+        card.addView(body, gapLp());
+        card.addView(switchRow("No em dashes in replies",
+            outputRuleNoEmDash(), checked -> {
+                boolean saved;
+                try {
+                    saved = Core.nativeSetOutputRuleNoEmDash(
+                        checked);
+                } catch (Throwable t) {
+                    Core.nativeDiag("output rules: no em dash"
+                        + " switch save failed: "
+                        + t.getClass().getSimpleName());
+                    saved = false;
+                }
+                return saved;
+            }), gapLp());
+        return card;
+    }
+
+    /** The output rules master switch state from the core;
+     *  the settings default (on) when the read fails. */
+    private boolean outputRulesEnabled() {
+        try {
+            return Core.nativeOutputRulesEnabled();
+        } catch (Throwable t) {
+            Core.nativeDiag("output rules: master switch read"
+                + " failed: " + t.getClass().getSimpleName());
+            return true;
+        }
+    }
+
+    /** The no em dash rule switch state from the core;
+     *  the settings default (on) when the read fails. */
+    private boolean outputRuleNoEmDash() {
+        try {
+            return Core.nativeOutputRuleNoEmDash();
+        } catch (Throwable t) {
+            Core.nativeDiag("output rules: no em dash read"
+                + " failed: " + t.getClass().getSimpleName());
+            return true;
+        }
     }
 
     /** The two-option road row: Server door / On this phone. */

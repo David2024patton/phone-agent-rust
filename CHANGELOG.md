@@ -1,5 +1,38 @@
 # CHANGELOG
 
+## 0.36.6 (build 50) - 2026-12-22
+- Phase 17: output rules, enforced by the
+  harness. The no em dash rule stops being
+  advice to the model and becomes a filter
+  the app runs itself. A new module
+  (core/26-output-rules) cleans em dashes
+  and double hyphens out of completed reply
+  prose before it is stored and shown:
+  clause dashes become commas, a dash
+  ending a paragraph becomes a period, and
+  code blocks, inline code, links, and
+  file paths are never touched. Chat
+  replies and run summaries are filtered;
+  speech reads the same filtered text, so
+  what is spoken matches what is on
+  screen. Two switches on the Voice &
+  speech screen, both on by default:
+  Output rules (output_rules_enabled) and
+  No em dashes in replies
+  (output_rule_no_em_dash). Off returns
+  the old behavior byte for byte.
+- The signing keystore password moved out
+  of the tracked files (it was a literal
+  in build.sh and SIGNING.md, the law
+  audit's security finding). It now lives
+  in a 600-permission file outside the
+  repo; build.sh and release.sh read it
+  from there and stop with a plain message
+  when it is missing. No rotation, at
+  David's decision; the value remains in
+  git history and DRIFT-0.36.6 says so.
+  Detail in docs/DRIFT-0.36.6.md.
+
 ## 0.36.5 (build 49) - 2026-12-22
 - Two fixes from the drift sweep against
   the original harness, both in the

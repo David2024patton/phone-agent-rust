@@ -1,5 +1,37 @@
 # STATUS
 
+2026-12-22 (0.36.6): Phase 17 lands. Output
+rules are enforced by the harness now: the
+new core/26-output-rules module filters
+completed assistant prose at the store seam
+(chat replies in ChatRunner, run text and
+summary in AgentDriver.settleFinished), so
+em dashes and double hyphens become commas
+or periods in prose while code, links, and
+paths stay byte-identical. Speech reads the
+stored filtered text. Settings
+output_rules_enabled and
+output_rule_no_em_dash, both default on,
+with switches on the Voice & speech screen.
+Same cycle, at David's order: the keystore
+password is out of the tracked files
+(build.sh and SIGNING.md carried it) into
+~/workspace/phone-agent-rust/keystore-password.txt
+(600, outside git); the scripts read it
+there and fail closed without it; no
+rotation, and the value remains in git
+history, recorded in the DRIFT. Gates:
+1079 workspace tests, clippy and fmt clean,
+readelf sweep clean, signer 175b1863,
+APK 103,970,794 bytes. Emulator proof
+captures 259 to 263: filter on renders
+clean prose with the code block and URL
+byte-identical (stored text byte-compared),
+master off renders the dashes back, speech
+seam shown handing the stored text to the
+TTS engine. Detail in docs/DRIFT-0.36.6.md.
+David's phone is the closing proof.
+
 2026-12-22 (0.36.5): the drift sweep's two live
 defects, fixed at David's pick. PLACEHOLDER #1:
 Code runs charged for standing parts that never

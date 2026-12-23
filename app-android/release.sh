@@ -19,6 +19,18 @@ if [ -z "$NOTES" ] || [ "$NOTES" = "New build." ]; then
     exit 1
 fi
 
+# Keystore password preflight: build.sh reads the password from
+# a file outside this repo (see app-android/SIGNING.md). Check it
+# here too so a release stops with a plain message naming the
+# file, instead of failing partway through the publish flow.
+# Override the file location with ALPHA83_KEYSTORE_PASSWORD_FILE.
+KEYSTORE_PASSWORD_FILE="${ALPHA83_KEYSTORE_PASSWORD_FILE:-$HOME/workspace/phone-agent-rust/keystore-password.txt}"
+if [ ! -s "$KEYSTORE_PASSWORD_FILE" ]; then
+    echo "release.sh: keystore password file is missing or empty: $KEYSTORE_PASSWORD_FILE" >&2
+    echo "Create that file with the keystore password as its only line (permissions 600), or set ALPHA83_KEYSTORE_PASSWORD_FILE to the file that holds it." >&2
+    exit 1
+fi
+
 bash "$APP/build.sh" > /dev/null
 . "$APP/VERSION"
 BYTES=$(stat -c %s "$APP/phone-agent.apk")

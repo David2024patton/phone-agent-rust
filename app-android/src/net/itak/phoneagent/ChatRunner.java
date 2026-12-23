@@ -40,6 +40,29 @@ public class ChatRunner {
     /** Separator between a turn notice and the reply it heads. */
     public static final String NOTICE_SEPARATOR = "\n\n";
 
+    /**
+     * The output rules seam (Phase 17): one completed
+     * assistant text goes through the core filter, which
+     * reads the live output rule settings itself. Called
+     * only at completion, on the whole text, never on a
+     * streamed piece. Fails open: a null or empty text, a
+     * missing core, or a failed call returns the text
+     * unchanged, so filtering can never lose a reply.
+     * AgentDriver's run settle uses this same seam for the
+     * run's final text and report.
+     */
+    static String filterAssistantText(String text) {
+        if (text == null || text.isEmpty()) return text;
+        try {
+            String out = Core.nativeFilterAssistantText(text);
+            return out == null ? text : out;
+        } catch (Throwable t) {
+            Core.nativeDiag("chat: output rules filter skipped: "
+                + t.getClass().getSimpleName());
+            return text;
+        }
+    }
+
     public interface RunnerUi {
         void onUserMessage(String text);
         /** A user message with attachments: the media JSON is
@@ -344,18 +367,30 @@ public class ChatRunner {
                     ? "" : engine.lastFailureMessage();
                 String stored;
                 if (ok) {
+                    // The output rules filter runs here, on the
+                    // completed reply and before the store write
+                    // below, so the stored text is the filtered
+                    // text and every later surface (render, copy,
+                    // speech) reads the same words. The engine
+                    // notice is harness wording, not reply prose,
+                    // and is not filtered.
+                    String filtered = filterAssistantText(finalText);
                     String notice = engine == null
                         ? "" : engine.lastTurnNotice();
                     if (notice != null && !notice.isEmpty()) {
-                        stored = notice + NOTICE_SEPARATOR + finalText;
+                        stored = notice + NOTICE_SEPARATOR + filtered;
                     } else {
-                        stored = finalText;
+                        stored = filtered;
                     }
                 } else if (finalText != null && !finalText.isEmpty()
                         && failure != null && !failure.isEmpty()) {
                     // The partial reply stands and the failure is
-                    // stated after it, in plain words.
-                    stored = finalText + STOPPED_PARTWAY_INFIX
+                    // stated after it, in plain words. The partial
+                    // text is completed prose for this turn, so it
+                    // is filtered the same way; the failure wording
+                    // is harness text and is not.
+                    stored = filterAssistantText(finalText)
+                        + STOPPED_PARTWAY_INFIX
                         + failure + STOPPED_PARTWAY_SUFFIX;
                 } else if (failure != null && !failure.isEmpty()) {
                     // A remote failure carries a plain-words reason;
@@ -363,7 +398,8 @@ public class ChatRunner {
                     // what went wrong instead of a bare marker.
                     stored = FAILURE_PREFIX + " " + failure;
                 } else {
-                    stored = finalText + FAILED_SUFFIX;
+                    stored = filterAssistantText(finalText)
+                        + FAILED_SUFFIX;
                 }
                 if (thread != null) {
                     thread.messages.add(new ChatStore.Msg(

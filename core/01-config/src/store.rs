@@ -173,6 +173,37 @@ mod tests {
     }
 
     #[test]
+    fn load_without_output_rules_keys_uses_defaults() {
+        // A settings file written before Phase 17 has no
+        // output rules keys. The container-level serde
+        // default on Settings fills them from the defaults:
+        // both switches on.
+        let path = temp_path("no-output-rules-keys");
+        std::fs::write(&path, r#"{"max_tokens": 2048}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.max_tokens, 2048);
+        assert!(loaded.output_rules_enabled);
+        assert!(loaded.output_rule_no_em_dash);
+    }
+
+    #[test]
+    fn load_output_rules_switches_off_round_trip_off() {
+        let path = temp_path("output-rules-off");
+        let s = Settings {
+            output_rules_enabled: false,
+            output_rule_no_em_dash: false,
+            ..Settings::default()
+        };
+        s.save(&path).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert!(!loaded.output_rules_enabled);
+        assert!(!loaded.output_rule_no_em_dash);
+        assert_eq!(loaded, s);
+    }
+
+    #[test]
     fn save_then_load_round_trips() {
         let path = temp_path("roundtrip");
         let s = Settings {

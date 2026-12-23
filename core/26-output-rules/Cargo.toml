@@ -1,0 +1,6 @@
+[package]
+name = "pa-output-rules"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

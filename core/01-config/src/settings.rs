@@ -409,6 +409,25 @@ pub struct Settings {
     /// agent loop session begin in core/07-agent-loop and
     /// by the chat lead builder through app-core.
     pub dictation_robustness_block: String,
+    /// Output rules (Phase 17): the master switch for the
+    /// harness output rules, with
+    /// `output_rules_enabled = false` in the settings file
+    /// as its named opt-out. When off, assistant text
+    /// renders exactly as the model wrote it, byte for
+    /// byte, and no output rule runs. Core: read by the
+    /// output rules filter in core/26-output-rules through
+    /// app-core.
+    pub output_rules_enabled: bool,
+    /// Output rules (Phase 17): the no em dash rule, with
+    /// `output_rule_no_em_dash = false` in the settings
+    /// file as its named opt-out. When on (and the master
+    /// switch is on), em dashes and double hyphens in
+    /// assistant prose are rewritten as commas or periods
+    /// by the filter; code, URLs, link targets, and file
+    /// paths are never rewritten. Core: read by the output
+    /// rules filter in core/26-output-rules through
+    /// app-core.
+    pub output_rule_no_em_dash: bool,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -1557,6 +1576,8 @@ impl Default for Settings {
             dictation_robustness_block:
                 "Most of what this user types arrives by voice, as a speech to text transcript, not exact words. Words may be jumbled, swapped for sound-alikes, merged, or split. Read a jumbled word by the conversation and the work in flight, as someone who knows the speaker would. A garbled word never changes the task, topic, or tools: work underway continues unless the corrected reading clearly asks for something else. When two readings are both plausible and lead to different work, ask one short clarifying question before acting, above all before anything that cannot be undone, like a write, a send, or a delete. One question, then act on the answer. When the reading is clear from context, act without asking, and do not narrate the correction. The user should not have to proofread their dictation."
                     .to_owned(),
+            output_rules_enabled: true,
+            output_rule_no_em_dash: true,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
@@ -1976,6 +1997,17 @@ mod tests {
         assert_eq!(s.dictation_robustness_block.chars().count(), 793);
         assert_eq!(estimate, 199);
         assert!(estimate <= 200, "dictation block estimate: {estimate}");
+    }
+
+    #[test]
+    fn output_rules_defaults_are_on() {
+        let s = Settings::default();
+        // The filter ships on; the named opt-outs are
+        // output_rules_enabled = false (the whole module)
+        // and output_rule_no_em_dash = false (rule one) in
+        // the settings file.
+        assert!(s.output_rules_enabled);
+        assert!(s.output_rule_no_em_dash);
     }
 
     #[test]

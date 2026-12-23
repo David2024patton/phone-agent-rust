@@ -600,6 +600,7 @@ dependencies = [
  "pa-inference",
  "pa-memory",
  "pa-model-store",
+ "pa-output-rules",
  "pa-pals",
  "pa-perception",
  "pa-provider-router",
@@ -734,6 +735,10 @@ version = "0.1.0"
 dependencies = [
  "pa-config",
 ]
+
+[[package]]
+name = "pa-output-rules"
+version = "0.1.0"
 
 [[package]]
 name = "pa-pals"
