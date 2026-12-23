@@ -251,6 +251,18 @@ every request. Full notes in the lane proof file
   (capture 405). What the Pal names is granted; what
   it does not name is not.
 
+After the rebase onto the merged 0.36.13 and 0.36.14
+lines, the build was redone on the server with a
+private cargo target directory and Drives A, B, and
+C were run again on the combined tree (installed
+build verified as versionCode 59 before and during
+the drives; captures 411, 412, 413). Every result
+matched the pre-rebase proof: the restricted offer
+was exactly the chat family, the Write call was
+refused and recorded with no file created, the open
+control wrote the file, and the chat Pal lost
+skill_view while its knowledge search answered.
+
 ## Honest gaps
 
 - 0.36.14's Bash can read and run files inside the
