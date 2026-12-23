@@ -2,22 +2,37 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * The launch update pop-up. When the start-of-app check finds a
- * newer version on the feed, this pop-up announces it on its own:
- * nobody should have to go hunting in a menu for an update
- * (David's order, 2026-12-20). It is built on the SheetUi sheet
- * family, the dark floating card the rest of the app uses, not a
- * stock platform dialog. "Update now" hands back to the caller,
- * which runs the one existing updater flow (the same one the
- * Check for updates menu item runs). "Later" dismisses for this
- * launch only. All copy lives here as named constants.
+ * The update pop-up, now a state surface, not a one shot
+ * question. When the start-of-app check finds a newer version
+ * on the feed, this pop-up announces it on its own: nobody
+ * should have to go hunting in a menu for an update (David's
+ * order, 2026-12-20). It is built on the SheetUi sheet family,
+ * the dark floating card the rest of the app uses, not a stock
+ * platform dialog.
+ *
+ * The card renders the updater's real state, read from the
+ * persisted record (UpdateState) plus Updater's live fields,
+ * polled at the MainActivity precedent's 600 ms cadence while
+ * the card is open: offering (the original shape), downloading
+ * (a real progress bar with percent and MB of total),
+ * verifying, ready to install, refused, and failed. Tapping
+ * Update now swaps the same card to the downloading shape
+ * instead of dismissing into nothing, and a recreation reads
+ * the record and renders the current shape, never a second
+ * fresh offer for a version already in flight. Dismissing the
+ * card never cancels a download; the download keeps its own
+ * thread and the record keeps the state. All copy lives here
+ * as named constants.
  */
 public final class UpdatePrompt {
     private UpdatePrompt() {}
@@ -30,6 +45,28 @@ public final class UpdatePrompt {
     public static final String TITLE_REFUSED = "Update refused";
     public static final String BTN_OK = "OK";
 
+    public static final String TITLE_DOWNLOADING = "Downloading update";
+    public static final String TITLE_VERIFYING = "Checking update";
+    public static final String TITLE_READY = "Update ready";
+    public static final String TITLE_FAILED = "Update failed";
+    public static final String BTN_INSTALL = "Install";
+    public static final String BTN_RESUME = "Resume download";
+    public static final String BODY_DOWNLOADING =
+        "Version %s\n%d%% downloaded: %d of %d MB.";
+    public static final String BODY_PAUSED =
+        "Version %s\nDownload paused at %d of %d MB. "
+            + "Tap Resume download to continue from there.";
+    public static final String BODY_VERIFYING =
+        "The downloaded file is being checked before it can be installed.";
+    public static final String BODY_READY_INSTALL =
+        "Version %s is downloaded and checked. Tap Install to hand it "
+            + "to the installer; Android will ask you to confirm.";
+    public static final String BODY_FAILED = "The update did not finish.";
+
+    // The poll cadence for a live surface, the same 600 ms the
+    // MainActivity model download poll uses.
+    static final int POLL_MS = 600;
+
     // The body scroll area never grows past this height, however
     // long the release notes run; shorter notes take only the
     // height they need.
@@ -37,104 +74,398 @@ public final class UpdatePrompt {
     private static final int BTN_PAD_H = 20;
     private static final int BTN_PAD_V = 12;
 
+    // True while a state surface card is open. Callers whose
+    // onUpdateReady used to install straight away check this:
+    // when the surface is open it owns the ready shape and its
+    // Install button, so nobody installs twice.
+    private static volatile boolean stateSurfaceOpen = false;
+
+    public static boolean isStateSurfaceOpen() { return stateSurfaceOpen; }
+
     /**
-     * Show the pop-up. Exactly one of the two runnables runs:
-     * onUpdateNow for the Update now button, onLater for the
-     * Later button, a back press, or a tap outside.
+     * Show the offer pop-up. Exactly one of the runnables runs
+     * for the offer itself: onUpdateNow for Update now (the card
+     * then swaps to the downloading shape and stays open),
+     * onLater for Later, a back press, or a tap outside before
+     * Update now was tapped.
      */
     public static void show(Activity activity, String versionName, String notes,
                             Runnable onUpdateNow, Runnable onLater) {
-        String bodyText = String.format(BODY_READY, versionName);
-        if (notes != null && !notes.isEmpty()) bodyText += "\n\n" + notes;
-        final boolean[] answered = {false};
-        final Dialog[] box = {null};
-        Runnable laterOnce = () -> {
-            if (!answered[0]) { answered[0] = true; onLater.run(); }
-        };
+        show(activity, versionName, notes, onUpdateNow, null, onLater);
+    }
 
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int pad = UiTheme.dp(activity, UiTheme.PAD_CARD);
-        content.setPadding(pad, pad, pad, pad);
+    /** The offer pop-up with an install action for the ready
+     *  shape the card reaches after the download verifies. */
+    public static void show(Activity activity, String versionName, String notes,
+                            Runnable onUpdateNow, Runnable onInstall,
+                            Runnable onLater) {
+        Surface s = new Surface(activity, versionName, notes,
+            onUpdateNow, onInstall, onLater);
+        s.begin(UpdateState.PHASE_OFFERING);
+    }
 
-        TextView title = UiTheme.text(activity, UiTheme.TEXT_TITLE,
-            UiTheme.COLOR_TEXT, true);
-        title.setText(TITLE);
-        content.addView(title);
+    /**
+     * Show the card in the shape a persisted record describes:
+     * downloading, verifying, ready, refused, or failed. Entry
+     * points call this instead of show() when the record holds
+     * an active state for the version the feed offers, so a
+     * recreation reattaches to the real state. onResume runs
+     * the caller's check(), which dedupes or resumes; onInstall
+     * runs the caller's install of the finished file.
+     */
+    public static void showState(Activity activity, UpdateState.Snapshot snap,
+                                 Runnable onResume, Runnable onInstall,
+                                 Runnable onLater) {
+        if (snap.is(UpdateState.PHASE_REFUSED)) {
+            showRefused(activity, snap.reason);
+            return;
+        }
+        Surface s = new Surface(activity, snap.versionName, "",
+            onResume, onInstall, onLater);
+        s.begin(snap.phase);
+    }
 
-        TextView body = UiTheme.text(activity, UiTheme.TEXT_NOTE,
-            UiTheme.COLOR_TEXT, false);
-        body.setText(bodyText);
-        final ScrollView scroll = new ScrollView(activity);
-        scroll.addView(body);
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        scrollLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
-        scroll.setLayoutParams(scrollLp);
-        content.addView(scroll);
-        // Cap the scroll area once it has measured: release notes
-        // can run long, and the card must stay a card.
-        final int bodyMax = UiTheme.dp(activity, BODY_MAX_H);
-        scroll.post(() -> {
-            if (body.getHeight() > bodyMax
-                    && scroll.getLayoutParams().height
-                        != bodyMax) {
-                LinearLayout.LayoutParams lp =
-                    (LinearLayout.LayoutParams) scroll.getLayoutParams();
-                lp.height = bodyMax;
-                scroll.setLayoutParams(lp);
+    /** One reading of the effective state a surface renders:
+     *  live fields win while a download runs in this process;
+     *  otherwise the persisted record, whose done bytes come
+     *  from the part file on disk. */
+    static final class Eff {
+        String phase = UpdateState.PHASE_IDLE;
+        String name = "";
+        long done = 0;
+        long total = 0;
+        String reason = "";
+        boolean running = false;
+
+        int percent() {
+            if (total <= 0) return 0;
+            long p = done * 100 / total;
+            if (p < 0) return 0;
+            if (p > 100) return 100;
+            return (int) p;
+        }
+    }
+
+    static Eff effective(Activity activity, String wantName) {
+        UpdateState.Snapshot rec = UpdateState.read(activity);
+        Eff e = new Eff();
+        boolean liveMatch = Updater.liveVersionCode != 0
+            && rec.versionCode == Updater.liveVersionCode;
+        boolean liveActive = liveMatch
+            && (Updater.livePhase.equals(UpdateState.PHASE_DOWNLOADING)
+                || Updater.livePhase.equals(UpdateState.PHASE_VERIFYING)
+                || Updater.livePhase.equals(UpdateState.PHASE_READY)
+                || Updater.livePhase.equals(UpdateState.PHASE_FAILED)
+                || Updater.livePhase.equals(UpdateState.PHASE_REFUSED));
+        if (liveActive) {
+            e.phase = Updater.livePhase;
+            e.name = Updater.liveVersionName;
+            e.done = Updater.liveDoneBytes;
+            e.total = Updater.liveTotalBytes;
+            e.reason = rec.reason;
+            e.running = Updater.downloadRunning;
+            return e;
+        }
+        e.phase = rec.phase;
+        e.name = rec.versionName;
+        e.done = rec.doneBytes;
+        e.total = rec.totalBytes;
+        e.reason = rec.reason;
+        e.running = false;
+        return e;
+    }
+
+    /** The card itself: one set of views, re-rendered in place
+     *  as the phase changes, polled while a download or a
+     *  verify is in flight. */
+    private static final class Surface {
+        private final Activity activity;
+        private final String versionName;
+        private final String notes;
+        private final Runnable onAction;
+        private final Runnable onInstall;
+        private final Runnable onLater;
+        private final Handler poller =
+            new Handler(Looper.getMainLooper());
+        private final Dialog[] box = {null};
+        private final boolean[] answered = {false};
+        private boolean dismissed = false;
+        private String shapeKey = "";
+
+        private TextView title;
+        private TextView body;
+        private ProgressBar bar;
+        private LinearLayout actions;
+
+        Surface(Activity activity, String versionName, String notes,
+                Runnable onAction, Runnable onInstall, Runnable onLater) {
+            this.activity = activity;
+            this.versionName = versionName == null ? "" : versionName;
+            this.notes = notes == null ? "" : notes;
+            this.onAction = onAction;
+            this.onInstall = onInstall;
+            this.onLater = onLater;
+        }
+
+        void begin(String phase) {
+            build();
+            stateSurfaceOpen = true;
+            render(effectiveNow(phase));
+            if (phase.equals(UpdateState.PHASE_DOWNLOADING)
+                    || phase.equals(UpdateState.PHASE_VERIFYING)) {
+                poll();
             }
-        });
+        }
 
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        actionsLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
-        actions.setLayoutParams(actionsLp);
+        private Eff effectiveNow(String fallbackPhase) {
+            Eff e = effective(activity, versionName);
+            if (e.phase.equals(UpdateState.PHASE_IDLE)
+                    || e.phase.equals(UpdateState.PHASE_OFFERING)) {
+                // Nothing live or recorded yet (the moment right
+                // after Update now is tapped, before check()
+                // writes its record): render the caller's phase.
+                e.phase = fallbackPhase;
+                e.name = versionName;
+                UpdateState.Snapshot rec = UpdateState.read(activity);
+                if (rec.totalBytes > 0) e.total = rec.totalBytes;
+                if (rec.doneBytes > 0) e.done = rec.doneBytes;
+            }
+            return e;
+        }
 
-        TextView later = UiTheme.text(activity, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_MUTED, false);
-        later.setText(BTN_LATER);
-        later.setContentDescription(BTN_LATER);
-        int lp2 = UiTheme.dp(activity, UiTheme.GAP);
-        later.setPadding(lp2, lp2, lp2, lp2);
-        later.setOnClickListener(v -> {
+        private void build() {
+            LinearLayout content = new LinearLayout(activity);
+            content.setOrientation(LinearLayout.VERTICAL);
+            int pad = UiTheme.dp(activity, UiTheme.PAD_CARD);
+            content.setPadding(pad, pad, pad, pad);
+
+            title = UiTheme.text(activity, UiTheme.TEXT_TITLE,
+                UiTheme.COLOR_TEXT, true);
+            content.addView(title);
+
+            body = UiTheme.text(activity, UiTheme.TEXT_NOTE,
+                UiTheme.COLOR_TEXT, false);
+            final ScrollView scroll = new ScrollView(activity);
+            scroll.addView(body);
+            LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            scrollLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
+            scroll.setLayoutParams(scrollLp);
+            content.addView(scroll);
+            final int bodyMax = UiTheme.dp(activity, BODY_MAX_H);
+            scroll.post(() -> {
+                if (body.getHeight() > bodyMax
+                        && scroll.getLayoutParams().height != bodyMax) {
+                    LinearLayout.LayoutParams lp =
+                        (LinearLayout.LayoutParams) scroll.getLayoutParams();
+                    lp.height = bodyMax;
+                    scroll.setLayoutParams(lp);
+                }
+            });
+
+            bar = new ProgressBar(activity, null,
+                android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(1000);
+            bar.setProgressTintList(
+                android.content.res.ColorStateList.valueOf(
+                    UiTheme.COLOR_ACCENT));
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            barLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
+            bar.setLayoutParams(barLp);
+            bar.setVisibility(View.GONE);
+            content.addView(bar);
+
+            actions = new LinearLayout(activity);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams actionsLp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            actionsLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
+            actions.setLayoutParams(actionsLp);
+            content.addView(actions);
+
+            box[0] = SheetUi.cardSheet(activity, content);
+            box[0].setOnCancelListener(d -> laterOnce());
+            box[0].setOnDismissListener(d -> {
+                dismissed = true;
+                stateSurfaceOpen = false;
+                poller.removeCallbacksAndMessages(null);
+            });
+        }
+
+        private void laterOnce() {
+            if (!answered[0]) {
+                answered[0] = true;
+                if (onLater != null) onLater.run();
+            }
+        }
+
+        private void dismiss() {
             if (box[0] != null) box[0].dismiss();
-            laterOnce.run();
-        });
-        actions.addView(later);
-        actions.addView(SheetUi.hSpacer(activity));
+        }
 
-        LinearLayout updateBtn = new LinearLayout(activity);
-        updateBtn.setOrientation(LinearLayout.HORIZONTAL);
-        updateBtn.setGravity(Gravity.CENTER);
-        updateBtn.setBackground(UiTheme.pill(activity, UiTheme.COLOR_ACCENT));
-        updateBtn.setPadding(UiTheme.dp(activity, BTN_PAD_H),
-            UiTheme.dp(activity, BTN_PAD_V),
-            UiTheme.dp(activity, BTN_PAD_H),
-            UiTheme.dp(activity, BTN_PAD_V));
-        updateBtn.setContentDescription(BTN_UPDATE_NOW);
-        TextView updateText = UiTheme.text(activity, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_ON_ACCENT, true);
-        updateText.setText(BTN_UPDATE_NOW);
-        updateBtn.addView(updateText);
-        updateBtn.setOnClickListener(v -> {
-            if (answered[0]) return;
-            answered[0] = true;
-            if (box[0] != null) box[0].dismiss();
-            onUpdateNow.run();
-        });
-        actions.addView(updateBtn);
-        content.addView(actions);
+        private TextView plainButton(String label, Runnable run) {
+            TextView b = UiTheme.text(activity, UiTheme.TEXT_BODY,
+                UiTheme.COLOR_MUTED, false);
+            b.setText(label);
+            b.setContentDescription(label);
+            int p = UiTheme.dp(activity, UiTheme.GAP);
+            b.setPadding(p, p, p, p);
+            b.setOnClickListener(v -> run.run());
+            return b;
+        }
 
-        box[0] = SheetUi.cardSheet(activity, content);
-        // A back press or a tap on the scrim is a Later, exactly
-        // as the old dialog's cancel was.
-        box[0].setOnCancelListener(d -> laterOnce.run());
+        private LinearLayout pillButton(String label, Runnable run) {
+            LinearLayout btn = new LinearLayout(activity);
+            btn.setOrientation(LinearLayout.HORIZONTAL);
+            btn.setGravity(Gravity.CENTER);
+            btn.setBackground(UiTheme.pill(activity, UiTheme.COLOR_ACCENT));
+            btn.setPadding(UiTheme.dp(activity, BTN_PAD_H),
+                UiTheme.dp(activity, BTN_PAD_V),
+                UiTheme.dp(activity, BTN_PAD_H),
+                UiTheme.dp(activity, BTN_PAD_V));
+            btn.setContentDescription(label);
+            TextView t = UiTheme.text(activity, UiTheme.TEXT_BODY,
+                UiTheme.COLOR_ON_ACCENT, true);
+            t.setText(label);
+            btn.addView(t);
+            btn.setOnClickListener(v -> run.run());
+            return btn;
+        }
+
+        /** Render one state. The actions row is rebuilt only
+         *  when the shape key changes; the bar and body text
+         *  update on every render, so a poll tick moves the bar
+         *  without rebuilding the card. */
+        private void render(Eff e) {
+            if (dismissed) return;
+            String name = e.name.isEmpty() ? versionName : e.name;
+            long mb = 1_000_000;
+            if (e.phase.equals(UpdateState.PHASE_OFFERING)) {
+                title.setText(TITLE);
+                String bodyText = String.format(BODY_READY, name);
+                if (!notes.isEmpty()) bodyText += "\n\n" + notes;
+                body.setText(bodyText);
+                bar.setVisibility(View.GONE);
+                if (!shapeKey.equals("offering")) {
+                    shapeKey = "offering";
+                    actions.removeAllViews();
+                    actions.addView(plainButton(BTN_LATER, () -> {
+                        dismiss();
+                        laterOnce();
+                    }));
+                    actions.addView(SheetUi.hSpacer(activity));
+                    actions.addView(pillButton(BTN_UPDATE_NOW, () -> {
+                        if (answered[0]) return;
+                        answered[0] = true;
+                        // Swap this same card to the downloading
+                        // shape and start (or reattach to) the
+                        // download. The card stays open; the
+                        // poll takes over from here.
+                        shapeKey = "";
+                        render(effectiveNow(
+                            UpdateState.PHASE_DOWNLOADING));
+                        poll();
+                        if (onAction != null) onAction.run();
+                    }));
+                }
+            } else if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
+                title.setText(TITLE_DOWNLOADING);
+                if (e.running) {
+                    body.setText(String.format(BODY_DOWNLOADING, name,
+                        e.percent(), e.done / mb, e.total / mb));
+                } else {
+                    body.setText(String.format(BODY_PAUSED, name,
+                        e.done / mb, e.total / mb));
+                }
+                bar.setVisibility(View.VISIBLE);
+                bar.setIndeterminate(e.total <= 0);
+                if (e.total > 0) {
+                    bar.setProgress((int) (e.done * 1000 / e.total));
+                }
+                String key = e.running ? "downloading" : "paused";
+                if (!shapeKey.equals(key)) {
+                    shapeKey = key;
+                    actions.removeAllViews();
+                    actions.addView(plainButton(BTN_LATER, this::dismiss));
+                    actions.addView(SheetUi.hSpacer(activity));
+                    if (!e.running) {
+                        actions.addView(pillButton(BTN_RESUME, () -> {
+                            shapeKey = "";
+                            if (onAction != null) onAction.run();
+                            poll();
+                        }));
+                    }
+                }
+            } else if (e.phase.equals(UpdateState.PHASE_VERIFYING)) {
+                title.setText(TITLE_VERIFYING);
+                body.setText(BODY_VERIFYING);
+                bar.setVisibility(View.VISIBLE);
+                bar.setIndeterminate(true);
+                if (!shapeKey.equals("verifying")) {
+                    shapeKey = "verifying";
+                    actions.removeAllViews();
+                    actions.addView(plainButton(BTN_LATER, this::dismiss));
+                }
+            } else if (e.phase.equals(UpdateState.PHASE_READY)) {
+                title.setText(TITLE_READY);
+                body.setText(String.format(BODY_READY_INSTALL, name));
+                bar.setVisibility(View.VISIBLE);
+                bar.setIndeterminate(false);
+                bar.setProgress(1000);
+                if (!shapeKey.equals("ready")) {
+                    shapeKey = "ready";
+                    actions.removeAllViews();
+                    actions.addView(plainButton(BTN_LATER, this::dismiss));
+                    actions.addView(SheetUi.hSpacer(activity));
+                    actions.addView(pillButton(BTN_INSTALL, () -> {
+                        dismiss();
+                        if (onInstall != null) onInstall.run();
+                    }));
+                }
+            } else if (e.phase.equals(UpdateState.PHASE_FAILED)) {
+                title.setText(TITLE_FAILED);
+                body.setText(e.reason.isEmpty() ? BODY_FAILED
+                    : BODY_FAILED + " " + e.reason);
+                bar.setVisibility(View.GONE);
+                if (!shapeKey.equals("failed")) {
+                    shapeKey = "failed";
+                    actions.removeAllViews();
+                    actions.addView(SheetUi.hSpacer(activity));
+                    actions.addView(pillButton(BTN_OK, this::dismiss));
+                }
+            }
+        }
+
+        private void poll() {
+            poller.removeCallbacksAndMessages(null);
+            poller.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (dismissed) return;
+                    Eff e = effectiveNow(UpdateState.PHASE_DOWNLOADING);
+                    if (e.phase.equals(UpdateState.PHASE_REFUSED)) {
+                        // The refusal pop-up is its own shape;
+                        // hand over to it instead of rendering
+                        // a refusal inside this card.
+                        String reason = e.reason;
+                        dismiss();
+                        showRefused(activity, reason);
+                        return;
+                    }
+                    render(e);
+                    if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)
+                            || e.phase.equals(
+                                UpdateState.PHASE_VERIFYING)) {
+                        poller.postDelayed(this, POLL_MS);
+                    }
+                }
+            }, POLL_MS);
+        }
     }
 
     /**
