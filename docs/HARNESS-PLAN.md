@@ -1557,19 +1557,24 @@ No silent endings. A run ends in exactly four honest
 states: finished with a report, failed with a reason,
 stopped by the user, or interrupted. Interrupted is
 detected, never assumed and never dressed as success:
-on startup and on a timer, the harness sweeps for
-records that say active while their heartbeat is stale
-past a named setting, and marks them interrupted in the
-open, with the last step named. A run can never show as
-completed without a terminal report written into its
-own record by the harness itself.
+on startup, any record still marked active has no
+living owner, the process that owned it is gone, so
+the harness marks it interrupted in the open, with the
+last step named. A run can never show as completed
+without a terminal report written into its own record
+by the harness itself.
 
-Bounded calls, visible quiet. Every tool call and
-outside call runs under a named timeout; a hung call
-fails as a step, with the failure in the ledger, and
-the run continues by its rules instead of dying with
-the call. Heartbeats carry the current step, so working
-quietly and being dead are distinguishable at a glance.
+No time limits (David's ruling, 2026-12-22). No clock
+in the harness kills a tool call or a run. A call runs
+until it finishes, or until David stops it. What the
+harness owes him instead is sight: every active run
+shows its current step and how long it has been on it,
+so a call that is stuck is visible as stuck, in the
+open, and the stopping is his. Heartbeats carry the
+current step and its start time, so working quietly,
+working slowly, and being dead stay three
+distinguishable things: the first two beat, the third
+leaves an ownerless record.
 
 Resume, never restart blind. An interrupted run offers
 resume from its last checkpoint. Completed steps are
@@ -2287,9 +2292,12 @@ the export is made.
 - **Run survival** (David, 2026-12-22): agents in the
   harness do not die silently. The record is the run,
   endings are finished, failed, stopped, or detected
-  interrupted, calls are bounded, children are watched,
-  and a mid-run kill test gates the agent loop.
-  Specced in its own section of this plan.
+  interrupted, children are watched, and a mid-run kill
+  test gates the agent loop. No time limits on calls:
+  a call runs until it finishes or David stops it, and
+  a long step is shown with its elapsed time, never
+  killed by a clock. Specced in its own section of
+  this plan.
 - **The proof shelf** (David, 2026-12-22): Rattle's
   discipline enters the harness as tool contracts
   checked against the ledger, property laws in the
