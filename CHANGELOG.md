@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 0.36.15 (build 59) - 2026-12-23
+- A Pal's tool set now restricts. Before, a Pal
+  with a small tool set still got every tool the
+  app would normally hand a run. Now, when a Pal
+  names its tools, a run (coding runs and plain
+  chats alike) gets exactly the named tool
+  families and nothing more: a tool outside the
+  set is not offered, and if a model asks for it
+  anyway, the run refuses it and says so on the
+  card. Pals that do not name a tool set,
+  including the built-in Aide, Coder, and
+  Researcher, are unchanged.
+
 ## 0.36.14 (build 58) - 2026-12-23
 - Playbooks grow their missing half. A playbook
   can now carry extra files (references,

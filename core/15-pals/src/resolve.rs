@@ -92,6 +92,35 @@ pub fn known_families() -> Vec<KnownFamily> {
     ]
 }
 
+/// Whether a stored tool set restricts the families a run
+/// may install, and if so to which ones (U1).
+///
+/// The stored value speaks in three shapes:
+///
+/// - `"none"` or an empty string names no restriction: the
+///   Pal does not speak to tools at all, and a run under it
+///   selects families exactly as a run with no Pal does.
+///   Every built-in Pal carries `"none"`, so the built-ins
+///   stay unrestricted by design.
+/// - `"all"` restricts to every family that exists, which
+///   is no restriction in effect but is still a named set.
+/// - Any other list restricts to the families it names
+///   that exist. A list naming only ids that do not exist
+///   yet restricts to no families at all: the Pal named
+///   its tools, and none of them are in this build.
+///
+/// Returns `None` for no restriction, or `Some` with the
+/// allowed family ids in stored order when the value
+/// restricts. Restriction only ever removes families from
+/// what a run selected; it never adds one.
+pub fn restriction_for(stored: &str) -> Option<Vec<String>> {
+    let trimmed = stored.trim();
+    if trimmed.is_empty() || trimmed == "none" {
+        return None;
+    }
+    Some(resolve_tool_set(trimmed).families)
+}
+
 /// A stored tool set string resolved against the families
 /// that exist in this build.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -212,5 +241,42 @@ mod tests {
         let resolved = resolve_tool_set("GitHub_Read");
         assert!(resolved.families.is_empty());
         assert_eq!(ids(&resolved.unknown), vec!["GitHub_Read"]);
+    }
+
+    #[test]
+    fn none_and_empty_name_no_restriction() {
+        for stored in ["none", "", "  ", "  none  "] {
+            assert_eq!(restriction_for(stored), None, "{stored:?}");
+        }
+    }
+
+    #[test]
+    fn all_restricts_to_every_known_family() {
+        let allowed = restriction_for("all").expect("all restricts");
+        let known: Vec<&str> = known_families().iter().map(|f| f.id).collect();
+        assert_eq!(ids(&allowed), known);
+    }
+
+    #[test]
+    fn a_list_restricts_to_the_families_it_names() {
+        assert_eq!(
+            restriction_for("workspace"),
+            Some(vec!["workspace".to_owned()])
+        );
+        assert_eq!(
+            restriction_for("github_read, workspace"),
+            Some(vec!["github_read".to_owned(), "workspace".to_owned()])
+        );
+    }
+
+    #[test]
+    fn a_list_of_unknown_ids_restricts_to_nothing() {
+        // The Pal named its tools; none of them exist yet,
+        // so the restricted set is empty rather than open.
+        assert_eq!(restriction_for("future_tools"), Some(Vec::<String>::new()));
+        assert_eq!(
+            restriction_for("workspace, future_tools"),
+            Some(vec!["workspace".to_owned()])
+        );
     }
 }
