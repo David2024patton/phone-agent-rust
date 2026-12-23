@@ -309,6 +309,20 @@ final class AgentDriver {
     private JSONObject doCallModel(JSONObject action) {
         int stepNo = action.optInt("step", r.step + 1);
         r.setState(AgentRunner.STATE_RUNNING, stepNo);
+        // Step heartbeat, written before the step's model call
+        // runs: the record names the step now in flight and
+        // when it started, so a process death mid-step leaves
+        // the step named on disk for the startup sweep. The
+        // runner holds the same start time for the run bar's
+        // elapsed display.
+        long stepNow = System.currentTimeMillis();
+        r.stepStartedMs = stepNow;
+        try {
+            r.record.put("currentStep", stepNo);
+            r.record.put("stepStartedMs", stepNow);
+            r.record.put("heartbeatMs", stepNow);
+            RunStore.update(r.ctx, r.record);
+        } catch (Exception ignored) {}
         String phase = action.optString("phase", "executing");
         JSONArray msgs = action.optJSONArray("messages");
         if (msgs != null) r.lastMessages = msgs;
@@ -460,18 +474,85 @@ final class AgentDriver {
 
     // ---- Settling ---------------------------------------------------
 
-    private void completeRecord(String state) {
+    /** Every settle writes stepsUsed through here, so no
+     *  terminal record keeps the stale 0 from create: the
+     *  caller passes the finished action's steps_used when it
+     *  has one, else the driver's tracked step count. */
+    private void completeRecord(String state, int stepsUsed) {
         try {
             long now = System.currentTimeMillis();
             r.record.put("state", state);
             r.record.put("endedMs", now);
             r.record.put("durationMs", now - r.startedMs);
             r.record.put("thought", r.thoughtSeen);
+            r.record.put("stepsUsed", stepsUsed);
             RunStore.update(r.ctx, r.record);
         } catch (Exception ignored) {}
     }
 
+    /** The parent gate: a plain problem line when any child
+     *  listed on this record is not accounted for, or null
+     *  when every child is. A child is accounted for only
+     *  when its own record is terminal with its ending
+     *  written: done with a report, failed with a reason,
+     *  stopped, or interrupted with a report. A child still
+     *  in a live state, a child with no record, and a child
+     *  that ended without its ending written are each named
+     *  here, so the parent can never be called finished over
+     *  a vanished child. No child spawner exists in the app
+     *  yet, so the children array ships empty today and this
+     *  gate passes trivially until one lands. */
+    private String childGateProblem() {
+        JSONArray children = r.record == null
+            ? null : r.record.optJSONArray("children");
+        if (children == null || children.length() == 0) return null;
+        for (int i = 0; i < children.length(); i++) {
+            String childId = children.optString(i, "");
+            if (childId.isEmpty()) continue;
+            JSONObject child = RunStore.byId(r.ctx, childId);
+            if (child == null) {
+                return "A child run, " + childId + ", has no "
+                    + "record, so this run cannot be called finished.";
+            }
+            String cs = child.optString("state", "");
+            if (RunStore.STATE_DONE.equals(cs)) {
+                if (child.optString("report", "").isEmpty()) {
+                    return "A child run, " + childId + ", ended "
+                        + "without a report, so this run cannot "
+                        + "be called finished.";
+                }
+            } else if (RunStore.STATE_FAILED.equals(cs)) {
+                if (child.optString("failMessage", "").isEmpty()) {
+                    return "A child run, " + childId + ", failed "
+                        + "without a reason, so this run cannot "
+                        + "be called finished.";
+                }
+            } else if (RunStore.STATE_STOPPED.equals(cs)) {
+                // Stopped by the user is a written ending.
+            } else if (RunStore.STATE_INTERRUPTED.equals(cs)) {
+                if (child.optString("report", "").isEmpty()) {
+                    return "A child run, " + childId + ", ended "
+                        + "without a report, so this run cannot "
+                        + "be called finished.";
+                }
+            } else {
+                return "A child run, " + childId + ", is still "
+                    + (cs.isEmpty() ? "in an unknown state" : cs)
+                    + ", so this run cannot be called finished.";
+            }
+        }
+        return null;
+    }
+
     private void settleFinished(JSONObject action) {
+        // The parent gate runs before anything is written as
+        // done: an unaccounted child settles this run as
+        // failed instead, with the child named.
+        String childProblem = childGateProblem();
+        if (childProblem != null) {
+            settleFailed("child_unaccounted", childProblem);
+            return;
+        }
         // The output rules seam for runs (Phase 17): the
         // run's final assistant text and its report (the run
         // summary) are completed prose, so both go through
@@ -486,14 +567,20 @@ final class AgentDriver {
         String report = ChatRunner.filterAssistantText(
             action.optString("report", ""));
         try {
-            if (!report.isEmpty()) r.record.put("report", report);
+            // A done record always carries a terminal report:
+            // the action's report when it is non-empty, else
+            // the run's final reply text, so a finished run
+            // never sits in its own record without one.
+            String terminalReport = !report.isEmpty() ? report : text;
+            if (!terminalReport.isEmpty()) {
+                r.record.put("report", terminalReport);
+            }
             JSONArray plan = action.optJSONArray("plan");
             if (plan != null) r.record.put("plan", plan);
             JSONArray groups = action.optJSONArray("groups");
             if (groups != null) r.record.put("groups", groups);
             String ver = action.optString("verification", "");
             if (!ver.isEmpty()) r.record.put("verification", ver);
-            r.record.put("stepsUsed", action.optInt("steps_used", r.step));
         } catch (Exception ignored) {}
         String stored = !text.isEmpty() ? text : report;
         if (r.thread != null) {
@@ -504,7 +591,9 @@ final class AgentDriver {
             }
             ChatStore.save(r.ctx, r.thread);
         }
-        completeRecord(RunStore.STATE_DONE);
+        completeRecord(RunStore.STATE_DONE,
+            action.has("steps_used")
+                ? action.optInt("steps_used", r.step) : r.step);
         r.setState(AgentRunner.STATE_DONE, r.step);
         r.endSessionOnce();
         r.fireFinished(r.record);
@@ -523,7 +612,7 @@ final class AgentDriver {
                 System.currentTimeMillis()));
             ChatStore.save(r.ctx, r.thread);
         }
-        completeRecord(RunStore.STATE_FAILED);
+        completeRecord(RunStore.STATE_FAILED, r.step);
         r.setState(AgentRunner.STATE_FAILED, r.step);
         r.endSessionOnce();
         r.fireFailed(cls, msg);
@@ -531,7 +620,7 @@ final class AgentDriver {
 
     private void settleStopped() {
         if (r.ended) return;
-        completeRecord(RunStore.STATE_STOPPED);
+        completeRecord(RunStore.STATE_STOPPED, r.step);
         r.setState(AgentRunner.STATE_STOPPED, r.step);
         r.endSessionOnce();
         r.fireFinished(r.record);
