@@ -379,11 +379,12 @@ public class ToolsActivity extends Activity {
     /** True for the world-acting tools whose every use
      *  still asks first: the chat family's alarm, reminder,
      *  and app opener, and the workspace family's Write,
-     *  Edit, and Bash. */
+     *  Edit, Bash, and MakePdf. */
     private static boolean isAsksFirst(String name) {
         return "set_alarm".equals(name) || "set_reminder".equals(name)
             || "open_app".equals(name) || "Write".equals(name)
-            || "Edit".equals(name) || "Bash".equals(name);
+            || "Edit".equals(name) || "Bash".equals(name)
+            || "MakePdf".equals(name);
     }
 
     // The Web reading card: the two text fields, each with

@@ -59,7 +59,8 @@ cp "$HOME/workspace/phone-agent-rust/scratch/target-app-core/aarch64-linux-andro
 # Strip our own library's static symbol table before packaging.
 # The dynamic symbols the JNI loading needs stay; the static
 # table is dead weight in the shipped APK (about 2.1 MB in
-# 0.23.0) and the releases feed rejects files over 100 MiB.
+# 0.23.0). The feed cap release.sh enforces is 140 MiB
+# (146,800,640 bytes) since David's raise of 2026-12-23.
 # The llama libraries keep shipping exactly as their build
 # produces them.
 "$LLVM/llvm-strip" --strip-all "$OUT/lib/arm64-v8a/libphoneagent.so"

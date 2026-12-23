@@ -43,6 +43,20 @@ public class App extends Application {
             Core.nativeDiag("skills: open at app start failed: "
                 + t.getClass().getSimpleName());
         }
+        // Provision the documents module's OCR models
+        // (Phase: documents) in the background: models
+        // the harness needs download themselves after
+        // install, no switch, no user action. Guarded
+        // like the opens above: a failure never blocks
+        // the app starting, and the first document that
+        // needs OCR retries quietly.
+        try {
+            OcrModels.ensureAsync(this);
+        } catch (Throwable t) {
+            Core.nativeDiag("documents: OCR model provisioning "
+                + "at app start failed: "
+                + t.getClass().getSimpleName());
+        }
         CatalogStore.refreshIfStale(this);
         RunStore.sweepInterrupted(this);
         // Track the activity in front inside this app so the

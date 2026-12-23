@@ -130,6 +130,34 @@ public final class Core {
     /** The current no em dash rule switch, from the live
      *  settings, for the settings screen. */
     public static native boolean nativeOutputRuleNoEmDash();
+    /** Extract the text of one PDF document (documents
+     *  module, core/27-documents): classify, extract,
+     *  and OCR any page that needs it when a models dir
+     *  holding both OCR model files is given. Answers a
+     *  JSON object: {ok, class, text, pages, ocrPages}
+     *  or {ok:false, reason} with a plain reason the
+     *  shell can show verbatim. A null password means
+     *  no password; a null models dir means no OCR. */
+    public static native String nativeExtractDocumentText(byte[] bytes,
+        String passwordOrNull, String ocrModelsDirOrNull);
+    /** Write one PDF from a structured spec JSON
+     *  (documents module, core/27-documents) to
+     *  outPath, using the live settings write defaults.
+     *  Answers {ok, bytes} or {ok:false, reason}. */
+    public static native String nativeWritePdf(String specJson,
+        String outPath);
+    /** The documents settings the shell needs, as one
+     *  JSON object: the master switch, the import byte
+     *  cap, and the two OCR models (download URL, on
+     *  disk file name, sha256 pin). OcrModels reads it
+     *  to fetch the models in the background. */
+    public static native String nativeDocumentsConfigJson();
+    /** Run OCR over one image, a document photo, with
+     *  the models in ocrModelsDir (documents module).
+     *  Answers {ok, text} or {ok:false, reason} with a
+     *  plain reason the shell can show verbatim. */
+    public static native String nativeOcrImage(byte[] bytes,
+        String ocrModelsDir);
     public static native String nativeVoiceSessionStartJson();
     public static native String nativeVoiceSessionPushJson(byte[] pcmLe16);
     public static native String nativeVoiceSessionStopJson();

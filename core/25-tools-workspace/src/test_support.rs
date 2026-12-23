@@ -54,5 +54,8 @@ pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
         shell_path: "/bin/sh".to_string(),
         snapshot_max_entries: 5000,
         snapshot_names_cap: 8,
+        pdf_page_size: "A4".to_string(),
+        pdf_margin_points: 50.0,
+        pdf_base_font_points: 11.0,
     }
 }

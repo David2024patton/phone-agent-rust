@@ -96,6 +96,38 @@ fn parameters_for(name: &str) -> (Value, Vec<&'static str>) {
             }),
             vec!["command"],
         ),
+        "MakePdf" => (
+            json!({
+                "file_path": file_path,
+                "path": path_alias,
+                "title": string("The document title, also its first heading. Optional."),
+                "author": string("The document author, written into the PDF metadata. Optional."),
+                "sections": {
+                    "type": "array",
+                    "description": "The sections in order. Each section is an object with an optional heading, paragraphs (a list of strings), bullets (a list of strings), tables (a list of objects with a header list and rows, each row a list of cell strings), and page_break_before (true when the section starts on a new page).",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "heading": {"type": "string"},
+                            "paragraphs": {"type": "array", "items": {"type": "string"}},
+                            "bullets": {"type": "array", "items": {"type": "string"}},
+                            "tables": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "header": {"type": "array", "items": {"type": "string"}},
+                                        "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}
+                                    }
+                                }
+                            },
+                            "page_break_before": {"type": "boolean"}
+                        }
+                    }
+                }
+            }),
+            vec![],
+        ),
         _ => (json!({}), vec![]),
     }
 }
@@ -143,6 +175,7 @@ pub fn run_tool(name: &str, arguments: &Value, config: &WorkspaceConfig) -> Work
         "Write" => crate::write::run(config, arguments),
         "Edit" => crate::edit::run(config, arguments),
         "Bash" => crate::bash::run(config, arguments),
+        "MakePdf" => crate::makepdf::run(config, arguments),
         _ => WorkspaceToolOutcome::refused(format!("Unknown workspace tool \"{name}\".")),
     }
 }
@@ -167,7 +200,7 @@ mod tests {
         let config = test_config(&ws.root);
         assert_eq!(
             names_in(&tool_definitions(&config)),
-            ["Glob", "Read", "Write", "Edit", "Bash"]
+            ["Glob", "Read", "Write", "Edit", "Bash", "MakePdf"]
         );
         // Class defaults alone give only the read tools.
         let config = WorkspaceConfig {

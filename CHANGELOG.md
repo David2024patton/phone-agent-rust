@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.36.10 (build 54) - 2026-12-23
+- Documents are built in. A Pal's knowledge can now
+  come from a PDF or a photo of a document, not
+  just pasted or picked text: the editor's file
+  picker takes text files, PDFs, and images, and
+  the words land in the Pal's knowledge with the
+  same limits and the same citations as text.
+- Scanned pages are read by OCR. The two OCR model
+  files download themselves in the background after
+  install (about 98 MB, each checked against its
+  recorded hash) and are never part of the app
+  download. A page is sent to OCR only when it has
+  no text layer of its own. A password-protected
+  PDF, and a page that needs OCR but holds no
+  readable image, are refused in plain words with
+  nothing added.
+- The agent can make PDFs. Make PDF joins the
+  workspace tools (off until you turn it on in
+  Chat tools, and it asks first like Write): the
+  agent gives a title, headings, paragraphs,
+  bullet lists, and simple tables, and a real PDF
+  lands in the workspace.
+- The feed size cap is 140 MB now, raised from
+  100 MB at David's call on 2026-12-23 so the
+  documents build ships whole. This build is
+  133,797,866 bytes.
+
 ## 0.36.9 (build 53) - 2026-12-22
 - Parity batch 2 (docs/PARITY-LEDGER.md tracks the
   campaign): the remaining placeholders, the

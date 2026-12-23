@@ -44,6 +44,20 @@ pub struct WorkspaceConfig {
     pub snapshot_max_entries: u32,
     /// Cap on the top-level names one snapshot lists.
     pub snapshot_names_cap: u32,
+    /// Page size word the MakePdf tool hands the
+    /// documents module (for example "A4"). Mirrors
+    /// the 01-config `documents_write_page_size`
+    /// default; the shell passes the live value in.
+    pub pdf_page_size: String,
+    /// Margin, in points, the MakePdf tool hands the
+    /// documents module. Mirrors the 01-config
+    /// `documents_write_margin_points` default.
+    pub pdf_margin_points: f64,
+    /// Base font size, in points, the MakePdf tool
+    /// hands the documents module. Mirrors the
+    /// 01-config `documents_write_base_font_points`
+    /// default.
+    pub pdf_base_font_points: f64,
 }
 
 impl WorkspaceConfig {
@@ -78,6 +92,9 @@ impl Default for WorkspaceConfig {
             shell_path: "/bin/sh".to_string(),
             snapshot_max_entries: 5000,
             snapshot_names_cap: 8,
+            pdf_page_size: "A4".to_string(),
+            pdf_margin_points: 50.0,
+            pdf_base_font_points: 11.0,
         }
     }
 }
@@ -97,6 +114,7 @@ mod tests {
         assert!(!config.enabled("Write"));
         assert!(!config.enabled("Edit"));
         assert!(!config.enabled("Bash"));
+        assert!(!config.enabled("MakePdf"));
         assert!(!config.enabled("unknown_tool"));
     }
 

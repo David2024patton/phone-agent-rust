@@ -1300,9 +1300,9 @@ pub struct Settings {
     pub tools_workspace_enabled: bool,
     /// Workspace tools: the context-budget estimate
     /// charged when the workspace tool family is
-    /// loaded, in tokens. Arithmetic: five tools with
+    /// loaded, in tokens. Arithmetic: six tools with
     /// schemas, at roughly 150 tokens per tool, is
-    /// 5 * 150 = 750 tokens. Core: read by the Phase 5
+    /// 6 * 150 = 900 tokens. Core: read by the Phase 5
     /// context assembly in app-core, wired through
     /// app-core's workspace_jni.
     pub workspace_family_token_estimate: u64,
@@ -1349,6 +1349,17 @@ pub struct Settings {
     /// workspace_jni and run through
     /// pa-tools-workspace.
     pub tool_workspace_bash_enabled: bool,
+    /// Workspace tools: switch for the make_pdf tool,
+    /// which writes a real PDF file in the workspace
+    /// folder from structured content, through the
+    /// documents module (core/27-documents). It acts
+    /// on the world, so it ships off like the write
+    /// tool. Named opt-in is
+    /// `tool_workspace_make_pdf_enabled = true` in
+    /// the settings file. Core: wired by app-core's
+    /// workspace_jni and run through
+    /// pa-tools-workspace.
+    pub tool_workspace_make_pdf_enabled: bool,
     /// Workspace tools: the most bytes the read tool
     /// returns from one file, spelled
     /// `workspace_read_max_bytes` in the settings
@@ -1406,6 +1417,58 @@ pub struct Settings {
     /// app-core's workspace_jni and run through
     /// pa-tools-workspace.
     pub workspace_snapshot_names_cap: u32,
+    /// Documents: the master switch for the documents
+    /// module (core/27-documents), with
+    /// `documents_enabled = false` in the settings file
+    /// as its named opt-out. Core: read by app-core's
+    /// documents_jni.
+    pub documents_enabled: bool,
+    /// Documents: byte cap for one picked document file,
+    /// spelled `documents_import_max_bytes`. A file over
+    /// the cap is refused in plain words before any
+    /// engine runs. Core: read by app-core's
+    /// documents_jni.
+    pub documents_import_max_bytes: u64,
+    /// Documents: the Hugging Face download address for
+    /// the CRAFT detector model file
+    /// (craft_mlt_25k.onnx, 83,060,718 bytes), spelled
+    /// `documents_ocr_detector_url`. Core: read by the
+    /// shell when it fetches the OCR models.
+    pub documents_ocr_detector_url: String,
+    /// Documents: the Hugging Face download address for
+    /// the English recognizer model file
+    /// (english_g2.onnx, 15,137,937 bytes), spelled
+    /// `documents_ocr_recognizer_url`.
+    pub documents_ocr_recognizer_url: String,
+    /// Documents: the pinned sha256 of the detector
+    /// model file, spelled
+    /// `documents_ocr_detector_sha256`. A download whose
+    /// hash differs is refused.
+    pub documents_ocr_detector_sha256: String,
+    /// Documents: the pinned sha256 of the recognizer
+    /// model file, spelled
+    /// `documents_ocr_recognizer_sha256`.
+    pub documents_ocr_recognizer_sha256: String,
+    /// Documents: cap on the CRAFT detection canvas
+    /// size, spelled `documents_ocr_canvas_size`. The
+    /// shipped value is the sceptre default (2560);
+    /// peak OCR memory is dominated by the CRAFT
+    /// detector and scales with this size. Core: read
+    /// by pa-documents through app-core's documents_jni.
+    pub documents_ocr_canvas_size: u32,
+    /// Documents: page size word for written PDFs,
+    /// spelled `documents_write_page_size`. Known words
+    /// are "A4" and "Letter"; an unknown word is refused
+    /// in plain words by pa-documents. Core: read by
+    /// app-core's documents_jni into WriteDefaults.
+    pub documents_write_page_size: String,
+    /// Documents: margin for written PDFs, in points,
+    /// spelled `documents_write_margin_points`.
+    pub documents_write_margin_points: f64,
+    /// Documents: base font size for written PDFs, in
+    /// points, spelled
+    /// `documents_write_base_font_points`.
+    pub documents_write_base_font_points: f64,
 }
 
 impl Settings {
@@ -1720,12 +1783,13 @@ impl Default for Settings {
                     .to_owned(),
             skills_family_token_estimate: 180,
             tools_workspace_enabled: true,
-            workspace_family_token_estimate: 750,
+            workspace_family_token_estimate: 900,
             tool_workspace_glob_enabled: true,
             tool_workspace_read_enabled: true,
             tool_workspace_write_enabled: false,
             tool_workspace_edit_enabled: false,
             tool_workspace_bash_enabled: false,
+            tool_workspace_make_pdf_enabled: false,
             workspace_read_max_bytes: 262_144,
             workspace_write_max_bytes: 262_144,
             workspace_glob_max_results: 200,
@@ -1734,6 +1798,16 @@ impl Default for Settings {
             workspace_shell_path: "/system/bin/sh".to_owned(),
             workspace_snapshot_max_entries: 5000,
             workspace_snapshot_names_cap: 8,
+            documents_enabled: true,
+            documents_import_max_bytes: 26_214_400,
+            documents_ocr_detector_url: "https://huggingface.co/xberg-io/sceptre-craft_mlt_25k/resolve/5569f7c684f6a0718aaad1c3d994ab8585b50df9/craft_mlt_25k.onnx".to_owned(),
+            documents_ocr_recognizer_url: "https://huggingface.co/xberg-io/sceptre-english_g2/resolve/11f8e6857741ac8e7151a327c5a4b0030edafa84/english_g2.onnx".to_owned(),
+            documents_ocr_detector_sha256: "159f5ffecde90d567f54da3e449fb0eba54a1da791c429c3509984dcfd7f684e".to_owned(),
+            documents_ocr_recognizer_sha256: "29ef336a7ad835d3e16eb70f23973d0fefd7a81fe6070845850954fe1cece0db".to_owned(),
+            documents_ocr_canvas_size: 2560,
+            documents_write_page_size: "A4".to_owned(),
+            documents_write_margin_points: 50.0,
+            documents_write_base_font_points: 11.0,
         }
     }
 }
@@ -2592,7 +2666,7 @@ mod tests {
         assert!(s.tools_workspace_enabled);
         // Five tools at roughly 150 tokens of schema
         // each.
-        assert_eq!(s.workspace_family_token_estimate, 750);
+        assert_eq!(s.workspace_family_token_estimate, 900);
         // Read-only tools ship on.
         assert!(s.tool_workspace_glob_enabled);
         assert!(s.tool_workspace_read_enabled);
@@ -2601,6 +2675,7 @@ mod tests {
         assert!(!s.tool_workspace_write_enabled);
         assert!(!s.tool_workspace_edit_enabled);
         assert!(!s.tool_workspace_bash_enabled);
+        assert!(!s.tool_workspace_make_pdf_enabled);
         assert_eq!(s.workspace_read_max_bytes, 262_144);
         assert_eq!(s.workspace_write_max_bytes, 262_144);
         assert_eq!(s.workspace_glob_max_results, 200);

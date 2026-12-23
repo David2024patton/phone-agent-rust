@@ -13,6 +13,17 @@ SSH_CONFIG="/home/hatch/.ssh/ts/config"
 VERSION_URL="https://pulse.itak.live/feed/version.json"
 APK_URL="https://pulse.itak.live/feed/phone-agent.apk"
 NOTES="${1:-}"
+# The feed size cap: the largest APK this script will publish.
+# It began as the old GitHub feed's 100 MiB (104,857,600 byte)
+# file limit and stayed as discipline after the feed moved to
+# David's own server in 0.36.8. David raised it to 140 MiB on
+# 2026-12-23 ("Raise the cap to 140 MB and ship it as built")
+# for the documents release: the module measured 133,777,386
+# bytes built whole, and no subset of the roster he ordered
+# fit under the old cap. A build over this cap stops the
+# release with a plain message; raising it again is a
+# deliberate call, never a silent step.
+FEED_APK_MAX_BYTES=146800640
 # Real notes are part of the release: the update pop-up on
 # David's phone shows this text, and a placeholder shipped
 # once (0.23.0, "New build."). Refuse to publish without
@@ -38,6 +49,11 @@ fi
 bash "$APP/build.sh" > /dev/null
 . "$APP/VERSION"
 BYTES=$(stat -c %s "$APP/phone-agent.apk")
+if [ "$BYTES" -gt "$FEED_APK_MAX_BYTES" ]; then
+    echo "release.sh: refusing to publish: the APK is $BYTES bytes, over the feed cap of $FEED_APK_MAX_BYTES bytes." >&2
+    echo "The cap is raised deliberately, by David's call, never silently. Nothing was uploaded." >&2
+    exit 1
+fi
 # The feed carries the APK's SHA-256 fingerprint so the app can
 # check the file it downloaded against the file published here.
 # Older app builds ignore the field.
@@ -98,7 +114,7 @@ if [ "$REMOTE_SHA256" != "$SHA256" ]; then
     exit 1
 fi
 
-# Download the whole APK over HTTPS, about 104 MB, and check it
+# Download the whole APK over HTTPS, about 134 MB, and check it
 # too. A size or fingerprint check on the local file alone would
 # not prove the door is serving the right bytes.
 curl -fsSL "$APK_URL" -o "$REMOTE_APK"

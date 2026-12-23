@@ -73,10 +73,13 @@ import java.util.UUID;
  * Pal can only raise the floor and Full access needs the
  * ladder itself at Full access.
  *
- * Knowledge files are text only in this build: the file
- * picker asks for text documents, anything that is not text
- * is refused with a plain popup, and pasted text is the other
- * way in. The caps are eight files, 32,000 chars per file,
+ * Knowledge files arrive as text, as PDFs, or as document
+ * photos: the file picker offers all three, a PDF is read
+ * through the documents module (core/27-documents, text
+ * layer first and OCR for scanned pages), a photo is read
+ * through OCR, and whatever either path cannot read is
+ * refused with the module's plain reason in a popup.
+ * Pasted text is the other way in. The caps are eight files, 32,000 chars per file,
  * and 96,000 chars across the Pal, each enforced with a
  * plain popup. Skills are snapshots: the picker lists the
  * playbooks the Skills screen lists, and picking one copies
@@ -345,8 +348,9 @@ public class PalEditActivity extends Activity {
         TextView knowledgeNote = UiTheme.text(this, UiTheme.TEXT_NOTE,
             UiTheme.COLOR_MUTED, false);
         knowledgeNote.setText("Text this Pal can look things up "
-            + "in. Up to eight files, 32,000 characters each, "
-            + "96,000 characters across the Pal.");
+            + "in, from text files, PDFs, and photos of "
+            + "documents. Up to eight files, 32,000 characters "
+            + "each, 96,000 characters across the Pal.");
         root.addView(withGap(knowledgeNote));
         knowledgeHost = new LinearLayout(this);
         knowledgeHost.setOrientation(LinearLayout.VERTICAL);
@@ -655,14 +659,17 @@ public class PalEditActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle("Add knowledge")
             .setItems(new String[]{
-                "Pick a text file",
+                "Pick a file (text, PDF, or photo)",
                 "Paste text",
             }, (d, which) -> {
                 if (which == 0) {
                     Intent pick =
                         new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     pick.addCategory(Intent.CATEGORY_OPENABLE);
-                    pick.setType("text/*");
+                    pick.setType("*/*");
+                    pick.putExtra(Intent.EXTRA_MIME_TYPES,
+                        new String[]{"text/*", "application/pdf",
+                            "image/*"});
                     startActivityForResult(pick, REQ_KNOWLEDGE_DOC);
                 } else {
                     showPasteKnowledge();
@@ -713,22 +720,34 @@ public class PalEditActivity extends Activity {
         readKnowledgeFile(data.getData());
     }
 
-    /** Read a picked document as UTF-8 text. Anything that is
-     *  not text, a PDF included, is refused with a plain popup:
-     *  knowledge files are text for now. */
+    /** Read a picked knowledge file. Text reads as UTF-8
+     *  directly. A PDF goes through the documents module
+     *  (text layer first, OCR for scanned pages when the
+     *  models are on the phone), and a photo goes through
+     *  OCR; the module's plain refusals surface verbatim.
+     *  Anything else is refused with a plain popup. */
     private void readKnowledgeFile(Uri uri) {
         String name = displayName(uri);
         String mime = null;
         try {
             mime = getContentResolver().getType(uri);
         } catch (Throwable ignored) {}
-        boolean looksText = mime != null && mime.startsWith("text/");
         boolean pdfName = name.toLowerCase().endsWith(".pdf");
-        if (!looksText || pdfName) {
-            popup("That file is not text",
-                "Knowledge files are text for now, so PDFs and "
-                + "other files that are not plain text cannot "
-                + "be added. Nothing was added.");
+        boolean isPdf = "application/pdf".equals(mime) || pdfName;
+        boolean isImage = mime != null && mime.startsWith("image/");
+        if (isPdf) {
+            importPdfKnowledge(name, uri);
+            return;
+        }
+        if (isImage) {
+            importPhotoKnowledge(name, uri);
+            return;
+        }
+        boolean looksText = mime != null && mime.startsWith("text/");
+        if (!looksText) {
+            popup("That file cannot be added",
+                "Knowledge files are text, PDFs, or photos, and "
+                + "this file is none of those. Nothing was added.");
             return;
         }
         String text;
@@ -765,6 +784,175 @@ public class PalEditActivity extends Activity {
         }
         if (text.startsWith("\uFEFF")) text = text.substring(1);
         addKnowledge(name, text);
+    }
+
+    /** The documents import byte cap from the live
+     *  settings, through the documents config wire. The
+     *  fallback is the settings default, mirrored here
+     *  only so the read has a bound when the wire
+     *  cannot answer; the core enforces the real cap. */
+    private long documentsImportCapBytes() {
+        try {
+            JSONObject cfg = new JSONObject(
+                Core.nativeDocumentsConfigJson());
+            long cap = cfg.optLong("importMaxBytes", 0);
+            if (cap > 0) return cap;
+        } catch (Throwable ignored) {}
+        return 26_214_400L;
+    }
+
+    /** Read a picked file's bytes, stopping at the cap.
+     *  Returns null when the file is over the cap or
+     *  cannot be read; the caller shows the popup. */
+    private byte[] readPickedBytes(Uri uri, long capBytes) {
+        try {
+            InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null) return null;
+            try {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = in.read(chunk)) > 0) {
+                    buf.write(chunk, 0, n);
+                    if (buf.size() > capBytes) return null;
+                }
+                return buf.toByteArray();
+            } finally {
+                in.close();
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("pals: knowledge file read failed: "
+                + t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Import a picked PDF through the documents
+     *  module, on a background thread: extraction and
+     *  OCR can take a while. The models directory
+     *  rides when the OCR models are on the phone;
+     *  when they are not, provisioning is kicked so
+     *  the next try has them. */
+    private void importPdfKnowledge(final String name, Uri uri) {
+        final long cap = documentsImportCapBytes();
+        final byte[] bytes = readPickedBytes(uri, cap);
+        if (bytes == null) {
+            popup("That file could not be added",
+                "The file is over the import cap of " + cap
+                + " bytes (documents_import_max_bytes), or it "
+                + "could not be read. Nothing was added.");
+            return;
+        }
+        final boolean modelsReady = OcrModels.isReady(this);
+        final String modelsDir = OcrModels.readyDirPath(this);
+        if (!modelsReady) OcrModels.ensureAsync(this);
+        popup("Reading the PDF",
+            "Reading " + name + " now. A scanned document can "
+            + "take a little while; the file is added when the "
+            + "reading finishes.");
+        new Thread(() -> {
+            String answer = Core.nativeExtractDocumentText(
+                bytes, null, modelsDir);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                try {
+                    JSONObject o = new JSONObject(answer);
+                    if (!o.optBoolean("ok", false)) {
+                        popup("That file could not be read",
+                            o.optString("reason",
+                                "The documents module refused it.")
+                            + " Nothing was added.");
+                        return;
+                    }
+                    String text = o.optString("text", "");
+                    if (text.trim().isEmpty()) {
+                        String cls = o.optString("class", "");
+                        if (!modelsReady
+                                && ("scanned".equals(cls)
+                                    || "image_based".equals(cls))) {
+                            popup("This document is a scan",
+                                "Its pages are pictures, and the "
+                                + "reading models for scans are "
+                                + "still downloading in the "
+                                + "background. Add the file again "
+                                + "in a little while. Nothing was "
+                                + "added.");
+                        } else {
+                            popup("That file has no readable text",
+                                "No text could be read from this "
+                                + "file. Nothing was added.");
+                        }
+                        return;
+                    }
+                    addKnowledge(name, text);
+                } catch (Throwable t) {
+                    Core.nativeDiag("pals: PDF import answer failed: "
+                        + t.getClass().getSimpleName());
+                    popup("That file could not be read",
+                        "Nothing was added.");
+                }
+            });
+        }, "knowledge-pdf").start();
+    }
+
+    /** Import a picked photo through OCR, on a
+     *  background thread. A photo has no text layer,
+     *  so without the models on the phone there is
+     *  nothing to fall back on: provisioning is kicked
+     *  and the refusal says so plainly. */
+    private void importPhotoKnowledge(final String name, Uri uri) {
+        if (!OcrModels.isReady(this)) {
+            OcrModels.ensureAsync(this);
+            popup("This photo cannot be read yet",
+                "Photos are read with the OCR models, and those "
+                + "are still downloading in the background. "
+                + "Add the photo again in a little while. "
+                + "Nothing was added.");
+            return;
+        }
+        final long cap = documentsImportCapBytes();
+        final byte[] bytes = readPickedBytes(uri, cap);
+        if (bytes == null) {
+            popup("That file could not be added",
+                "The file is over the import cap of " + cap
+                + " bytes (documents_import_max_bytes), or it "
+                + "could not be read. Nothing was added.");
+            return;
+        }
+        final String modelsDir = OcrModels.readyDirPath(this);
+        popup("Reading the photo",
+            "Reading " + name + " now. This can take a little "
+            + "while; the file is added when the reading "
+            + "finishes.");
+        new Thread(() -> {
+            String answer = Core.nativeOcrImage(bytes, modelsDir);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                try {
+                    JSONObject o = new JSONObject(answer);
+                    if (!o.optBoolean("ok", false)) {
+                        popup("That photo could not be read",
+                            o.optString("reason",
+                                "The documents module refused it.")
+                            + " Nothing was added.");
+                        return;
+                    }
+                    String text = o.optString("text", "");
+                    if (text.trim().isEmpty()) {
+                        popup("That photo has no readable text",
+                            "No text could be read from this "
+                            + "photo. Nothing was added.");
+                        return;
+                    }
+                    addKnowledge(name, text);
+                } catch (Throwable t) {
+                    Core.nativeDiag("pals: photo import answer failed: "
+                        + t.getClass().getSimpleName());
+                    popup("That photo could not be read",
+                        "Nothing was added.");
+                }
+            });
+        }, "knowledge-photo").start();
     }
 
     private String displayName(Uri uri) {

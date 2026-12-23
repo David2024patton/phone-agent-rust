@@ -102,6 +102,11 @@
 //!   JNI exports (Phase 17): the completed assistant text
 //!   filter wire over pa-output-rules, plus the two
 //!   output rule switch saves and their state reads.
+//! - `documents_jni` holds the documents `Core` JNI
+//!   exports: the PDF extract wire (classify, extract,
+//!   and OCR when a models dir is given) and the PDF
+//!   write wire, both thin wires over pa-documents
+//!   (core/27-documents).
 //! - `voice_config` builds the voice config JSON from
 //!   pa-config settings, `voice_config_jni` holds its
 //!   `Core` JNI exports plus the voice setting saves and
@@ -119,6 +124,7 @@ mod bridge_jni;
 mod catalog_jni;
 mod chooser;
 mod core_jni;
+mod documents_jni;
 mod download_jni;
 mod forgejo_jni;
 mod github_jni;

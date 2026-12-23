@@ -1,0 +1,18 @@
+[package]
+name = "pa-documents"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = ["read", "ocr", "write"]
+read = ["dep:pdf-inspector", "dep:unpdf"]
+ocr = ["dep:sceptre"]
+write = ["dep:oxidize-pdf"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+pdf-inspector = { version = "=1.27.2", optional = true }
+unpdf = { version = "=0.59.0", default-features = false, optional = true }
+sceptre = { version = "=0.11.0", default-features = false, features = ["tract"], optional = true }
+oxidize-pdf = { version = "=5.9.1", optional = true }

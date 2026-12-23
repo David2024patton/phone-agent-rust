@@ -1,9 +1,12 @@
 //! Module 25-tools-workspace: the workspace tools family.
 //!
-//! Five small tools the agent loop can call in Code mode:
+//! Six small tools the agent loop can call in Code mode:
 //! glob, read, write, and edit for text files in one
-//! workspace folder, plus bash for shell commands that run
-//! with that folder as the working directory. Every path a
+//! workspace folder, bash for shell commands that run
+//! with that folder as the working directory, and
+//! makepdf, which writes a real PDF in the folder from
+//! structured content through the documents module
+//! (core/27-documents). Every path a
 //! tool touches is resolved inside the workspace root first;
 //! escapes are refused in plain words. The crate is
 //! transport free: the shell passes plain config values in
@@ -17,6 +20,7 @@ pub mod config;
 pub mod contract;
 pub mod edit;
 pub mod glob;
+pub mod makepdf;
 pub mod paths;
 pub mod read;
 pub mod snapshot;

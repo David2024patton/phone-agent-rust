@@ -27,6 +27,7 @@ members = [
   "core/24-connector-sourcehut",
   "core/25-tools-workspace",
   "core/26-output-rules",
+  "core/27-documents",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

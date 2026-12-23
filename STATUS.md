@@ -1,5 +1,50 @@
 # STATUS
 
+2026-12-23 (0.36.10): the documents release,
+David's own build pulled forward by his orders of
+2026-12-22 (parser built in, both engines, and PDF
+writing too). One new module, core/27-documents:
+pdf-inspector classifies, unpdf extracts text and
+page images, sceptre (tract) is the only OCR,
+oxidize-pdf writes. The Pal editor's knowledge
+import now routes text, PDF, and photo picks
+through it at the KG1 caps, which closes the PDF
+remainder DRIFT-0.36.7 recorded against KG1 (the
+ledger row carries the note; the open count stays
+87, KG1 was already closed). MakePdf is the sixth
+workspace tool, world-acting, off by default,
+approval-fenced like Write. The OCR models
+(98,198,655 bytes) auto-download after install
+with SHA-256 verification against the settings
+pins; on the proof rig they were in place and
+hash-exact on the first launch. The feed cap is
+raised to 146,800,640 bytes (140 MiB) in
+release.sh at David's 2026-12-23 call; the APK is
+133,797,866 bytes. Proof on the emulator, captures
+303 to 311: a text PDF imported and answered from
+with its citation, both plain refusals
+(password-protected, and a marked page with no
+extractable image), the MakePdf run and the
+read-back of its own PDF with matching text. Two
+honest items ride in DRIFT-0.36.10: the proof
+drive caught a real staging defect (OCR temp
+images staged in the process temp dir, which
+Android refuses; fixed to a stage folder inside
+the models dir, rebuilt and re-proven), and OCR
+recognition returned no text on the x86_64
+emulator running the aarch64 build under ARM
+translation, at both canvas sizes, peaking near
+2.3 GiB PSS, while the identical module code,
+models, and fixture run natively return the full
+page text (server probe, capture 311). Recognition
+on real ARM hardware is an open phone proof.
+1,126 workspace tests, clippy and fmt clean,
+readelf sweep clean, signer unchanged. The APK
+was built on ubuntu-server (this VM OOM-kills the
+fat-LTO link) and published through release.sh's
+publish and verification steps; DRIFT-0.36.10
+records the substitution.
+
 2026-12-22 (0.36.9): parity batch 2 lands, the
 second release of the parity campaign
 (docs/PARITY-LEDGER.md). Seven ledger items close:

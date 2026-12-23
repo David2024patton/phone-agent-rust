@@ -60,6 +60,13 @@ pub const TOOL_SPECS: &[ToolSpec] = &[
         description: "Run a shell command with the workspace as its working directory and return its output. The command runs on the phone in the workspace folder only.",
         line: "Run shell commands in the workspace.",
     },
+    ToolSpec {
+        name: "MakePdf",
+        title: "Make PDF",
+        class: "world_acting",
+        description: "Write a real PDF file in the workspace from structured content: a title, an author, and sections with headings, paragraphs, bullet lists, and simple tables. The path is relative to the workspace root. The PDF writing itself is the documents module's job; this tool is its workspace door.",
+        line: "Write a PDF file in the workspace from structured content.",
+    },
 ];
 
 /// True when `name` is one of this family's tools.
@@ -84,9 +91,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn family_has_five_tools_with_unique_names() {
+    fn family_has_six_tools_with_unique_names() {
         assert_eq!(TOOL_FAMILY, "workspace");
-        assert_eq!(TOOL_SPECS.len(), 5);
+        assert_eq!(TOOL_SPECS.len(), 6);
         for (i, spec) in TOOL_SPECS.iter().enumerate() {
             assert!(is_workspace_tool(spec.name));
             assert_eq!(spec_for(spec.name), Some(spec));
@@ -110,6 +117,6 @@ mod tests {
     #[test]
     fn specs_are_in_the_brief_order() {
         let names: Vec<&str> = TOOL_SPECS.iter().map(|spec| spec.name).collect();
-        assert_eq!(names, ["Glob", "Read", "Write", "Edit", "Bash"]);
+        assert_eq!(names, ["Glob", "Read", "Write", "Edit", "Bash", "MakePdf"]);
     }
 }

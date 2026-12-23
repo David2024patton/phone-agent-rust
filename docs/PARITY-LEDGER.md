@@ -66,7 +66,7 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
 | # | Item | Status | Notes |
 | - | - | - | - |
-| KG1 | Per-agent knowledge files (up to 8 per agent, 32,000 chars each) not built | CLOSED (0.36.7) | Knowledge files live on the Pal record (up to 8, 32,000 chars each, 96,000 across the Pal) with editor add by paste or text file pick; retrieval is NG1; proof capture 264 |
+| KG1 | Per-agent knowledge files (up to 8 per agent, 32,000 chars each) not built | CLOSED (0.36.7) | Knowledge files live on the Pal record (up to 8, 32,000 chars each, 96,000 across the Pal) with editor add by paste or text file pick; retrieval is NG1; proof capture 264. The PDF remainder recorded in DRIFT-0.36.7 closed in 0.36.10: the editor import now routes PDFs and document photos through the documents module at the same caps (proof captures 303 to 308); OCR recognition on real ARM hardware rides as a phone proof in DRIFT-0.36.10 |
 | KG2 | Projects and thread folders: the Projects tab renders "No projects yet." with no create path | OPEN | Record: MAPPING-LEDGER lines 449 and 787, NOT-YET, Phase 5 |
 | KG3 | Regenerate a reply, with switchable answer versions and retry-with-another-model | OPEN | Record: MAPPING-LEDGER line 400 |
 | KG4 | Edit a sent message and resend | OPEN | Record: MAPPING-LEDGER line 454 |

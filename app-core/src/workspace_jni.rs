@@ -44,6 +44,7 @@ fn tool_toggle(settings: &Settings, name: &str) -> bool {
         "Write" => settings.tool_workspace_write_enabled,
         "Edit" => settings.tool_workspace_edit_enabled,
         "Bash" => settings.tool_workspace_bash_enabled,
+        "MakePdf" => settings.tool_workspace_make_pdf_enabled,
         _ => false,
     }
 }
@@ -58,6 +59,7 @@ fn set_tool_toggle(settings: &mut Settings, name: &str, value: bool) -> bool {
         "Write" => settings.tool_workspace_write_enabled = value,
         "Edit" => settings.tool_workspace_edit_enabled = value,
         "Bash" => settings.tool_workspace_bash_enabled = value,
+        "MakePdf" => settings.tool_workspace_make_pdf_enabled = value,
         _ => return false,
     }
     true
@@ -91,6 +93,9 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         shell_path: settings.workspace_shell_path.clone(),
         snapshot_max_entries: settings.workspace_snapshot_max_entries,
         snapshot_names_cap: settings.workspace_snapshot_names_cap,
+        pdf_page_size: settings.documents_write_page_size.clone(),
+        pdf_margin_points: settings.documents_write_margin_points,
+        pdf_base_font_points: settings.documents_write_base_font_points,
     }
 }
 
