@@ -3149,6 +3149,11 @@ fn reread_loop_fails_at_the_no_progress_limit() {
     assert_eq!(d["action"], "failed");
     assert_eq!(d["class"], "compaction_no_progress");
     assert_eq!(d["state"], "failed");
+    // The count at the limit rides the failed action
+    // itself as a top-level field, because the terminal
+    // action's checkpoint is the clear marker and cannot
+    // carry it to the shell's run record.
+    assert_eq!(d["compaction_no_progress_count"], 3);
     let message = d["message"].as_str().unwrap();
     assert!(
         message.contains("3 compactions in a row landed with no progress between them"),
@@ -3316,6 +3321,11 @@ fn resume_keeps_the_guard_count_the_seen_set_and_the_ledger() {
     let d = land_compaction(&mut s2);
     assert_eq!(d["action"], "failed");
     assert_eq!(d["class"], "compaction_no_progress");
+    // The failed action carries the count at this run's
+    // limit of 4 as a top-level field, the road the count
+    // takes to the run record now that the checkpoint is
+    // the clear marker.
+    assert_eq!(d["compaction_no_progress_count"], 4);
     assert_eq!(s2.state(), RunState::Failed);
 }
 

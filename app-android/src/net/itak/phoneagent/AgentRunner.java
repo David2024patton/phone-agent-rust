@@ -1624,6 +1624,20 @@ public class AgentRunner {
                 RunStore.update(ctx, record);
             } catch (Exception ignored) {}
         }
+        // The terminal failed action for the compaction
+        // no-progress class carries the count at the limit
+        // as its own top-level field, because that action's
+        // checkpoint is the clear marker and carries no
+        // count. Copy an action-level count into the record
+        // whenever an action carries one, so the record's
+        // field always agrees with its failMessage.
+        if (action.has("compaction_no_progress_count")) {
+            try {
+                record.put("compactionNoProgressCount",
+                    action.optLong("compaction_no_progress_count", 0));
+                RunStore.update(ctx, record);
+            } catch (Exception ignored) {}
+        }
     }
 
     // ---- Heartbeat ------------------------------------------------

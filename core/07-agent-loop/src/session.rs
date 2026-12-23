@@ -1996,14 +1996,26 @@ impl AgentSession {
     }
 
     /// Build the failed action and land the run in Failed.
+    /// A compaction_no_progress failure also carries the
+    /// count at the limit as a top-level
+    /// "compaction_no_progress_count" field: the terminal
+    /// action's checkpoint is the clear marker, so the
+    /// count cannot ride the checkpoint to the shell, and
+    /// the action itself is the only road the count at the
+    /// limit can take to the run record.
     fn fail(&mut self, class: FailureClass, message: &str) -> NextAction {
         self.state = RunState::Failed;
         self.pulse("agent_run_failed");
-        NextAction::Static(serde_json::json!({
+        let mut action = serde_json::json!({
             "action": "failed",
             "class": class.as_str(),
             "message": message,
-        }))
+        });
+        if class == FailureClass::CompactionNoProgress {
+            action["compaction_no_progress_count"] =
+                serde_json::json!(self.compaction_no_progress_count);
+        }
+        NextAction::Static(action)
     }
 
     /// Start a compaction: hold `pending` and return the
