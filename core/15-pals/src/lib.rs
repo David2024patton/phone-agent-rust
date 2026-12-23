@@ -22,7 +22,10 @@
 //! - `resolve` holds the known tool family list and resolves
 //!   a Pal's stored tool set string against it (Phase 6):
 //!   "none", "all", or a comma-separated list of family ids,
-//!   with ids that do not exist yet reported as unknown.
+//!   with ids that do not exist yet reported as unknown. It
+//!   also answers whether a stored value restricts a run's
+//!   families at all (U1): "none" and empty name no
+//!   restriction, any named set restricts to itself.
 //! - `knowledge` holds the knowledge files and skill
 //!   snapshots a Pal carries, plus the bounded local passage
 //!   search over them.
@@ -59,6 +62,8 @@ pub use knowledge::{
 };
 pub use pal::Pal;
 pub use prompt::{agent_tools_json, prompt_block, run_agent_tool};
-pub use resolve::{known_families, resolve_tool_set, KnownFamily, ResolvedToolSet};
+pub use resolve::{
+    known_families, resolve_tool_set, restriction_for, KnownFamily, ResolvedToolSet,
+};
 pub use store::{load, save, state_json, Loaded, MAX_USER_PALS};
 pub use strictness::{effective_strictness, valid_rung};

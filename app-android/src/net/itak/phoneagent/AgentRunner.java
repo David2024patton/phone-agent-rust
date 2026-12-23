@@ -499,6 +499,23 @@ public class AgentRunner {
         return UiSettings.rung(ctx);
     }
 
+    /** The active Pal's stored tool set string, or null
+     *  when no Pal is active or the Pal carries none.
+     *  Guarded like approvalRungForRun: any failure reads
+     *  as no stamp, and the core then applies no
+     *  restriction, exactly the pre-U1 behavior. */
+    private String activePalToolSet() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal != null) return pal.toolSet;
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set read "
+                + "failed, the begin carries no tool set: "
+                + t.getClass().getSimpleName());
+        }
+        return null;
+    }
+
     private String buildBeginJson(boolean code) {
         try {
             JSONObject o = new JSONObject();
@@ -554,6 +571,18 @@ public class AgentRunner {
             // ladder itself at Full access. Any failure reading
             // the Pal falls back to the ladder rung.
             o.put("approval_rung", approvalRungForRun());
+            // U1: the active Pal's stored tool set rides
+            // the begin so the core can intersect the
+            // families this begin installs against it,
+            // including any a resume reinstates on the
+            // core's side from the checkpoint ledger. No
+            // stamp when no Pal is active; the core reads
+            // an absent stamp and "none" alike as no
+            // restriction.
+            String palToolSet = activePalToolSet();
+            if (palToolSet != null) {
+                o.put("pal_tool_set", palToolSet);
+            }
             o.put("identity", "");
             ModelEntry eff = effectiveEntry();
             String date = new SimpleDateFormat("EEE, MMM d, yyyy",
@@ -631,6 +660,14 @@ public class AgentRunner {
                 // begin JSON below is assembled from the flags.
                 reinstateResumeFamilies();
             }
+            // U1: the active Pal's tool set, when it names
+            // a restricted set, caps every family flag
+            // above (keyword picks, the Pal's own additive
+            // picks, and resume reinstatements alike)
+            // before the begin flags, the tool_families
+            // charge entries, and the driver's offered
+            // list are assembled from them below.
+            applyPalToolSetRestriction();
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -806,6 +843,106 @@ public class AgentRunner {
             Core.nativeDiag("agent run: begin JSON build failed: " + e);
             return "{}";
         }
+    }
+
+    /** U1: cap this run's family selection at the active
+     *  Pal's tool set. When the Pal's stored tool set names
+     *  a restricted set (anything but "none" or empty, per
+     *  Pals.resolveToolSet), every selected family the set
+     *  leaves out is deselected here: keyword picks, the
+     *  Pal's own additive picks, and resume reinstatements
+     *  have all run by this point, and the begin flags, the
+     *  tool_families charge entries, and the driver's
+     *  offered list are all assembled from these same flags
+     *  below, so all three carry the restricted set. A Pal
+     *  carrying "none" or no tool set (every built-in
+     *  included) names no restriction and this changes
+     *  nothing. Restriction only ever deselects; it never
+     *  selects a family the run had not already picked.
+     *  The core applies the same intersection to the begin
+     *  itself (the pal_tool_set stamp), so a family this
+     *  pass somehow missed still never installs. Guarded:
+     *  a failure reading the Pal leaves the selection as it
+     *  was, and the core's pass still applies. */
+    private void applyPalToolSetRestriction() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null) return;
+            String trimmed = pal.toolSet.trim();
+            if (trimmed.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(trimmed)) {
+                return;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            if (res == null) return;
+            Set<String> allowed = new HashSet<String>(res.families);
+            if (githubActive && !allowed.contains("github_read")) {
+                githubActive = false;
+                palRestrictionDiag("github_read");
+            }
+            for (FamilyState st : forgeFamilies()) {
+                String familyId = forgeFamilyId(st.name);
+                if (st.active && !allowed.contains(familyId)) {
+                    st.active = false;
+                    palRestrictionDiag(familyId);
+                }
+            }
+            if (chatActive && !allowed.contains("chat_tools")) {
+                chatActive = false;
+                chatFam.active = false;
+                palRestrictionDiag("chat_tools");
+            }
+            if (perceptionActive && !allowed.contains("perception")) {
+                perceptionActive = false;
+                perceptionFam.active = false;
+                palRestrictionDiag("perception");
+            }
+            if (actionsActive && !allowed.contains("actions")) {
+                actionsActive = false;
+                actionsFam.active = false;
+                palRestrictionDiag("actions");
+            }
+            if (memoryActive && !allowed.contains("memory")) {
+                memoryActive = false;
+                memoryFam.active = false;
+                palRestrictionDiag("memory");
+            }
+            if (skillsActive && !allowed.contains("skills")) {
+                skillsActive = false;
+                skillsFam.active = false;
+                palRestrictionDiag("skills");
+            }
+            if (workspaceActive && !allowed.contains("workspace")) {
+                workspaceActive = false;
+                workspaceFam.active = false;
+                palRestrictionDiag("workspace");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set "
+                + "restriction failed, family selection left "
+                + "as it was: " + t.getClass().getSimpleName());
+        }
+    }
+
+    /** The tool set family id a forge family's begin name
+     *  belongs to: the begin names are the short forge
+     *  names, the resolver's known families name the read
+     *  families. An unrecognized name passes through, so
+     *  it matches nothing and the family is deselected. */
+    private static String forgeFamilyId(String name) {
+        if ("gitlab".equals(name)) return "gitlab_read";
+        if ("forgejo".equals(name)) return "forgejo_read";
+        if ("bitbucket".equals(name)) return "bitbucket_read";
+        if ("azure".equals(name)) return "azuredevops_read";
+        if ("sourcehut".equals(name)) return "sourcehut_read";
+        return name;
+    }
+
+    private static void palRestrictionDiag(String familyId) {
+        Core.nativeDiag("agent run: the active Pal's tool set "
+            + "does not include the " + familyId + " family, "
+            + "so it is not installed for this run");
     }
 
     /** Reinstate, on a resume begin only, the tool families

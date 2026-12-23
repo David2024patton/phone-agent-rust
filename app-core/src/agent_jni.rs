@@ -584,6 +584,162 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
     })
 }
 
+/// One tool family's begin shape: the begin flag that
+/// installs it, the name the begin's "tool_families" list
+/// charges it under, the family id a Pal's tool set names
+/// it by (module 15-pals' known family list), and the
+/// extra begin keys that belong to the family alone (its
+/// credential and address keys), which a restriction
+/// removes with the flag. The flag and charge name match
+/// `resume_family_for_tool`'s pairs and the shell's
+/// addFamily keys; the family id matches
+/// `pa_pals::known_families`. The enumeration test at the
+/// bottom of this file pins this table against the known
+/// family list, so a family added there without a row
+/// here fails the build's tests instead of slipping past
+/// the restriction.
+struct FamilyBeginShape {
+    flag: &'static str,
+    charge_name: &'static str,
+    family_id: &'static str,
+    extra_keys: &'static [&'static str],
+}
+
+const FAMILY_BEGIN_SHAPES: &[FamilyBeginShape] = &[
+    FamilyBeginShape {
+        flag: "skills_tools",
+        charge_name: "skills",
+        family_id: "skills",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "memory_tools",
+        charge_name: "memory",
+        family_id: "memory",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "chat_tools",
+        charge_name: "chat_tools",
+        family_id: "chat_tools",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "perception_tools",
+        charge_name: "perception",
+        family_id: "perception",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "action_tools",
+        charge_name: "actions",
+        family_id: "actions",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "github_tools",
+        charge_name: "github",
+        family_id: "github_read",
+        extra_keys: &["github_token"],
+    },
+    FamilyBeginShape {
+        flag: "gitlab_tools",
+        charge_name: "gitlab",
+        family_id: "gitlab_read",
+        extra_keys: &["gitlab_token", "gitlab_base"],
+    },
+    FamilyBeginShape {
+        flag: "forgejo_tools",
+        charge_name: "forgejo",
+        family_id: "forgejo_read",
+        extra_keys: &["forgejo_token", "forgejo_instance"],
+    },
+    FamilyBeginShape {
+        flag: "bitbucket_tools",
+        charge_name: "bitbucket",
+        family_id: "bitbucket_read",
+        extra_keys: &["bitbucket_token", "bitbucket_email"],
+    },
+    FamilyBeginShape {
+        flag: "azure_tools",
+        charge_name: "azure",
+        family_id: "azuredevops_read",
+        extra_keys: &["azure_token", "azure_org"],
+    },
+    FamilyBeginShape {
+        flag: "sourcehut_tools",
+        charge_name: "sourcehut",
+        family_id: "sourcehut_read",
+        extra_keys: &["sourcehut_token"],
+    },
+    FamilyBeginShape {
+        flag: "workspace_tools",
+        charge_name: "workspace",
+        family_id: "workspace",
+        extra_keys: &[],
+    },
+];
+
+/// Apply the active Pal's tool set restriction to a begin
+/// value (U1): when the begin carries a "pal_tool_set"
+/// whose value names a restricted set (module 15-pals'
+/// `restriction_for`: anything but "none" or empty), every
+/// family outside the set loses its install flag, its
+/// charge entry, and its family-only keys, so the session
+/// that begins from this value can neither install nor
+/// charge for a family the Pal left out. This runs after
+/// the begin preps, so families a resume reinstated from
+/// the checkpoint ledger are intersected too, and before
+/// the flags below are read, so the registry install sees
+/// only the restricted begin. The shell applies the same
+/// rule to its own family flags before the begin is built
+/// (its offered tool list follows them); this pass is the
+/// backstop that holds even for a begin the shell's pass
+/// never saw, and it never adds a family: restriction
+/// only removes. Returns the family ids removed, in table
+/// order, for the caller's diagnostics and the tests.
+fn apply_pal_tool_set_restriction(begin_value: &mut serde_json::Value) -> Vec<String> {
+    let mut removed = Vec::new();
+    let Some(stored) = begin_string(begin_value, "pal_tool_set") else {
+        return removed;
+    };
+    let Some(allowed) = pa_pals::restriction_for(&stored) else {
+        return removed;
+    };
+    let allowed: std::collections::HashSet<&str> = allowed.iter().map(String::as_str).collect();
+    let Some(obj) = begin_value.as_object_mut() else {
+        return removed;
+    };
+    for shape in FAMILY_BEGIN_SHAPES {
+        if allowed.contains(shape.family_id) {
+            continue;
+        }
+        let had_flag = obj.remove(shape.flag).is_some();
+        for key in shape.extra_keys {
+            obj.remove(*key);
+        }
+        let mut had_charge = false;
+        if let Some(rows) = obj
+            .get_mut("tool_families")
+            .and_then(|value| value.as_array_mut())
+        {
+            let before = rows.len();
+            rows.retain(|row| {
+                row.get("name").and_then(|name| name.as_str()) != Some(shape.charge_name)
+            });
+            had_charge = rows.len() != before;
+        }
+        if had_flag || had_charge {
+            removed.push(shape.family_id.to_owned());
+            state::diag_log(&format!(
+                "agent: the active Pal's tool set does not include the {} family, so it was removed from this run's begin",
+                shape.family_id
+            ));
+        }
+    }
+    removed
+}
+
 /// Reinstate the tool families a resumed run already
 /// used (run survival): family selection for a fresh run
 /// is keyword driven from the triggering message, so a
@@ -990,6 +1146,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         prepare_resume(&mut begin_value);
         prepare_recall(&mut begin_value);
         prepare_skills(&mut begin_value);
+        // U1: the Pal tool set restriction runs last among
+        // the preps, over whatever the earlier preps left
+        // or reinstated, so the flags read below and the
+        // text the session begins from are already the
+        // restricted ones.
+        apply_pal_tool_set_restriction(&mut begin_value);
     }
     let effective_begin_text = if begin_value.is_object() {
         begin_value.to_string()
@@ -1376,6 +1538,140 @@ mod tests {
             "class": "world_acting",
             "approval": "not_asked",
         })
+    }
+
+    /// A begin carrying every family's flag and charge
+    /// entry, the widest begin a shell can build.
+    fn widest_begin(pal_tool_set: Option<&str>) -> serde_json::Value {
+        let mut begin = serde_json::json!({
+            "messages": [{ "role": "user", "content": "do everything" }],
+            "skills_tools": true,
+            "memory_tools": true,
+            "chat_tools": true,
+            "perception_tools": true,
+            "action_tools": true,
+            "github_tools": true,
+            "github_token": "tok",
+            "gitlab_tools": true,
+            "gitlab_token": "tok",
+            "gitlab_base": "https://gitlab.example",
+            "forgejo_tools": true,
+            "forgejo_token": "tok",
+            "forgejo_instance": "https://forgejo.example",
+            "bitbucket_tools": true,
+            "bitbucket_token": "tok",
+            "bitbucket_email": "a@example.com",
+            "azure_tools": true,
+            "azure_token": "tok",
+            "azure_org": "org",
+            "sourcehut_tools": true,
+            "sourcehut_token": "tok",
+            "workspace_tools": true,
+            "tool_families": [
+                { "name": "skills", "tokens": 1 },
+                { "name": "memory", "tokens": 1 },
+                { "name": "chat_tools", "tokens": 1 },
+                { "name": "perception", "tokens": 1 },
+                { "name": "actions", "tokens": 1 },
+                { "name": "github", "tokens": 1 },
+                { "name": "gitlab", "tokens": 1 },
+                { "name": "forgejo", "tokens": 1 },
+                { "name": "bitbucket", "tokens": 1 },
+                { "name": "azure", "tokens": 1 },
+                { "name": "sourcehut", "tokens": 1 },
+                { "name": "workspace", "tokens": 1 },
+            ],
+        });
+        if let Some(stored) = pal_tool_set {
+            begin["pal_tool_set"] = serde_json::json!(stored);
+        }
+        begin
+    }
+
+    #[test]
+    fn begin_shapes_cover_every_known_family_exactly_once() {
+        // The registry-level guard: the scrub table must
+        // name every family the Pal resolver knows, once
+        // each, under the flag the begin contract uses. A
+        // family added to known_families without a row
+        // here fails this test instead of slipping past
+        // the restriction.
+        let known = pa_pals::known_families();
+        assert_eq!(FAMILY_BEGIN_SHAPES.len(), known.len());
+        for family in &known {
+            let rows: Vec<&FamilyBeginShape> = FAMILY_BEGIN_SHAPES
+                .iter()
+                .filter(|shape| shape.family_id == family.id)
+                .collect();
+            assert_eq!(rows.len(), 1, "{}", family.id);
+        }
+        let mut flags: Vec<&str> = FAMILY_BEGIN_SHAPES.iter().map(|s| s.flag).collect();
+        flags.sort_unstable();
+        flags.dedup();
+        assert_eq!(flags.len(), FAMILY_BEGIN_SHAPES.len());
+    }
+
+    #[test]
+    fn pal_tool_set_restriction_removes_unlisted_families() {
+        let mut begin = widest_begin(Some("workspace"));
+        let removed = apply_pal_tool_set_restriction(&mut begin);
+        assert_eq!(removed.len(), FAMILY_BEGIN_SHAPES.len() - 1);
+        assert!(!removed.contains(&"workspace".to_owned()));
+        // Only the workspace flag, charge entry survive;
+        // the GitHub credential key is gone with its flag.
+        assert_eq!(begin["workspace_tools"], serde_json::json!(true));
+        assert!(begin.get("github_tools").is_none());
+        assert!(begin.get("github_token").is_none());
+        assert!(begin.get("chat_tools").is_none());
+        let families = begin["tool_families"].as_array().unwrap();
+        assert_eq!(families.len(), 1);
+        assert_eq!(families[0]["name"], "workspace");
+    }
+
+    #[test]
+    fn pal_tool_set_none_and_absent_restrict_nothing() {
+        for stored in [None, Some("none"), Some(""), Some("all")] {
+            let mut begin = widest_begin(stored);
+            let before = begin.clone();
+            let removed = apply_pal_tool_set_restriction(&mut begin);
+            assert!(removed.is_empty(), "{stored:?}");
+            assert_eq!(begin, before, "{stored:?}");
+        }
+    }
+
+    #[test]
+    fn pal_tool_set_of_unknown_ids_restricts_to_no_families() {
+        let mut begin = widest_begin(Some("future_tools"));
+        let removed = apply_pal_tool_set_restriction(&mut begin);
+        assert_eq!(removed.len(), FAMILY_BEGIN_SHAPES.len());
+        assert!(begin["tool_families"].as_array().unwrap().is_empty());
+        assert!(begin.get("workspace_tools").is_none());
+    }
+
+    #[test]
+    fn restriction_applies_after_resume_reinstatement() {
+        // The fail-open the ordering exists to close: a
+        // resume whose ledger reinstates a family the
+        // Pal's tool set leaves out must still begin
+        // restricted, because the scrub runs after the
+        // reinstatement on the same begin value.
+        let settings = pa_config::Settings::default();
+        let mut begin = serde_json::json!({
+            "messages": [{ "role": "user", "content": "continue" }],
+            "tool_families": [],
+            "pal_tool_set": "memory",
+        });
+        let events = vec![ledger_event(
+            "Write",
+            serde_json::json!({ "path": "a.txt", "content": "one" }),
+            "Wrote 3 bytes to a.txt.",
+        )];
+        activate_resume_families(&mut begin, &events, &settings);
+        assert_eq!(begin["workspace_tools"], serde_json::json!(true));
+        let removed = apply_pal_tool_set_restriction(&mut begin);
+        assert_eq!(removed, vec!["workspace".to_owned()]);
+        assert!(begin.get("workspace_tools").is_none());
+        assert!(begin["tool_families"].as_array().unwrap().is_empty());
     }
 
     #[test]

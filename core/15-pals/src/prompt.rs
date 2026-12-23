@@ -12,6 +12,22 @@ use serde_json::{json, Value};
 
 use crate::knowledge::{passages, read_knowledge, search_knowledge};
 use crate::pal::Pal;
+use crate::resolve::restriction_for;
+
+/// True when this Pal's tool set restricts its runs and
+/// the skills family is not in the restricted set (U1).
+/// `skill_view` is a skills family tool (the same name the
+/// agent loop's skills family serves), so a Pal that names
+/// its tools and leaves skills out does not offer it and
+/// cannot run it in plain chat either. A Pal carrying
+/// "none" or no tool set names no restriction and keeps
+/// the tool, exactly as before.
+fn skill_view_restricted_out(pal: &Pal) -> bool {
+    match restriction_for(&pal.tool_set) {
+        Some(allowed) => !allowed.iter().any(|family| family == "skills"),
+        None => false,
+    }
+}
 
 /// The prompt block describing the selected Pal, in the
 /// original's wording and structure. Knowledge sources are
@@ -44,7 +60,11 @@ pub fn prompt_block(pal: &Pal) -> String {
         out.push_str("\nSelected skills: ");
         let names: Vec<&str> = pal.skills.iter().map(|s| s.name.as_str()).collect();
         out.push_str(&names.join(", "));
-        out.push_str(". Load a relevant skill with skill_view before applying it. Only these saved skill instructions are available.\n");
+        if skill_view_restricted_out(pal) {
+            out.push_str(". This agent's tool set does not include the skills tools, so these skills cannot be loaded in this conversation.\n");
+        } else {
+            out.push_str(". Load a relevant skill with skill_view before applying it. Only these saved skill instructions are available.\n");
+        }
     }
     if pal.shared_history {
         out.push_str("History access includes this agent and ordinary Chat/Code conversations.\n");
@@ -57,7 +77,12 @@ pub fn prompt_block(pal: &Pal) -> String {
 /// The OpenAI style tools array for this Pal, as a JSON
 /// string: the knowledge search tool when the Pal carries
 /// knowledge, the skill view tool when it carries skills,
-/// and an empty string when it carries neither.
+/// and an empty string when it carries neither. When the
+/// Pal's tool set restricts its runs and leaves the skills
+/// family out, the skill view tool is not offered (U1);
+/// the knowledge search tool is the Pal reading its own
+/// attached files and is not a tool family, so the tool
+/// set does not govern it.
 pub fn agent_tools_json(pal: &Pal) -> String {
     let mut tools = Vec::new();
     if !pal.knowledge.is_empty() {
@@ -87,7 +112,7 @@ pub fn agent_tools_json(pal: &Pal) -> String {
             }
         }));
     }
-    if !pal.skills.is_empty() {
+    if !pal.skills.is_empty() && !skill_view_restricted_out(pal) {
         tools.push(json!({
             "type": "function",
             "function": {
@@ -119,6 +144,9 @@ pub fn agent_tools_json(pal: &Pal) -> String {
 pub fn run_agent_tool(pal: &Pal, tool_name: &str, args: &Value) -> String {
     match tool_name {
         "search_agent_knowledge" => run_knowledge_tool(pal, args),
+        "skill_view" if skill_view_restricted_out(pal) => {
+            "This agent's tool set does not include the skills tools, so skill_view cannot run in this conversation.".to_owned()
+        }
         "skill_view" => run_skill_tool(pal, args),
         other => format!(
             "Unknown tool {other:?}. This agent offers only search_agent_knowledge and skill_view."
@@ -338,6 +366,71 @@ mod tests {
             ),
             "Use a passage number from 1 to 1."
         );
+    }
+
+    #[test]
+    fn restrictive_tool_set_removes_skill_view_from_plain_chat() {
+        // U1 on the plain-chat path: the fixture Pal carries
+        // tool_set "none" (no restriction); naming any set
+        // that leaves the skills family out removes
+        // skill_view from the offer, the runner, and the
+        // prompt's load instruction, while the knowledge
+        // tool (the Pal's own files, not a family) stays.
+        let mut p = pal();
+        p.skills.push(SkillSnapshot {
+            name: "Summarize".to_owned(),
+            content: "Keep it short.".to_owned(),
+        });
+        p.tool_set = "workspace".to_owned();
+        let parsed: Value = serde_json::from_str(&agent_tools_json(&p)).expect("tools parse");
+        let names: Vec<&str> = parsed
+            .as_array()
+            .expect("array")
+            .iter()
+            .map(|t| t["function"]["name"].as_str().expect("name"))
+            .collect();
+        assert_eq!(names, vec!["search_agent_knowledge"]);
+        assert_eq!(
+            run_agent_tool(&p, "skill_view", &json!({"name": "Summarize"})),
+            "This agent's tool set does not include the skills tools, so skill_view cannot run in this conversation."
+        );
+        let block = prompt_block(&p);
+        assert!(
+            block.contains("these skills cannot be loaded in this conversation."),
+            "{block}"
+        );
+        assert!(
+            !block.contains("Load a relevant skill with skill_view"),
+            "{block}"
+        );
+        // The knowledge tool still runs under the same
+        // restricted Pal: it reads the Pal's own files.
+        let out = run_agent_tool(&p, "search_agent_knowledge", &json!({"query": "zebra"}));
+        assert!(out.contains("zebra gate code is 4419"), "{out}");
+    }
+
+    #[test]
+    fn naming_skills_in_the_tool_set_keeps_skill_view() {
+        let mut p = pal();
+        p.skills.push(SkillSnapshot {
+            name: "Summarize".to_owned(),
+            content: "Keep it short.".to_owned(),
+        });
+        p.tool_set = "skills".to_owned();
+        let parsed: Value = serde_json::from_str(&agent_tools_json(&p)).expect("tools parse");
+        let names: Vec<&str> = parsed
+            .as_array()
+            .expect("array")
+            .iter()
+            .map(|t| t["function"]["name"].as_str().expect("name"))
+            .collect();
+        assert_eq!(names, vec!["search_agent_knowledge", "skill_view"]);
+        let skill = run_agent_tool(&p, "skill_view", &json!({"name": "Summarize"}));
+        assert!(skill.starts_with("Skill: Summarize"), "{skill}");
+        // "all" names every family, skills included.
+        p.tool_set = "all".to_owned();
+        let parsed: Value = serde_json::from_str(&agent_tools_json(&p)).expect("tools parse");
+        assert_eq!(parsed.as_array().expect("array").len(), 2);
     }
 
     #[test]
