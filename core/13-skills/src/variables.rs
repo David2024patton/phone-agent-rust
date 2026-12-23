@@ -12,7 +12,11 @@
 //! the skill asked for instead of an empty path.
 
 /// The three variable names, the whole set that expands.
-const NAMES: [&str; 3] = ["CLAUDE_SKILL_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR"];
+const NAMES: [&str; 3] = [
+    "CLAUDE_SKILL_DIR",
+    "CLAUDE_PLUGIN_ROOT",
+    "CLAUDE_PROJECT_DIR",
+];
 
 /// Expand the three variables in `text`, in both spellings,
 /// $NAME and ${NAME}. The bare form does not match when
@@ -164,7 +168,10 @@ mod tests {
             expand("${CLAUDE_PLUGIN_ROOT}", Some("/x"), None, None),
             "${CLAUDE_PLUGIN_ROOT}"
         );
-        assert_eq!(expand("cost is $5 today", None, None, None), "cost is $5 today");
+        assert_eq!(
+            expand("cost is $5 today", None, None, None),
+            "cost is $5 today"
+        );
     }
 
     #[test]

@@ -131,7 +131,11 @@ pub fn load_catalog(
             None => catalog.ambiguous.push((name, count)),
         }
     }
-    winners.sort_by(|a, b| a.category.cmp(&b.category).then_with(|| a.name.cmp(&b.name)));
+    winners.sort_by(|a, b| {
+        a.category
+            .cmp(&b.category)
+            .then_with(|| a.name.cmp(&b.name))
+    });
     catalog.skills = winners;
     catalog.ambiguous.sort_by(|a, b| a.0.cmp(&b.0));
     catalog
@@ -248,9 +252,7 @@ mod tests {
     fn project_beats_user_beats_builtin() {
         let user = temp_root("user");
         let project = temp_root("project");
-        let text = |body: &str| {
-            format!("---\nname: app-maps\ndescription: layered\n---\n{body}\n")
-        };
+        let text = |body: &str| format!("---\nname: app-maps\ndescription: layered\n---\n{body}\n");
         write_skill(&user, "app-maps", &text("user body"));
         write_skill(&project, "app-maps", &text("project body"));
         write_skill(&project, "repo-only", &skill_text("repo-only"));
@@ -266,7 +268,10 @@ mod tests {
 
         // No project layer: the user copy wins.
         let catalog = load_catalog(&user, None, 2000, &dirs());
-        assert_eq!(catalog.get("app-maps").map(|s| s.source), Some(Source::User));
+        assert_eq!(
+            catalog.get("app-maps").map(|s| s.source),
+            Some(Source::User)
+        );
 
         std::fs::remove_dir_all(&user).unwrap();
         std::fs::remove_dir_all(&project).unwrap();

@@ -25,11 +25,7 @@ pub fn skill_template() -> String {
 /// validate the whole file, then write the normalized
 /// text to `<user root>/<name>/SKILL.md`. The name comes
 /// from the content's frontmatter, as in the original.
-pub fn save_user(
-    user_root: &Path,
-    text: &str,
-    max_chars: usize,
-) -> Result<ValidatedSkill, String> {
+pub fn save_user(user_root: &Path, text: &str, max_chars: usize) -> Result<ValidatedSkill, String> {
     let parsed = validate_user_content(text, max_chars)?;
     write_validated(user_root, &parsed)?;
     Ok(parsed)
@@ -38,8 +34,12 @@ pub fn save_user(
 /// Write an already validated skill to its user folder.
 pub fn write_validated(user_root: &Path, parsed: &ValidatedSkill) -> Result<(), String> {
     let dir = user_root.join(&parsed.name);
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("the folder for the skill {} could not be made ({e})", parsed.name))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        format!(
+            "the folder for the skill {} could not be made ({e})",
+            parsed.name
+        )
+    })?;
     std::fs::write(dir.join("SKILL.md"), &parsed.raw).map_err(|e| {
         format!(
             "the skill {} could not be written to its folder ({e})",
@@ -123,15 +123,14 @@ mod tests {
 
     fn temp_root(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "pa-skills-manage-{}-{tag}-{n}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("pa-skills-manage-{}-{tag}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
-    const GOOD: &str = "---\nname: demo-skill\ndescription: The demo\n---\nBody line one.\nBody line two.\n";
+    const GOOD: &str =
+        "---\nname: demo-skill\ndescription: The demo\n---\nBody line one.\nBody line two.\n";
 
     #[test]
     fn template_validates_and_names_my_skill() {

@@ -66,7 +66,10 @@ pub fn build_index(skills: &[Skill], cap_tokens: usize, description_max_chars: u
     }
     let mut groups: BTreeMap<&str, Vec<&Skill>> = BTreeMap::new();
     for skill in &visible {
-        groups.entry(skill.category.as_str()).or_default().push(skill);
+        groups
+            .entry(skill.category.as_str())
+            .or_default()
+            .push(skill);
     }
     for members in groups.values_mut() {
         members.sort_by(|a, b| a.name.cmp(&b.name));

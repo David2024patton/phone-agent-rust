@@ -59,18 +59,10 @@ pub(crate) fn expand_command(
     compat: bool,
     file_max_bytes: u64,
 ) -> String {
-    let skill_dir = skill
-        .skill_folder
-        .as_ref()
-        .map(|p| p.display().to_string());
+    let skill_dir = skill.skill_folder.as_ref().map(|p| p.display().to_string());
     let project = workspace_root.display().to_string();
     let body = if compat {
-        pa_skills::variables::expand(
-            &skill.body,
-            skill_dir.as_deref(),
-            None,
-            Some(&project),
-        )
+        pa_skills::variables::expand(&skill.body, skill_dir.as_deref(), None, Some(&project))
     } else {
         skill.body.clone()
     };
@@ -127,10 +119,8 @@ mod tests {
 
     fn temp_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "pa-skill-command-{}-{tag}-{n}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("pa-skill-command-{}-{tag}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -170,10 +160,16 @@ mod tests {
                 "build \"release build\" now".to_owned()
             ))
         );
-        assert_eq!(slash_invocation("/ARGS-DEMO"), Some(("args-demo".to_owned(), String::new())));
+        assert_eq!(
+            slash_invocation("/ARGS-DEMO"),
+            Some(("args-demo".to_owned(), String::new()))
+        );
         assert_eq!(slash_invocation("plain words"), None);
         assert_eq!(slash_invocation("/"), None);
-        assert_eq!(slash_invocation("  /demo x"), Some(("demo".to_owned(), "x".to_owned())));
+        assert_eq!(
+            slash_invocation("  /demo x"),
+            Some(("demo".to_owned(), "x".to_owned()))
+        );
     }
 
     #[test]
@@ -186,11 +182,17 @@ mod tests {
         let out = expand_command(&skill, "build \"release build\" now", &ws, true, 4_194_304);
         assert!(out.contains("Do build then release build"), "{out}");
         // The shell slot is deferred, never run.
-        assert!(out.contains("(Run `echo MARKER42` and use its output.)"), "{out}");
+        assert!(
+            out.contains("(Run `echo MARKER42` and use its output.)"),
+            "{out}"
+        );
         assert!(!out.contains("MARKER42`"), "{out}");
         // Gemini form inlined in place; Claude form appended.
         assert!(out.contains("\n```\nNOTE BODY\n```\n"), "{out}");
-        assert!(out.contains("Contents of notes.txt:\n```\nNOTE BODY\n```"), "{out}");
+        assert!(
+            out.contains("Contents of notes.txt:\n```\nNOTE BODY\n```"),
+            "{out}"
+        );
         // Missing file stays literal; the email is untouched.
         assert!(out.contains("@missing.txt"), "{out}");
         assert!(out.contains("me@example.com"), "{out}");

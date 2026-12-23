@@ -167,9 +167,16 @@ pub fn decision_points_for(skill: &Skill) -> Vec<String> {
             break;
         }
         let lower = line.to_lowercase();
-        if ["ask", "approval", "confirm", "decide", "choose", "permission"]
-            .iter()
-            .any(|w| lower.split(|c: char| !c.is_alphanumeric()).any(|p| p == *w))
+        if [
+            "ask",
+            "approval",
+            "confirm",
+            "decide",
+            "choose",
+            "permission",
+        ]
+        .iter()
+        .any(|w| lower.split(|c: char| !c.is_alphanumeric()).any(|p| p == *w))
             && !line.is_empty()
             && line.chars().count() <= 200
         {
@@ -259,7 +266,10 @@ mod tests {
         // The trace: the full definition rode along, not
         // the summary alone.
         assert!(steps[0].definition.contains("Ask the user before sharing"));
-        assert_eq!(steps[0].definition_chars, steps[0].definition.chars().count());
+        assert_eq!(
+            steps[0].definition_chars,
+            steps[0].definition.chars().count()
+        );
         assert!(steps[0]
             .decision_points
             .iter()
@@ -323,7 +333,8 @@ mod tests {
     #[test]
     fn waiting_and_disabled_states_are_named() {
         let waiting = skill("w", "desc", "", "body");
-        assert!(skill_state_note(&waiting, PinState::NeedsApproval).contains("waiting for owner approval"));
+        assert!(skill_state_note(&waiting, PinState::NeedsApproval)
+            .contains("waiting for owner approval"));
         let mut off = skill("w", "desc", "", "body");
         off.enabled = false;
         assert!(skill_state_note(&off, PinState::Approved).contains("turned off"));

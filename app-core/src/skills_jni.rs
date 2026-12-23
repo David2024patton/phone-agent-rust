@@ -91,7 +91,10 @@ impl SkillsCore {
         if !self.settings.skills_project_enabled {
             return None;
         }
-        Some(self.workspace_root().join(&self.settings.skills_project_subdir))
+        Some(
+            self.workspace_root()
+                .join(&self.settings.skills_project_subdir),
+        )
     }
 
     /// The support folder names from the named setting.
@@ -151,7 +154,10 @@ impl SkillsCore {
 fn resolve_key(catalog: &Catalog, name: &str) -> String {
     let trimmed = name.trim();
     let key = trimmed.strip_prefix('/').unwrap_or(trimmed).to_owned();
-    if key.is_empty() || key.contains(':') || catalog.get(&key).is_some() || catalog.is_ambiguous(&key)
+    if key.is_empty()
+        || key.contains(':')
+        || catalog.get(&key).is_some()
+        || catalog.is_ambiguous(&key)
     {
         return key;
     }
@@ -178,10 +184,7 @@ fn expand_text(core: &SkillsCore, skill: &Skill, text: &str) -> String {
     if !core.settings.skills_compat_enabled {
         return text.to_owned();
     }
-    let skill_dir = skill
-        .skill_folder
-        .as_ref()
-        .map(|p| p.display().to_string());
+    let skill_dir = skill.skill_folder.as_ref().map(|p| p.display().to_string());
     let project = core.workspace_root().display().to_string();
     pa_skills::variables::expand(text, skill_dir.as_deref(), None, Some(&project))
 }
@@ -202,7 +205,10 @@ fn view_content(core: &SkillsCore, skill: &Skill) -> String {
         ));
     }
     if core.settings.skills_compat_enabled {
-        content.push_str(pa_skills::template::command_note(&skill.fields, &skill.body));
+        content.push_str(pa_skills::template::command_note(
+            &skill.fields,
+            &skill.body,
+        ));
         content.push_str(pa_skills::variables::host_note_for_body(&skill.raw));
     }
     content.push_str(&expand_text(core, skill, &skill.raw));
@@ -1210,11 +1216,7 @@ fn router_capabilities(core: &SkillsCore) -> Vec<pa_skills::router::Capability> 
     let forge_note = "Its tools answer not-connected until the owner signs in to that forge.";
     let families: Vec<pa_skills::router::Capability> = vec![
         family_capability("skills", &skills_tool_schemas(), ""),
-        family_capability(
-            "memory",
-            &pa_memory::memory_tool_schemas(),
-            "",
-        ),
+        family_capability("memory", &pa_memory::memory_tool_schemas(), ""),
         family_capability(
             "chat tools",
             &pa_tools_chat::tool_definitions(&pa_tools_chat::ToolsConfig::default()),
@@ -1232,13 +1234,19 @@ fn router_capabilities(core: &SkillsCore) -> Vec<pa_skills::router::Capability> 
         ),
         family_capability(
             "workspace",
-            &pa_tools_workspace::tool_definitions(
-                &pa_tools_workspace::WorkspaceConfig::default(),
-            ),
+            &pa_tools_workspace::tool_definitions(&pa_tools_workspace::WorkspaceConfig::default()),
             "",
         ),
-        family_capability("github", &pa_connector_github::tool_definitions(), forge_note),
-        family_capability("gitlab", &pa_connector_gitlab::tool_definitions(), forge_note),
+        family_capability(
+            "github",
+            &pa_connector_github::tool_definitions(),
+            forge_note,
+        ),
+        family_capability(
+            "gitlab",
+            &pa_connector_gitlab::tool_definitions(),
+            forge_note,
+        ),
         family_capability(
             "forgejo",
             &pa_connector_forgejo::tool_definitions(),
@@ -1448,10 +1456,8 @@ impl SkillsRegistry {
             skill.source.origin_words(),
             content.trim_end()
         );
-        let linked = pa_skills::support::linked_files(
-            skill,
-            core.settings.skill_support_list_max as usize,
-        );
+        let linked =
+            pa_skills::support::linked_files(skill, core.settings.skill_support_list_max as usize);
         if !linked.is_empty() {
             text.push_str("\nSupporting files:\n");
             for file in &linked {
@@ -1503,12 +1509,10 @@ impl SkillsRegistry {
                 else {
                     return ToolOutcome::error("patch requires name.");
                 };
-                let Some(old_string) = arguments.get("old_string").and_then(|v| v.as_str())
-                else {
+                let Some(old_string) = arguments.get("old_string").and_then(|v| v.as_str()) else {
                     return ToolOutcome::error("patch requires old_string.");
                 };
-                let Some(new_string) = arguments.get("new_string").and_then(|v| v.as_str())
-                else {
+                let Some(new_string) = arguments.get("new_string").and_then(|v| v.as_str()) else {
                     return ToolOutcome::error("patch requires new_string.");
                 };
                 let catalog = core.catalog();
@@ -1551,9 +1555,7 @@ impl SkillsRegistry {
                 if pa_skills::delete_user(&core.user_root, name) {
                     let mut pins = core.pins();
                     pins.forget_key(pa_skills::Source::User, name);
-                    state::diag_log(&format!(
-                        "skills: playbook {name} deleted by a run"
-                    ));
+                    state::diag_log(&format!("skills: playbook {name} deleted by a run"));
                     ToolOutcome::ok(format!("Deleted user skill '{name}'."))
                 } else {
                     ToolOutcome::error(format!(
@@ -1702,7 +1704,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSkillsSetSkillEnabled
     if set_skill_enabled(&name, on == JNI_TRUE) {
         state::diag_log(&format!(
             "skills: playbook {name} {} by the owner",
-            if on == JNI_TRUE { "enabled" } else { "disabled" }
+            if on == JNI_TRUE {
+                "enabled"
+            } else {
+                "disabled"
+            }
         ));
         JNI_TRUE
     } else {
@@ -1728,7 +1734,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSkillsSetSkillsEnable
     let changed = state::with_state(|state| {
         let mut changed = 0usize;
         for name in &names {
-            let disabled = state.settings.skills_disabled_names.iter().any(|n| n == name);
+            let disabled = state
+                .settings
+                .skills_disabled_names
+                .iter()
+                .any(|n| n == name);
             if disabled == on {
                 changed += 1;
                 if on {
@@ -1739,9 +1749,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSkillsSetSkillsEnable
             }
         }
         if changed > 0 {
-            let _ = state
-                .settings
-                .save(&state.files_dir.join("settings.json"));
+            let _ = state.settings.save(&state.files_dir.join("settings.json"));
         }
         changed
     });
@@ -1832,8 +1840,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSkillsSaveUser<'local
                 Err(reason) => serde_json::json!({ "ok": false, "error": reason }).to_string(),
             }
         }
-        None => serde_json::json!({ "ok": false, "error": "the skills store is not open" })
-            .to_string(),
+        None => {
+            serde_json::json!({ "ok": false, "error": "the skills store is not open" }).to_string()
+        }
     };
     string_to_jstring(&mut env, &json)
 }

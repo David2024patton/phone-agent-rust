@@ -197,10 +197,9 @@ mod tests {
             "references/notes.md".to_owned(),
             "the unique sentence".to_owned(),
         );
-        skill.support.insert(
-            "scripts/hello.sh".to_owned(),
-            "echo MARKER".to_owned(),
-        );
+        skill
+            .support
+            .insert("scripts/hello.sh".to_owned(), "echo MARKER".to_owned());
         skill
     }
 
@@ -252,7 +251,10 @@ mod tests {
         skill.directory = Some(folder.clone());
         let dirs = support_dirs("references,templates,scripts,assets");
         let big = read_support_file(&skill, "references/big.txt", &dirs, 2048).unwrap();
-        assert!(big.starts_with("File is 2 KiB, too large to show here. Path: "), "{big}");
+        assert!(
+            big.starts_with("File is 2 KiB, too large to show here. Path: "),
+            "{big}"
+        );
         assert_eq!(
             read_support_file(&skill, "references/small.txt", &dirs, 2048).as_deref(),
             Some("small")
@@ -270,7 +272,7 @@ mod tests {
         assert!(listed.contains(&"references/big.txt".to_owned()));
         assert!(!listed.iter().any(|f| f == "SKILL.md"));
         assert!(!listed.iter().any(|f| f.contains("inner.txt")));
-        assert!(listed.iter().any(|f| f == ".hidden")); 
+        assert!(listed.iter().any(|f| f == ".hidden"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

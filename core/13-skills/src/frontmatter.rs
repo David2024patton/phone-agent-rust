@@ -248,7 +248,9 @@ pub fn declared_name(text: &str) -> Option<String> {
 /// first step of both of the original's parse roads.
 fn normalize(text: &str) -> String {
     let text = text.replace("\r\n", "\n");
-    text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text)
+    text.strip_prefix('\u{FEFF}')
+        .map(str::to_owned)
+        .unwrap_or(text)
 }
 
 /// Build a Skill from the parsed fields map and body. Shared
@@ -467,7 +469,8 @@ pub fn parse_skill_lenient(
     let paragraph = {
         let mut kept: Vec<&str> = Vec::new();
         for line in body.lines().map(|l| l.trim()) {
-            if kept.is_empty() && (line.is_empty() || line.starts_with('#') || line.starts_with('<'))
+            if kept.is_empty()
+                && (line.is_empty() || line.starts_with('#') || line.starts_with('<'))
             {
                 continue;
             }
@@ -566,7 +569,10 @@ pub fn parse_user_content(text: &str) -> Result<ValidatedSkill, String> {
         return Err("Skill body is empty.".to_owned());
     }
     let fields = parse_simple_yaml(yaml);
-    let name = fields.get("name").map(|n| n.trim().to_owned()).unwrap_or_default();
+    let name = fields
+        .get("name")
+        .map(|n| n.trim().to_owned())
+        .unwrap_or_default();
     let description = fields
         .get("description")
         .map(|d| d.trim().to_owned())

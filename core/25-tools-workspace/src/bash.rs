@@ -89,10 +89,42 @@ fn is_inside_workspace(config: &WorkspaceConfig, token: &str) -> bool {
 /// arguments may point into a skill folder. The original's
 /// SKILL_READERS set, verbatim.
 const SKILL_READERS: &[&str] = &[
-    "cat", "head", "tail", "ls", "stat", "file", "wc", "sort", "diff", "cmp", "less", "more",
-    "tree", "du", "sha1sum", "sha256sum", "md5sum", "grep", "egrep", "fgrep", "rg", "xxd", "od",
-    "readlink", "realpath", "test", "[", "find", "cp", "python", "python3", "node", "bash", "sh",
-    "perl", "ruby",
+    "cat",
+    "head",
+    "tail",
+    "ls",
+    "stat",
+    "file",
+    "wc",
+    "sort",
+    "diff",
+    "cmp",
+    "less",
+    "more",
+    "tree",
+    "du",
+    "sha1sum",
+    "sha256sum",
+    "md5sum",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "xxd",
+    "od",
+    "readlink",
+    "realpath",
+    "test",
+    "[",
+    "find",
+    "cp",
+    "python",
+    "python3",
+    "node",
+    "bash",
+    "sh",
+    "perl",
+    "ruby",
 ];
 
 /// The find actions that write: a find carrying any of
@@ -170,9 +202,7 @@ fn command_word(tokens: &[String]) -> Option<(usize, &str)> {
         let is_assignment = match token.split_once('=') {
             Some((name, _)) => {
                 !name.is_empty()
-                    && name
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                     && !token.starts_with('-')
             }
             None => false,
@@ -197,7 +227,11 @@ fn option_value(token: &str) -> Option<String> {
         return None;
     }
     let bytes = token.as_bytes();
-    if token.len() > 2 && bytes[0] == b'-' && (bytes[1] as char).is_ascii_alphabetic() && bytes[2] == b'/' {
+    if token.len() > 2
+        && bytes[0] == b'-'
+        && (bytes[1] as char).is_ascii_alphabetic()
+        && bytes[2] == b'/'
+    {
         return Some(token[2..].trim_matches(['\'', '"']).to_owned());
     }
     None
@@ -256,7 +290,11 @@ fn skill_access(
     if !SKILL_READERS.contains(&name) {
         return false;
     }
-    if name == "find" && tokens.iter().any(|t| FIND_WRITE_ACTIONS.contains(&t.as_str())) {
+    if name == "find"
+        && tokens
+            .iter()
+            .any(|t| FIND_WRITE_ACTIONS.contains(&t.as_str()))
+    {
         return false;
     }
     if name == "cp" {
@@ -656,11 +694,7 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(&outside, skill_dir.join("scripts/escape.txt")).unwrap();
         #[cfg(unix)]
-        assert!(scan_command(
-            &config,
-            &format!("cat {skill}/scripts/escape.txt")
-        )
-        .is_some());
+        assert!(scan_command(&config, &format!("cat {skill}/scripts/escape.txt")).is_some());
 
         std::fs::remove_dir_all(&skill_dir).ok();
         std::fs::remove_file(&outside).ok();
@@ -670,7 +704,10 @@ mod tests {
     fn no_skill_folders_means_no_carve_out() {
         let ws = TempWorkspace::new();
         let config = test_config(&ws.root);
-        let out = run(&config, &json!({"command": "cat /data/data/x/skills/demo/SKILL.md"}));
+        let out = run(
+            &config,
+            &json!({"command": "cat /data/data/x/skills/demo/SKILL.md"}),
+        );
         assert_eq!(out.proof, "refused");
     }
 

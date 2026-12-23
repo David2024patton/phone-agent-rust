@@ -256,7 +256,10 @@ pub fn fill_arguments(body: &str, arguments: &str) -> String {
 /// de-duplicated, in order.
 pub fn shell_commands(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for m in claude_shell_matches(text).iter().chain(gemini_shell_matches(text).iter()) {
+    for m in claude_shell_matches(text)
+        .iter()
+        .chain(gemini_shell_matches(text).iter())
+    {
         let cmd = text[m.group.0..m.group.1].trim().to_owned();
         if !out.contains(&cmd) {
             out.push(cmd);
@@ -298,9 +301,7 @@ pub fn file_references(text: &str) -> Vec<String> {
 /// The reference filter: non-blank, no leading slash, no
 /// ".." path segment.
 fn keep_reference(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.split('/').any(|part| part == "..")
+    !path.is_empty() && !path.starts_with('/') && !path.split('/').any(|part| part == "..")
 }
 
 /// Put the read files in place. A Gemini @{path} with
@@ -385,10 +386,7 @@ pub fn shell_allowed(allowed_tools: Option<&str>, command: &str) -> bool {
         if rule == "Bash" || rule == "Bash(*)" || rule == "Bash(:*)" {
             return true;
         }
-        let Some(inner) = rule
-            .strip_prefix("Bash(")
-            .and_then(|r| r.strip_suffix(')'))
-        else {
+        let Some(inner) = rule.strip_prefix("Bash(").and_then(|r| r.strip_suffix(')')) else {
             return false;
         };
         let pattern = inner;
@@ -483,7 +481,10 @@ mod tests {
         // Gemini form inlined in place.
         assert!(out.contains("\n```\n{ \"a\": 1 }\n```\n"), "{out}");
         // Claude form appended as a Contents block.
-        assert!(out.contains("Contents of notes.txt:\n```\nNOTE BODY\n```"), "{out}");
+        assert!(
+            out.contains("Contents of notes.txt:\n```\nNOTE BODY\n```"),
+            "{out}"
+        );
         // Missing stays literal, the email is untouched.
         assert!(out.contains("@missing.txt"), "{out}");
         assert!(out.contains("me@example.com"), "{out}");
