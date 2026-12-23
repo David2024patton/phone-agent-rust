@@ -443,7 +443,7 @@ public class SkillsActivity extends Activity {
      *  refresh per keystroke must not eat the typing. */
     private boolean searchWantsFocus = false;
 
-    private View searchField() {
+    private EditText searchField() {
         final EditText field = new EditText(this);
         field.setText(searchText);
         field.setHint("Search skills");
