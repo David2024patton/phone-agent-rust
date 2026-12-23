@@ -111,7 +111,16 @@ impl PinStore {
     /// Drop one skill's pin (its own source's pin) and
     /// save. Returns false when the save fails.
     pub fn forget(&mut self, skill: &Skill) -> bool {
-        self.map.remove(&pin_key(skill.source, &skill.name));
+        self.forget_key(skill.source, &skill.name)
+    }
+
+    /// Drop one pin by its source and name, for callers
+    /// holding a name rather than the skill: the delete
+    /// road drops the user pin for a name whose winning
+    /// skill may come from another source. Returns false
+    /// when the save fails.
+    pub fn forget_key(&mut self, source: Source, name: &str) -> bool {
+        self.map.remove(&pin_key(source, name));
         self.save()
     }
 

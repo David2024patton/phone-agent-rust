@@ -145,7 +145,7 @@ pub struct Catalog {
     /// source. Such a name is present but unresolvable: no
     /// copy of it is in `skills`, and a view of it answers
     /// with the ambiguous message.
-    pub ambiguous: Vec<String>,
+    pub ambiguous: Vec<(String, usize)>,
 }
 
 impl Catalog {
@@ -157,7 +157,7 @@ impl Catalog {
     /// True when the name exists but no copy may be picked,
     /// because one source carries it more than once.
     pub fn is_ambiguous(&self, name: &str) -> bool {
-        self.ambiguous.iter().any(|n| n == name)
+        self.ambiguous.iter().any(|(n, _)| n == name)
     }
 }
 
@@ -216,7 +216,7 @@ pub(crate) mod tests {
         c.skills.push(demo_skill("demo", Source::BuiltIn));
         assert_eq!(c.get("demo").map(|s| s.folder.as_str()), Some("demo"));
         assert!(!c.is_ambiguous("demo"));
-        c.ambiguous.push("twin".to_owned());
+        c.ambiguous.push(("twin".to_owned(), 2));
         assert!(c.is_ambiguous("twin"));
     }
 }

@@ -125,14 +125,15 @@ pub fn load_catalog(
     }
     let mut winners: Vec<Skill> = Vec::new();
     for (name, copies) in by_name {
+        let count = copies.len();
         match pick_winner(copies) {
             Some(winner) => winners.push(winner),
-            None => catalog.ambiguous.push(name),
+            None => catalog.ambiguous.push((name, count)),
         }
     }
     winners.sort_by(|a, b| a.category.cmp(&b.category).then_with(|| a.name.cmp(&b.name)));
     catalog.skills = winners;
-    catalog.ambiguous.sort();
+    catalog.ambiguous.sort_by(|a, b| a.0.cmp(&b.0));
     catalog
 }
 

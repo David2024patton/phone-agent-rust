@@ -78,7 +78,7 @@ pub fn patch_user_or_copy(
     old_string: &str,
     new_string: &str,
     max_chars: usize,
-) -> Result<String, String> {
+) -> Result<(String, ValidatedSkill), String> {
     if old_string == new_string {
         return Err("old_string and new_string are identical.".to_owned());
     }
@@ -94,7 +94,8 @@ pub fn patch_user_or_copy(
     let next = current_raw.replacen(old_string, new_string, 1);
     let parsed = validate_user_content(&next, max_chars)?;
     write_validated(user_root, &parsed)?;
-    Ok(format!("Patched {} (saved to your skills).", parsed.name))
+    let message = format!("Patched {} (saved to your skills).", parsed.name);
+    Ok((message, parsed))
 }
 
 /// Delete one user skill's folder, recursively. Only a
@@ -176,7 +177,7 @@ mod tests {
     #[test]
     fn patch_replaces_one_occurrence_and_saves_to_user() {
         let root = temp_root("patch");
-        let msg = patch_user_or_copy(
+        let (msg, _parsed) = patch_user_or_copy(
             &root,
             "demo-skill",
             GOOD,

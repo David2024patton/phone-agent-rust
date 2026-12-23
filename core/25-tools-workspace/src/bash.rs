@@ -84,8 +84,212 @@ fn is_inside_workspace(config: &WorkspaceConfig, token: &str) -> bool {
     false
 }
 
+/// Commands that only read their arguments, or run a
+/// script they are given: the only commands whose
+/// arguments may point into a skill folder. The original's
+/// SKILL_READERS set, verbatim.
+const SKILL_READERS: &[&str] = &[
+    "cat", "head", "tail", "ls", "stat", "file", "wc", "sort", "diff", "cmp", "less", "more",
+    "tree", "du", "sha1sum", "sha256sum", "md5sum", "grep", "egrep", "fgrep", "rg", "xxd", "od",
+    "readlink", "realpath", "test", "[", "find", "cp", "python", "python3", "node", "bash", "sh",
+    "perl", "ruby",
+];
+
+/// The find actions that write: a find carrying any of
+/// them loses the skill folder privilege entirely. The
+/// original's FIND_ACTIONS set, verbatim.
+const FIND_WRITE_ACTIONS: &[&str] = &[
+    "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls",
+];
+
+/// Interpreters whose -c or -e argument is code: paths
+/// embedded in that code are checked as plain outside
+/// paths, with no skill privilege, as the original does.
+const SCRIPT_INTERPRETERS: &[&str] = &["python", "python3", "node", "perl", "ruby", "sh", "bash"];
+
+/// Resolve a path for containment: canonicalize it when
+/// it exists; otherwise canonicalize its nearest existing
+/// ancestor and re-append the rest, so a not-yet-created
+/// destination is judged by where it would land. A
+/// symlink inside a skill folder resolves to its target,
+/// so it gains nothing, the original's rule.
+fn resolved_path(path: &std::path::Path) -> std::path::PathBuf {
+    if let Ok(canonical) = path.canonicalize() {
+        return canonical;
+    }
+    let mut rest: Vec<std::ffi::OsString> = Vec::new();
+    let mut current = path;
+    loop {
+        match current.canonicalize() {
+            Ok(canonical) => {
+                let mut out = canonical;
+                for part in rest.iter().rev() {
+                    out.push(part);
+                }
+                return out;
+            }
+            Err(_) => match (current.file_name(), current.parent()) {
+                (Some(name), Some(parent)) => {
+                    rest.push(name.to_os_string());
+                    current = parent;
+                }
+                _ => return path.to_path_buf(),
+            },
+        }
+    }
+}
+
+/// Whether an absolute path token lands inside one of the
+/// skill folders, decided on resolved paths.
+fn inside_skill_folder(config: &WorkspaceConfig, token: &str) -> bool {
+    if config.skill_folders.is_empty() {
+        return false;
+    }
+    let resolved = resolved_path(std::path::Path::new(token));
+    config.skill_folders.iter().any(|folder| {
+        let base = folder.canonicalize().unwrap_or_else(|_| folder.clone());
+        resolved == base || resolved.starts_with(&base)
+    })
+}
+
+/// Split a command into its sub-commands on the shell
+/// separators, so each segment's command word can be
+/// judged on its own.
+fn segments(command: &str) -> Vec<String> {
+    command
+        .split([';', '&', '|', '\n'])
+        .map(|part| part.to_owned())
+        .collect()
+}
+
+/// The command word of one segment: the first token that
+/// is not a VAR=value assignment, reduced to its basename,
+/// with the index it sits at.
+fn command_word(tokens: &[String]) -> Option<(usize, &str)> {
+    for (index, token) in tokens.iter().enumerate() {
+        let is_assignment = match token.split_once('=') {
+            Some((name, _)) => {
+                !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && !token.starts_with('-')
+            }
+            None => false,
+        };
+        if is_assignment {
+            continue;
+        }
+        let base = token.rsplit('/').next().unwrap_or(token.as_str());
+        return Some((index, base));
+    }
+    None
+}
+
+/// The path glued to an option, as in
+/// --target-directory=/x or -C/x; None for anything else.
+/// The original's optionValue.
+fn option_value(token: &str) -> Option<String> {
+    if token.starts_with("--") {
+        if let Some(eq) = token.find('=') {
+            return Some(token[eq + 1..].trim_matches(['\'', '"']).to_owned());
+        }
+        return None;
+    }
+    let bytes = token.as_bytes();
+    if token.len() > 2 && bytes[0] == b'-' && (bytes[1] as char).is_ascii_alphabetic() && bytes[2] == b'/' {
+        return Some(token[2..].trim_matches(['\'', '"']).to_owned());
+    }
+    None
+}
+
+/// The targets of redirection operators in the raw
+/// command: the first token after each `>` or `<`. A
+/// target inside a skill folder is always refused,
+/// whichever way the data flows, as the original's
+/// isRedirection check does.
+fn redirect_targets(command: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let bytes = command.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'>' || bytes[i] == b'<' {
+            let rest = &command[i + 1..];
+            let rest = rest.strip_prefix('>').unwrap_or(rest);
+            let rest = rest.trim_start();
+            if let Some(target) = tokens(rest).into_iter().next() {
+                out.push(target);
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Whether one segment may point into the skill folders
+/// at argument position `index` with path `path`: the
+/// original's skillAccess plus its command-position rule.
+/// Reading and running are fine, changing is not.
+fn skill_access(
+    config: &WorkspaceConfig,
+    tokens: &[String],
+    cmd: Option<(usize, &str)>,
+    index: usize,
+    path: &str,
+) -> bool {
+    if !inside_skill_folder(config, path) {
+        return false;
+    }
+    let Some((cmd_index, name)) = cmd else {
+        return false;
+    };
+    // Running a skill's own script as the command is
+    // allowed: the path sits at the command position.
+    if index == cmd_index {
+        return true;
+    }
+    // echo and printf arguments are literal text, not
+    // access at all.
+    if name == "echo" || name == "printf" {
+        return true;
+    }
+    if !SKILL_READERS.contains(&name) {
+        return false;
+    }
+    if name == "find" && tokens.iter().any(|t| FIND_WRITE_ACTIONS.contains(&t.as_str())) {
+        return false;
+    }
+    if name == "cp" {
+        // A -t or --target-directory anywhere takes the
+        // privilege away entirely.
+        let has_target_flag = tokens.iter().any(|t| {
+            t == "-t"
+                || t.starts_with("--target-directory")
+                || (t.starts_with('-') && !t.starts_with("--") && t[1..].contains('t'))
+        });
+        if has_target_flag {
+            return false;
+        }
+        // The last operand of cp is where it writes.
+        let operands: Vec<usize> = tokens
+            .iter()
+            .enumerate()
+            .skip(cmd_index + 1)
+            .filter(|(_, t)| !t.starts_with('-'))
+            .map(|(i, _)| i)
+            .collect();
+        if operands.last() == Some(&index) {
+            return false;
+        }
+    }
+    true
+}
+
 /// The pre-run escape scan. Returns the refusal text when
-/// the command reaches outside the workspace.
+/// the command reaches outside the workspace. Skill
+/// folders named in the config are the one carve-out: a
+/// command may read and run what is inside them through
+/// the reader set, but never change them.
 fn scan_command(config: &WorkspaceConfig, command: &str) -> Option<String> {
     for token in tokens(command) {
         if token == ".."
@@ -98,16 +302,86 @@ fn scan_command(config: &WorkspaceConfig, command: &str) -> Option<String> {
                     .to_string(),
             );
         }
-        if token.starts_with('/') {
-            if is_inside_workspace(config, &token) {
-                continue;
-            }
-            let allowed = ALLOWED_OUTSIDE_PREFIXES
-                .iter()
-                .any(|prefix| token == *prefix || token.starts_with(&format!("{prefix}/")));
-            if !allowed {
+    }
+    if !config.skill_folders.is_empty() {
+        for target in redirect_targets(command) {
+            if target.starts_with('/') && inside_skill_folder(config, &target) {
                 return Some(format!(
-                    "That command uses {token}, which is outside the workspace, so Bash stopped."
+                    "That command points a redirection at {target}, which is inside a skill folder, so Bash stopped."
+                ));
+            }
+        }
+    }
+    for segment in segments(command) {
+        let toks = tokens(&segment);
+        if toks.is_empty() {
+            continue;
+        }
+        let cmd = command_word(&toks);
+        // For search and stream-edit commands the first
+        // non-option argument is a pattern, not a path.
+        let pattern_index = cmd.and_then(|(cmd_index, name)| {
+            if ["grep", "egrep", "fgrep", "rg", "sed", "awk"].contains(&name) {
+                toks.iter()
+                    .enumerate()
+                    .skip(cmd_index + 1)
+                    .find(|(_, t)| !t.starts_with('-'))
+                    .map(|(i, _)| i)
+            } else {
+                None
+            }
+        });
+        // Code handed to an interpreter with -c or -e:
+        // everything after the flag is code text, and
+        // paths inside code get no skill privilege, as in
+        // the original. (Our tokenizer shatters the quoted
+        // code string, so the whole tail counts as code.)
+        let embedded_from = cmd.and_then(|(_, name)| {
+            if SCRIPT_INTERPRETERS.contains(&name) {
+                toks.iter().position(|t| t == "-c" || t == "-e")
+            } else {
+                None
+            }
+        });
+        for (index, token) in toks.iter().enumerate() {
+            // The paths this token carries: itself when it
+            // is absolute, plus any option-glued value.
+            let mut paths: Vec<&str> = Vec::new();
+            if token.starts_with('/') {
+                paths.push(token.as_str());
+            }
+            let glued = option_value(token);
+            if let Some(value) = &glued {
+                if value.starts_with('/') {
+                    paths.push(value.as_str());
+                }
+            }
+            let embedded = embedded_from.is_some_and(|flag| index > flag);
+            for path in paths {
+                if is_inside_workspace(config, path) {
+                    continue;
+                }
+                let allowed = ALLOWED_OUTSIDE_PREFIXES
+                    .iter()
+                    .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")));
+                if allowed {
+                    continue;
+                }
+                if embedded && inside_skill_folder(config, path) {
+                    return Some(format!(
+                        "That command uses {path}, which is outside the workspace, so Bash stopped."
+                    ));
+                }
+                if Some(index) != pattern_index && skill_access(config, &toks, cmd, index, path) {
+                    continue;
+                }
+                if Some(index) == pattern_index && inside_skill_folder(config, path) {
+                    // A pattern that happens to spell a
+                    // skill path is literal text.
+                    continue;
+                }
+                return Some(format!(
+                    "That command uses {path}, which is outside the workspace, so Bash stopped."
                 ));
             }
         }
@@ -317,6 +591,87 @@ mod tests {
         let out = run(&config, &json!({"command": "echo fast"}));
         assert!(!out.is_error, "{}", out.text);
         assert!(out.notices.is_empty(), "{:?}", out.notices);
+    }
+
+    fn skill_config(ws_root: &std::path::Path, skill_dir: &std::path::Path) -> WorkspaceConfig {
+        let mut config = test_config(ws_root);
+        config.skill_folders = vec![skill_dir.to_path_buf()];
+        config
+    }
+
+    #[test]
+    fn skill_folder_readers_may_read_and_run_but_never_write() {
+        let ws = TempWorkspace::new();
+        let skill_dir = ws.root.parent().unwrap().join(format!(
+            "{}-skills/demo-build",
+            ws.root.file_name().unwrap().to_string_lossy()
+        ));
+        std::fs::create_dir_all(skill_dir.join("scripts")).unwrap();
+        std::fs::write(skill_dir.join("scripts/hello.sh"), "echo MARKER").unwrap();
+        let config = skill_config(&ws.root, &skill_dir);
+        let skill = skill_dir.to_string_lossy().into_owned();
+
+        // Reading and running through reader commands pass.
+        for command in [
+            format!("cat {skill}/scripts/hello.sh"),
+            format!("sh {skill}/scripts/hello.sh"),
+            format!("bash {skill}/scripts/hello.sh"),
+            format!("grep MARKER {skill}/scripts/hello.sh"),
+            format!("ls {skill}"),
+            format!("cp {skill}/scripts/hello.sh ./copy.sh"),
+            format!("{skill}/scripts/hello.sh"),
+        ] {
+            assert!(
+                scan_command(&config, &command).is_none(),
+                "{command} -> {:?}",
+                scan_command(&config, &command)
+            );
+        }
+
+        // Writing into the folder refuses in every shape.
+        for command in [
+            format!("cp ./copy.sh {skill}/scripts/hello.sh"),
+            format!("cp -t {skill}/scripts ./copy.sh"),
+            format!("echo x > {skill}/scripts/hello.sh"),
+            format!("cat < {skill}/scripts/hello.sh"),
+            format!("rm {skill}/scripts/hello.sh"),
+            format!("find {skill} -delete"),
+            format!("find {skill} -name x -exec rm {{}} ;"),
+            format!("ln -s /tmp/x {skill}/scripts/link"),
+            format!("python3 -c \"open('{skill}/scripts/hello.sh')\""),
+        ] {
+            assert!(
+                scan_command(&config, &command).is_some(),
+                "{command} should refuse"
+            );
+        }
+
+        // A symlink out of the folder resolves to its
+        // target and gains nothing.
+        let outside = ws.root.parent().unwrap().join(format!(
+            "{}-outside.txt",
+            ws.root.file_name().unwrap().to_string_lossy()
+        ));
+        std::fs::write(&outside, "secret").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, skill_dir.join("scripts/escape.txt")).unwrap();
+        #[cfg(unix)]
+        assert!(scan_command(
+            &config,
+            &format!("cat {skill}/scripts/escape.txt")
+        )
+        .is_some());
+
+        std::fs::remove_dir_all(&skill_dir).ok();
+        std::fs::remove_file(&outside).ok();
+    }
+
+    #[test]
+    fn no_skill_folders_means_no_carve_out() {
+        let ws = TempWorkspace::new();
+        let config = test_config(&ws.root);
+        let out = run(&config, &json!({"command": "cat /data/data/x/skills/demo/SKILL.md"}));
+        assert_eq!(out.proof, "refused");
     }
 
     #[test]
