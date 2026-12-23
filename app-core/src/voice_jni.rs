@@ -347,7 +347,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeVoiceTranscribeJson<'
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let transcriber = pa_voice_in::Transcriber::new(&door);
+            let transcriber = pa_voice_in::Transcriber::new(
+                &door,
+                settings.transcription_connect_timeout_ms,
+                settings.transcription_read_timeout_ms,
+            );
             let basic_auth = if door_auth.is_empty() {
                 None
             } else {
@@ -403,7 +407,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeVoiceDoorHealthJson<'
 ) -> JString<'local> {
     let settings = state::settings_or_default();
     let door = pa_voice_in::active_url(&settings).to_string();
-    let transcriber = pa_voice_in::Transcriber::new(&door);
+    let transcriber = pa_voice_in::Transcriber::new(
+        &door,
+        settings.transcription_connect_timeout_ms,
+        settings.transcription_read_timeout_ms,
+    );
     let reply = match transcriber.health() {
         Ok(detail) => {
             state::diag_log(&format!("voice: door health via {door} ok"));
