@@ -1597,6 +1597,37 @@ last step named, and resume finishes it without
 repeating a completed step. This test rides the ship
 gates for any release that touches the agent loop.
 
+No compaction without progress (David's order,
+2026-12-23, after a harness elsewhere compacted 2,731
+times in 180 seconds with zero writes). Compaction
+folds old messages into a summary, and what the
+summary does not keep is gone. If the model re-reads
+what was folded away, the conversation fills again,
+compaction fires again, and a run can spend itself
+folding and re-reading without ever moving. Progress
+has one meaning in this rule: new tool results and
+new writes since the last compaction. Re-reading
+content the run has already seen is not progress, and
+compacting itself is never progress. The loop counts
+compactions that land with no progress between them;
+the count and the limit are carried in the run record
+and in the named setting
+`compaction_no_progress_limit`. When the count
+reaches the limit, the run stops as failed, with a
+plain reason written into its own record naming how
+many compactions ran and that no new tool result or
+write landed between them. It never loops in silence.
+A run that keeps producing new tool results and
+writes compacts as often as it needs to; this rule
+only stops compaction that buys nothing.
+
+Gate for this rule: a scripted run that re-reads one
+large file across repeated compactions stops at the
+limit with the reason in its record, and a run that
+keeps landing new tool results and writes is never
+stopped by the counter. This gate rides with the run
+survival build in the agent loop.
+
 Build note: the persistence half rides Phase 19, where
 it already lives; the sweep, the bounded calls, and the
 kill test are agent-loop work, scheduled with Phase 19
