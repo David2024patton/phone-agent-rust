@@ -6,7 +6,7 @@ This ledger lists only the four gap buckets: KNOWN GAP, NEW GAP, PLACEHOLDER, an
 
 Campaign totals after folding in the UNREAD dispositions: MATCH 82, KNOWN GAP 52, NEW GAP 44, PLACEHOLDER 7, OURS AHEAD 20, EXTRA WORK 17, PHONE-PROOF 3, of 225 compared items.
 
-Open build items at campaign open: 101 (103 gross gap items minus the two closed by 0.36.5). After batch 1 (0.36.7): 94. After batch 2 (0.36.9): 87.
+Open build items at campaign open: 101 (103 gross gap items minus the two closed by 0.36.5). After batch 1 (0.36.7): 94. After batch 2 (0.36.9): 87. After batch 3 (0.36.12): 87 (NG9 and NG11 closed; NG38 and NG39 opened by the onboarding investigation recorded in DRIFT-0.36.12).
 
 Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
@@ -32,9 +32,9 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 | NG6 | Agent library cap and field validation limits | CLOSED (0.36.7) | User library capped at 24 in the shell and again in the core store; field caps validated in the core at the original's limits; proof capture 268 shows the library at 24 of 24 with New Pal disabled and 269 shows Duplicate refused with a plain popup |
 | NG7 | No Chat-mode empty state | CLOSED (0.36.9) | Chat home renders the active Pal's name, description, avatar, and starters (which send), or the four defaults (which prefill); the starter block hides while the composer holds text; Code home unchanged. Captures 280 (fresh home), 281 (prefill, cards hidden), 292 (Pal home), 293 (Pal starter sent). Deferred on purpose: entrance animation, keyboard-up chips, wide layout (DRIFT-0.36.9) |
 | NG8 | Chat search matching semantics | CLOSED (0.36.9) | Built with U3 as one surface: word-prefix mode and Contains text mode in the Rust thread store (the original's FTS4 semantics reproduced in our database layer), the drawer's Messages section with 180-char highlighted snippets, chat rows matching on title only, hit tap opening the thread at the message. Captures 285 to 291; nine new store tests |
-| NG9 | The built-in free provider's pooled, wire-probing shape | OPEN | Original pools Kilo, Pollinations, and OpenCode Zen and probes the wire per model; ours has two separate static presets |
+| NG9 | The built-in free provider's pooled, wire-probing shape | CLOSED (0.36.12) | One built-in preset named Harness replaces the Kilo and Pollinations presets: fallback pool kilo-auto/free and openai-fast (Pollinations always last), refresh from the filtered Kilo catalog (free AND tool-capable) cached under a source tag, pooled models routed keyless to the Kilo or Pollinations base, custom models probed per wire (chat, Anthropic, Responses) with the winner pinned, Zen headers and key borrowing, sanitize and the no-longer-available gate. Fixture-server proof captures 356 to 385; DRIFT-0.36.12 |
 | NG10 | Thinking: graded levels and per-model vocabulary | OPEN | Original has an 8-level ladder with budgets and per-model resolution; ours is a binary switch from 0.36.4 |
-| NG11 | Add a custom model ID from the picker | OPEN | Original picker dialog adds a provider model not in the catalog; ours has no such action |
+| NG11 | Add a custom model ID from the picker | CLOSED (0.36.12) | "Custom model" entry in each remote provider's picker section header opens the add dialog (model ID field, Reasoning model checkbox, Add & Select); customs are stored per provider, lead the provider's list with the Custom tag, are selected on add, and carry a remove button; a fetched row for the same id keeps the Custom mark and returns plain when the mark is removed. Proof captures 364, 366, 380 to 385; DRIFT-0.36.12 |
 | NG12 | Local models: Hugging Face hub search | OPEN | Original searches the hub with fit estimates; ours is bundled catalog plus import only |
 | NG13 | Overflow window learning | OPEN | Original parses the real limit, learns a smaller window, and persists it; ours retries once and keeps the assumed window |
 | NG14 | Step-level transient retry with backoff | OPEN | Original retries transient failures up to 3 times with jittered backoff, plus a slower rate limit path; ours reroutes a Limit once then fails |
@@ -61,6 +61,8 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 | NG35 | No silent install route and no install-method choice | OPEN | Original can install silently via Root or Shizuku with a method setting; ours always ends in the user Install tap |
 | NG36 | Update check cadence and changelog links | OPEN | Original auto-checks on foreground with retries and renders changelog links; ours shows plain text notes with no foreground-check class |
 | NG37 | Troubleshooting diagnostic report | OPEN | Original runs live checks and renders a shareable READY, ISSUE, or OFF report per area; ours has a slot row and a log share only |
+| NG38 | Skipping onboarding is not remembered | OPEN | From the onboarding investigation in DRIFT-0.36.12: there is no onboarding-complete flag, so a user who skips and never downloads a model or saves a provider is re-offered onboarding on every cold start. Recorded, not fixed, in 0.36.12 |
+| NG39 | hasAnyModel compares against the current catalog's byte count | OPEN | From the same investigation: a future catalog byte-count change for a held model would un-mark it on update and re-offer onboarding. Recorded, not fixed, in 0.36.12 |
 
 ## Known gap
 

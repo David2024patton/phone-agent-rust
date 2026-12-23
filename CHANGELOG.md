@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.36.12 (build 56) - 2026-12-23
+- One free provider, named Harness. The separate
+  Kilo and Pollinations entries are gone. Harness
+  pools the free models: it starts with
+  kilo-auto/free and openai-fast, refreshes its
+  list from Kilo's free models that support tools,
+  and always keeps the Pollinations model last.
+  Pooled models answer with no key and no account.
+  A model you add yourself is checked once to find
+  which wire shape it speaks (chat, Anthropic, or
+  Responses), and the app remembers the answer, so
+  later chats go straight there. If a model you
+  had picked is no longer offered, the app quietly
+  moves you to the first pooled model instead of
+  failing, and says plainly when a model is no
+  longer available.
+- Add your own model IDs. Every provider's section
+  in the model picker now has a "Custom model"
+  entry: type any model ID the provider serves,
+  tick "Reasoning model" if it thinks, and it is
+  added at the top of that provider's list and
+  selected at once. Custom models carry a Custom
+  tag and a remove button, and they survive
+  restarts.
+- The free shelf now routes through the Harness
+  pool in pool order.
+
 ## 0.36.11 (build 55) - 2026-12-23
 - Runs survive. Every run now writes a heartbeat
   into its own record as it goes: the step it is on
