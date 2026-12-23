@@ -29,7 +29,11 @@ import java.util.Map;
  *  stepsUsed, plan: [{title, proof}], toolEvents: [{name,
  *  arguments, result}], groups: [{name, count}], verification,
  *  report, thought, durationMs, compaction: {atMs, foldedCount,
- *  attempts, outcome, note} or absent, failClass, failMessage}
+ *  attempts, outcome, note} or absent, failClass, failMessage,
+ *  currentStep, stepStartedMs, heartbeatMs, lastStep,
+ *  interruptedNote, childrenNote, compactionNoProgressCount,
+ *  children: [runId], resumedFromRun or absent,
+ *  parentRun or absent}
  * States: running, waiting_approval, paused, done, failed,
  * stopped, interrupted.
  */
@@ -142,6 +146,13 @@ public final class RunStore {
             rec.put("report", "");
             rec.put("thought", false);
             rec.put("durationMs", 0);
+            rec.put("currentStep", 0);
+            rec.put("stepStartedMs", 0);
+            rec.put("heartbeatMs", now);
+            rec.put("lastStep", 0);
+            rec.put("interruptedNote", "");
+            rec.put("compactionNoProgressCount", 0);
+            rec.put("children", new JSONArray());
             JSONArray next = new JSONArray();
             next.put(rec);
             for (int i = 0; i < records.length(); i++) next.put(records.get(i));
@@ -290,32 +301,104 @@ public final class RunStore {
         }
     }
 
+    /** The newest interrupted record for one thread, skipping
+     *  the given run id (a run just created on that thread),
+     *  or null when the thread has no interrupted record. The
+     *  resume link in AgentRunner.start reads this. */
+    public static JSONObject latestInterruptedForThread(Context ctx,
+            String threadId, String excludeRunId) {
+        if (threadId == null || threadId.isEmpty()) return null;
+        JSONArray records = recordsOf(readAll(ctx));
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject r = records.optJSONObject(i);
+            if (r == null) continue;
+            if (!threadId.equals(r.optString("threadId", ""))) continue;
+            if (!STATE_INTERRUPTED.equals(r.optString("state", ""))) continue;
+            if (excludeRunId != null
+                    && excludeRunId.equals(r.optString("runId", ""))) continue;
+            return r;
+        }
+        return null;
+    }
+
     /**
      * Any record left in a live state by a dead process becomes
-     * interrupted, with its end time set. Called from App.onCreate.
+     * interrupted, with its end time set and its last step
+     * named. Called from App.onCreate.
+     *
+     * Paused records are NOT swept: a paused run is parked on
+     * purpose by its owner, not abandoned, and its checkpoint
+     * resume offer still applies when the thread is reopened.
+     * Sweeping it would mark a deliberate park as a death.
+     *
+     * Second pass: a parent whose listed child was swept to
+     * interrupted without a report gets a childrenNote naming
+     * that, so the vanished child is surfaced on the parent's
+     * own record, not only on the child's.
      */
     public static synchronized void sweepInterrupted(Context ctx) {
         JSONObject root = readAll(ctx);
         JSONArray records = recordsOf(root);
         long now = System.currentTimeMillis();
         int swept = 0;
+        boolean changed = false;
         try {
             for (int i = 0; i < records.length(); i++) {
                 JSONObject r = records.optJSONObject(i);
                 if (r == null) continue;
                 String s = r.optString("state", "");
-                if (STATE_RUNNING.equals(s) || STATE_WAITING.equals(s)
-                        || STATE_PAUSED.equals(s)) {
+                if (STATE_RUNNING.equals(s) || STATE_WAITING.equals(s)) {
+                    int step = r.optInt("currentStep", 0);
+                    if (step > 0) r.put("lastStep", step);
+                    r.put("interruptedNote", step > 0
+                        ? "The app stopped during step " + step + "."
+                        : "The app stopped while this run was active.");
                     r.put("state", STATE_INTERRUPTED);
                     r.put("endedMs", now);
                     long started = r.optLong("startedMs", 0);
                     if (started > 0) r.put("durationMs", now - started);
                     swept++;
+                    changed = true;
                 }
             }
-            if (swept > 0) {
+            // Second pass: surface a reportless interrupted
+            // child on each parent that lists it.
+            Map<String, JSONObject> byRunId =
+                new HashMap<String, JSONObject>();
+            for (int i = 0; i < records.length(); i++) {
+                JSONObject r = records.optJSONObject(i);
+                if (r != null) byRunId.put(r.optString("runId", ""), r);
+            }
+            for (int i = 0; i < records.length(); i++) {
+                JSONObject parent = records.optJSONObject(i);
+                if (parent == null) continue;
+                JSONArray children = parent.optJSONArray("children");
+                if (children == null || children.length() == 0) continue;
+                StringBuilder note = new StringBuilder();
+                for (int j = 0; j < children.length(); j++) {
+                    String childId = children.optString(j, "");
+                    if (childId.isEmpty()) continue;
+                    JSONObject child = byRunId.get(childId);
+                    if (child == null) continue;
+                    if (!STATE_INTERRUPTED.equals(
+                            child.optString("state", ""))) continue;
+                    if (!child.optString("report", "").isEmpty()) continue;
+                    if (note.length() > 0) note.append(" ");
+                    note.append("A child run, ").append(childId)
+                        .append(", ended without a report.");
+                }
+                if (note.length() > 0
+                        && !note.toString().equals(
+                            parent.optString("childrenNote", ""))) {
+                    parent.put("childrenNote", note.toString());
+                    changed = true;
+                }
+            }
+            if (changed) {
                 root.put("records", records);
                 writeAll(ctx, root);
+            }
+            if (swept > 0) {
                 diag("run store: swept " + swept + " interrupted run(s)");
             }
         } catch (Exception e) {
@@ -344,6 +427,13 @@ public final class RunStore {
             rec.put("report", "");
             rec.put("thought", false);
             rec.put("durationMs", 0);
+            rec.put("currentStep", 0);
+            rec.put("stepStartedMs", 0);
+            rec.put("heartbeatMs", startedMs);
+            rec.put("lastStep", 0);
+            rec.put("interruptedNote", "");
+            rec.put("compactionNoProgressCount", 0);
+            rec.put("children", new JSONArray());
         } catch (Exception ignored) {}
         return rec;
     }
