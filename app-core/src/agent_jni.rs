@@ -26,6 +26,7 @@ use jni::objects::{JClass, JString};
 use jni::sys::jlong;
 use jni::JNIEnv;
 use pa_agent_loop::{AgentSession, EmptyRegistry, ToolInfo, ToolOutcome, ToolRegistry};
+use pa_config::Settings;
 
 use crate::actions_jni::ActionsRegistry;
 use crate::azuredevops_jni::AzureToolRegistry;
@@ -486,6 +487,186 @@ fn last_user_text(messages: &serde_json::Value) -> String {
     text
 }
 
+/// One tool family a resume can reinstate: the begin
+/// flag that installs it, the family name the begin's
+/// "tool_families" list charges it under, and its schema
+/// token estimate from settings.
+struct ResumeFamily {
+    flag: &'static str,
+    name: &'static str,
+    estimate: u64,
+}
+
+/// The family that owns one tool name, in the same order
+/// the composite registry routes names to families: the
+/// first family whose tool predicate claims the name is
+/// its owner. `None` when no family owns the name.
+fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamily> {
+    let (flag, family_name, estimate) = if crate::skills_jni::is_skills_tool(name) {
+        (
+            "skills_tools",
+            "skills",
+            settings.skills_family_token_estimate,
+        )
+    } else if pa_memory::is_memory_tool(name) {
+        (
+            "memory_tools",
+            "memory",
+            settings.memory_family_token_estimate,
+        )
+    } else if pa_tools_chat::is_chat_tool(name) {
+        (
+            "chat_tools",
+            "chat_tools",
+            settings.chat_family_token_estimate,
+        )
+    } else if pa_perception::is_perception_tool(name) {
+        (
+            "perception_tools",
+            "perception",
+            settings.perception_family_token_estimate,
+        )
+    } else if pa_actions::contract::is_action_tool(name) {
+        (
+            "action_tools",
+            "actions",
+            settings.actions_family_token_estimate,
+        )
+    } else if pa_connector_github::is_github_tool(name) {
+        (
+            "github_tools",
+            "github",
+            settings.github_family_token_estimate,
+        )
+    } else if pa_connector_gitlab::is_gitlab_tool(name) {
+        (
+            "gitlab_tools",
+            "gitlab",
+            settings.gitlab_family_token_estimate,
+        )
+    } else if pa_connector_forgejo::is_forgejo_tool(name) {
+        (
+            "forgejo_tools",
+            "forgejo",
+            settings.forgejo_family_token_estimate,
+        )
+    } else if pa_connector_bitbucket::is_bitbucket_tool(name) {
+        (
+            "bitbucket_tools",
+            "bitbucket",
+            settings.bitbucket_family_token_estimate,
+        )
+    } else if pa_connector_azuredevops::is_azure_tool(name) {
+        (
+            "azure_tools",
+            "azure",
+            settings.azuredevops_family_token_estimate,
+        )
+    } else if pa_connector_sourcehut::is_sourcehut_tool(name) {
+        (
+            "sourcehut_tools",
+            "sourcehut",
+            settings.sourcehut_family_token_estimate,
+        )
+    } else if pa_tools_workspace::is_workspace_tool(name) {
+        (
+            "workspace_tools",
+            "workspace",
+            settings.workspace_family_token_estimate,
+        )
+    } else {
+        return None;
+    };
+    Some(ResumeFamily {
+        flag,
+        name: family_name,
+        estimate,
+    })
+}
+
+/// Reinstate the tool families a resumed run already
+/// used (run survival): family selection for a fresh run
+/// is keyword driven from the triggering message, so a
+/// resume message like "continue" selects nothing, and
+/// without this step the resumed session would run with
+/// none of the families the earlier run had, its calls
+/// answering that no tools are connected. For every tool
+/// named in the checkpoint's seeded ledger, the family
+/// that owns that tool is activated on the begin value:
+/// its install flag is set, and a "tool_families" charge
+/// entry rides beside the ones the fresh begin selected,
+/// unless that family is already there. A family the
+/// fresh begin already selected is left exactly as it
+/// was. No family is special here: the rule is
+/// family-from-ledger for any family.
+fn activate_resume_families(
+    begin_value: &mut serde_json::Value,
+    tool_events: &[serde_json::Value],
+    settings: &Settings,
+) {
+    let mut families: Vec<ResumeFamily> = Vec::new();
+    for event in tool_events {
+        let Some(name) = event.get("name").and_then(|n| n.as_str()) else {
+            continue;
+        };
+        if let Some(family) = resume_family_for_tool(name, settings) {
+            if !families.iter().any(|f| f.flag == family.flag) {
+                families.push(family);
+            }
+        }
+    }
+    if families.is_empty() {
+        return;
+    }
+    // Read the fresh begin's own selections first, so the
+    // mutable pass below only adds what is missing.
+    let already_active: Vec<bool> = families
+        .iter()
+        .map(|family| begin_flag(begin_value, family.flag))
+        .collect();
+    let already_charged: Vec<bool> = families
+        .iter()
+        .map(|family| {
+            begin_value
+                .get("tool_families")
+                .and_then(|f| f.as_array())
+                .map(|rows| {
+                    rows.iter()
+                        .any(|row| row.get("name").and_then(|n| n.as_str()) == Some(family.name))
+                })
+                .unwrap_or(false)
+        })
+        .collect();
+    let Some(obj) = begin_value.as_object_mut() else {
+        return;
+    };
+    for (index, family) in families.iter().enumerate() {
+        if !already_active[index] {
+            obj.insert(family.flag.to_owned(), serde_json::json!(true));
+            state::diag_log(&format!(
+                "agent: resume reinstated the {} tool family from the checkpoint tool ledger",
+                family.name
+            ));
+        }
+        if !already_charged[index] {
+            let entry = serde_json::json!({
+                "name": family.name,
+                "tokens": family.estimate,
+            });
+            match obj
+                .entry("tool_families".to_owned())
+                .or_insert_with(|| serde_json::json!([]))
+                .as_array_mut()
+            {
+                Some(rows) => rows.push(entry),
+                None => {
+                    obj.insert("tool_families".to_owned(), serde_json::json!([entry]));
+                }
+            }
+        }
+    }
+}
+
 /// Prepare a resume from a stored checkpoint (Phase 9):
 /// when the begin JSON carries "resume_checkpoint": true
 /// and a thread id and the store holds a checkpoint for
@@ -497,9 +678,13 @@ fn last_user_text(messages: &serde_json::Value) -> String {
 /// no-progress count are the run survival carry: absent
 /// keys in an older checkpoint ride as empty or zero, so
 /// the session falls back to today's fresh behavior for
-/// them. Any other shape begins unchanged, with the
-/// reason in plain diag words; a resume problem never
-/// blocks the run.
+/// them. The seeded ledger also reinstates the tool
+/// families the earlier run used (see
+/// `activate_resume_families`), so the resumed session
+/// offers those families again no matter what the
+/// triggering message says. Any other shape begins
+/// unchanged, with the reason in plain diag words; a
+/// resume problem never blocks the run.
 fn prepare_resume(begin_value: &mut serde_json::Value) {
     if !begin_flag(begin_value, "resume_checkpoint") {
         return;
@@ -565,6 +750,18 @@ fn prepare_resume(begin_value: &mut serde_json::Value) {
         obj.insert("messages".to_owned(), messages);
         obj.insert("resume".to_owned(), resume);
     }
+    // The families the earlier run used come back with
+    // the resume: the seeded ledger's tool names reinstate
+    // their families on this begin, in addition to
+    // whatever the fresh begin selected, so the resumed
+    // session does not depend on the wording of the
+    // message that triggered it.
+    let seeded_events = payload
+        .get("tool_events")
+        .and_then(|t| t.as_array())
+        .cloned()
+        .unwrap_or_default();
+    activate_resume_families(begin_value, &seeded_events, &settings);
     state::diag_log(&format!(
         "memory: run resume prepared for thread {thread_id} from checkpoint at step {step_word}"
     ));
@@ -1160,4 +1357,207 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentEnd(
     sessions().remove(&handle);
     handle_now_map().remove(&handle);
     handle_thread_map().remove(&handle);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One executed ledger event in the shape a session
+    /// checkpoint carries it.
+    fn ledger_event(name: &str, arguments: serde_json::Value, result: &str) -> serde_json::Value {
+        serde_json::json!({
+            "name": name,
+            "arguments": arguments,
+            "result": result,
+            "is_error": false,
+            "proof": "executed",
+            "rung": 2,
+            "class": "world_acting",
+            "approval": "not_asked",
+        })
+    }
+
+    #[test]
+    fn resume_families_come_from_the_seeded_ledger_for_any_family() {
+        let settings = pa_config::Settings::default();
+        // A fresh begin that selected no families at all.
+        let mut begin = serde_json::json!({
+            "messages": [{ "role": "user", "content": "continue" }],
+            "tool_families": [],
+        });
+        let events = vec![
+            ledger_event(
+                "Write",
+                serde_json::json!({ "path": "a.txt", "content": "one" }),
+                "Wrote 3 bytes to a.txt.",
+            ),
+            ledger_event("Read", serde_json::json!({ "path": "a.txt" }), "one"),
+            ledger_event("github_list_repos", serde_json::json!({}), "repos"),
+            ledger_event("not_a_tool", serde_json::json!({}), "nothing"),
+        ];
+        activate_resume_families(&mut begin, &events, &settings);
+        // The workspace family comes back because the
+        // ledger holds its Write and Read, and the GitHub
+        // family comes back because the ledger holds one
+        // of its tools: the rule is family-from-ledger,
+        // not a workspace special case. An unknown name
+        // activates nothing.
+        assert_eq!(begin["workspace_tools"], serde_json::json!(true));
+        assert_eq!(begin["github_tools"], serde_json::json!(true));
+        let families = begin["tool_families"].as_array().unwrap();
+        let names: Vec<&str> = families
+            .iter()
+            .filter_map(|row| row["name"].as_str())
+            .collect();
+        assert_eq!(names, vec!["workspace", "github"]);
+        assert_eq!(
+            families[0]["tokens"],
+            serde_json::json!(settings.workspace_family_token_estimate)
+        );
+
+        // A family the fresh begin already selected is
+        // left as it was: no duplicate charge entry.
+        let mut begin = serde_json::json!({
+            "messages": [{ "role": "user", "content": "continue the file job" }],
+            "workspace_tools": true,
+            "tool_families": [{ "name": "workspace", "tokens": 42 }],
+        });
+        activate_resume_families(&mut begin, &events[..1], &settings);
+        assert_eq!(begin["workspace_tools"], serde_json::json!(true));
+        assert_eq!(begin["tool_families"].as_array().unwrap().len(), 1);
+        assert_eq!(begin["tool_families"][0]["tokens"], 42);
+    }
+
+    #[test]
+    fn resumed_session_offers_workspace_tools_and_a_write_executes() {
+        let settings = pa_config::Settings::default();
+        let root =
+            std::env::temp_dir().join(format!("alpha83-resume-families-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        // The checkpoint ledger: the earlier run executed
+        // one workspace Write, then was killed. The resume
+        // is triggered by the plain message "continue",
+        // which selects no family on its own.
+        let seeded = vec![ledger_event(
+            "Write",
+            serde_json::json!({
+                "path": "killtest-step1.txt",
+                "content": "alpha83 kill test step one\n",
+            }),
+            "Wrote 27 bytes to killtest-step1.txt.",
+        )];
+        let mut begin_value = serde_json::json!({
+            "mode": "act",
+            "brain_class": "local",
+            "window_tokens": 8192,
+            "messages": [{ "role": "user", "content": "continue" }],
+            "thread_id": "t-resume-families",
+            "approval_rung": 2,
+            "tool_families": [],
+            "resume": {
+                "steps_used": 1,
+                "current_step": 2,
+                "plan_text": "",
+                "tool_events": seeded,
+                "plan_claimed": [],
+                "plan_proof": [],
+                "compaction_no_progress_count": 0,
+            },
+        });
+        // The two steps prepare_resume runs once the
+        // checkpoint is seeded: the resume object above
+        // rides in, and the ledger reinstates its families.
+        let seeded_events = begin_value["resume"]["tool_events"]
+            .as_array()
+            .unwrap()
+            .clone();
+        activate_resume_families(&mut begin_value, &seeded_events, &settings);
+        assert!(begin_flag(&begin_value, "workspace_tools"));
+
+        let (mut session, first) = AgentSession::begin(&begin_value.to_string(), &settings);
+        let first: serde_json::Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(first["action"], "call_model");
+        assert_eq!(first["step"], 2);
+
+        // The registry installed the way nativeAgentBegin
+        // installs it for the workspace flag, with the
+        // workspace rooted at the test folder and every
+        // workspace tool toggled on.
+        let mut config = pa_tools_workspace::WorkspaceConfig {
+            root: root.clone(),
+            ..Default::default()
+        };
+        for spec in pa_tools_workspace::TOOL_SPECS {
+            config.enabled.insert(spec.name.to_owned(), true);
+        }
+        let mut registry = MultiRegistry {
+            skills: None,
+            memory: None,
+            chat: None,
+            perception: None,
+            actions: None,
+            github: None,
+            gitlab: None,
+            forgejo: None,
+            bitbucket: None,
+            azure: None,
+            sourcehut: None,
+            workspace: None,
+        };
+        if begin_flag(&begin_value, "workspace_tools") && settings.tools_workspace_enabled {
+            registry.workspace = Some(WorkspaceRegistry::new(
+                config,
+                pa_approvals::TierBook::new(),
+            ));
+        }
+        // The resumed session offers the workspace tools.
+        let schemas = registry.tool_schemas();
+        let offered: Vec<&str> = schemas
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|row| row["function"]["name"].as_str())
+            .collect();
+        assert!(offered.contains(&"Write"), "{offered:?}");
+        assert!(registry.any_installed());
+        session.set_registry(Box::new(registry));
+
+        // The scripted next step is the Write the run
+        // existed to finish. It executes: the event proof
+        // is "executed", its result is the write's own
+        // answer (never the no-tools text), and the file
+        // is on disk with the exact content.
+        let outcome = serde_json::json!({
+            "ok": true,
+            "text": "",
+            "thought": false,
+            "tool_calls": [{
+                "id": "c9",
+                "name": "Write",
+                "arguments": "{\"path\":\"resumed-step2.txt\",\"content\":\"step2 done\\n\"}",
+            }],
+            "finish_reason": "tool_calls",
+            "error_code": "",
+            "error_message": "",
+            "usage": { "prompt": 10, "completion": 5, "total": 15 },
+            "duration_ms": 5,
+        });
+        let action = session.report(&outcome.to_string());
+        let action: serde_json::Value = serde_json::from_str(&action).unwrap();
+        let events = action["tool_events"].as_array().unwrap();
+        assert_eq!(events.len(), 1, "{action}");
+        assert_eq!(events[0]["name"], "Write");
+        assert_eq!(events[0]["proof"], "executed");
+        let result = events[0]["result"].as_str().unwrap();
+        assert!(result.contains("Wrote"), "{result}");
+        assert!(!result.contains("No tools are connected yet"), "{result}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("resumed-step2.txt")).unwrap(),
+            "step2 done\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
