@@ -1,5 +1,66 @@
 # STATUS
 
+2026-12-23 (0.36.11): run survival, shipped whole
+through pull request #1, the first release landed
+under the PR flow David ordered the same morning:
+branch release/0.36.11, draft PR at branch start,
+judge verdict with receipts posted on the PR, squash
+merge 3ffc191, branch deleted, feed published from
+the merged tree. The record is the run now: a step
+heartbeat (run_heartbeat_ms, default 5000) names the
+current step and its start in the run record, the
+run bar reads "Working, step N, for Xs", a startup
+ownership sweep marks ownerless active records
+interrupted with the last step named (paused records
+deliberately not swept), no record settles done
+without a terminal report, and resume carries the
+full tool ledger, plan proof, and the compaction
+count so finished steps never run twice. Children
+fields and the parent gate ship in the record layer;
+no child-spawning mechanism exists yet, so they are
+proven by compile and code read, stated in
+DRIFT-0.36.11. The timeout audit removed every kill:
+the Bash deadline, the ToolHost timed wait, the
+global timeouts on read URL and all six forges, the
+router first-token watchdog (a notice now), the
+transcription global, and the provider stream idle
+kill; twenty rows dispositioned in DRIFT. The
+updater keeps a persisted state record: a re-check
+during a download reattaches instead of re-offering,
+and the popup and the Settings Updates row show a
+real progress bar with percent and MB through
+downloading and verifying to the installer handoff.
+The compaction livelock guard counts compactions
+landing with no new tool result and no new write
+between them and fails the run at
+compaction_no_progress_limit (default 3) with the
+reason in its record. Proof on the emulator,
+captures 312 to 355: the kill test (interrupted at
+step 2, Write executed exactly once across the run
+pair, resumed record pointing back), three 45 second
+Bash sleeps running full length past the removed
+deadline, the updater rotation drive (popup at 20
+percent, Settings row mirroring, bar advanced after
+rotation), and the livelock drives. The proof caught
+two real defects, both fixed on the branch and
+re-proven: resume did not reinstate tool families
+(696ed1c in the core, b21703a in the Java driver),
+and the failed record's compaction count disagreed
+with its own message (09342c5). One named remainder:
+the UI stop does not cut an in-flight Bash command;
+the record settles stopped truthfully after the
+command ends, and the stop-token plumbing is
+recorded in DRIFT for David to pull forward. 1,133
+workspace tests, fmt clean, clippy clean of new
+findings, secret scan clean. Built on ubuntu-server
+(this VM OOM-kills the fat-LTO link): the published
+APK is 133,834,730 bytes against the 146,800,640 cap,
+sha256 4b86d13e4612143361dfa54d5bcaa6ed44c4f09776708c46923406b1a2acec3c,
+signer 175b1863 unchanged, readelf sweep clean on
+all six libraries, feed verified by HTTPS read-back
+of version.json and a full APK download matching
+bytes and hash.
+
 2026-12-23 (0.36.10): the documents release,
 David's own build pulled forward by his orders of
 2026-12-22 (parser built in, both engines, and PDF
