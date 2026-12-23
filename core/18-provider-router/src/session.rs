@@ -447,7 +447,7 @@ mod tests {
 
     fn shelf() -> String {
         serde_json::json!([
-            cand("k1", "p-kilo", "Kilo (free)", "kilo-auto/free", 256_000),
+            cand("k1", "p-harness", "Harness", "kilo-auto/free", 256_000),
             cand("k2", "p-poll", "Pollinations (free)", "openai-fast", 0),
             cand("k3", "p-server", "AlphaFlux server door", "alphasi", 0),
         ])
@@ -505,16 +505,16 @@ mod tests {
         assert_eq!(d["modelId"], "kilo-auto/free");
         let d = report(&mut s, &outcome(true, "", "", true));
         assert_eq!(d["action"], "done");
-        assert!(trail_text(&d).contains("served by kilo-auto/free on Kilo (free)"));
+        assert!(trail_text(&d).contains("served by kilo-auto/free on Harness"));
     }
 
     #[test]
     fn quota_switches_immediately_and_excludes_the_whole_provider() {
-        // Two Kilo candidates: quota on the first must take
+        // Two Harness candidates: quota on the first must take
         // the second out too, landing on Pollinations.
         let candidates = serde_json::json!([
-            cand("k1", "p-kilo", "Kilo (free)", "kilo-auto/free", 256_000),
-            cand("k2", "p-kilo", "Kilo (free)", "kilo-other", 256_000),
+            cand("k1", "p-harness", "Harness", "kilo-auto/free", 256_000),
+            cand("k2", "p-harness", "Harness", "kilo-other", 256_000),
             cand("k3", "p-poll", "Pollinations (free)", "openai-fast", 0),
         ])
         .to_string();
@@ -546,7 +546,7 @@ mod tests {
         for _ in 0..2 {
             let d = report(&mut s, &outcome(false, "rate_limited", "slow down", false));
             assert_eq!(d["action"], "retry");
-            assert_eq!(d["providerId"], "p-kilo");
+            assert_eq!(d["providerId"], "p-harness");
             assert_eq!(d["delayMs"], 3000);
             assert_eq!(d["pulses"], serde_json::json!(["router_retry_rate_limit"]));
         }
@@ -576,7 +576,7 @@ mod tests {
         assert_eq!(d["action"], "attempt");
         assert_eq!(d["providerId"], "p-poll");
         assert_eq!(d["pulses"], serde_json::json!(["router_switch_timeout"]));
-        assert_eq!(s.backoff_snapshot().get("p-kilo"), Some(&(NOW + 30_000)));
+        assert_eq!(s.backoff_snapshot().get("p-harness"), Some(&(NOW + 30_000)));
     }
 
     #[test]
@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(d["action"], "fail");
         assert_eq!(d["message"], "stream died");
         assert_eq!(d["pulses"], serde_json::json!(["router_midstream_stop"]));
-        assert_eq!(s.backoff_snapshot().get("p-kilo"), Some(&(NOW + 30_000)));
+        assert_eq!(s.backoff_snapshot().get("p-harness"), Some(&(NOW + 30_000)));
     }
 
     #[test]
@@ -616,7 +616,7 @@ mod tests {
     fn warm_provider_goes_first() {
         let candidates = serde_json::json!([
             cand("k2", "p-poll", "Pollinations (free)", "openai-fast", 0),
-            cand("k1", "p-kilo", "Kilo (free)", "kilo-auto/free", 256_000),
+            cand("k1", "p-harness", "Harness", "kilo-auto/free", 256_000),
             cand("k3", "p-server", "AlphaFlux server door", "alphasi", 0),
         ])
         .to_string();
@@ -624,14 +624,14 @@ mod tests {
             &candidates,
             1000,
             4096,
-            "p-kilo",
+            "p-harness",
             BackoffMap::new(),
             NOW,
             &Settings::default(),
         );
         let d: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(d["action"], "attempt");
-        assert_eq!(d["providerId"], "p-kilo");
+        assert_eq!(d["providerId"], "p-harness");
         assert!(trail_text(&d).contains("prompt cache is warm"));
     }
 
@@ -648,7 +648,7 @@ mod tests {
     #[test]
     fn backoff_candidate_is_skipped_then_admitted_after_expiry() {
         let mut backoff = BackoffMap::new();
-        backoff.insert("p-kilo".to_owned(), NOW + 5000);
+        backoff.insert("p-harness".to_owned(), NOW + 5000);
         let (_s, json) = RouterSession::begin(
             &shelf(),
             1000,
@@ -672,7 +672,7 @@ mod tests {
             &Settings::default(),
         );
         let d: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(d["providerId"], "p-kilo");
+        assert_eq!(d["providerId"], "p-harness");
     }
 
     #[test]

@@ -46,10 +46,13 @@ public class Router {
      *  bug can never loop attempts forever. */
     public static final int MAX_DECISIONS_PER_TURN = 64;
 
-    /** Preset JSON field names Lane A adds to each preset row. */
+    /** Preset JSON field names the core emits on each preset row. */
     public static final String FIELD_FREE_SHELF = "freeShelf";
     public static final String FIELD_DEFAULT_MODEL_WINDOW =
         "defaultModelWindow";
+
+    /** Preset id of the single pooled free preset. */
+    public static final String PRESET_ID_HARNESS = "harness";
 
     /** Decision action spellings from the core. */
     public static final String ACTION_ATTEMPT = "attempt";
@@ -129,8 +132,9 @@ public class Router {
     }
 
     // ----------------------------------------------------------
-    // Preset rows, read straight from the core JSON because the
-    // free shelf fields are not surfaced by ProviderPresets.
+    // Preset rows, read straight from the core JSON: the core
+    // emits the free shelf fields on each preset row, and this
+    // class reads them here.
     // ----------------------------------------------------------
 
     private static Map<String, PresetInfo> presetMap() {
@@ -182,17 +186,43 @@ public class Router {
             PresetInfo info = presets.get(r.presetId);
             if (info == null) continue;
             List<String> models = new ArrayList<String>();
-            if (r.id != null && r.id.equals(activeId)
-                    && activeModel != null && !activeModel.isEmpty()) {
-                models.add(activeModel);
-            }
-            if (r.defaultModel != null && !r.defaultModel.isEmpty()
-                    && !models.contains(r.defaultModel)) {
-                models.add(r.defaultModel);
-            }
-            if (info.defaultModel != null && !info.defaultModel.isEmpty()
-                    && !models.contains(info.defaultModel)) {
-                models.add(info.defaultModel);
+            if (PRESET_ID_HARNESS.equals(r.presetId)) {
+                // The harness record serves the pooled models in
+                // pool order. The pool already leads with the
+                // default model, so the record and preset default
+                // models add nothing beyond the pool here.
+                List<String> pool = HarnessStore.poolIds(ctx);
+                if (pool != null) {
+                    for (String poolId : pool) {
+                        if (poolId != null && !poolId.isEmpty()
+                                && !models.contains(poolId)) {
+                            models.add(poolId);
+                        }
+                    }
+                }
+                // The active model comes first only when it is
+                // pooled. A model outside the pool is a pinned
+                // custom pick, never a shelf candidate, so it is
+                // not added.
+                if (r.id != null && r.id.equals(activeId)
+                        && activeModel != null
+                        && models.contains(activeModel)) {
+                    models.remove(activeModel);
+                    models.add(0, activeModel);
+                }
+            } else {
+                if (r.id != null && r.id.equals(activeId)
+                        && activeModel != null && !activeModel.isEmpty()) {
+                    models.add(activeModel);
+                }
+                if (r.defaultModel != null && !r.defaultModel.isEmpty()
+                        && !models.contains(r.defaultModel)) {
+                    models.add(r.defaultModel);
+                }
+                if (info.defaultModel != null && !info.defaultModel.isEmpty()
+                        && !models.contains(info.defaultModel)) {
+                    models.add(info.defaultModel);
+                }
             }
             for (String modelId : models) {
                 int window = resolveWindowTokens(r, info, modelId);
