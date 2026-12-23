@@ -403,13 +403,41 @@ public class AgentRunner {
         return engine == null ? null : engine.current();
     }
 
+    /** The folded summary message shape, mirrored from the
+     *  core's compaction (core/07-agent-loop/src/compact.rs,
+     *  summary_message): a system message whose content is
+     *  this prefix plus the summary text. A thread's saved
+     *  summary override rides in exactly this shape. */
+    static final String SUMMARY_PREFIX =
+        "[Summary of earlier conversation]\n";
+
     private List<String[]> buildHistoryPairs() {
         List<String[]> history = new ArrayList<String[]>();
         if (thread == null) return history;
+        // The thread's context controls (Context sheet,
+        // Context tab) shape the model-facing history on a
+        // fresh begin only: a resume begin leaves the
+        // messages exactly as built, because the checkpoint
+        // the core restores is authoritative for that run.
+        boolean resume = thread.id != null
+            && thread.id.equals(resumeThreadId);
         if (thread.systemPrompt != null && !thread.systemPrompt.isEmpty()) {
             history.add(new String[]{"system", thread.systemPrompt});
         }
+        if (!resume && thread.summaryOverride != null
+                && !thread.summaryOverride.trim().isEmpty()) {
+            // The saved summary rides where compaction puts
+            // a folded summary: after the system messages,
+            // ahead of the conversation, in the core's own
+            // summary shape.
+            history.add(new String[]{"system",
+                SUMMARY_PREFIX + thread.summaryOverride});
+        }
         for (ChatStore.Msg m : thread.messages) {
+            if (!resume && thread.contextAfterMs > 0
+                    && m.tsMs < thread.contextAfterMs) {
+                continue;
+            }
             String t = m.text == null ? "" : m.text;
             if (ChatRunner.ROLE_ASSISTANT.equals(m.role)
                     && t.endsWith(ChatRunner.FAILED_SUFFIX)) {
@@ -471,6 +499,14 @@ public class AgentRunner {
                     && thread.id.equals(resumeThreadId)) {
                 o.put("resume_checkpoint", true);
                 resumeThreadId = null;
+            }
+            if (thread != null && thread.pins != null
+                    && !thread.pins.trim().isEmpty()) {
+                // The thread's pinned instructions ride the
+                // begin as content under "pins"; the core
+                // derives the charge from the text itself,
+                // so no count is stated here.
+                o.put("pins", thread.pins);
             }
             o.put("mode", options.mode == null ? MODE_ACT : options.mode);
             // The approval rung for this run is the active

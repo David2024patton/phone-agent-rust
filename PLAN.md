@@ -362,8 +362,9 @@ phone-agent-rust/
                           shelf (Kilo free catalog, Pollinations);
                           models.dev as the live catalog source;
                           keys in Android Keystore via shim
-    17-local-api/         optional OpenAI-style server on localhost,
-                          off by default, switch in config
+    17-local-api/         Phase 15 placeholder: an empty shell;
+                          the local API is not built and has
+                          no switch in config
     18-provider-router/   David's router: hands a conversation to
                           the next model on limit or failure,
                           seamlessly, under the section 10

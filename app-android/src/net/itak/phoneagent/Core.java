@@ -143,6 +143,11 @@ public final class Core {
     public static native String nativeLoadThread(String id);
     public static native boolean nativeSaveThread(String json);
     public static native boolean nativeDeleteThread(String id);
+    /** Chat search (see ChatSearch): message hits across the
+     *  given thread ids as a JSON array, word-prefix matching
+     *  or fuzzy substring when fuzzy is set, newest first. */
+    public static native String nativeSearchMessages(String query,
+        boolean fuzzy, String idsJson, int limit);
     /** Saved answers store (see SavedStore): all records as a
      *  JSON array, upsert one record, delete one record. */
     public static native String nativeListSaved();
@@ -159,6 +164,9 @@ public final class Core {
     public static native String nativeDownload(String url, String fileName,
         long expectedBytes, ProgressCallback cb);
     public static native String nativeFetchUpdateInfo(int currentVersionCode);
+    /** The configured update feed URL (the feed_url setting),
+     *  so surfaces can name the door the check actually uses. */
+    public static native String nativeFeedUrl();
     public static native String nativeDownloadUpdate(String apkUrl,
         long expectedBytes, int versionCode, ProgressCallback cb);
     /** External provider data layer (see ProviderPresets,

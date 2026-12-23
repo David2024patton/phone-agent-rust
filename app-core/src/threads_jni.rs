@@ -16,7 +16,7 @@
 use std::path::PathBuf;
 
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jint, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 use crate::json_help::{jstring_to_string, string_to_jstring};
@@ -54,6 +54,39 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeLoadThread<'local>(
     let json = threads_root()
         .map(|root| threads::load(&root, &id_text))
         .unwrap_or_default();
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeSearchMessages(String query, boolean fuzzy,
+/// String idsJson, int limit)`: message hits across the
+/// threads named by `idsJson` (a JSON array of thread id
+/// strings; an unparseable value reads as an empty set), as a
+/// JSON array string (see `crate::threads::search`).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSearchMessages<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    query: JString<'local>,
+    fuzzy: jboolean,
+    ids_json: JString<'local>,
+    limit: jint,
+) -> JString<'local> {
+    let query_text = jstring_to_string(&mut env, &query);
+    let ids_text = jstring_to_string(&mut env, &ids_json);
+    let ids: Vec<String> = serde_json::from_str::<serde_json::Value>(&ids_text)
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let limit_usize = usize::try_from(limit).unwrap_or(0);
+    let json = threads_root()
+        .map(|root| threads::search(&root, &query_text, fuzzy == JNI_TRUE, &ids, limit_usize))
+        .unwrap_or_else(|| "[]".to_string());
     string_to_jstring(&mut env, &json)
 }
 

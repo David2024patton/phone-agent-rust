@@ -125,6 +125,139 @@ pub fn list(root: &Path) -> String {
     Value::Array(summaries).to_string()
 }
 
+/// One search hit before sorting: the message timestamp, the
+/// owning thread's `updatedMs`, the message index inside its
+/// thread, and the hit object itself.
+struct SearchHit {
+    ts_ms: i64,
+    thread_updated_ms: i64,
+    index: usize,
+    value: Value,
+}
+
+/// The query tokens for word mode: split on whitespace runs,
+/// drop empties, fold case, and dedupe preserving order.
+fn search_tokens(query: &str) -> Vec<String> {
+    let mut tokens: Vec<String> = Vec::new();
+    for part in query.split_whitespace() {
+        let token = part.to_lowercase();
+        if !tokens.contains(&token) {
+            tokens.push(token);
+        }
+    }
+    tokens
+}
+
+/// Whether one folded message text matches every token in word
+/// mode: a token matches when it is a prefix of some word in
+/// the text, where words are the runs of alphanumeric
+/// characters and everything else is a separator.
+fn word_match(folded_text: &str, tokens: &[String]) -> bool {
+    let words: Vec<&str> = folded_text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    tokens
+        .iter()
+        .all(|token| words.iter().any(|word| word.starts_with(token.as_str())))
+}
+
+/// Message hits across the threads named by `ids`, as a JSON
+/// array string of `{"threadId","title","index","role","text",
+/// "tsMs"}` objects sorted by `tsMs` descending (ties broken
+/// by the thread's `updatedMs` descending, then the message
+/// index descending), capped at `limit` hits. Only messages
+/// with role `user` or `assistant` can hit. In word mode
+/// (`fuzzy` false) every deduped query token must be a prefix
+/// of some word in the message text; in fuzzy mode the whole
+/// trimmed query is one case-insensitive substring pattern.
+/// An empty query in either mode, or a zero limit, returns
+/// "[]". Corrupt or unreadable thread files are skipped and
+/// logged, the same as `list`.
+pub fn search(root: &Path, query: &str, fuzzy: bool, ids: &[String], limit: usize) -> String {
+    if limit == 0 {
+        return "[]".to_string();
+    }
+    let tokens = search_tokens(query);
+    let fuzzy_pattern = query.trim().to_lowercase();
+    if fuzzy {
+        if fuzzy_pattern.is_empty() {
+            return "[]".to_string();
+        }
+    } else if tokens.is_empty() {
+        return "[]".to_string();
+    }
+    let wanted: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
+    if wanted.is_empty() {
+        return "[]".to_string();
+    }
+    let mut hits: Vec<SearchHit> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(root) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(THREAD_SUFFIX) {
+                continue;
+            }
+            let Some(thread) = read_thread(&path) else {
+                skipped.push(name);
+                continue;
+            };
+            let thread_id = thread.get("id").and_then(Value::as_str).unwrap_or("");
+            if !wanted.contains(thread_id) {
+                continue;
+            }
+            let title = thread.get("title").and_then(Value::as_str).unwrap_or("");
+            let thread_updated_ms = thread.get("updatedMs").and_then(Value::as_i64).unwrap_or(0);
+            let Some(messages) = thread.get("messages").and_then(Value::as_array) else {
+                continue;
+            };
+            for (index, message) in messages.iter().enumerate() {
+                let role = message.get("role").and_then(Value::as_str).unwrap_or("");
+                if role != "user" && role != "assistant" {
+                    continue;
+                }
+                let text = message.get("text").and_then(Value::as_str).unwrap_or("");
+                let folded = text.to_lowercase();
+                let matched = if fuzzy {
+                    folded.contains(&fuzzy_pattern)
+                } else {
+                    word_match(&folded, &tokens)
+                };
+                if !matched {
+                    continue;
+                }
+                let ts_ms = message.get("tsMs").and_then(Value::as_i64).unwrap_or(0);
+                hits.push(SearchHit {
+                    ts_ms,
+                    thread_updated_ms,
+                    index,
+                    value: json!({
+                        "threadId": thread_id,
+                        "title": title,
+                        "index": index,
+                        "role": role,
+                        "text": text,
+                        "tsMs": ts_ms,
+                    }),
+                });
+            }
+        }
+    }
+    for name in &skipped {
+        crate::state::diag_log(&format!("threads: skipping unreadable thread file {name}"));
+    }
+    hits.sort_by(|a, b| {
+        b.ts_ms
+            .cmp(&a.ts_ms)
+            .then_with(|| b.thread_updated_ms.cmp(&a.thread_updated_ms))
+            .then_with(|| b.index.cmp(&a.index))
+    });
+    hits.truncate(limit);
+    Value::Array(hits.into_iter().map(|hit| hit.value).collect()).to_string()
+}
+
 /// The full JSON of thread `id`, or "" when the id is invalid,
 /// the thread is missing, or its file does not parse.
 pub fn load(root: &Path, id: &str) -> String {
@@ -460,6 +593,181 @@ mod tests {
         assert!(!save(&root, r#"{"id":"ok","messages":"nope"}"#));
         assert!(!save(&root, r#"{"id":"ok"}"#));
         assert_eq!(list(&root), "[]");
+    }
+
+    fn thread_json_msgs(id: &str, updated_ms: i64, msgs: &[(&str, &str, i64)]) -> String {
+        let messages: Vec<Value> = msgs
+            .iter()
+            .map(|(role, text, ts_ms)| json!({"role": role, "text": text, "tsMs": ts_ms}))
+            .collect();
+        json!({
+            "id": id,
+            "title": format!("Chat {id}"),
+            "createdMs": 1000,
+            "updatedMs": updated_ms,
+            "modelFile": "model.gguf",
+            "messages": messages,
+        })
+        .to_string()
+    }
+
+    fn search_hits(root: &Path, query: &str, fuzzy: bool, ids: &[&str]) -> Vec<Value> {
+        let owned: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+        let out = parse(&search(root, query, fuzzy, &owned, 80));
+        out.as_array().expect("search returns an array").clone()
+    }
+
+    #[test]
+    fn search_word_mode_matches_word_prefixes() {
+        let root = unique_temp_dir("searchprefix");
+        assert!(save(
+            &root,
+            &thread_json_msgs(
+                "t1",
+                100,
+                &[
+                    ("user", "the gradle build is green", 10),
+                    ("assistant", "graduation is in June", 20),
+                    ("user", "nothing relevant here", 30),
+                ],
+            )
+        ));
+        let hits = search_hits(&root, "grad", false, &["t1"]);
+        assert_eq!(hits.len(), 2);
+        // Newest first: the graduation message (ts 20) leads.
+        assert_eq!(hits[0]["text"], "graduation is in June");
+        assert_eq!(hits[0]["index"], 1);
+        assert_eq!(hits[0]["threadId"], "t1");
+        assert_eq!(hits[0]["title"], "Chat t1");
+        assert_eq!(hits[1]["text"], "the gradle build is green");
+        assert_eq!(hits[1]["index"], 0);
+    }
+
+    #[test]
+    fn search_word_mode_needs_every_token_anywhere() {
+        let root = unique_temp_dir("searchscattered");
+        assert!(save(
+            &root,
+            &thread_json_msgs(
+                "t1",
+                100,
+                &[
+                    ("user", "grad went far away and then school started", 10),
+                    ("assistant", "grad went home early", 20),
+                ],
+            )
+        ));
+        let hits = search_hits(&root, "grad school", false, &["t1"]);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["index"], 0);
+    }
+
+    #[test]
+    fn search_duplicate_tokens_match_the_deduped_query() {
+        let root = unique_temp_dir("searchdupes");
+        assert!(save(
+            &root,
+            &thread_json_msgs(
+                "t1",
+                100,
+                &[("user", "grad went far away and then school started", 10)],
+            )
+        ));
+        let deduped = search_hits(&root, "grad school", false, &["t1"]);
+        let duped = search_hits(&root, "grad grad school", false, &["t1"]);
+        assert_eq!(duped, deduped);
+        assert_eq!(duped.len(), 1);
+    }
+
+    #[test]
+    fn search_fuzzy_matches_a_substring_word_mode_misses() {
+        let root = unique_temp_dir("searchfuzzy");
+        assert!(save(
+            &root,
+            &thread_json_msgs("t1", 100, &[("user", "the gradle build is green", 10)])
+        ));
+        let fuzzy_hits = search_hits(&root, "radle build", true, &["t1"]);
+        assert_eq!(fuzzy_hits.len(), 1);
+        let word_hits = search_hits(&root, "radle build", false, &["t1"]);
+        assert!(word_hits.is_empty());
+    }
+
+    #[test]
+    fn search_fuzzy_treats_special_characters_as_literal_text() {
+        let root = unique_temp_dir("searchliteral");
+        let literal = "it is 100% \"quoted\" _under_ here";
+        assert!(save(
+            &root,
+            &thread_json_msgs("t1", 100, &[("user", literal, 10)])
+        ));
+        let hits = search_hits(&root, "100% \"quoted\" _under_", true, &["t1"]);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["text"], literal);
+    }
+
+    #[test]
+    fn search_caps_at_the_limit_newest_first() {
+        let root = unique_temp_dir("searchcap");
+        let msgs: Vec<(&str, &str, i64)> = (0..6)
+            .map(|i| ("user", "grad note", i64::from(i) * 10))
+            .collect();
+        assert!(save(&root, &thread_json_msgs("bulk", 100, &msgs)));
+        let owned = vec!["bulk".to_string()];
+        let out = parse(&search(&root, "grad", false, &owned, 2));
+        let hits = out.as_array().expect("search returns an array");
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0]["tsMs"], 50);
+        assert_eq!(hits[1]["tsMs"], 40);
+        assert_eq!(hits[0]["index"], 5);
+        assert_eq!(hits[1]["index"], 4);
+    }
+
+    #[test]
+    fn search_never_returns_system_messages() {
+        let root = unique_temp_dir("searchroles");
+        assert!(save(
+            &root,
+            &thread_json_msgs(
+                "t1",
+                100,
+                &[
+                    ("system", "grad system note", 10),
+                    ("user", "grad user note", 20),
+                ],
+            )
+        ));
+        let hits = search_hits(&root, "grad", false, &["t1"]);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["role"], "user");
+    }
+
+    #[test]
+    fn search_excludes_threads_not_in_the_id_set() {
+        let root = unique_temp_dir("searchids");
+        assert!(save(
+            &root,
+            &thread_json_msgs("in", 100, &[("user", "grad note", 10)])
+        ));
+        assert!(save(
+            &root,
+            &thread_json_msgs("out", 200, &[("user", "grad note", 20)])
+        ));
+        let hits = search_hits(&root, "grad", false, &["in"]);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["threadId"], "in");
+    }
+
+    #[test]
+    fn search_empty_query_returns_no_hits_in_either_mode() {
+        let root = unique_temp_dir("searchempty");
+        assert!(save(
+            &root,
+            &thread_json_msgs("t1", 100, &[("user", "grad note", 10)])
+        ));
+        assert!(search_hits(&root, "", false, &["t1"]).is_empty());
+        assert!(search_hits(&root, "", true, &["t1"]).is_empty());
+        assert!(search_hits(&root, "   ", false, &["t1"]).is_empty());
+        assert!(search_hits(&root, "   ", true, &["t1"]).is_empty());
     }
 
     #[test]

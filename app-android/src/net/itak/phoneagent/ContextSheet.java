@@ -5,11 +5,15 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -38,12 +42,13 @@ import java.util.Locale;
  * System Prompt, and Meta
  * Context are a true 0 today because ChatRunner sends only the
  * user text to the engine. Tab contents follow captures 41 to 49:
- * the Context tab's memory fields are labeled Phase 9 slots, the
- * Recovery tab's auto-continue, resume prompt, and retry limit
- * rows are labeled Phase 5 slots (slot rows, never
- * working-looking switches or steppers), and Limits carries our
- * real limit numbers next to labeled slots for the reference's
- * editable task limits. Session Tokens are fed by the counters
+ * the Context tab's pinned instructions and saved summary are
+ * real per-chat fields that save with the footer button, the
+ * Recovery tab's auto-continue is the real app-wide approvals
+ * switch (the same one the Approvals screen carries), and Limits
+ * carries our real limit numbers next to labeled slots for the
+ * reference's editable task limits. Session Tokens are fed by
+ * the counters
  * ChatEngine accumulates per session. Two surfaces are real, not
  * slots: when the open thread has a stored agent run, the
  * Context tab renders that run's actual context assembly from
@@ -101,18 +106,31 @@ public final class ContextSheet {
 
     // Footer labels per tab, from captures 41, 43, and 45: the
     // Usage tab closes, Context and Limits say "Save changes",
-    // and Recovery says "Done". The slot tabs save nothing yet,
-    // so their footer simply dismisses the sheet.
+    // and Recovery says "Done". On the Context tab the footer
+    // saves that tab's fields into the open thread before
+    // dismissing; on the other tabs it simply dismisses,
+    // because the Limits tab's editable limits are still slots
+    // and the Recovery tab's switch saves on its own change.
     private static final String[] FOOTER_LABELS = {
         "Close", "Save changes", "Save changes", "Done",
     };
 
-    // The reference's built-in resume prompt, verbatim from
-    // capture 43's UI dump.
-    private static final String RESUME_PROMPT =
-        "Resume the interrupted task from saved progress. Completed "
-        + "tool results are authoritative. Inspect uncertain outcomes "
-        + "before further actions; do not repeat completed operations.";
+    /** The pinned instructions cap, in characters: 4,000
+     *  follows the original's per-chat instructions cap. */
+    public static final int PINS_MAX_CHARS = 4000;
+
+    // The Context tab's live controls, held while the sheet
+    // is open so the footer button can save them: the pins
+    // field, the summary field, and the remove older context
+    // switch. buildContext fills them in; the footer reads
+    // them only while the Context tab is selected.
+    private static EditText contextPinsField;
+    private static EditText contextSummaryField;
+    private static Switch contextRemoveSwitch;
+
+    // Guards a switch revert against re-entering its own
+    // change listener (the Approvals screen's syncing rule).
+    private static boolean switchSyncing = false;
 
     public static void show(final Activity act) {
         final ChatEngine engine = App.get(act).engine();
@@ -165,6 +183,7 @@ public final class ContextSheet {
         content.addView(tabRow);
         content.addView(scroll);
 
+        final int[] selected = {TAB_USAGE};
         final Dialog[] box = new Dialog[1];
         final TextView closeBtn = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_BADGE_TEXT, true);
@@ -179,11 +198,13 @@ public final class ContextSheet {
         closeLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
         closeBtn.setLayoutParams(closeLp);
         closeBtn.setOnClickListener(v -> {
+            if (selected[0] == TAB_CONTEXT) {
+                saveContextTab(act);
+            }
             if (box[0] != null) box[0].dismiss();
         });
         content.addView(closeBtn);
 
-        final int[] selected = {TAB_USAGE};
         // A tab tap sets the selection inside buildTabs, then this
         // rebuilds the tab row (new selected style) and the body.
         final Runnable[] rebuild = new Runnable[1];
@@ -516,7 +537,146 @@ public final class ContextSheet {
         return row;
     }
 
-    // ---- Context tab (capture 41, Phase 9 slots) -------------------
+    /** The open thread, fully loaded, or null when there is
+     *  none or it cannot be read. */
+    private static ChatStore.ThreadData openThread(Context ctx) {
+        try {
+            String threadId = openThreadId(ctx);
+            if (threadId.isEmpty()) return null;
+            return ChatStore.load(ctx, threadId);
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet open thread read failed: "
+                + t);
+            return null;
+        }
+    }
+
+    /** The approvals settings JSON from the core (the same
+     *  read the Approvals screen uses), or null when it
+     *  cannot be read or does not parse. */
+    private static JSONObject approvalsSettings() {
+        try {
+            String json = Core.nativeApprovalsJson();
+            if (json == null || json.isEmpty()) return null;
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet approvals read failed: "
+                + t);
+            return null;
+        }
+    }
+
+    /**
+     * A real multi-line text field in the sheet's field
+     * shape, seeded with the given text and hint. A positive
+     * maxChars caps the input length at the field itself.
+     */
+    private static EditText textField(Activity act, String seed,
+                                      String hint, int maxChars) {
+        EditText field = new EditText(act);
+        field.setBackground(UiTheme.roundedEdge(act, UiTheme.COLOR_BG,
+            UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, false));
+        int p = UiTheme.dp(act, UiTheme.PAD_CARD);
+        field.setPadding(p, p, p, p);
+        field.setTextColor(UiTheme.COLOR_TEXT);
+        field.setHintTextColor(UiTheme.COLOR_MUTED);
+        field.setTextSize(UiTheme.TEXT_BODY);
+        field.setSingleLine(false);
+        field.setInputType(InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        field.setMinLines(3);
+        if (hint != null && !hint.isEmpty()) field.setHint(hint);
+        if (seed != null && !seed.isEmpty()) field.setText(seed);
+        if (maxChars > 0) {
+            field.setFilters(new InputFilter[]{
+                new InputFilter.LengthFilter(maxChars)});
+        }
+        return field;
+    }
+
+    /**
+     * A real switch row: title and description on the left,
+     * a working switch on the right. The row is added to the
+     * body and the switch is returned, so the caller can
+     * read its state or hear its changes.
+     */
+    private static Switch switchRow(Activity act, LinearLayout body,
+                                    String title, String desc,
+                                    boolean on) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView t = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        t.setText(title);
+        col.addView(t);
+        if (desc != null) {
+            TextView d = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            d.setText(desc);
+            col.addView(d);
+        }
+        row.addView(col);
+        Switch sw = new Switch(act);
+        sw.setChecked(on);
+        row.addView(sw);
+        row.setLayoutParams(gapLp(act));
+        body.addView(row);
+        return sw;
+    }
+
+    /**
+     * Saves the Context tab's controls into the open thread:
+     * the pins and the summary, trimmed, and the context
+     * cutoff (the latest user message's time when the remove
+     * switch is on; 0 when it is off, or when the thread has
+     * no user message). A missing thread or a failed load
+     * only logs; the sheet still closes.
+     */
+    private static void saveContextTab(Activity act) {
+        try {
+            String threadId = openThreadId(act);
+            if (threadId.isEmpty()) {
+                Core.nativeDiag("context sheet: context save found "
+                    + "no open thread");
+                return;
+            }
+            ChatStore.ThreadData t = ChatStore.load(act, threadId);
+            if (t == null) {
+                Core.nativeDiag("context sheet: context save could "
+                    + "not load thread " + threadId);
+                return;
+            }
+            if (contextPinsField != null) {
+                t.pins = contextPinsField.getText().toString().trim();
+            }
+            if (contextSummaryField != null) {
+                t.summaryOverride =
+                    contextSummaryField.getText().toString().trim();
+            }
+            long cutoff = 0;
+            if (contextRemoveSwitch != null
+                    && contextRemoveSwitch.isChecked()) {
+                for (int i = t.messages.size() - 1; i >= 0; i--) {
+                    ChatStore.Msg m = t.messages.get(i);
+                    if (ChatRunner.ROLE_USER.equals(m.role)) {
+                        cutoff = m.tsMs;
+                        break;
+                    }
+                }
+            }
+            t.contextAfterMs = cutoff;
+            ChatStore.save(act, t);
+        } catch (Throwable e) {
+            Core.nativeDiag("context sheet: context save failed: " + e);
+        }
+    }
+
+    // ---- Context tab (capture 41) --------------------------------
 
     private static void buildContext(Activity act, LinearLayout body) {
         body.addView(headerText(act,
@@ -528,21 +688,35 @@ public final class ContextSheet {
             card.setLayoutParams(gapLp(act));
             body.addView(card);
         }
-        View pins = fieldSlot(act, "Pinned instructions", "Phase 9");
-        pins.setLayoutParams(gapLp(act));
-        body.addView(pins);
-        View summary = fieldSlot(act, "Saved summary", "Phase 9");
-        summary.setLayoutParams(gapLp(act));
-        body.addView(summary);
-        View remove = slotRow(act, "Remove older context",
-            "Keep the latest user turn, summary and pins. Chat history "
-            + "stays visible.", "Phase 9");
-        remove.setLayoutParams(gapLp(act));
-        body.addView(remove);
+        ChatStore.ThreadData thread = openThread(act);
+
+        TextView pinsLabel = headerText(act, "Pinned instructions");
+        pinsLabel.setLayoutParams(gapLp(act));
+        body.addView(pinsLabel);
+        contextPinsField = textField(act,
+            thread == null || thread.pins == null ? "" : thread.pins,
+            "", PINS_MAX_CHARS);
+        contextPinsField.setLayoutParams(gapLp(act));
+        body.addView(contextPinsField);
+
+        TextView summaryLabel = headerText(act, "Saved summary");
+        summaryLabel.setLayoutParams(gapLp(act));
+        body.addView(summaryLabel);
+        contextSummaryField = textField(act,
+            thread == null || thread.summaryOverride == null
+                ? "" : thread.summaryOverride,
+            "No summary saved yet", 0);
+        contextSummaryField.setLayoutParams(gapLp(act));
+        body.addView(contextSummaryField);
+
+        contextRemoveSwitch = switchRow(act, body,
+            "Remove older context",
+            "Keep the latest user turn, the summary, and the pins. "
+            + "Chat history stays visible.",
+            thread != null && thread.contextAfterMs > 0);
         body.addView(noteText(act,
-            "Pinned instructions, the saved summary, and removing older "
-            + "context are memory features. They arrive with Phase 9; "
-            + "nothing on this tab saves yet."));
+            "Pins and the summary are saved with Save changes and "
+            + "stand over the next turn in this chat."));
         if (assembly == null) {
             body.addView(noteText(act,
                 "No agent run yet in this chat, so these are estimates."));
@@ -631,53 +805,108 @@ public final class ContextSheet {
         return card;
     }
 
-    // ---- Recovery tab (capture 43, Phase 5 slots) ------------------
+    // ---- Recovery tab (capture 43) -------------------------------
 
     private static void buildRecovery(Activity act, LinearLayout body) {
-        body.addView(slotRow(act, "Auto-continue",
-            "Resume saved progress after a server or connection "
-            + "interruption.", "Phase 5"));
-        body.addView(noteText(act,
-            "Uses the same prompt as Resume task. Queued messages wait "
-            + "until this chat finishes successfully. Stops and task "
-            + "limits need your attention."));
+        JSONObject approvals = approvalsSettings();
+        boolean autoContinue = approvals != null
+            && approvals.optBoolean("auto_continue", false);
+        Switch autoSwitch = switchRow(act, body, "Auto-continue",
+            "When an approval ask times out unanswered, an ask that "
+            + "may go ahead does, on its own. Blocked apps, location, "
+            + "memory, and screenshot asks never go ahead on their "
+            + "own. This is the app-wide switch, the same one as on "
+            + "the Approvals screen.",
+            autoContinue);
+        autoSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (switchSyncing) return;
+            boolean saved = false;
+            try {
+                JSONObject partial = new JSONObject();
+                partial.put("auto_continue", checked);
+                saved = Core.nativeSaveApprovalsJson(partial.toString());
+            } catch (Throwable t) {
+                Core.nativeDiag("context sheet: auto_continue save "
+                    + "failed: " + t);
+            }
+            if (saved) {
+                Core.nativeDiag("context sheet: auto_continue set to "
+                    + checked);
+            } else {
+                Core.nativeDiag("context sheet: auto_continue save "
+                    + "refused by the core");
+                switchSyncing = true;
+                button.setChecked(!checked);
+                switchSyncing = false;
+            }
+        });
+        if (approvals != null && approvals.has("expiry_secs")) {
+            body.addView(noteText(act,
+                "Approval asks expire after "
+                + approvals.optLong("expiry_secs", 0) + " seconds."));
+        } else if (approvals == null) {
+            body.addView(noteText(act,
+                "The approvals settings could not be read, so the "
+                + "switch above shows off and the ask expiry is not "
+                + "shown."));
+        }
 
-        LinearLayout card = UiTheme.rowCard(act);
-        card.setLayoutParams(gapLp(act));
-        TextView h = UiTheme.text(act, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_TEXT, true);
-        h.setText("Resume prompt");
-        card.addView(h);
-        TextView builtIn = UiTheme.text(act, UiTheme.TEXT_NOTE,
-            UiTheme.COLOR_BADGE_TEXT, false);
-        builtIn.setText("Built-in");
-        card.addView(builtIn);
-        TextView prompt = UiTheme.text(act, UiTheme.TEXT_NOTE,
-            UiTheme.COLOR_TEXT, false);
-        prompt.setText(RESUME_PROMPT);
-        card.addView(prompt);
-        TextView badge = UiTheme.badge(act, "Arrives with Phase 5");
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = UiTheme.dp(act, UiTheme.GAP);
-        badge.setLayoutParams(blp);
-        card.addView(badge);
-        body.addView(card);
+        body.addView(resumeCard(act));
 
         View compaction = compactionCard(act);
         compaction.setLayoutParams(gapLp(act));
         body.addView(compaction);
 
-        View retry = slotRow(act, "Retry limit per task", null, "Phase 5");
-        retry.setLayoutParams(gapLp(act));
-        body.addView(retry);
         body.addView(noteText(act,
-            "Automatic Continues used: 0. A new task resets the count."));
-        body.addView(noteText(act,
-            "Auto-continue, the resume prompt, and the retry limit are "
-            + "agent-run features. They arrive with Phase 5; nothing on "
-            + "this tab saves yet."));
+            "There is no per-task retry limit: each approval ask is "
+            + "decided on its own when it expires."));
+    }
+
+    /**
+     * The Resume card: what a resume actually does in this
+     * app, in plain words, plus the open thread's latest run
+     * record state when one is stored (its state, and its
+     * steps used when the record carries that field).
+     */
+    private static View resumeCard(Activity act) {
+        LinearLayout card = UiTheme.rowCard(act);
+        card.setLayoutParams(gapLp(act));
+        TextView h = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        h.setText("Resume");
+        card.addView(h);
+        TextView text = UiTheme.text(act, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_TEXT, false);
+        text.setText("A stopped or interrupted run resumes from its "
+            + "saved checkpoint: its messages, its plan, and the step "
+            + "it stopped at. Completed tool results are "
+            + "authoritative. There is no resume prompt text to edit.");
+        card.addView(text);
+        JSONObject record = null;
+        try {
+            String threadId = openThreadId(act);
+            if (!threadId.isEmpty()) {
+                record = RunStore.forThread(act, threadId);
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet run record read failed: "
+                + t);
+        }
+        if (record != null) {
+            String state = record.optString("state", "");
+            if (!state.isEmpty()) {
+                String line = "Latest run in this chat: " + state;
+                if (record.has("stepsUsed")) {
+                    line += ", " + record.optInt("stepsUsed", 0)
+                        + " steps used";
+                }
+                TextView s = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                    UiTheme.COLOR_MUTED, false);
+                s.setText(line + ".");
+                card.addView(s);
+            }
+        }
+        return card;
     }
 
     /**

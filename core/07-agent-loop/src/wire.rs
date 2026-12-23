@@ -55,6 +55,12 @@ pub struct BeginInput {
     /// The playbook names on offer, from the
     /// "playbook_names" JSON array. Absent means empty.
     pub playbook_names: Vec<String>,
+    /// The per-chat pinned instructions text itself,
+    /// from the "pins" begin key. Like `memory_recall`,
+    /// the session derives its token charge from the
+    /// content itself, so the charge and the content can
+    /// never disagree. Absent means empty.
+    pub pins: String,
     // Perception is never a begin standing part: it
     // enters per look as tool results during the run,
     // so there is deliberately no perception field
@@ -154,6 +160,7 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         memory_recall: str_field(&v, "memory_recall"),
         playbook: str_field(&v, "playbook"),
         playbook_names: str_array_field(&v, "playbook_names"),
+        pins: str_field(&v, "pins"),
         plan_auto_approved: bool_field(&v, "plan_auto_approved"),
         approval_rung: u64_field(&v, "approval_rung") as u32,
         thread_id: str_field(&v, "thread_id"),
@@ -440,6 +447,17 @@ mod tests {
         let b = parse_begin("{}").unwrap();
         assert_eq!(b.memory_recall, "");
         assert_eq!(b.playbook, "");
+    }
+
+    #[test]
+    fn begin_parses_pins_as_content() {
+        // The pins ride the begin call as content, like
+        // the recall and the playbook: the session derives
+        // the charge from this text.
+        let b = parse_begin(r#"{"pins":"always answer in plain words"}"#).unwrap();
+        assert_eq!(b.pins, "always answer in plain words");
+        let b = parse_begin("{}").unwrap();
+        assert_eq!(b.pins, "");
     }
 
     #[test]

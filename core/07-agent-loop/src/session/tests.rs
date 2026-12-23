@@ -2615,6 +2615,178 @@ fn recall_partially_shed_rides_cut_at_a_line_boundary() {
     );
 }
 
+// -- 0.36.9: pinned instructions ride as begin content --
+//
+// The pins follow the recall and playbook invariant: the
+// begin call carries the pinned instructions as content,
+// the session derives the charge from that content, and
+// the pins ride as the last part of the lead system
+// message under their heading. Pins shed whole, never
+// cut, and they shed after memory recall and the
+// playbook and before the skills index: identity and
+// environment never shed.
+
+/// A begin JSON carrying pins content on top of the
+/// recall and playbook begin from `begin_parts_json`.
+fn begin_pins_json(
+    window: u64,
+    tool_families: Value,
+    memory_recall: &str,
+    playbook: &str,
+    pins: &str,
+) -> String {
+    let mut v: Value = serde_json::from_str(&begin_parts_json(
+        window,
+        tool_families,
+        memory_recall,
+        playbook,
+    ))
+    .unwrap();
+    v["pins"] = serde_json::json!(pins);
+    v.to_string()
+}
+
+#[test]
+fn pins_content_rides_last_in_the_lead_message_charged_from_the_content() {
+    let settings = settings();
+    let recall = "Remembered for you:\n- I take my coffee black.";
+    let playbook = "Playbook morning routine:\n1. Check the gate first.";
+    let pins = "Always answer in plain words.";
+    let (_s, first) = AgentSession::begin(
+        &begin_pins_json(4096, serde_json::json!([]), recall, playbook, pins),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    // The lead system message carries all six standing
+    // parts in order, the pins last, under their heading
+    // line.
+    let pins_part = format!("Pinned user instructions:\n{pins}");
+    let identity = expected_identity(&settings, "You are AlphaAide.");
+    let joined = format!(
+        "{identity}\n\nPhone, chat section.\n\nskills: none listed\n\n{recall}\n\n{playbook}\n\n{pins_part}"
+    );
+    let messages = first["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["role"], "system");
+    assert_eq!(messages[0]["content"], joined);
+    // The charge matches the content: the trail line's
+    // estimate is the estimate of the exact joined text,
+    // pins part included.
+    let line = format!(
+        "standing context rides as the lead system message: identity, environment, skills index, memory recall, playbook, pins (about {} tokens)",
+        estimate_tokens(&joined)
+    );
+    let trail = trail_text(&first);
+    assert!(trail.contains(&line), "{trail}");
+}
+
+#[test]
+fn empty_pins_charge_zero_and_ride_nowhere() {
+    let settings = settings();
+    let (_s, first) = AgentSession::begin(
+        &begin_pins_json(4096, serde_json::json!([]), "", "", ""),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    // The lead message is the three text parts only: no
+    // pins heading anywhere, and the trail names no pins
+    // part.
+    let identity = expected_identity(&settings, "You are AlphaAide.");
+    let joined = format!("{identity}\n\nPhone, chat section.\n\nskills: none listed");
+    let messages = first["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["content"], joined);
+    assert!(
+        messages.iter().all(|m| !m["content"]
+            .as_str()
+            .unwrap_or("")
+            .contains("Pinned user instructions")),
+        "{messages:?}"
+    );
+    let trail = trail_text(&first);
+    assert!(
+        trail.contains(
+            "standing context rides as the lead system message: identity, environment, skills index (about"
+        ),
+        "{trail}"
+    );
+    assert!(
+        !trail.contains("pinned instructions were dropped"),
+        "{trail}"
+    );
+}
+
+#[test]
+fn pins_shed_whole_under_pressure_after_recall_and_playbook_skills_index_rides() {
+    // The recall shed scenario at a 1024 token window:
+    // memory recall sheds its whole 250 to 0 and the
+    // playbook sheds 470 of its 600, leaving a
+    // conversation budget of 100. The pins part estimates
+    // to 207, over that budget, so the pins drop whole
+    // while the skills index still rides.
+    let settings = settings();
+    let recall = format!("{}coffee", "coffee ".repeat(142));
+    assert_eq!(estimate_tokens(&recall), 250);
+    let playbook = "p".repeat(2400);
+    assert_eq!(estimate_tokens(&playbook), 600);
+    let pins = "x".repeat(800);
+    let pins_part = format!("Pinned user instructions:\n{pins}");
+    assert_eq!(estimate_tokens(&pins_part), 207);
+    let (s, first) = AgentSession::begin(
+        &begin_pins_json(
+            1024,
+            serde_json::json!([{ "name": "files", "tokens": 400 }]),
+            &recall,
+            &playbook,
+            &pins,
+        ),
+        &settings,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let assembly = s.last_assembly().expect("assembly report");
+    assert_eq!(assembly["conversation_budget"], 100);
+    // Recall and playbook shed first, in that order.
+    let memory = assembly_part(&assembly, "memory_recall");
+    assert_eq!(memory["loaded"], 0);
+    let play = assembly_part(&assembly, "playbook");
+    assert_eq!(play["loaded"], 130);
+    let shed: Vec<&str> = assembly["shed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|l| l.as_str())
+        .collect();
+    let recall_at = shed
+        .iter()
+        .position(|l| l.starts_with("memory recall shed"))
+        .expect("recall shed line");
+    let playbook_at = shed
+        .iter()
+        .position(|l| l.starts_with("playbook shed"))
+        .expect("playbook shed line");
+    assert!(recall_at < playbook_at, "{shed:?}");
+    // The pins rode nowhere, and the skills index rode.
+    let messages = first["messages"].as_array().unwrap();
+    let lead = messages[0]["content"].as_str().unwrap();
+    assert!(lead.contains("skills: none listed"), "{lead}");
+    assert!(!lead.contains("Pinned user instructions"), "{lead}");
+    assert!(
+        messages
+            .iter()
+            .all(|m| !m["content"].as_str().unwrap_or("").contains(&pins)),
+        "{messages:?}"
+    );
+    // The trail says the pins were dropped whole.
+    let trail = trail_text(&first);
+    assert!(
+        trail.contains("the pinned instructions were dropped whole"),
+        "{trail}"
+    );
+}
+
 // -- 0.36.3: dictation robustness scripted drives --------
 //
 // David dictates nearly everything, so his real input

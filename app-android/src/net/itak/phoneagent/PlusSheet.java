@@ -231,15 +231,16 @@ public final class PlusSheet {
         // Live Mode: in the reference the row sits after Auto
         // send, divider above, titled "Live Mode" with subtitle
         // "Experimental" and the four bar Live glyph (entry A8).
-        // Ours is the Phase 13 slot, same as the Settings row:
-        // it opens the labeled slot note, not a working toggle.
+        // Ours is the honest slot note, same as the Settings
+        // row: Live Mode is not built yet, so the row opens the
+        // slot note with no phase claim, not a working toggle.
         // The ic_wave glyph is the sheet's four bar wave mark,
         // the same icon the Settings Live Mode row uses.
         content.addView(row(act, R.drawable.ic_wave,
             UiTheme.COLOR_TEXT, "Live Mode", "Experimental", null, v -> {
                 dismiss(box);
-                SlotActivity.open(act, "Live Mode", "Phase 13",
-                    "Live Mode is hands-free voice on a fast model. It arrives with voice in Phase 13.");
+                SlotActivity.open(act, "Live Mode", "No phase in the plan",
+                    "Live Mode is not built yet. It is a hands-free voice mode on a fast model. Voice today is dictation and spoken replies, under Voice and speech.");
             }, false));
 
         content.addView(divider(act));

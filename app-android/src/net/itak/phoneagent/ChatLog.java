@@ -550,6 +550,22 @@ public class ChatLog {
         scroller.post(() -> scroller.smoothScrollTo(0, target.getTop()));
     }
 
+    /**
+     * Highlights the bubble at `index` (a message index in the
+     * thread) with the find highlight and scrolls to it, the
+     * same settle showMatch performs for a find match. A no-op
+     * when the index is out of range.
+     */
+    public void scrollToMessage(int index) {
+        if (index < 0 || index >= bubbles.size()) return;
+        restoreHighlight();
+        highlighted = index;
+        bubbles.get(index).setBackground(UiTheme.rounded(ctx,
+            UiTheme.COLOR_WARNING_BG, UiTheme.RADIUS_BUBBLE));
+        final TextView target = bubbles.get(index);
+        scroller.post(() -> scroller.smoothScrollTo(0, target.getTop()));
+    }
+
     public void clearFind() {
         matches.clear();
         for (int i = 0; i < bubbles.size(); i++) restoreBubble(i);

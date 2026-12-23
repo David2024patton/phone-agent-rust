@@ -6,7 +6,7 @@ This ledger lists only the four gap buckets: KNOWN GAP, NEW GAP, PLACEHOLDER, an
 
 Campaign totals after folding in the UNREAD dispositions: MATCH 82, KNOWN GAP 52, NEW GAP 44, PLACEHOLDER 7, OURS AHEAD 20, EXTRA WORK 17, PHONE-PROOF 3, of 225 compared items.
 
-Open build items at campaign open: 101 (103 gross gap items minus the two closed by 0.36.5). After batch 1 (0.36.7): 94.
+Open build items at campaign open: 101 (103 gross gap items minus the two closed by 0.36.5). After batch 1 (0.36.7): 94. After batch 2 (0.36.9): 87.
 
 Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
@@ -15,10 +15,10 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 | # | Item | Status | Notes |
 | - | - | - | - |
 | P1 | Agent-run skills index and memory recall are charged but sent empty | CLOSED (0.36.5) | 0.36.5 sent the skills index, memory recall, and playbook as real content in agent runs |
-| P2 | Settings rows whose phase justifications are now false | OPEN | Slot rows in SettingsActivity still cite phases that have shipped |
-| P3 | ContextSheet Context and Recovery tabs say nothing saves yet, beside features that are live | OPEN | Auto-continue and Phase 9 memory are live under stale slot text |
-| P4 | The on-device voice road is a selectable surface with a refusal stub behind it | OPEN | Recorded in DRIFT-0.25.0 and MAPPING-LEDGER 1.12 PARTIAL; engine not built |
-| P5 | core/17-local-api is an empty crate still sitting in the build | OPEN | Phase 0 scaffold shell, workspace member, no dependency and no setting |
+| P2 | Settings rows whose phase justifications are now false | CLOSED (0.36.9) | The five rows are honest now: Chat settings, Coding, Live Mode, and Background & notifications open pointer pages that say what exists and where it lives (captures 295 to 298), the Web search row opens Chat tools (capture 300), and the Updates row subtitle follows the configured feed door (capture 299) |
+| P3 | ContextSheet Context and Recovery tabs say nothing saves yet, beside features that are live | CLOSED (0.36.9) | The Context tab is real per-chat controls (pins as a standing lead part, summary override, remove-older-context cutoff; captures 282 and 283, saved values read back from the thread file), and the Recovery tab wires the real global auto-continue switch and drops the false resume furniture (capture 284). Remainder recorded in DRIFT-0.36.9: the original's per-chat recovery store is not built |
+| P4 | The on-device voice road is a selectable surface with a refusal stub behind it | CLOSED (0.36.9) | The on-device pill is removed; the Dictation card shows the server door only and says on-device transcription is not built yet (capture 301). A stored on-device value still meets the honest refusal line, and the gate still refuses it |
+| P5 | core/17-local-api is an empty crate still sitting in the build | CLOSED (0.36.9) | The crate's lib.rs and README now state plainly that it is the Phase 15 placeholder: no local API, no routes, nothing on localhost, no config switch (the false claim is also corrected in PLAN.md's module map). Phase 15 itself still waits for David's go |
 
 ## New gap
 
@@ -30,8 +30,8 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 | NG4 | Starting a chat with a chosen agent | CLOSED (0.36.7) | Every Pal row carries Start, which creates a thread stamped with that Pal and opens it; proof captures 264 and 265 both began from a row Start |
 | NG5 | Duplicate agent | CLOSED (0.36.7) | Row menu Duplicate makes a full copy with a fresh id and the copy name, opened in the editor; proof capture 266 shows the copy in the editor and 267 shows both Pals listed after the copy was renamed, with distinct ids in the store |
 | NG6 | Agent library cap and field validation limits | CLOSED (0.36.7) | User library capped at 24 in the shell and again in the core store; field caps validated in the core at the original's limits; proof capture 268 shows the library at 24 of 24 with New Pal disabled and 269 shows Duplicate refused with a plain popup |
-| NG7 | No Chat-mode empty state | OPEN | Original Chat home shows agent name, description, and starters; ours shows the Code home in all modes |
-| NG8 | Chat search matching semantics | OPEN | Original is FTS4 word mode with prefix, snippets, and highlights; ours is plain substring |
+| NG7 | No Chat-mode empty state | CLOSED (0.36.9) | Chat home renders the active Pal's name, description, avatar, and starters (which send), or the four defaults (which prefill); the starter block hides while the composer holds text; Code home unchanged. Captures 280 (fresh home), 281 (prefill, cards hidden), 292 (Pal home), 293 (Pal starter sent). Deferred on purpose: entrance animation, keyboard-up chips, wide layout (DRIFT-0.36.9) |
+| NG8 | Chat search matching semantics | CLOSED (0.36.9) | Built with U3 as one surface: word-prefix mode and Contains text mode in the Rust thread store (the original's FTS4 semantics reproduced in our database layer), the drawer's Messages section with 180-char highlighted snippets, chat rows matching on title only, hit tap opening the thread at the message. Captures 285 to 291; nine new store tests |
 | NG9 | The built-in free provider's pooled, wire-probing shape | OPEN | Original pools Kilo, Pollinations, and OpenCode Zen and probes the wire per model; ours has two separate static presets |
 | NG10 | Thinking: graded levels and per-model vocabulary | OPEN | Original has an 8-level ladder with budgets and per-model resolution; ours is a binary switch from 0.36.4 |
 | NG11 | Add a custom model ID from the picker | OPEN | Original picker dialog adds a provider model not in the catalog; ours has no such action |
@@ -115,9 +115,9 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
 | # | Item | Status | Notes |
 | - | - | - | - |
-| U1 | Whether a Pal's tool set and strictness are enforced per run in ours, and against the Pal active at run time or at thread creation | OPEN | KNOWN GAP, partly closed in 0.36.7: memory and skills are registered families now, so palWantsMemory is live and palWantsSkills was added, and a run's approval rung now takes the run-time Pal's effective strictness as its floor. Still open: a Pal's tool set remains additive; making it restrictive reworks the keyword install behavior across every family and is its own build |
+| U1 | Whether a Pal's tool set and strictness are enforced per run in ours, and against the Pal active at run time or at thread creation | OPEN | KNOWN GAP, partly closed in 0.36.7: memory and skills are registered families now, so palWantsMemory is live and palWantsSkills was added, and a run's approval rung now takes the run-time Pal's effective strictness as its floor. Still open: a Pal's tool set remains additive; making it restrictive reworks the keyword install behavior across every family and is its own build. Batch 2 (0.36.9) re-read the install sites and confirmed the call: it stays open as its own build (DRIFT-0.36.9) |
 | U2 | Whether the original lets a user switch the agent of an open conversation mid-chat | CLOSED (settled by reading, no build) | MATCH. Choosing an agent always creates a new conversation in the original, which is also ours |
-| U3 | Whether the original's sidebar search shows the ChatSearch snippet excerpts or just the chat row | OPEN | NEW GAP. The original shows a Messages section with highlighted snippets of about 180 chars; ours is chat-row only |
+| U3 | Whether the original's sidebar search shows the ChatSearch snippet excerpts or just the chat row | CLOSED (0.36.9) | NEW GAP, closed with NG8 as one surface. The original shows a Messages section with highlighted snippets of about 180 chars; ours now does the same (captures 285 to 291 in DRIFT-0.36.9) |
 | U4 | Whether the original's Providers list itself reorders | OPEN | NEW GAP. The original reorders the Providers list under one persisted order; ours reorders only the free-router shelf |
 | U5 | The original's per-model local limits UI against ours | OPEN | NEW GAP. The original has a full per-model limits record and settings sheet; ours has two hard constants and no per-model settings |
 | U6 | The original's subagent model override | OPEN | NEW GAP. The original has a global subagent model override plus a per-task model resolver; ours has neither |

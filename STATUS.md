@@ -1,5 +1,60 @@
 # STATUS
 
+2026-12-22 (0.36.9): parity batch 2 lands, the
+second release of the parity campaign
+(docs/PARITY-LEDGER.md). Seven ledger items close:
+P2, P3, P4, P5, NG7, NG8, and U3; the ledger goes
+from 94 open build items to 87. U1's remainder
+stays open on purpose: making a Pal's tool set
+restrictive rather than additive reworks the
+keyword installs across every family and is its
+own build, as batch 1 recorded; DRIFT-0.36.9.md
+carries the reasoning. P2 rewrites the five stale
+Settings rows as honest pointer pages (Chat
+settings, Coding, Live Mode, Background &
+notifications) or real doors (Web search opens
+Chat tools), and the Updates row subtitle now
+follows the configured feed door (capture 299
+reads "Check pulse.itak.live for a newer build").
+P3 gives the Context & limits sheet real Context
+and Recovery tabs: per-chat pinned instructions
+(a new standing part in the agent loop's lead,
+charged from content and shed whole under
+pressure), a saved summary override, and a
+Remove older context cutoff, all saved with the
+thread; the Recovery tab wires the real global
+auto-continue switch and drops the false resume
+prompt furniture, with the original's per-chat
+recovery store recorded as a remainder, not
+claimed. P4 removes the on-device voice pill:
+the road is not offered until it exists. P5 makes
+core/17-local-api's own docs say it is the
+Phase 15 placeholder (the same correction in
+PLAN.md's module map). NG7 builds the Chat-mode
+empty state at the original's fidelity: Pal name,
+description, avatar, and starters that send, or
+four defaults that prefill; Code home unchanged.
+NG8 and U3 land as one surface: message search
+in the Rust thread store with the original's
+word-prefix mode and Contains text mode, and the
+drawer's Messages section with 180-character
+highlighted snippets; tapping a hit opens the
+thread scrolled to the message. Emulator proof
+captures 280 to 301, each viewed. Gates: 1,112
+workspace tests green (1,099 at 0.36.8, plus 13
+new), fmt and clippy clean of new findings, the
+readelf sweep clean on all six libraries, signer
+unchanged (SHA-256 begins 175b1863), APK
+104,093,674 bytes under the 104,857,600 feed
+limit, sha256
+d399aa0629f3e82254268cddb1eb64efa1b1c2cce5c864a4305dc8bffbd39a7e.
+Two observations ride in DRIFT-0.36.9: the
+ContextSheet has always keyed itself to the
+newest thread rather than the open one (pre-batch
+behavior, left alone), and the emulator's fresh
+0.36.9 install opened on the Welcome screen, the
+standing onboarding sighting again.
+
 2026-12-22 (0.36.8): the releases feed moves to
 David's own server, at his settled call. A static
 door on ubuntu-server serves the feed at

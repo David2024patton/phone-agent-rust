@@ -1,5 +1,49 @@
 # CHANGELOG
 
+## 0.36.9 (build 53) - 2026-12-22
+- Parity batch 2 (docs/PARITY-LEDGER.md tracks the
+  campaign): the remaining placeholders, the
+  Chat-mode empty state, and chat search at the
+  original's fidelity.
+- Settings labels are honest now. The Chat
+  settings, Coding, Live Mode, and Background &
+  notifications rows no longer cite phases that
+  shipped; each says in plain words what exists
+  and where it lives. The Web search row opens
+  Chat tools, where its switch and endpoint live.
+  The Updates row names the feed door your
+  settings point at, not GitHub.
+- The Context & limits sheet saves for real.
+  Each chat can carry pinned instructions and a
+  saved summary, plus a Remove older context
+  switch; all three are stored with the chat and
+  stand over its next turn. The Recovery tab
+  shows the real auto-continue switch (the same
+  one as on the Approvals screen), the real
+  approval expiry time, and plain words about
+  how resume works. The slots that promised
+  settings nothing saved are gone.
+- The Voice & speech screen no longer offers
+  on-device transcription as a choice: it is not
+  built yet, and the screen says so. Dictation
+  uses the server door.
+- Chat home has its own empty state: the active
+  Pal's name, description, and starters, or four
+  built-in starters that fill the message box
+  instead of sending. The Code home is unchanged.
+- Chat search matches like the original: word
+  mode, where every search word must match the
+  start of a word in the message; a Contains
+  text mode for plain substring matching; and a
+  Messages section under the chat list with
+  highlighted snippets of about 180 characters.
+  Tapping a result opens the chat at that
+  message.
+- core/17-local-api now says plainly in its own
+  docs that it is the Phase 15 placeholder: no
+  local API exists yet, and nothing listens on
+  localhost.
+
 ## 0.36.8 (build 52) - 2026-12-22
 - The update feed moves home. Alpha83 now checks
   for updates on David's own server

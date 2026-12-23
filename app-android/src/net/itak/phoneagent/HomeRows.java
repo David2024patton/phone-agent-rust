@@ -226,20 +226,114 @@ public final class HomeRows {
         return t;
     }
 
+    // With a query present the chats sections match on the
+    // thread title only: the folded whole query as a substring
+    // of the title. Message text matching lives in the separate
+    // Messages hits section (messageHits below), never here.
     private static boolean matches(Context ctx, ChatStore.ThreadData t, String q) {
         if (q.isEmpty()) return true;
         String needle = q.toLowerCase(Locale.US);
-        if (t.title != null && t.title.toLowerCase(Locale.US).contains(needle)) return true;
-        if (t.lastText != null && t.lastText.toLowerCase(Locale.US).contains(needle)) return true;
-        if (q.length() >= 2) {
-            ChatStore.ThreadData full = ChatStore.load(ctx, t.id);
-            if (full != null) {
-                for (ChatStore.Msg m : full.messages) {
-                    if (m.text != null && m.text.toLowerCase(Locale.US).contains(needle)) return true;
-                }
-            }
+        return t.title != null && t.title.toLowerCase(Locale.US).contains(needle);
+    }
+
+    /** A tap on one message hit row in the Messages section. */
+    public interface MessageHitListener {
+        void onHit(ChatSearch.Hit hit);
+    }
+
+    /**
+     * The Messages section for the drawer search: one row per
+     * message hit across the threads eligible in this view
+     * (the archived flag and the Code flag both matching the
+     * view), newest first. Each row shows the session title
+     * (Chat when blank) and the relative time above a two line
+     * snippet with the query needles highlighted in the accent
+     * color at bold weight. Null when the query is blank or
+     * there are no hits, so the caller can skip the section.
+     */
+    public static View messageHits(final Activity act, String query, boolean fuzzy,
+                                   boolean codeOnly, boolean archivedView,
+                                   final MessageHitListener listener) {
+        if (query == null || query.trim().isEmpty()) return null;
+        List<ChatStore.ThreadData> summaries = archivedView
+            ? ChatStore.listArchived(act) : ChatStore.list(act);
+        org.json.JSONArray ids = new org.json.JSONArray();
+        for (ChatStore.ThreadData t : summaries) {
+            if (t.archived != archivedView) continue;
+            if (RunStore.isCodeThread(act, t.id) != codeOnly) continue;
+            ids.put(t.id);
         }
-        return false;
+        List<ChatSearch.Hit> hits = ChatSearch.search(act, query, fuzzy, ids);
+        if (hits.isEmpty()) return null;
+        List<String> needles = ChatSearch.highlightNeedles(query, fuzzy);
+        LinearLayout col = new LinearLayout(act);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(sectionHeader(act, "Messages"));
+        boolean firstRow = true;
+        for (final ChatSearch.Hit hit : hits) {
+            col.addView(messageHitRow(act, hit, needles, listener),
+                rowLp(act, firstRow));
+            firstRow = false;
+        }
+        return col;
+    }
+
+    private static LinearLayout messageHitRow(Activity act, final ChatSearch.Hit hit,
+                                              List<String> needles,
+                                              final MessageHitListener listener) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackground(UiTheme.rounded(act, UiTheme.COLOR_SURFACE, ROW_RADIUS));
+        int padH = UiTheme.dp(act, ROW_PAD_H);
+        int padV = UiTheme.dp(act, ROW_PAD_V);
+        row.setPadding(padH, padV, padH, padV);
+        LinearLayout head = new LinearLayout(act);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
+        title.setText(hit.title == null || hit.title.isEmpty() ? "Chat" : hit.title);
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(title, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        String rel = relativeLabel(hit.tsMs);
+        if (!rel.isEmpty()) {
+            TextView time = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            time.setText(rel);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            tlp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+            time.setLayoutParams(tlp);
+            head.addView(time);
+        }
+        row.addView(head);
+        ChatSearch.Snippet snip = ChatSearch.snippet(
+            hit.text, needles, ChatSearch.SNIPPET_MAX_CHARS);
+        android.text.SpannableStringBuilder sb =
+            new android.text.SpannableStringBuilder(snip.text);
+        for (int[] range : snip.ranges) {
+            int start = Math.max(0, Math.min(range[0], sb.length()));
+            int end = Math.max(start, Math.min(range[1], sb.length()));
+            if (end <= start) continue;
+            sb.setSpan(new android.text.style.ForegroundColorSpan(
+                    UiTheme.COLOR_ACCENT), start, end,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new android.text.style.StyleSpan(
+                    android.graphics.Typeface.BOLD), start, end,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        TextView snippetView = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        snippetView.setText(sb);
+        snippetView.setMaxLines(2);
+        snippetView.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(snippetView);
+        row.setOnClickListener(v -> {
+            if (listener != null) listener.onHit(hit);
+        });
+        return row;
     }
 
     private static List<ChatStore.ThreadData> matched(Context ctx, String query) {

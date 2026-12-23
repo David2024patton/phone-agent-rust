@@ -1,10 +1,13 @@
 //! The download and self-update `Core` JNI exports:
-//! `nativeDownload`, `nativeFetchUpdateInfo`, and
-//! `nativeDownloadUpdate` from `Core.java`.
+//! `nativeDownload`, `nativeFetchUpdateInfo`,
+//! `nativeDownloadUpdate`, and `nativeFeedUrl` from
+//! `Core.java`.
 //!
-//! All three run blocking on the calling thread, like the Java
-//! services that called them from their own worker threads, and
-//! report progress to the Java `ProgressCallback`. The transfer
+//! The three transfer exports run blocking on the calling
+//! thread, like the Java services that called them from their
+//! own worker threads, and report progress to the Java
+//! `ProgressCallback`. `nativeFeedUrl` only reads the
+//! configured feed URL out of the settings. The transfer
 //! behavior itself lives in pa-downloader; this file only wires
 //! paths, the transport choice, and the return strings ("" on
 //! success, the failure detail otherwise).
@@ -149,6 +152,18 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeFetchUpdateInfo<'loca
         Err(e) => error_json(&e.to_string()),
     };
     string_to_jstring(&mut env, &result)
+}
+
+/// `nativeFeedUrl()`: the configured update feed URL (the
+/// `feed_url` setting), so the Java side can name the door
+/// the update check goes to instead of assuming one.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeFeedUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    string_to_jstring(&mut env, &settings.feed_url)
 }
 
 /// `nativeDownloadUpdate(String apkUrl, long expectedBytes,

@@ -1,5 +1,7 @@
 # 17-local-api
 
-Optional OpenAI-style server on localhost (/v1/models, /v1/chat/completions). Off by default, switch in 01-config.
+The Phase 15 placeholder for a local API.
 
-Phase 0 scaffold: naming and contracts only, no behavior yet.
+This crate is an empty shell, kept so Phase 15 has its named home in the workspace. No local API exists: no routes are served and nothing listens on localhost. There is no switch for this module in 01-config.
+
+Phase 15 (the local API) has not been given its go, so nothing is built here.

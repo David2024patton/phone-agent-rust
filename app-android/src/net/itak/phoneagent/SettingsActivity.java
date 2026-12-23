@@ -16,6 +16,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -362,11 +363,17 @@ public class SettingsActivity extends Activity {
         Section assistant = new Section("Your assistant", true);
         assistant.rows.add(new RowData(R.drawable.ic_chat,
             "Chat settings",
-            "Chat instructions, images and startup",
-            () -> SlotActivity.open(this, "Chat settings", "Phase 9",
-                "Standing instructions for the assistant, image "
-                    + "handling and startup behavior land with "
-                    + "memory in Phase 9.")));
+            "Instructions, memory, and image settings, and "
+                + "where each lives",
+            () -> SlotActivity.open(this, "Chat settings", NO_PHASE,
+                "There is no single chat settings screen. "
+                    + "Standing instructions for a chat are set "
+                    + "on its Pal, under the Pals row. What the "
+                    + "assistant remembers is under Memory. Image "
+                    + "handling (read text in images, photos and "
+                    + "audio) is under Models & providers. There "
+                    + "is no startup behavior setting: the app "
+                    + "opens on its home screen.")));
         assistant.rows.add(new RowData(R.drawable.ic_person,
             "Pals",
             "Named presets: brain, prompt and strictness for new chats",
@@ -374,10 +381,19 @@ public class SettingsActivity extends Activity {
                 PalsActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_code,
             "Coding",
-            "Agent, tools, workspace and device settings for coding",
-            () -> SlotActivity.open(this, "Coding", "Phase 5",
-                "Coding settings arrive with the agent loop in "
-                    + "Phase 5.")));
+            "Agent, tools, and workspace settings, and where "
+                + "each lives",
+            () -> SlotActivity.open(this, "Coding", NO_PHASE,
+                "Chat tools holds the tool and workspace "
+                    + "switches. Approvals holds the permission "
+                    + "rung and the auto-continue switch. Eyes "
+                    + "and screen reading and Hands and acting "
+                    + "hold the device settings. The agent "
+                    + "behavior values (step ceiling, turn token "
+                    + "budget, compaction) are named settings in "
+                    + "the app settings file and are shown "
+                    + "read-only in a chat's Context and limits "
+                    + "sheet.")));
         assistant.rows.add(new RowData(R.drawable.ic_code,
             "Chat tools",
             "Small tools the assistant can use, each with its own switch.",
@@ -411,19 +427,19 @@ public class SettingsActivity extends Activity {
         assistant.rows.add(new RowData(R.drawable.ic_wave,
             "Live Mode",
             "Hands-free voice planning on a fast model",
-            () -> SlotActivity.open(this, "Live Mode", "Phase 13",
-                "Live Mode is hands-free voice on a fast model. "
-                    + "It arrives with voice in Phase 13.")));
+            () -> SlotActivity.open(this, "Live Mode", NO_PHASE,
+                "Live Mode is not built yet. It is a hands-free "
+                    + "voice mode on a fast model. Voice today "
+                    + "is dictation and spoken replies, under "
+                    + "Voice and speech.")));
         sections.add(assistant);
 
         Section integrations = new Section("Integrations", false);
         integrations.rows.add(new RowData(R.drawable.ic_globe,
             "Web search",
-            "Search provider and API credentials",
-            () -> SlotActivity.open(this, "Web search", "Phase 6",
-                "Web search arrives as a tool in Phase 6, behind "
-                    + "its access gate. The provider and credential "
-                    + "settings for it land in the same phase.")));
+            "Search switch and endpoint, in Chat tools",
+            () -> startActivity(new Intent(this,
+                ToolsActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_layers,
             "Connected tools",
             "Add and configure MCP servers",
@@ -525,14 +541,18 @@ public class SettingsActivity extends Activity {
                     + "not locking the app itself.")));
         device.rows.add(new RowData(R.drawable.ic_clock,
             "Background & notifications",
-            "Background work, battery and notifications",
+            "Background work and notifications, and where "
+                + "they are set",
             () -> SlotActivity.open(this,
-                "Background & notifications", "Phase 8",
-                "Phase 8 touches background work, battery "
-                    + "guards, and a persistent notification for "
-                    + "the hands, but it names no settings row "
-                    + "for them, so this row is a slot until "
-                    + "that work lands.")));
+                "Background & notifications", NO_PHASE,
+                "The hands' background work switch and battery "
+                    + "floor are on the Hands and acting screen. "
+                    + "Notifications are controlled by Android: "
+                    + "the app asks for the notification "
+                    + "permission during setup, and the system "
+                    + "app settings hold the switch. Downloads "
+                    + "and voice sessions run as foreground "
+                    + "services with their own notifications.")));
         device.rows.add(new RowData(R.drawable.ic_folder,
             "Storage",
             "Shared tools, file usage and safe cleanup",
@@ -612,7 +632,7 @@ public class SettingsActivity extends Activity {
                 OnboardingActivity.class))));
         help.rows.add(new RowData(R.drawable.ic_download,
             "Updates",
-            "Check GitHub Releases for a newer build",
+            updatesSubtitle(),
             this::checkForUpdates));
         help.rows.add(new RowData(R.drawable.ic_star,
             "About",
@@ -761,6 +781,36 @@ public class SettingsActivity extends Activity {
         }
         Toast.makeText(this, "Auto pulse: " + (on ? "ON" : "OFF"),
             Toast.LENGTH_SHORT).show();
+    }
+
+    // The Updates row subtitle follows the configured update
+    // feed (the feed_url setting): since 0.36.8 the check goes
+    // to that door, not always to GitHub Releases. A host that
+    // contains "github" keeps the GitHub wording; any other
+    // host is named; an empty or unparseable URL falls back to
+    // a plain line that names no door.
+    private String updatesSubtitle() {
+        String feed = null;
+        try {
+            feed = Core.nativeFeedUrl();
+        } catch (Throwable t) {
+            Core.nativeDiag("settings: feed url read failed: "
+                + t.getClass().getSimpleName());
+        }
+        if (feed != null && !feed.trim().isEmpty()) {
+            try {
+                String host = new URI(feed.trim()).getHost();
+                if (host != null && !host.isEmpty()) {
+                    if (host.toLowerCase(Locale.US)
+                            .contains("github")) {
+                        return "Check GitHub Releases for a "
+                            + "newer build";
+                    }
+                    return "Check " + host + " for a newer build";
+                }
+            } catch (Exception ignored) {}
+        }
+        return "Check for a newer build";
     }
 
     // The update check, mirroring MainActivity: info first, and

@@ -71,6 +71,9 @@ public final class ChatStore {
         public String modelId;
         public String systemPrompt;
         public String palSnapshot = "";
+        public String pins = "";
+        public String summaryOverride = "";
+        public long contextAfterMs = 0;
         public final List<Msg> messages = new ArrayList<>();
     }
 
@@ -197,6 +200,9 @@ public final class ChatStore {
             ThreadData t = parseSummary(o);
             t.systemPrompt = o.optString("systemPrompt", "");
             t.palSnapshot = o.optString("palSnapshot", "");
+            t.pins = o.optString("pins", "");
+            t.summaryOverride = o.optString("summaryOverride", "");
+            t.contextAfterMs = o.optLong("contextAfterMs", 0);
             JSONArray msgs = o.optJSONArray("messages");
             if (msgs != null) {
                 for (int i = 0; i < msgs.length(); i++) {
@@ -234,6 +240,10 @@ public final class ChatStore {
             o.put("modelId", t.modelId == null ? "" : t.modelId);
             o.put("systemPrompt", t.systemPrompt == null ? "" : t.systemPrompt);
             o.put("palSnapshot", t.palSnapshot == null ? "" : t.palSnapshot);
+            o.put("pins", t.pins == null ? "" : t.pins);
+            o.put("summaryOverride",
+                t.summaryOverride == null ? "" : t.summaryOverride);
+            o.put("contextAfterMs", t.contextAfterMs);
             JSONArray msgs = new JSONArray();
             for (Msg m : t.messages) {
                 JSONObject mo = new JSONObject();

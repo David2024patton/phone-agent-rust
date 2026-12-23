@@ -49,6 +49,11 @@ import org.json.JSONObject;
  */
 public class MainActivity extends Activity {
     public static final String EXTRA_THREAD_ID = "thread_id";
+    /** Intent extra: the message index inside the opened thread
+     *  to scroll to and highlight once its bubbles exist (the
+     *  drawer message search hit anchor). Absent or negative
+     *  means no scroll. */
+    public static final String EXTRA_MESSAGE_INDEX = "message_index";
     /** Intent extra: open on a Code thread; sends run the agent. */
     public static final String EXTRA_CODE_THREAD = "code_thread";
     /**
@@ -939,6 +944,15 @@ public class MainActivity extends Activity {
                 busy = live.isActive();
             }
             renderThread(thread);
+            // A drawer message hit names the message to land
+            // on: after the render the bubbles exist, so post
+            // the scroll the way the other scroll calls post.
+            int messageIndex = getIntent() != null
+                ? getIntent().getIntExtra(EXTRA_MESSAGE_INDEX, -1) : -1;
+            if (messageIndex >= 0) {
+                final int targetIndex = messageIndex;
+                chatLog.view().post(() -> chatLog.scrollToMessage(targetIndex));
+            }
             if (agentRunner != null && agentRunner.isActive()) {
                 refreshRunControls(0);
             }

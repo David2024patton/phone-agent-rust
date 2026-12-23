@@ -40,6 +40,15 @@ public class ChatRunner {
     /** Separator between a turn notice and the reply it heads. */
     public static final String NOTICE_SEPARATOR = "\n\n";
 
+    /** The folded summary message shape, mirrored from the
+     *  core's compaction (core/07-agent-loop/src/compact.rs,
+     *  summary_message) and shared with AgentRunner: a
+     *  system entry whose text is this prefix plus the
+     *  summary text. A thread's saved summary override rides
+     *  in exactly this shape. */
+    static final String SUMMARY_PREFIX =
+        "[Summary of earlier conversation]\n";
+
     /**
      * The output rules seam (Phase 17): one completed
      * assistant text goes through the core filter, which
@@ -211,6 +220,13 @@ public class ChatRunner {
      * Phase 4) leads with it as a {"system", prompt} pair:
      * remote providers send it as the system message, and the
      * local provider lifts it into the session's system slot.
+     * The thread's context controls (Context sheet, Context
+     * tab) also shape the history here: the pinned
+     * instructions ride the lead after the snapshot block,
+     * the saved summary rides as a system entry in the
+     * core's compaction shape, and a context cutoff drops
+     * the stored messages older than it. The stored thread
+     * itself is never changed by any of this.
      */
     private List<String[]> buildHistory() {
         List<String[]> history = new ArrayList<String[]>();
@@ -239,10 +255,33 @@ public class ChatRunner {
                 && !thread.systemPrompt.isEmpty()) {
             lead = thread.systemPrompt;
         }
+        // The thread's pinned instructions ride the lead,
+        // after the snapshot block: the same heading and
+        // text the agent path sends as its pins part. A
+        // thread with no other lead gets one from the pins
+        // alone, so the pins still reach the model.
+        if (thread.pins != null && !thread.pins.trim().isEmpty()) {
+            String pinsPart =
+                "Pinned user instructions:\n" + thread.pins;
+            lead = lead == null ? pinsPart : lead + "\n\n" + pinsPart;
+        }
         if (lead != null) {
             history.add(new String[]{"system", lead});
         }
+        // The thread's saved summary rides where the core's
+        // compaction puts a folded summary: after the system
+        // entries, ahead of the conversation, in the core's
+        // own summary shape.
+        if (thread.summaryOverride != null
+                && !thread.summaryOverride.trim().isEmpty()) {
+            history.add(new String[]{"system",
+                SUMMARY_PREFIX + thread.summaryOverride});
+        }
         for (ChatStore.Msg m : thread.messages) {
+            if (thread.contextAfterMs > 0
+                    && m.tsMs < thread.contextAfterMs) {
+                continue;
+            }
             String t = m.text == null ? "" : m.text;
             if (ROLE_ASSISTANT.equals(m.role)
                     && t.endsWith(FAILED_SUFFIX)) {

@@ -509,17 +509,50 @@ impl AgentSession {
             }
         }
 
+        // The pinned instructions ride as their own
+        // standing part, last in the lead. The part text
+        // is the heading line plus the pins the begin call
+        // carried, and the charge is the estimate of that
+        // text, derived from the content like the recall
+        // and playbook charges. Pins shed as a whole part,
+        // never cut: the assembly above has already shed
+        // memory recall first and the playbook next, in
+        // its named order, so the pins are judged here
+        // against the conversation budget the assembly
+        // left. When they do not fit whole, they do not
+        // ride at all, and the skills index still rides:
+        // the pins shed before it, and identity and
+        // environment never shed.
+        let mut pins = if input.pins.trim().is_empty() {
+            String::new()
+        } else {
+            format!("Pinned user instructions:\n{}", input.pins)
+        };
+        if !pins.is_empty() {
+            let offered = estimate_tokens(&pins);
+            if offered > report.conversation_budget {
+                session.log(&format!(
+                    "standing context: the pinned instructions were dropped whole because their {offered} tokens do not fit the conversation budget of {} tokens the assembly left, so none of them ride",
+                    report.conversation_budget
+                ));
+                pins = String::new();
+            }
+        }
+
         // The standing context rides the wire: the
         // identity, the environment facts, the skills
         // index, the memory recall, and the playbook were
-        // charged by the assembly above, so they are
-        // inserted here as the lead system message, ahead
-        // of the conversation, and every call_model
-        // payload carries them from the stored messages.
+        // charged by the assembly above, and the pinned
+        // instructions were charged against the budget it
+        // left, so they are inserted here as the lead
+        // system message, ahead of the conversation, and
+        // every call_model payload carries them from the
+        // stored messages.
         // Empty parts are skipped (the memory recall and
         // the playbook as they stand after the shed
-        // application above); when all five are empty
-        // nothing is inserted. A resumed run whose
+        // application above, the pins as they stand after
+        // the whole-part shed above); when all six are
+        // empty nothing is inserted. A resumed run whose
         // checkpoint messages already lead with this exact
         // text does not gain a second copy.
         {
@@ -538,6 +571,9 @@ impl AgentSession {
             }
             if !playbook.is_empty() {
                 parts.push(("playbook", playbook.as_str()));
+            }
+            if !pins.is_empty() {
+                parts.push(("pins", pins.as_str()));
             }
             if !parts.is_empty() {
                 let joined = parts

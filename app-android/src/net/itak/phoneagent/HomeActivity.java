@@ -59,6 +59,10 @@ public class HomeActivity extends Activity {
     private LinearLayout toolsHolder;
     private TextView primaryLabel;
     private String query = "";
+    private boolean searchFuzzy = false;
+    private final android.os.Handler searchDebounce =
+        new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingSearchRebuild;
     private int mode = UiSettings.MODE_CHAT;
     private int listTab = 0;
     private boolean toolsExpanded = false;
@@ -486,7 +490,17 @@ public class HomeActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable s) {
                 query = s == null ? "" : s.toString();
-                rebuildBody();
+                // A blank query resets search to word mode, the
+                // default each time search starts.
+                if (query.trim().isEmpty()) searchFuzzy = false;
+                // Debounce: a burst of keystrokes rebuilds once,
+                // after the typing settles.
+                if (pendingSearchRebuild != null) {
+                    searchDebounce.removeCallbacks(pendingSearchRebuild);
+                }
+                pendingSearchRebuild = () -> rebuildBody();
+                searchDebounce.postDelayed(pendingSearchRebuild,
+                    ChatSearch.SEARCH_DEBOUNCE_MS);
             }
         });
         bar.addView(searchBox);
@@ -504,12 +518,75 @@ public class HomeActivity extends Activity {
         rebuildBody();
     }
 
+    private boolean queryActive() {
+        return query != null && !query.trim().isEmpty();
+    }
+
+    // The search mode toggle chip: word mode by default, the
+    // label naming the active mode. Shown only while the query
+    // is non-blank; tapping flips the mode and rebuilds.
+    private LinearLayout searchModeToggleRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout chip = new LinearLayout(this);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(UiTheme.pill(this, UiTheme.COLOR_SURFACE));
+        int h = UiTheme.dp(this, 12);
+        int v = UiTheme.dp(this, 8);
+        chip.setPadding(h, v, h, v);
+        TextView label = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        label.setText(searchFuzzy ? "Contains text" : "Match words");
+        chip.addView(label);
+        chip.setOnClickListener(x -> {
+            searchFuzzy = !searchFuzzy;
+            rebuildBody();
+        });
+        row.addView(chip);
+        return row;
+    }
+
+    private HomeRows.MessageHitListener hitListener() {
+        return hit -> {
+            UiSettings.setLastOpenedThread(HomeActivity.this, hit.threadId);
+            Intent i = new Intent(HomeActivity.this, MainActivity.class);
+            i.putExtra(MainActivity.EXTRA_THREAD_ID, hit.threadId);
+            i.putExtra(MainActivity.EXTRA_MESSAGE_INDEX, hit.index);
+            startActivity(i);
+        };
+    }
+
+    // The list view plus the Messages hits section under it,
+    // in one vertical container for the list scroll.
+    private LinearLayout listWithHits(View list, boolean codeOnly,
+                                      boolean archivedView) {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.addView(list);
+        View hits = HomeRows.messageHits(this, query, searchFuzzy,
+            codeOnly, archivedView, hitListener());
+        if (hits != null) {
+            LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            hlp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+            hits.setLayoutParams(hlp);
+            container.addView(hits);
+        }
+        return container;
+    }
+
     private void addArchivedBody() {
         body.addView(HomeRows.sectionHeader(this, "Archived chats"),
             wrapLp(UiTheme.GAP));
-        body.addView(listScroll(
+        if (queryActive()) {
+            body.addView(searchModeToggleRow(), wrapLp(UiTheme.GAP));
+        }
+        boolean codeOnly = mode == UiSettings.MODE_CODE;
+        body.addView(listScroll(listWithHits(
             HomeRows.archivedList(this, query, chatListener(),
-                Boolean.valueOf(mode == UiSettings.MODE_CODE))));
+                Boolean.valueOf(codeOnly)), codeOnly, true)));
     }
 
     /** Run state labels for Code rows, from the thread's latest
@@ -580,8 +657,12 @@ public class HomeActivity extends Activity {
             if (showingArchived) {
                 addArchivedBody();
             } else {
-                body.addView(listScroll(HomeRows.chatList(this, query,
-                    chatListener(), Boolean.FALSE, null)));
+                if (queryActive()) {
+                    body.addView(searchModeToggleRow(), wrapLp(UiTheme.GAP));
+                }
+                body.addView(listScroll(listWithHits(
+                    HomeRows.chatList(this, query, chatListener(),
+                        Boolean.FALSE, null), false, false)));
             }
             return;
         }
@@ -612,14 +693,18 @@ public class HomeActivity extends Activity {
             addArchivedBody();
             return;
         }
+        if (queryActive()) {
+            body.addView(searchModeToggleRow(), wrapLp(UiTheme.GAP));
+        }
         if (listTab == 1) {
             TextView none = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
             none.setText("No projects yet.");
             body.addView(none, wrapLp(UiTheme.GAP));
             return;
         }
-        body.addView(listScroll(HomeRows.groupedChatList(this, query,
-            chatListener(), Boolean.TRUE, runStateProvider)));
+        body.addView(listScroll(listWithHits(
+            HomeRows.groupedChatList(this, query, chatListener(),
+                Boolean.TRUE, runStateProvider), true, false)));
     }
 
     // ---- Workspace surface host --------------------------------

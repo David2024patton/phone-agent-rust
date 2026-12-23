@@ -272,8 +272,19 @@ public class VoiceActivity extends Activity {
         }
     }
 
-    /** The two-option road row: Server door / On this phone. */
+    /**
+     * The road row: the server door is the only road offered.
+     * The on-device road is not built yet (Phase 13 part two),
+     * so it is not shown as a choice, and a muted note under
+     * the row says so. A stored settings file can still carry
+     * the on-device road; the dictation card then shows
+     * ON_DEVICE_LINE, the core gate keeps refusing that road,
+     * and this row's server pill is the way back to the
+     * working road.
+     */
     private View roadRow(VoiceConfig cfg) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         TextView server = pillButton("Server door"
@@ -281,17 +292,12 @@ public class VoiceActivity extends Activity {
         server.setOnClickListener(v -> setRoad(
             VoiceConfig.ROAD_SERVER));
         row.addView(server);
-        TextView device = pillButton("On this phone"
-            + (cfg.isOnDeviceRoad() ? " (chosen)" : ""));
-        device.setOnClickListener(v -> setRoad(
-            VoiceConfig.ROAD_ON_DEVICE));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
-        device.setLayoutParams(lp);
-        row.addView(device);
-        return row;
+        col.addView(row);
+        TextView note = mutedLine("On-device transcription is "
+            + "not built yet, so it is not offered as a choice. "
+            + "Dictation uses the server door.");
+        col.addView(note, gapLp());
+        return col;
     }
 
     private void setRoad(String road) {
