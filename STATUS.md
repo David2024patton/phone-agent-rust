@@ -1,5 +1,54 @@
 # STATUS
 
+2026-12-23 (0.36.16): the onboarding marks,
+shipped through pull request #3: branch
+release/0.36.16, built and proven in parallel,
+held at the numeric-order merge gate until
+0.36.13, 0.36.14, and 0.36.15 had merged, then
+rebased onto the merged 0.36.15 line (pinned
+pair base 52b0984, head 62a69fc; conflicts only
+in VERSION, CHANGELOG.md, and the ledger count
+line, resolved by rule), judge verdict PASS
+with receipts posted on the PR, squash merge
+45cadf7, branch deleted local and remote, feed
+published from the merged tree. NG38 and NG39
+close; the ledger open count goes 79 to 77,
+recomputed from the ledger itself (77 rows
+carry status OPEN). Two named marks in
+UiSettings: onboarding_done, written by an
+OnboardingActivity.finish() override on every
+first-run exit (pick-only mode never writes
+it), and model_seen, written the first time a
+model file matches the catalog inside
+hasAnyModel() and read first on later calls.
+The HomeActivity gate reads the marks first; a
+genuinely new user with no mark, no model, and
+no provider is still offered onboarding.
+Proof: the branch drive (captures 386 to 392,
+full record in DRIFT-0.36.16) covers the whole
+matrix, including the NG39 byte-count case and
+its control, and a combined-tree sanity
+re-proof (captures 414 to 417) re-ran the
+headline cases on the exact tree that merged,
+with the installed build verified as
+versionCode 60 by dumpsys before capturing:
+fresh launch offers Welcome, the skip walk
+lands home with onboarding_done true in the
+persisted store, force-stop and relaunch stay
+home on a byte-identical frame, and pm clear
+restores the Welcome offer. 1,240 workspace
+tests on the combined tree, fmt clean, clippy
+exit 0 with only the standing warnings,
+readelf sweep clean on six libraries, signer
+unchanged. The APK was built on ubuntu-server
+from the merged tree with a private cargo
+target dir (this VM OOM-kills the fat-LTO
+link), and the publish ran release.sh's
+upload and HTTPS read-back verification steps
+from this VM against that build, full APK
+hash match. APK 134,150,122 bytes against the
+146,800,640 cap, sha256 begins 17e60776.
+
 2026-12-23 (0.36.15): U1, restrictive Pal tool
 sets, shipped whole through pull request #6:
 branch release/0.36.15 off the 0.36.11 line,
