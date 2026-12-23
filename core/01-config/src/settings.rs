@@ -1465,9 +1465,7 @@ impl Default for Settings {
             max_redirects: 6,
             progress_notify_ms: 1000,
 
-            feed_url:
-                "https://raw.githubusercontent.com/David2024patton/phone-agent-releases/main/version.json"
-                    .to_owned(),
+            feed_url: "https://pulse.itak.live/feed/version.json".to_owned(),
             update_max_attempts: 30,
             update_retry_sleep_ms: 4000,
             update_connect_timeout_ms: 20_000,
@@ -1803,10 +1801,7 @@ mod tests {
     #[test]
     fn updater_defaults_match_java() {
         let s = Settings::default();
-        assert_eq!(
-            s.feed_url,
-            "https://raw.githubusercontent.com/David2024patton/phone-agent-releases/main/version.json"
-        );
+        assert_eq!(s.feed_url, "https://pulse.itak.live/feed/version.json");
         assert_eq!(s.update_max_attempts, 30);
         assert_eq!(s.update_retry_sleep_ms, 4000);
         assert_eq!(s.update_connect_timeout_ms, 20_000);

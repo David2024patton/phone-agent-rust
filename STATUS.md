@@ -1,5 +1,52 @@
 # STATUS
 
+2026-12-22 (0.36.8): the releases feed moves to
+David's own server, at his settled call. A static
+door on ubuntu-server serves the feed at
+https://pulse.itak.live/feed/ (an nginx container
+named alpha83-feed behind the existing Traefik,
+files at /home/server/alpha83-feed/files/, range
+requests and the APK content type verified). The
+app change is the feed_url default in 01-config
+plus its stored-default migration in store.rs,
+in the 0.29.0 identity shape: a settings file
+carrying the old GitHub address untouched loads
+with the new server address, and a hand-set
+address is respected (two new store tests, 57
+config tests in all). release.sh now publishes
+to the server door: scp the APK first and
+version.json last, chmod 644, then read both
+back over HTTPS and verify byte counts and the
+SHA-256 before calling it published. 0.36.8
+itself shipped from BOTH doors: the GitHub feed
+(releases commit bd253a9) so builds still
+looking there receive the switch, and the
+server door. From here on, releases publish to
+the server door and the GitHub feed stays
+frozen at 0.36.8 as the bridge. Gates: 1099
+workspace tests, clippy and fmt clean (the one
+pa-pals suggestion predates this build), readelf
+sweep clean, signer 175b1863, no-secret grep
+clean, APK 104,060,906 bytes, still under the
+104,857,600 feed limit, which stays until a
+later release raises it on purpose. Emulator
+proof, captures 270 to 279: a fresh 0.36.7
+install was offered 0.36.8 from GitHub on its
+first check and installed it; the feed
+container's access log then shows that same
+install polling /feed/version.json on the
+server door (log excerpt saved as capture 276's
+companion file); and a staged 0.36.9 test build
+published only to the server door was offered
+and installed, after which the door was
+restored to 0.36.8 and verified. Known
+leftovers, recorded in docs/DRIFT-0.36.8.md:
+the Settings Updates row subtitle still says
+"Check GitHub Releases", and the emulator's
+onboarding-after-update sighting from
+DRIFT-0.36.5 recurred. David's phone is the
+closing proof.
+
 2026-12-22 (0.36.7): the parity campaign's
 batch 1, the Pal cluster, closes ledger items
 NG1 to NG6 and KG1. Pals carry the original's

@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 0.36.8 (build 52) - 2026-12-22
+- The update feed moves home. Alpha83 now checks
+  for updates on David's own server
+  (pulse.itak.live) instead of GitHub Releases.
+- Installs that never changed the feed setting
+  are switched over on their own the first time
+  this build loads their settings. An address
+  you set yourself is left alone.
+- This build shipped from both doors: the GitHub
+  feed carries it so builds still looking there
+  find it, and the server door carries it as its
+  first release. From here on, releases publish
+  to the server door, and the GitHub feed stays
+  frozen at this build as the bridge.
+- One stale label rides along: the Settings
+  Updates row still says "Check GitHub Releases"
+  in its small print. The check itself goes to
+  the server; the words are fixed in a later
+  build.
+
 ## 0.36.7 (build 51) - 2026-12-22
 - Parity batch 1, the Pal cluster (the parity
   campaign's first release; docs/PARITY-LEDGER.md

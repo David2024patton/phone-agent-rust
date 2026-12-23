@@ -1,9 +1,9 @@
 //! Parsing the self-update feed for `Core.nativeFetchUpdateInfo`.
 //!
-//! The feed is the public `version.json` from the releases repo:
-//! `versionName`, `versionCode`, `apkUrl`, `bytes`, `notes`, and
-//! `sha256` (the APK's SHA-256 fingerprint, which the shell
-//! checks the downloaded file against before installing).
+//! The feed is the `version.json` served from David's own
+//! server door: `versionName`, `versionCode`, `apkUrl`, `bytes`,
+//! `notes`, and `sha256` (the APK's SHA-256 fingerprint, which
+//! the shell checks the downloaded file against before installing).
 //! The Java shell gets back a normalized object: `available` (the
 //! feed's version code is newer than the caller's), `versionName`,
 //! `versionCode`, `apkUrl`, `bytes`, `notes` (the release

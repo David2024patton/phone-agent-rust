@@ -1,13 +1,17 @@
 #!/bin/bash
 # Publish the current build to the update feed.
-# Builds the APK, copies it into the phone-agent-releases checkout,
-# refreshes version.json, commits and pushes. The app on David's
-# phone picks the update up on its next check.
+# Builds the APK, uploads it to the feed door on David's own
+# server, refreshes version.json there, and reads both files
+# back over HTTPS to prove what the phone will get. The app on
+# David's phone picks the update up on its next check.
 # Run: bash release.sh "notes for version.json"
 set -e
 
 APP="$HOME/workspace/phone-agent-rust/repo/app-android"
-REL="$HOME/workspace/phone-agent-rust/releases"
+FEED_DIR="/home/server/alpha83-feed/files"
+SSH_CONFIG="/home/hatch/.ssh/ts/config"
+VERSION_URL="https://pulse.itak.live/feed/version.json"
+APK_URL="https://pulse.itak.live/feed/phone-agent.apk"
 NOTES="${1:-}"
 # Real notes are part of the release: the update pop-up on
 # David's phone shows this text, and a placeholder shipped
@@ -39,15 +43,22 @@ BYTES=$(stat -c %s "$APP/phone-agent.apk")
 # Older app builds ignore the field.
 SHA256=$(sha256sum "$APP/phone-agent.apk" | awk '{print $1}')
 
-cp "$APP/phone-agent.apk" "$REL/phone-agent.apk"
-python3 - "$REL/version.json" "$VERSION_CODE" "$VERSION_NAME" "$BYTES" "$NOTES" "$SHA256" << 'PYEOF'
+# Temp files for this run: the version.json to upload, the
+# version.json read back from the door, and the APK read back
+# from the door. All three go away when the script exits.
+VERSION_JSON=$(mktemp)
+REMOTE_VERSION_JSON=$(mktemp)
+REMOTE_APK=$(mktemp)
+trap 'rm -f "$VERSION_JSON" "$REMOTE_VERSION_JSON" "$REMOTE_APK"' EXIT
+
+python3 - "$VERSION_JSON" "$VERSION_CODE" "$VERSION_NAME" "$BYTES" "$NOTES" "$SHA256" << 'PYEOF'
 import json, sys
 path, code, name, size, notes = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), sys.argv[5]
 sha256 = sys.argv[6]
 feed = {
     "versionCode": code,
     "versionName": name,
-    "apkUrl": "https://raw.githubusercontent.com/David2024patton/phone-agent-releases/main/phone-agent.apk",
+    "apkUrl": "https://pulse.itak.live/feed/phone-agent.apk",
     "bytes": size,
     "notes": notes,
     "sha256": sha256,
@@ -57,8 +68,49 @@ with open(path, "w") as f:
     f.write("\n")
 PYEOF
 
-cd "$REL"
-git add -A
-git -c user.name="Lulu" -c user.email="lulu@muse.ai" commit -q -m "Release $VERSION_NAME (versionCode $VERSION_CODE)"
-HOME=/home/hatch GIT_SSH_COMMAND="ssh -i /home/hatch/.ssh/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=/home/hatch/.ssh/known_hosts" git push origin main
-echo "Published $VERSION_NAME (versionCode $VERSION_CODE, $BYTES bytes)"
+# Upload the APK first and version.json last, so no client ever
+# reads a version.json pointing at a half written APK. The APK
+# upload takes about 2 to 3 minutes.
+scp -F "$SSH_CONFIG" "$APP/phone-agent.apk" "ts-server:$FEED_DIR/phone-agent.apk"
+scp -F "$SSH_CONFIG" "$VERSION_JSON" "ts-server:$FEED_DIR/version.json"
+# Uploaded files land with mode 660 and nginx then answers 403.
+# Loosen both files to 644 on the server. This step is not
+# optional.
+ssh -F "$SSH_CONFIG" ts-server "chmod 644 $FEED_DIR/phone-agent.apk $FEED_DIR/version.json"
+
+# Read the feed back over HTTPS and check it against the local
+# build. A mismatch here means the phone would get something
+# other than what was just built, so stop loudly.
+curl -fsSL "$VERSION_URL" -o "$REMOTE_VERSION_JSON"
+REMOTE_CODE=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["versionCode"])' "$REMOTE_VERSION_JSON")
+REMOTE_BYTES=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["bytes"])' "$REMOTE_VERSION_JSON")
+REMOTE_SHA256=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["sha256"])' "$REMOTE_VERSION_JSON")
+if [ "$REMOTE_CODE" != "$VERSION_CODE" ]; then
+    echo "release.sh: verification failed: feed versionCode is $REMOTE_CODE, local build is $VERSION_CODE." >&2
+    exit 1
+fi
+if [ "$REMOTE_BYTES" != "$BYTES" ]; then
+    echo "release.sh: verification failed: feed bytes is $REMOTE_BYTES, local build is $BYTES." >&2
+    exit 1
+fi
+if [ "$REMOTE_SHA256" != "$SHA256" ]; then
+    echo "release.sh: verification failed: feed sha256 is $REMOTE_SHA256, local build is $SHA256." >&2
+    exit 1
+fi
+
+# Download the whole APK over HTTPS, about 104 MB, and check it
+# too. A size or fingerprint check on the local file alone would
+# not prove the door is serving the right bytes.
+curl -fsSL "$APK_URL" -o "$REMOTE_APK"
+REMOTE_APK_BYTES=$(stat -c %s "$REMOTE_APK")
+REMOTE_APK_SHA256=$(sha256sum "$REMOTE_APK" | awk '{print $1}')
+if [ "$REMOTE_APK_BYTES" != "$BYTES" ]; then
+    echo "release.sh: verification failed: downloaded APK is $REMOTE_APK_BYTES bytes, local build is $BYTES bytes." >&2
+    exit 1
+fi
+if [ "$REMOTE_APK_SHA256" != "$SHA256" ]; then
+    echo "release.sh: verification failed: downloaded APK sha256 is $REMOTE_APK_SHA256, local build is $SHA256." >&2
+    exit 1
+fi
+
+echo "Published $VERSION_NAME (versionCode $VERSION_CODE, $BYTES bytes) to $APK_URL"
