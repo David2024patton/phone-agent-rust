@@ -445,8 +445,7 @@ pub fn parse_skill_lenient(
     let folder_name = folder_leaf(folder).to_owned();
     let mut front = String::new();
     let mut body = text.clone();
-    if text.starts_with("---") {
-        let rest = &text[3..];
+    if let Some(rest) = text.strip_prefix("---") {
         if let Some(close) = rest.find("\n---") {
             front = rest[..close].to_owned();
             // The original: the body is what follows the
