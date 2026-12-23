@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.36.18 (build 62) - 2026-12-23
+- No visible change. A new internal module lands:
+  the reasoning mapping evaluator, the engine a
+  later release's custom thinking editor will use
+  to turn a model's own reasoning level names into
+  request fields. It reads a short expression
+  against one chosen level and produces the fields
+  to merge into the request, under hard structural
+  limits on what an expression may do (length,
+  nesting, size), with every refusal in plain
+  words. Nothing in the app calls it yet; it is
+  proven by its own test corpus, including every
+  request shape the built-in reasoning rules
+  produce. Detail in docs/DRIFT-0.36.18.md.
 ## 0.36.17 (build 61) - 2026-12-23
 - Thinking is a ladder now, not a switch. The
   Thinking control on the current model's card in
