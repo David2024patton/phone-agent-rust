@@ -1,10 +1,14 @@
 ---
 name: app-files
-description: Find, open, and organize files and downloads on the phone
+description: Guides work inside the Files app: finding files in Recents, Downloads, Documents, Images, and device storage, searching by name, previewing files, and moving, renaming, or sharing one file at a time. Use when the user asks where a file is, or wants a file opened, moved, renamed, or shared.
 when: The owner asks where a file is, wants one opened, moved, renamed, or shared
 apps: com.google.android.documentsui
 tools: current_app, screen_summary, screen_capture, tap, long_press, scroll, type_text, launch_app, system_button
 keywords: files, download, documents, folder, storage
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.google.android.documentsui, then read `screen_summary`.
 The home screen lists places on the side: Recents, Downloads, Documents, Images, and the device storage.

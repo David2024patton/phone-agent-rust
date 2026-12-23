@@ -1,10 +1,14 @@
 ---
 name: app-chrome
-description: Browse the web, search, and read pages in Chrome
+description: Guides work inside the Chrome app: opening sites and searches from the address bar, reading pages a screen at a time, following links by their visible words, and switching between open tabs. Use when the user asks to look something up, open a site, or read a page.
 when: The owner asks to look something up, open a site, or read a page
 apps: com.android.chrome
 tools: current_app, screen_summary, screen_capture, tap, scroll, type_text, launch_app, system_button
 keywords: chrome, browser, website, search, webpage
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.android.chrome, then read `screen_summary` to see the current tab.
 Tap the address bar and use `type_text` for the address or the search words, then tap Go.

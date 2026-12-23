@@ -1,10 +1,14 @@
 ---
 name: app-whatsapp
-description: Read and draft chats in WhatsApp
+description: Guides work inside the WhatsApp app: reading the chat list, opening chats and group chats, scrolling back through conversations, noting who said what in a group, and drafting replies without sending. Use when the user asks about WhatsApp chats, wants one read, or wants a reply drafted.
 when: The owner asks about WhatsApp chats, wants one read, or wants a reply drafted
 apps: com.whatsapp
 tools: current_app, screen_summary, screen_capture, tap, scroll, type_text, launch_app, system_button
 keywords: whatsapp, chat, reply, group, contact
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.whatsapp, then read `screen_summary` for the chat list.
 Each row shows the person or group name, the last message, and the time it arrived.

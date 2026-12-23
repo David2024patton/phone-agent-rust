@@ -1,10 +1,14 @@
 ---
 name: app-photos
-description: Find, view, and share photos and videos from the library
+description: Guides work inside the Google Photos app: browsing the photo grid, searching by place, date, or thing, viewing photos full screen, reading the date and place on a photo, and selecting photos to share or put in an album. Use when the user asks for a photo, wants to see one, or wants one shared or put in an album.
 when: The owner asks for a photo, wants to see one, or wants one shared or put in an album
 apps: com.google.android.apps.photos
 tools: current_app, screen_summary, screen_capture, tap, long_press, scroll, swipe, type_text, launch_app, system_button
 keywords: photos, pictures, album, camera, gallery
+metadata:
+  requires:
+    bins: []
+    env: []
 ---
 Open with `launch_app` on com.google.android.apps.photos, then read `screen_summary`.
 The main screen is a grid of photos, newest first; `scroll` moves back through time.

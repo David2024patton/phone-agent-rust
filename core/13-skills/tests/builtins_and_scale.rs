@@ -1,11 +1,15 @@
 //! Cross-module checks: the shipped playbooks are clean, and
 //! matching still works when the catalog holds fifty skills.
 
+use std::collections::BTreeMap;
+
 use pa_skills::{builtin_skills, match_triggers, Skill, Source};
 
 #[test]
-fn all_ten_builtins_parse_and_match_their_folders() {
-    let catalog = builtin_skills(2000);
+fn all_eleven_builtins_parse_and_match_their_folders() {
+    // The real body cap is the skill_body_max_bytes setting
+    // default, 32768.
+    let catalog = builtin_skills(32768);
     assert!(catalog.refusals.is_empty(), "{:?}", catalog.refusals);
     let mut names: Vec<&str> = catalog.skills.iter().map(|s| s.name.as_str()).collect();
     names.sort();
@@ -22,20 +26,41 @@ fn all_ten_builtins_parse_and_match_their_folders() {
             "app-settings",
             "app-whatsapp",
             "app-youtube",
+            "capability-router",
         ]
     );
     for skill in &catalog.skills {
         assert_eq!(skill.folder, skill.name);
         assert_eq!(skill.source, Source::BuiltIn);
         assert!(
-            skill.body_bytes < 2000,
+            skill.body_bytes < 32768,
             "{} body {}",
             skill.name,
             skill.body_bytes
         );
-        assert!(!skill.apps.is_empty(), "{}", skill.name);
         assert!(!skill.body.is_empty(), "{}", skill.name);
+        // The app playbooks name their app; the capability
+        // router is not an app playbook and names none.
+        if skill.name.starts_with("app-") {
+            assert!(!skill.apps.is_empty(), "{}", skill.name);
+        }
     }
+    // The router playbook carries its reference file as a
+    // support file through the built-in support table.
+    let router = catalog
+        .skills
+        .iter()
+        .find(|s| s.name == "capability-router")
+        .unwrap();
+    assert_eq!(
+        router.linked_files,
+        vec!["references/decision-points.md".to_owned()]
+    );
+    assert!(router
+        .support
+        .get("references/decision-points.md")
+        .map(|text| text.contains("Decision points"))
+        .unwrap_or(false));
 }
 
 fn generated(i: usize) -> Skill {
@@ -55,11 +80,21 @@ fn generated(i: usize) -> Skill {
         apps,
         tools: Vec::new(),
         keywords,
+        category: "general".to_owned(),
+        fields: BTreeMap::new(),
+        model_invocable: true,
+        user_invocable: true,
+        enabled: true,
         source: Source::User,
         folder: name,
         body: String::new(),
         body_bytes: 0,
         hash: String::new(),
+        raw: String::new(),
+        support: BTreeMap::new(),
+        linked_files: Vec::new(),
+        directory: None,
+        skill_folder: None,
     }
 }
 
