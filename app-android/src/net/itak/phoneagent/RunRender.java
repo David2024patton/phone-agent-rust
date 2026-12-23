@@ -257,6 +257,42 @@ public final class RunRender {
     }
 
     /**
+     * The interrupted card for a record the startup sweep
+     * marked interrupted: a state line, the record's plain
+     * interruptedNote, and the last step the run reached.
+     * Every text value comes from the record; a missing note
+     * falls back to the generic stopped line, and the step
+     * line shows only when a step was recorded.
+     */
+    public static View interruptedCard(Context ctx, JSONObject record) {
+        LinearLayout card = RunUi.card(ctx);
+        if (record == null) return card;
+        TextView state = UiTheme.text(ctx, UiTheme.TEXT_SHEET_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        state.setText("Interrupted");
+        card.addView(state);
+        String note = record.optString("interruptedNote", "");
+        if (note.isEmpty()) {
+            note = "The app stopped while this run was active.";
+        }
+        TextView noteView = UiTheme.text(ctx, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        noteView.setText(note);
+        noteView.setLayoutParams(RunUi.belowGap(ctx));
+        card.addView(noteView);
+        int lastStep = record.optInt("lastStep", 0);
+        if (lastStep <= 0) lastStep = record.optInt("currentStep", 0);
+        if (lastStep > 0) {
+            TextView stepView = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            stepView.setText("Last step: step " + lastStep);
+            stepView.setLayoutParams(RunUi.belowGap(ctx));
+            card.addView(stepView);
+        }
+        return card;
+    }
+
+    /**
      * The Thoughts row for a record whose thought flag is set:
      * the run's duration in seconds and an estimated token
      * count from the report text at chars per token, marked
