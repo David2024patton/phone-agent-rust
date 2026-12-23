@@ -306,8 +306,15 @@ against the stub door and proceeded.
 
 - versionName 0.36.9, versionCode 53.
 - APK 104,093,674 bytes, under the 104,857,600
-  feed limit; sha256
-  d399aa0629f3e82254268cddb1eb64efa1b1c2cce5c864a4305dc8bffbd39a7e.
+  feed limit; sha256 of the published build
+  b6332902343f5161d9b2cc5766f98dba6c70a40f6e618cf66ca8d408a4ae092e.
+  The proof build and the release build are two
+  invocations of the same tree at the same byte
+  count; their packaging bytes differ, so their
+  hashes differ. The published build itself was
+  installed on the emulator after release and
+  runs (capture 302: the Chat home with the
+  proof Pal still active).
 - Workspace tests 1,112 green (1,099 at 0.36.8;
   13 new: 9 search, 3 pins session, 1 pins wire
   parse). cargo fmt clean; clippy carries only

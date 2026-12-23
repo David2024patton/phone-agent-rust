@@ -46,8 +46,8 @@ new), fmt and clippy clean of new findings, the
 readelf sweep clean on all six libraries, signer
 unchanged (SHA-256 begins 175b1863), APK
 104,093,674 bytes under the 104,857,600 feed
-limit, sha256
-d399aa0629f3e82254268cddb1eb64efa1b1c2cce5c864a4305dc8bffbd39a7e.
+limit, sha256 (the published build)
+b6332902343f5161d9b2cc5766f98dba6c70a40f6e618cf66ca8d408a4ae092e.
 Two observations ride in DRIFT-0.36.9: the
 ContextSheet has always keyed itself to the
 newest thread rather than the open one (pre-batch
