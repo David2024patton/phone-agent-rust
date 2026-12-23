@@ -491,8 +491,13 @@ fn last_user_text(messages: &serde_json::Value) -> String {
 /// and a thread id and the store holds a checkpoint for
 /// it, the begin messages are replaced by the payload's
 /// messages and a "resume" object (steps_used,
-/// current_step, plan_text) from the payload rides
-/// along. Any other shape begins unchanged, with the
+/// current_step, plan_text, tool_events, plan_claimed,
+/// plan_proof, compaction_no_progress_count) from the
+/// payload rides along. The tool events, plan proof, and
+/// no-progress count are the run survival carry: absent
+/// keys in an older checkpoint ride as empty or zero, so
+/// the session falls back to today's fresh behavior for
+/// them. Any other shape begins unchanged, with the
 /// reason in plain diag words; a resume problem never
 /// blocks the run.
 fn prepare_resume(begin_value: &mut serde_json::Value) {
@@ -548,6 +553,13 @@ fn prepare_resume(begin_value: &mut serde_json::Value) {
         "steps_used": payload.get("steps_used").cloned().unwrap_or(serde_json::json!(0)),
         "current_step": current_step,
         "plan_text": payload.get("plan_text").cloned().unwrap_or(serde_json::json!("")),
+        "tool_events": payload.get("tool_events").cloned().unwrap_or(serde_json::json!([])),
+        "plan_claimed": payload.get("plan_claimed").cloned().unwrap_or(serde_json::json!([])),
+        "plan_proof": payload.get("plan_proof").cloned().unwrap_or(serde_json::json!([])),
+        "compaction_no_progress_count": payload
+            .get("compaction_no_progress_count")
+            .cloned()
+            .unwrap_or(serde_json::json!(0)),
     });
     if let Some(obj) = begin_value.as_object_mut() {
         obj.insert("messages".to_owned(), messages);
@@ -1117,6 +1129,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "compaction_trigger_fraction": settings.compaction_trigger_fraction,
         "compaction_summary_max_tokens": settings.compaction_summary_max_tokens,
         "compaction_keep_recent_messages": settings.compaction_keep_recent_messages,
+        "compaction_no_progress_limit": settings.compaction_no_progress_limit,
         "tools_chat_enabled": settings.tools_chat_enabled,
         "chat_family_token_estimate": settings.chat_family_token_estimate,
         "memory_family_token_estimate": settings.memory_family_token_estimate,

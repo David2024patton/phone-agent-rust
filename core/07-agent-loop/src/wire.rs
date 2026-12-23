@@ -18,6 +18,27 @@ pub struct ResumeInput {
     pub current_step: u64,
     /// The earlier run's plan text, or "".
     pub plan_text: String,
+    /// The earlier run's tool-event ledger, from the
+    /// checkpoint's "tool_events" array: the full event
+    /// objects, so the resumed session's caps count from
+    /// the same ledger and effecting steps keep their
+    /// completion marks. Absent means an empty ledger.
+    pub tool_events: Vec<Value>,
+    /// One bool per plan step from the checkpoint's
+    /// "plan_claimed": true when the step's proof was not
+    /// open. The fallback proof source when "plan_proof"
+    /// is absent: a true step comes back claimed only.
+    pub plan_claimed: Vec<bool>,
+    /// One proof word per plan step from the checkpoint's
+    /// "plan_proof" ("open", "claimed", "proven"). Absent
+    /// or empty means fall back to `plan_claimed`.
+    pub plan_proof: Vec<String>,
+    /// The earlier run's count of compactions that landed
+    /// with no progress between them, from the
+    /// checkpoint's "compaction_no_progress_count", so
+    /// the livelock guard continues the count across a
+    /// resume instead of restarting it.
+    pub compaction_no_progress_count: u64,
 }
 
 /// The parsed begin call.
@@ -135,6 +156,18 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
             steps_used: u64_field(r, "steps_used"),
             current_step: u64_field(r, "current_step"),
             plan_text: str_field(r, "plan_text"),
+            tool_events: r
+                .get("tool_events")
+                .and_then(|t| t.as_array())
+                .cloned()
+                .unwrap_or_default(),
+            plan_claimed: r
+                .get("plan_claimed")
+                .and_then(|t| t.as_array())
+                .map(|arr| arr.iter().map(|x| x.as_bool().unwrap_or(false)).collect())
+                .unwrap_or_default(),
+            plan_proof: str_array_field(r, "plan_proof"),
+            compaction_no_progress_count: u64_field(r, "compaction_no_progress_count"),
         });
     let mode = str_field(&v, "mode");
     Some(BeginInput {

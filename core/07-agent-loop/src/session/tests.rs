@@ -3005,3 +3005,419 @@ fn dictation_one_question_drive_runs_no_tool_before_the_answer() {
     assert_eq!(d["action"], "finished");
     assert_eq!(d["text"], "the PDF is compiled and favorited");
 }
+
+// -- Run survival: the compaction livelock guard and the
+// checkpoint carry -------------------------------------
+
+/// Settings for the guard tests: the circle rule is off
+/// (the scripted re-read loop is the guard's subject, not
+/// the circle rule's), the step ceiling is high, and the
+/// no-progress limit is the shipped default of 3.
+fn guard_settings() -> Settings {
+    let mut st = settings();
+    st.agent_max_steps = 50;
+    st.agent_circle_threshold = 0;
+    st.compaction_no_progress_limit = 3;
+    st
+}
+
+/// The large fixed text one Read of the big file returns:
+/// 20,000 characters, about 5,000 tokens by the house
+/// estimator, well over the test window's compaction
+/// trigger. Every Read of the same arguments returns this
+/// exact text, which is the livelock shape: byte-identical
+/// re-reads.
+fn big_file_text() -> String {
+    "the big file contents, line after line. ".repeat(500)
+}
+
+/// A fake registry for the guard tests: a Read tool that
+/// answers with the big fixed text, a Write tool, and one
+/// world-acting action tool (set_alarm). No schemas are
+/// offered, so calls run through the policy as checked;
+/// the lookup counter proves what never ran.
+struct LivelockRegistry {
+    lookups: Arc<AtomicUsize>,
+}
+
+impl LivelockRegistry {
+    fn new() -> (LivelockRegistry, Arc<AtomicUsize>) {
+        let lookups = Arc::new(AtomicUsize::new(0));
+        (
+            LivelockRegistry {
+                lookups: lookups.clone(),
+            },
+            lookups,
+        )
+    }
+}
+
+impl ToolRegistry for LivelockRegistry {
+    fn lookup(&self, name: &str, _arguments: &Value) -> ToolOutcome {
+        self.lookups.fetch_add(1, Ordering::SeqCst);
+        match name {
+            "Read" => ToolOutcome::ok(big_file_text()),
+            "Write" => ToolOutcome::ok("Wrote 12 bytes to the file."),
+            _ => ToolOutcome::ok(format!("{name} ran")),
+        }
+    }
+
+    fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        let class = match name {
+            "set_alarm" => ToolClass::WorldActing,
+            "Read" | "Write" => ToolClass::ReadOnly,
+            _ => return None,
+        };
+        Some(ToolInfo {
+            family: "livelock".to_owned(),
+            class,
+        })
+    }
+}
+
+/// Begin a guard session on a thread at an approval rung
+/// with the livelock registry installed.
+fn begin_guard(
+    settings: &Settings,
+    thread: &str,
+    rung: u32,
+) -> (AgentSession, Arc<AtomicUsize>, Value) {
+    let mut v: Value =
+        serde_json::from_str(&begin_thread_json(thread, serde_json::json!({}))).unwrap();
+    v["approval_rung"] = serde_json::json!(rung);
+    let (mut s, first) = AgentSession::begin(&v.to_string(), settings);
+    let (registry, lookups) = LivelockRegistry::new();
+    s.set_registry(Box::new(registry));
+    (s, lookups, parse(&first))
+}
+
+/// Land the compaction in flight with a complete summary
+/// and hand back the action that follows it.
+fn land_compaction(s: &mut AgentSession) -> Value {
+    parse(
+        &s.report_compaction(
+            &serde_json::json!({
+                "ok": true,
+                "summary_text": "folded notes",
+                "finish_reason": "stop",
+            })
+            .to_string(),
+        ),
+    )
+}
+
+fn read_big_outcome() -> String {
+    tool_outcome(vec![call("c1", "Read", "{\"path\":\"big.txt\"}")])
+}
+
+#[test]
+fn reread_loop_fails_at_the_no_progress_limit() {
+    let st = guard_settings();
+    let (mut s, _lookups, first) = begin_guard(&st, "t1", 2);
+    assert_eq!(first["action"], "call_model");
+
+    // The first read is a new tool result, so the
+    // compaction it triggers lands with progress and the
+    // count stays at 0.
+    let mut script = Script::new(vec![read_big_outcome()]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "compact");
+    let d = land_compaction(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 0);
+
+    // The second and third reads return byte-identical
+    // content: re-reads, not progress. The count climbs by
+    // one per landed compaction and rides the checkpoint.
+    for expected in [1, 2] {
+        let mut script = Script::new(vec![read_big_outcome()]);
+        let d = script.report(&mut s);
+        assert_eq!(d["action"], "compact");
+        let d = land_compaction(&mut s);
+        assert_eq!(d["action"], "call_model");
+        assert_eq!(d["checkpoint"]["compaction_no_progress_count"], expected);
+    }
+
+    // The fourth read folds again: that landing is the
+    // third no-progress compaction in a row, the count
+    // reaches the limit of 3, and the run stops as failed
+    // with the plain reason in the failed action.
+    let mut script = Script::new(vec![read_big_outcome()]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "compact");
+    let d = land_compaction(&mut s);
+    assert_eq!(d["action"], "failed");
+    assert_eq!(d["class"], "compaction_no_progress");
+    assert_eq!(d["state"], "failed");
+    let message = d["message"].as_str().unwrap();
+    assert!(
+        message.contains("3 compactions in a row landed with no progress between them"),
+        "{message}"
+    );
+    assert!(
+        message.contains("No new tool result and no new write landed between those compactions"),
+        "{message}"
+    );
+    assert_eq!(s.state(), RunState::Failed);
+}
+
+#[test]
+fn productive_run_compacts_freely_and_is_never_stopped_by_the_guard() {
+    let st = guard_settings();
+    let (mut s, _lookups, first) = begin_guard(&st, "t1", 2);
+    assert_eq!(first["action"], "call_model");
+
+    // Every step lands a new tool result or a write, so
+    // every compaction the run triggers lands with
+    // progress: the count stays at 0 and the run folds as
+    // often as it needs to. (The kept tail still holds the
+    // first big read, so every step crosses the trigger
+    // and folds; the guard is what is under test, and it
+    // never fires.)
+    let steps = [
+        call("c1", "Read", "{\"path\":\"a.txt\"}"),
+        call("c2", "Write", "{\"path\":\"b.txt\",\"content\":\"one\"}"),
+        call("c3", "Read", "{\"path\":\"c.txt\"}"),
+        call("c4", "Write", "{\"path\":\"d.txt\",\"content\":\"two\"}"),
+        call("c5", "Read", "{\"path\":\"e.txt\"}"),
+    ];
+    for step_call in steps {
+        let mut script = Script::new(vec![tool_outcome(vec![step_call])]);
+        let d = script.report(&mut s);
+        assert_eq!(d["action"], "compact");
+        let d = land_compaction(&mut s);
+        assert_eq!(d["action"], "call_model");
+        assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 0);
+    }
+
+    let mut script = Script::new(vec![text_outcome("all done")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "all done");
+}
+
+#[test]
+fn resume_keeps_the_guard_count_the_seen_set_and_the_ledger() {
+    // The limit is 4 here so the resumed run has room to
+    // show each carry separately before the guard stops
+    // it: the count continuing, a stopped call not
+    // counting as progress, and a re-read after the resume
+    // still not counting as progress.
+    let mut st = guard_settings();
+    st.compaction_no_progress_limit = 4;
+
+    // Run 1: one world-acting call and one big read in the
+    // first step, then a re-read of the same file. The
+    // second compaction lands with no progress, so the
+    // count stands at 1 when the checkpoint is taken.
+    let (mut s, lookups1, first) = begin_guard(&st, "t1", 2);
+    assert_eq!(first["action"], "call_model");
+    let mut script = Script::new(vec![tool_outcome(vec![
+        call("c1", "set_alarm", "{\"time\":\"07:00\"}"),
+        call("c2", "Read", "{\"path\":\"big.txt\"}"),
+    ])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "compact");
+    assert_eq!(lookups1.load(Ordering::SeqCst), 2);
+    let d = land_compaction(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 0);
+    let mut script = Script::new(vec![read_big_outcome()]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "compact");
+    let d = land_compaction(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let cp = d["checkpoint"].clone();
+    assert_eq!(cp["compaction_no_progress_count"], 1);
+    assert_eq!(cp["tool_events"].as_array().unwrap().len(), 3);
+
+    // Run 2: a new session resumed from that checkpoint,
+    // with the resume object built the way app-core's
+    // prepare_resume builds it.
+    let resume = serde_json::json!({
+        "steps_used": cp["steps_used"],
+        "current_step": cp["current_step"],
+        "plan_text": cp["plan_text"],
+        "plan_claimed": cp["plan_claimed"],
+        "plan_proof": cp["plan_proof"],
+        "tool_events": cp["tool_events"],
+        "compaction_no_progress_count": cp["compaction_no_progress_count"],
+    });
+    let mut v: Value = serde_json::from_str(&begin_thread_json(
+        "t1",
+        serde_json::json!({ "resume": resume }),
+    ))
+    .unwrap();
+    v["messages"] = cp["messages"].clone();
+    v["approval_rung"] = serde_json::json!(2);
+    let (mut s2, first2) = AgentSession::begin(&v.to_string(), &st);
+    let (registry, lookups2) = LivelockRegistry::new();
+    s2.set_registry(Box::new(registry));
+    let first2 = parse(&first2);
+    // The checkpoint conversation is still over the
+    // trigger, so the resumed run folds before its first
+    // step. Its checkpoint already shows the carries: the
+    // count continued at 1 and the full ledger rode in,
+    // and none of the seeded events are re-emitted as new.
+    assert_eq!(first2["action"], "compact");
+    assert_eq!(first2["checkpoint"]["compaction_no_progress_count"], 1);
+    assert_eq!(
+        first2["checkpoint"]["tool_events"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(first2["tool_events"].as_array().unwrap().len(), 0);
+    // That fold lands with nothing new in its span, so
+    // the count continues to 2 instead of restarting.
+    let d = land_compaction(&mut s2);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 2);
+
+    // The world-acting call the earlier run already
+    // executed hits the once-per-request cap from the
+    // seeded ledger instead of executing again: the new
+    // registry is never called for it.
+    let mut script = Script::new(vec![tool_outcome(vec![call(
+        "c4",
+        "set_alarm",
+        "{\"time\":\"07:00\"}",
+    )])]);
+    let d = script.report(&mut s2);
+    assert_eq!(lookups2.load(Ordering::SeqCst), 0);
+    let events = d["tool_events"].as_array().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["proof"], "refused");
+    assert!(
+        events[0]["result"]
+            .as_str()
+            .unwrap()
+            .contains("once-per-request"),
+        "{}",
+        events[0]["result"]
+    );
+    // The step still crosses the trigger, so it folds;
+    // a stopped call is not progress, so the count
+    // continues to 3.
+    assert_eq!(d["action"], "compact");
+    let d = land_compaction(&mut s2);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 3);
+
+    // A re-read of the same file after the resume is
+    // still a re-read: the seen set survived, so this
+    // landing is the fourth no-progress compaction in a
+    // row and the guard stops the resumed run as failed.
+    let mut script = Script::new(vec![read_big_outcome()]);
+    let d = script.report(&mut s2);
+    assert_eq!(d["action"], "compact");
+    assert_eq!(lookups2.load(Ordering::SeqCst), 1);
+    let d = land_compaction(&mut s2);
+    assert_eq!(d["action"], "failed");
+    assert_eq!(d["class"], "compaction_no_progress");
+    assert_eq!(s2.state(), RunState::Failed);
+}
+
+#[test]
+fn plan_proof_survives_resume() {
+    let st = settings();
+    // Session 1: a run resumed with a three-step plan
+    // takes one tool step, which claims the first plan
+    // step. Its checkpoint carries the proof words
+    // beside the claimed bools.
+    let extra = serde_json::json!({
+        "resume": {
+            "steps_used": 1,
+            "current_step": 2,
+            "plan_text": "1. First step\n2. Second step\n3. Third step",
+        },
+    });
+    let (mut s, first) = AgentSession::begin(&begin_thread_json("t1", extra), &st);
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{\"i\":1}")])]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let mut cp = d["checkpoint"].clone();
+    assert_eq!(
+        cp["plan_proof"],
+        serde_json::json!(["claimed", "open", "open"])
+    );
+    assert_eq!(cp["plan_claimed"], serde_json::json!([true, false, false]));
+
+    // Session 2 resumes from that checkpoint as it
+    // stands: claimed reads back claimed.
+    let resume_from = |cp: &Value| -> Value {
+        serde_json::json!({
+            "steps_used": cp["steps_used"],
+            "current_step": cp["current_step"],
+            "plan_text": cp["plan_text"],
+            "plan_claimed": cp["plan_claimed"],
+            "plan_proof": cp["plan_proof"],
+            "tool_events": cp["tool_events"],
+            "compaction_no_progress_count": cp["compaction_no_progress_count"],
+        })
+    };
+    let begin_resumed = |cp: &Value| -> Value {
+        let mut v: Value = serde_json::from_str(&begin_thread_json(
+            "t1",
+            serde_json::json!({ "resume": resume_from(cp) }),
+        ))
+        .unwrap();
+        v["messages"] = cp["messages"].clone();
+        let (_s, out) = AgentSession::begin(&v.to_string(), &st);
+        parse(&out)
+    };
+    let first2 = begin_resumed(&cp);
+    assert_eq!(
+        first2["checkpoint"]["plan_proof"],
+        serde_json::json!(["claimed", "open", "open"])
+    );
+    assert_eq!(
+        first2["checkpoint"]["plan_claimed"],
+        serde_json::json!([true, false, false])
+    );
+
+    // A checkpoint whose first step stands proven (the
+    // word a named check writes) reads back proven after
+    // resume, not degraded to claimed.
+    cp["plan_proof"] = serde_json::json!(["proven", "claimed", "open"]);
+    cp["plan_claimed"] = serde_json::json!([true, true, false]);
+    let first3 = begin_resumed(&cp);
+    assert_eq!(
+        first3["checkpoint"]["plan_proof"],
+        serde_json::json!(["proven", "claimed", "open"])
+    );
+    assert_eq!(
+        first3["checkpoint"]["plan_claimed"],
+        serde_json::json!([true, true, false])
+    );
+
+    // The fallback: a checkpoint with claimed bools and
+    // no proof words at all restores claimed only, never
+    // proven.
+    let mut v: Value = serde_json::from_str(&begin_thread_json(
+        "t1",
+        serde_json::json!({
+            "resume": {
+                "steps_used": 1,
+                "current_step": 2,
+                "plan_text": "1. First step\n2. Second step",
+                "plan_claimed": [true, false],
+            },
+        }),
+    ))
+    .unwrap();
+    v["messages"] = cp["messages"].clone();
+    let (_s4, out4) = AgentSession::begin(&v.to_string(), &st);
+    let first4 = parse(&out4);
+    assert_eq!(
+        first4["checkpoint"]["plan_proof"],
+        serde_json::json!(["claimed", "open"])
+    );
+    assert_eq!(
+        first4["checkpoint"]["plan_claimed"],
+        serde_json::json!([true, false])
+    );
+}
