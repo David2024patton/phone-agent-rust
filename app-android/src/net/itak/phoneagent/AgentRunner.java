@@ -11,8 +11,10 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The run layer for agent turns (Phase 5): one live runner per
@@ -526,10 +528,12 @@ public class AgentRunner {
                     o.put("foreground_package", fp);
                 }
             }
+            boolean resumeBegin = false;
             if (thread != null && thread.id != null
                     && thread.id.equals(resumeThreadId)) {
                 o.put("resume_checkpoint", true);
                 resumeThreadId = null;
+                resumeBegin = true;
             }
             if (thread != null && thread.pins != null
                     && !thread.pins.trim().isEmpty()) {
@@ -620,6 +624,13 @@ public class AgentRunner {
             workspaceFam.active = workspaceWanted(lower);
             workspaceActive = workspaceFam.active || palWantsWorkspace();
             workspaceFam.reset();
+            if (resumeBegin) {
+                // A resume begin also reinstates the families
+                // the interrupted run already used, on top of
+                // the keyword selection above, before the
+                // begin JSON below is assembled from the flags.
+                reinstateResumeFamilies();
+            }
             JSONArray families = new JSONArray();
             if (githubActive) {
                 o.put("github_tools", true);
@@ -795,6 +806,139 @@ public class AgentRunner {
             Core.nativeDiag("agent run: begin JSON build failed: " + e);
             return "{}";
         }
+    }
+
+    /** Reinstate, on a resume begin only, the tool families
+     *  the interrupted run this thread continues already used
+     *  (run survival, the Java half of the core's
+     *  family-from-ledger rule): family selection for a fresh
+     *  run is keyword driven from the triggering message, so
+     *  a resume message like "continue" selects nothing, and
+     *  without this step the driver would offer the model
+     *  none of the families the earlier run had, even though
+     *  the core reinstates them on its side from the same
+     *  ledger. The ledger here is the interrupted record's
+     *  stored tool events, read through the same RunStore
+     *  lookup that stamps the resume link (stampResumedFrom).
+     *  The family that owns a tool name is resolved from the
+     *  family's own tool definitions, the same JSON the
+     *  driver fetches to offer that family on model steps
+     *  (activeToolsJson and the per-family fetch methods),
+     *  never a second hand-written name list. Setting a
+     *  family's active flags here, before buildBeginJson
+     *  assembles the begin from them, makes the begin take
+     *  the family's normal selected path: its tools flag,
+     *  its tool_families charge entry, and, for the GitHub
+     *  and forge families, the stored KeyVault token under
+     *  its token key, exactly as a fresh keyword selection
+     *  produces (the github block above and addFamily read
+     *  the vault when the flag is set, so a reinstated forge
+     *  family carries its credential with no separate
+     *  handling here). A family the message already selected
+     *  is left exactly as it was. No interrupted record, or
+     *  a record with no tool events, changes nothing. The
+     *  actions, memory, and skills families have no
+     *  driver-offered definitions JSON to resolve ownership
+     *  from, so they are not reinstated on this side; the
+     *  core's own reinstatement covers their begin flags. */
+    private void reinstateResumeFamilies() {
+        try {
+            if (thread == null || thread.id == null) return;
+            JSONObject prev = RunStore.latestInterruptedForThread(
+                ctx, thread.id, recordId);
+            if (prev == null) return;
+            JSONArray events = prev.optJSONArray("toolEvents");
+            if (events == null || events.length() == 0) return;
+            Set<String> names = new HashSet<String>();
+            for (int i = 0; i < events.length(); i++) {
+                JSONObject ev = events.optJSONObject(i);
+                if (ev == null) continue;
+                String name = ev.optString("name",
+                    ev.optString("tool", ""));
+                if (name != null && !name.isEmpty()) {
+                    names.add(name);
+                }
+            }
+            if (names.isEmpty()) return;
+            if (!githubActive && definitionsNameAny(
+                    Core.nativeGithubToolsJson(), names)) {
+                githubActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the github tool family from the "
+                    + "interrupted run's tool ledger");
+            }
+            for (FamilyState st : forgeFamilies()) {
+                if (st.active) continue;
+                if (definitionsNameAny(fetchToolsJson(st.name),
+                        names)) {
+                    st.active = true;
+                    Core.nativeDiag("agent run: resume reinstated "
+                        + "the " + st.name + " tool family from "
+                        + "the interrupted run's tool ledger");
+                }
+            }
+            if (!chatActive && definitionsNameAny(
+                    Core.nativeChatToolsJson(), names)) {
+                chatFam.active = true;
+                chatActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + chatFam.name + " tool family from "
+                    + "the interrupted run's tool ledger");
+            }
+            if (!perceptionActive && definitionsNameAny(
+                    Core.nativePerceptionToolsJson(), names)) {
+                perceptionFam.active = true;
+                perceptionActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + perceptionFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!workspaceActive && definitionsNameAny(
+                    Core.nativeWorkspaceToolsJson(), names)) {
+                workspaceFam.active = true;
+                workspaceActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + workspaceFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: resume family "
+                + "reinstatement failed: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
+    /** True when a family's tool definitions JSON names any
+     *  of the given tools. The definitions are the OpenAI
+     *  style array the driver offers models: each entry
+     *  carries its tool name under function.name (a plain
+     *  top-level name is also accepted). An unusable JSON
+     *  string names nothing. */
+    private boolean definitionsNameAny(String toolsJson,
+                                       Set<String> names) {
+        if (toolsJson == null || toolsJson.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            JSONArray defs = new JSONArray(toolsJson);
+            for (int i = 0; i < defs.length(); i++) {
+                JSONObject def = defs.optJSONObject(i);
+                if (def == null) continue;
+                String name = "";
+                JSONObject fn = def.optJSONObject("function");
+                if (fn != null) name = fn.optString("name", "");
+                if (name.isEmpty()) {
+                    name = def.optString("name", "");
+                }
+                if (!name.isEmpty() && names.contains(name)) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: tools JSON did not "
+                + "parse for resume family matching");
+        }
+        return false;
     }
 
     /** Keyword set covering the chat tools' talents: a user
