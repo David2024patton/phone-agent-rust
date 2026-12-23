@@ -19,6 +19,13 @@ pub struct WorkspaceToolOutcome {
     pub is_error: bool,
     /// How the call ended: executed, refused, or error.
     pub proof: &'static str,
+    /// Plain diag lines raised while the call ran, for
+    /// the shell to write to the diag log. Empty for
+    /// almost every call; Bash adds one line when a
+    /// command is still running past the notice
+    /// threshold, so a long call stays visible without
+    /// being stopped.
+    pub notices: Vec<String>,
 }
 
 impl WorkspaceToolOutcome {
@@ -28,6 +35,7 @@ impl WorkspaceToolOutcome {
             text: text.into(),
             is_error: false,
             proof: "executed",
+            notices: Vec::new(),
         }
     }
 
@@ -38,6 +46,7 @@ impl WorkspaceToolOutcome {
             text: text.into(),
             is_error: true,
             proof: "refused",
+            notices: Vec::new(),
         }
     }
 
@@ -47,6 +56,7 @@ impl WorkspaceToolOutcome {
             text: text.into(),
             is_error: true,
             proof: "error",
+            notices: Vec::new(),
         }
     }
 }

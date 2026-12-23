@@ -8,8 +8,13 @@
 //! scan is a guard rail, not a sandbox; the command still
 //! runs as a normal shell process, so the tool is world
 //! acting and off by default. Output is read on helper
-//! threads while the main thread polls for the deadline,
-//! so a command that never ends is killed on time.
+//! threads while the main thread waits for the command
+//! to exit. No clock kills the command (David's ruling,
+//! 2026-12-22): it runs until it exits or the run's own
+//! stop machinery ends it. When it is still running past
+//! the notice threshold in the config, one plain notice
+//! line is recorded on the outcome for the shell's diag
+//! log, so a long command stays visible.
 
 use std::io::Read as _;
 use std::process::{Command, Stdio};
@@ -156,11 +161,10 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
     if let Some(refusal) = scan_command(config, command) {
         return WorkspaceToolOutcome::refused(refusal);
     }
-    let timeout_ms = arguments
-        .get("timeout")
-        .and_then(Value::as_u64)
-        .map(|asked| asked.min(config.bash_timeout_ms))
-        .unwrap_or(config.bash_timeout_ms);
+    // A per call "timeout" argument is not honored: it
+    // used to be clamped to the old bash timeout and
+    // kill the command, and that killing is gone. The
+    // argument is ignored when a caller still sends it.
     if let Err(e) = std::fs::create_dir_all(&config.root) {
         return WorkspaceToolOutcome::error(format!(
             "The workspace folder could not be created: {e}"
@@ -199,15 +203,20 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
             let _ = err_tx.send(buf);
         });
     }
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let started = Instant::now();
+    let mut notices: Vec<String> = Vec::new();
     let status = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
+            Ok(Some(status)) => break status,
             Ok(None) => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
+                if config.bash_notice_ms > 0
+                    && notices.is_empty()
+                    && started.elapsed() >= Duration::from_millis(config.bash_notice_ms)
+                {
+                    notices.push(format!(
+                        "bash: the command is still running after {} ms; it keeps running until it finishes or the run is stopped",
+                        config.bash_notice_ms
+                    ));
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -225,24 +234,13 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
         .recv_timeout(Duration::from_millis(500))
         .unwrap_or_default();
     let captured = combined_output(config, &stdout, &stderr);
-    match status {
-        None => {
-            let headline = format!("The command ran past {timeout_ms} ms and was stopped.");
-            let text = if captured.is_empty() {
-                headline
-            } else {
-                format!("{headline}\n{captured}")
-            };
-            WorkspaceToolOutcome::error(text)
-        }
-        Some(status) => {
-            let line = match status.code() {
-                Some(code) => format!("[exit code {code}]"),
-                None => "[killed by signal]".to_string(),
-            };
-            WorkspaceToolOutcome::ok(append_line(&captured, &line))
-        }
-    }
+    let line = match status.code() {
+        Some(code) => format!("[exit code {code}]"),
+        None => "[killed by signal]".to_string(),
+    };
+    let mut outcome = WorkspaceToolOutcome::ok(append_line(&captured, &line));
+    outcome.notices = notices;
+    outcome
 }
 
 #[cfg(test)]
@@ -288,18 +286,37 @@ mod tests {
     }
 
     #[test]
-    fn timeout_stops_a_long_command() {
+    fn long_command_runs_past_the_old_timeout_and_notices() {
+        // The test config notice threshold is 200 ms. A
+        // command that sleeps past it, and past a per
+        // call timeout argument that used to kill it,
+        // now runs to its own exit, and the still
+        // running notice fires exactly once.
         let ws = TempWorkspace::new();
         let config = test_config(&ws.root);
-        let out = run(&config, &json!({"command": "sleep 2", "timeout": 200}));
-        assert!(out.is_error);
-        assert_eq!(out.proof, "error");
-        assert!(
-            out.text
-                .contains("The command ran past 200 ms and was stopped."),
-            "{}",
-            out.text
+        let out = run(
+            &config,
+            &json!({"command": "sleep 1 && echo done", "timeout": 50}),
         );
+        assert!(!out.is_error, "{}", out.text);
+        assert_eq!(out.proof, "executed");
+        assert!(out.text.contains("done"), "{}", out.text);
+        assert!(out.text.contains("[exit code 0]"), "{}", out.text);
+        assert_eq!(out.notices.len(), 1, "{:?}", out.notices);
+        assert!(
+            out.notices[0].contains("still running after 200 ms"),
+            "{}",
+            out.notices[0]
+        );
+    }
+
+    #[test]
+    fn quick_command_records_no_notice() {
+        let ws = TempWorkspace::new();
+        let config = test_config(&ws.root);
+        let out = run(&config, &json!({"command": "echo fast"}));
+        assert!(!out.is_error, "{}", out.text);
+        assert!(out.notices.is_empty(), "{:?}", out.notices);
     }
 
     #[test]
