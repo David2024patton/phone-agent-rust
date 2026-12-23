@@ -140,7 +140,16 @@ Plain chat:
    tool (app-core/src/skills_jni.rs serves
    skills_list, skill_view, and skill_manage for the
    family named "skills"), so the skills family
-   governs it. search_agent_knowledge is the Pal
+   governs it. The rebase onto 0.36.14 re-checked
+   this site: that release reworked skills_jni.rs
+   and added a skill_route tool (the capability
+   router) to the same skills family's schemas,
+   served by the same SkillsRegistry the begin
+   installs, so the skills gate covers it too. Its
+   slash-command expansion (app-core/src/
+   skill_command.rs) only rewrites the owner's
+   message text before the model sees it and runs
+   nothing itself, so it is not an install site. search_agent_knowledge is the Pal
    reading its own attached knowledge files; it is
    not a member of any tool family, and it stays
    governed by the knowledge files themselves. That
@@ -244,6 +253,13 @@ every request. Full notes in the lane proof file
 
 ## Honest gaps
 
+- 0.36.14's Bash can read and run files inside the
+  folders of winning, enabled, approved skills
+  (the skill_folders list in the workspace
+  config). That is behavior inside the workspace
+  family's Bash tool, which installs only with
+  the workspace family, so the family gate governs
+  it; it is not a separate install site.
 - The per-family definition exports in app-core
   (the native *ToolsJson functions) are ungated
   fetch functions: the forge ones check no setting,
