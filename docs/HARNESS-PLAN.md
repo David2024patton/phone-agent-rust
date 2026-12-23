@@ -1459,6 +1459,83 @@ with the checklist where he can watch it.
 
 ---
 
+## Phase 20: the proof shelf
+
+Goal: bring Rattle's discipline into the harness in the
+three forms that honestly transfer to Rust (David's
+order, 2026-12-22, after the Rattle read). No Rattle or
+AnTT code enters the harness, and no proof object from
+their repo can check our Rust; what transfers is the way
+of working, plus Rust-native tooling that really exists.
+
+Shelf one, contracts at the seams. Every tool declares
+its preconditions and postconditions as data in its
+registration: what must hold before it runs, and what it
+promises after. The runner checks the promises against
+the run ledger and the real surface when the tool
+finishes: the file changed as claimed, the path stayed
+inside the workspace, the exit state matches the story.
+A failed postcondition is a deterministic finding, fed
+to Phase 16's first layer and named in the run summary.
+This is Phase 16's claims-against-the-ledger rule grown
+from summaries to every tool call.
+
+Shelf two, property laws in the gates. Pure modules
+carry their laws as property tests in the gate suite: a
+stated law, and the machine hunts counterexamples across
+generated cases. First laws, from modules that already
+exist: the output transform never alters a protected
+span; the workspace fence never resolves a path outside
+its root; the updater accepts only a matching
+fingerprint and signer; the session assembly charges
+exactly what it sends. House rule, same family as the
+debugging and linting law: a new pure module is not done
+without its laws stated.
+
+Shelf three, bounded proofs for the safety cores. Kani,
+the Rust model checker, proves bounded claims about
+small pure cores, run as a server-side gate, never on
+the phone. The named cores, the places where being wrong
+hurts most: the approvals floor decision (a BLOCKED
+package refused at every rung, with no override path),
+the workspace path fence, and the updater's
+verification decision. Bounds are stated in the proof
+files and in the release record. Bounded means proved up
+to the stated bounds, and the record says so; nothing
+here claims more than it proves.
+
+What this phase is not: not a port, not a new language,
+not a claim that the app is verified. The Android shell,
+the inference engine, and every outside call stay
+outside the proofs, in the open, the same honesty Rattle
+prints on its own box.
+
+Steps:
+
+1. Contract fields in the tool registry, and the
+   runner's postcondition checks wired into Phase 16's
+   first layer.
+2. Property law suites for the existing pure modules,
+   starting with 26-output-rules, the 25-tools-workspace
+   fence, and the updater verification.
+3. The Kani gate on the server for the three named
+   cores, bounds documented in the proof files.
+4. The gate rule written into docs/RULES.md: a pure
+   module is not done without its laws.
+
+Gate: the three cores carry passing Kani proofs at
+their stated bounds in a release record; a deliberately
+broken postcondition in a test tool is caught by the
+runner and lands in the run summary as a finding; the
+property suites run inside the normal gate.
+
+Unlocks: a harness whose strongest claims about itself
+are checked by machines, at the three strengths that
+actually exist for Rust, with the unproven remainder
+labeled instead of hidden.
+
+---
+
 ## Context budget: the rent every request pays
 
 The AndroidHarness autopsy (2026-12-15, from its own source) is
@@ -2144,6 +2221,12 @@ the export is made.
   road. The endpoint address is plumbing; the name is
   Beacon. OpenTelemetry is not required; the collector
   is ours, which was the point of the law.
+- **The proof shelf** (David, 2026-12-22): Rattle's
+  discipline enters the harness as tool contracts
+  checked against the ledger, property laws in the
+  gates, and bounded Kani proofs for the safety cores,
+  specced as Phase 20. No Rattle or AnTT code enters
+  the harness; the language stays Rust.
 - **The releases feed moves to David's own server**
   (settled 2026-12-22, his call: whatever is best for
   the phone): the GitHub releases feed stays as the
