@@ -1,5 +1,59 @@
 # STATUS
 
+2026-12-23 (0.36.15): U1, restrictive Pal tool
+sets, shipped whole through pull request #6:
+branch release/0.36.15 off the 0.36.11 line,
+rebased onto the merged 0.36.13 and 0.36.14
+lines when the queue cleared, judge verdict
+PASS with receipts posted on the PR, squash
+merge e9257f2, branch deleted, feed published
+from the merged tree. U1 closes; the ledger
+open count goes 80 to 79. A Pal's tool set is
+restrictive now: when a Pal names its tools,
+the agent loop and the plain-chat loop get
+exactly the named families, intersected with
+what exists and is approved, and nothing more.
+Every install site was enumerated with file
+evidence and intersected (DRIFT-0.36.15): the
+Java selection mask in AgentRunner and the
+core begin scrub in nativeAgentBegin on the
+agent loop (the scrub runs after the begin
+preps, so resume-reinstated families are
+intersected too, and a restricted family loses
+its begin flag, its charge entry, and its
+family-only keys), and the offer and the
+runner in pa_pals on the plain-chat loop,
+where the skills family governs skill_view.
+Stored "none" still means no restriction, so
+the built-in Pals are unchanged. The approvals
+ladder and the BLOCKED floor are untouched;
+restriction only removes tools. Proof on the
+emulator against a scripted stub door, run
+before the rebase (captures 393 to 405) and
+again on the combined tree (captures 411 to
+413, installed build verified as versionCode
+59 before and during): a chat-tools-only Pal
+was offered exactly the eight chat tools and
+its Write call was refused and recorded with
+no file created; the same task under Aide
+wrote the file; a workspace-only chat Pal
+lost skill_view while its own knowledge
+search answered; a skills chat Pal kept
+skill_view. 1,240 workspace tests on the
+combined tree (1,181 on this VM and 59 for
+the two heavy crates on ubuntu-server from
+the identical tree; this VM's disk quota
+cannot link those two test binaries), fmt
+clean, clippy exit 0 with two pre-existing
+suggestion warnings in other lanes' files
+named in the verdict, readelf sweep clean,
+signer unchanged. The APK was built on
+ubuntu-server from the merged tree with a
+private cargo target dir (this VM OOM-kills
+the fat-LTO link). APK 134,150,122 bytes
+against the 146,800,640 cap, sha256 begins
+a64fcb8b.
+
 2026-12-23 (0.36.14): the skills cluster, shipped
 whole through pull request #5: branch
 release/0.36.14, judge verdict with receipts posted
