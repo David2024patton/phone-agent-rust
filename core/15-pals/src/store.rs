@@ -27,6 +27,11 @@ use serde_json::{json, Value};
 use crate::builtins::builtins;
 use crate::pal::{keep_valid, Pal};
 
+/// Max user Pals the store keeps. Saving more than this
+/// keeps the first ones in order and drops the rest, one
+/// plain words note per dropped Pal.
+pub const MAX_USER_PALS: usize = 24;
+
 /// The loaded store: user Pals and the active Pal id, plus the
 /// plain words reasons collected while loading (missing file,
 /// corrupt file, rejected Pals, a dangling active id). The
@@ -147,8 +152,18 @@ pub fn save(path: &Path, state_text: &str) -> (bool, Vec<String>) {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let (user, mut reasons) = keep_valid(&raw_user, &mut seen);
+    let (mut user, mut reasons) = keep_valid(&raw_user, &mut seen);
     notes.append(&mut reasons);
+    if user.len() > MAX_USER_PALS {
+        let dropped = user.split_off(MAX_USER_PALS);
+        for pal in &dropped {
+            seen.remove(&pal.id);
+            notes.push(format!(
+                "pals: the user Pal {:?} was dropped because the store keeps at most 24 user Pals",
+                pal.name
+            ));
+        }
+    }
     let mut active_id = parsed
         .get("activeId")
         .and_then(Value::as_str)
@@ -284,6 +299,28 @@ mod tests {
         assert_eq!(v["user"][0]["effectiveStrictness"], json!(1));
         // The researcher built-in at strictness 0 stays 0.
         assert_eq!(v["builtins"][2]["effectiveStrictness"], json!(0));
+    }
+
+    #[test]
+    fn save_keeps_at_most_24_user_pals() {
+        let path = temp_store("cap");
+        let many: Vec<Value> = (0..26)
+            .map(|i| user_pal(&format!("user{i}"), &format!("User {i}")))
+            .collect();
+        let state = json!({ "user": many, "activeId": "user25" }).to_string();
+        let (ok, notes) = save(&path, &state);
+        assert!(ok, "save notes: {notes:?}");
+        let dropped_notes: Vec<&String> = notes
+            .iter()
+            .filter(|n| n.contains("at most 24 user Pals"))
+            .collect();
+        assert_eq!(dropped_notes.len(), 2, "notes: {notes:?}");
+        assert_eq!(MAX_USER_PALS, 24);
+        let loaded = load(&path);
+        assert_eq!(loaded.user.len(), 24);
+        assert_eq!(loaded.user[0].id, "user0");
+        assert_eq!(loaded.user[23].id, "user23");
+        assert!(loaded.active_id.is_empty());
     }
 
     #[test]

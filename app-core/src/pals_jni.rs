@@ -2,7 +2,16 @@
 //! on `Core` in
 //! `app-android/src/net/itak/phoneagent/Core.java`, and
 //! the tool set resolver export is declared on the `Pals`
-//! class itself (see `nativeResolveToolSet` below).
+//! class itself (see `nativeResolveToolSet` below). The
+//! agent exports are declared on the `Pals` class too:
+//! `nativeAgentPromptBlock` builds one Pal prompt block,
+//! `nativeAgentToolsJson` builds one Pal agent tool list,
+//! `nativeRunAgentTool` runs one Pal agent tool, and
+//! `nativeDuplicatePalJson` answers one Pal copied under
+//! a new id. Those four are pure functions of the Pal JSON
+//! handed in, with no store access and no `pals_enabled`
+//! gate, and bad input answers an empty string or a plain
+//! words error string, never a panic.
 //!
 //! The Pal logic, built-in Pal data, validation, and the
 //! user-Pal store all live in the pa-pals crate (module
@@ -110,6 +119,88 @@ pub extern "system" fn Java_net_itak_phoneagent_Pals_nativeResolveToolSet<'local
     })
     .to_string();
     string_to_jstring(&mut env, &json)
+}
+
+/// Parse one Pal from its JSON text. `None` on any failure:
+/// unreadable JSON or a value the crate cannot read as a Pal.
+fn parse_pal(text: &str) -> Option<pa_pals::Pal> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    pa_pals::Pal::from_json(&value)
+}
+
+/// `Pals.nativeAgentPromptBlock(String palJson)`: the prompt
+/// block for one Pal, or "" when the Pal JSON cannot be read.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Pals_nativeAgentPromptBlock<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pal_json: JString<'local>,
+) -> JString<'local> {
+    let pal_text = jstring_to_string(&mut env, &pal_json);
+    let text = parse_pal(&pal_text)
+        .map(|pal| pa_pals::prompt_block(&pal))
+        .unwrap_or_default();
+    string_to_jstring(&mut env, &text)
+}
+
+/// `Pals.nativeAgentToolsJson(String palJson)`: the agent
+/// tool list JSON for one Pal, or "" when the Pal JSON cannot
+/// be read. A Pal with no agent tools also answers "".
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Pals_nativeAgentToolsJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pal_json: JString<'local>,
+) -> JString<'local> {
+    let pal_text = jstring_to_string(&mut env, &pal_json);
+    let text = parse_pal(&pal_text)
+        .map(|pal| pa_pals::agent_tools_json(&pal))
+        .unwrap_or_default();
+    string_to_jstring(&mut env, &text)
+}
+
+/// `Pals.nativeRunAgentTool(String palJson, String toolName,
+/// String argsJson)`: run one agent tool for one Pal and
+/// answer the tool result text. A Pal that cannot be read
+/// and arguments that are not readable JSON each answer a
+/// plain words error string.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Pals_nativeRunAgentTool<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pal_json: JString<'local>,
+    tool_name: JString<'local>,
+    args_json: JString<'local>,
+) -> JString<'local> {
+    let pal_text = jstring_to_string(&mut env, &pal_json);
+    let tool_text = jstring_to_string(&mut env, &tool_name);
+    let args_text = jstring_to_string(&mut env, &args_json);
+    let text = match parse_pal(&pal_text) {
+        Some(pal) => match serde_json::from_str::<serde_json::Value>(&args_text) {
+            Ok(args) => pa_pals::run_agent_tool(&pal, &tool_text, &args),
+            Err(_) => "The tool arguments were not readable JSON.".to_string(),
+        },
+        None => "The agent for this chat could not be read, so the tool cannot run.".to_string(),
+    };
+    string_to_jstring(&mut env, &text)
+}
+
+/// `Pals.nativeDuplicatePalJson(String palJson, String
+/// newId)`: the JSON of one Pal copied under a new id, or ""
+/// when the Pal JSON cannot be read.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Pals_nativeDuplicatePalJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pal_json: JString<'local>,
+    new_id: JString<'local>,
+) -> JString<'local> {
+    let pal_text = jstring_to_string(&mut env, &pal_json);
+    let id_text = jstring_to_string(&mut env, &new_id);
+    let text = parse_pal(&pal_text)
+        .map(|pal| pal.duplicate(&id_text).to_json(None).to_string())
+        .unwrap_or_default();
+    string_to_jstring(&mut env, &text)
 }
 
 /// `nativeSavePalsData(String json)`: persist the user Pals

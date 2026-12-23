@@ -4,32 +4,58 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
- * The Pal editor: one user Pal at a time. Fields are Name,
- * Brain, System prompt, Tool set, and Strictness.
+ * The Pal editor: one user Pal at a time, grouped the way
+ * the original editor groups it. Basics holds the avatar
+ * chooser, Name, Description, Instructions (the system
+ * prompt), Persona, and Starters, one starter per line.
+ * Brain holds the brain picker and the thinking chooser.
+ * Knowledge holds the Pal's text file snapshots. Tools holds
+ * the tool set, Strictness, the capability switches, the
+ * memory mode radio, and the shared history switch. Skills
+ * holds the Pal's skill snapshots.
  *
  * The Brain row opens the model picker in its provider
  * selection mode and stores the chosen entry's identity the
  * way ModelScope names a pick: the provider id and model id
  * pair (a ProviderStore record id plus its model id for a
- * remote pick, the local provider id plus the file name for an
- * on-device pick). The "Global default" choice in the same
- * dialog clears both, which is how a Pal says it uses whatever
- * brain the app is set to.
+ * remote pick, the local provider id plus the file name for
+ * an on-device pick). The "Global default" choice in the same
+ * dialog clears both, which is how a Pal says it uses
+ * whatever brain the app is set to.
+ *
+ * The thinking chooser sets the level word only. Picking
+ * Custom keeps the stored custom thinking map exactly as it
+ * was; the other levels leave the map stored too, so no
+ * choice in that dialog ever throws the map away.
  *
  * The Tool set is a real picker since Phase 6: one checkbox
  * row per tool family that exists in this build, resolved
@@ -42,18 +68,56 @@ import java.util.Map;
  * ids kept after them, or "none" when that list is empty.
  * The editor never writes "all"; "all" stays a hand-writable
  * value the resolver understands, and saving an "all" Pal
- * writes its families out explicitly. Strictness is a chooser over the four ladder rung
- * names, with the plain note that a Pal can only raise the
- * floor and Full access needs the ladder itself at Full access.
+ * writes its families out explicitly. Strictness is a chooser
+ * over the four ladder rung names, with the plain note that a
+ * Pal can only raise the floor and Full access needs the
+ * ladder itself at Full access.
  *
- * Save refuses an empty name with a plain words popup. A
- * built-in Pal can be opened here only defensively; its fields
- * are shown disabled and there is no Save, because built-ins
- * ship as core data and are not editable.
+ * Knowledge files are text only in this build: the file
+ * picker asks for text documents, anything that is not text
+ * is refused with a plain popup, and pasted text is the other
+ * way in. The caps are eight files, 32,000 chars per file,
+ * and 96,000 chars across the Pal, each enforced with a
+ * plain popup. Skills are snapshots: the picker lists the
+ * playbooks the Skills screen lists, and picking one copies
+ * its name and instruction text into the Pal, capped at six
+ * snapshots, 8,000 chars each, 24,000 chars in total.
+ *
+ * The editor also opens on an unsaved draft (a duplicate):
+ * the draft Pal rides the intent as its full JSON, Save
+ * writes it as a new user Pal, and backing out stores
+ * nothing.
+ *
+ * Save refuses an empty name with a plain words popup, and a
+ * core refusal from Pals.saveUserPal surfaces as a plain
+ * popup too. A built-in Pal can be opened here only
+ * defensively; its fields are shown disabled and there is no
+ * Save, because built-ins ship as core data and are not
+ * editable.
  */
 public class PalEditActivity extends Activity {
 
     public static final String EXTRA_PAL_ID = "pal_id";
+    public static final String EXTRA_PAL_JSON = "pal_json";
+
+    private static final int REQ_KNOWLEDGE_DOC = 71;
+
+    private static final int MAX_KNOWLEDGE_FILES = 8;
+    private static final int MAX_KNOWLEDGE_FILE_CHARS = 32_000;
+    private static final int MAX_KNOWLEDGE_TOTAL_CHARS = 96_000;
+    private static final int MAX_SKILLS = 6;
+    private static final int MAX_SKILL_CHARS = 8_000;
+    private static final int MAX_SKILL_TOTAL_CHARS = 24_000;
+
+    private static final String[] THINKING_LABELS = {
+        "Off", "Low", "Medium", "High", "Custom",
+    };
+    private static final String[] MEMORY_LABELS = {
+        "Private", "Shared", "Off",
+    };
+    private static final String[] CAPABILITY_LABELS = {
+        "Web", "Images", "GitHub",
+    };
 
     public static void open(Context ctx, String palId) {
         Intent i = new Intent(ctx, PalEditActivity.class);
@@ -61,19 +125,46 @@ public class PalEditActivity extends Activity {
         ctx.startActivity(i);
     }
 
+    /** Open the editor on an unsaved draft Pal, such as a
+     *  duplicate. Save writes it; backing out stores nothing. */
+    public static void openDraft(Context ctx, Pals.Pal draft) {
+        Intent i = new Intent(ctx, PalEditActivity.class);
+        i.putExtra(EXTRA_PAL_ID, "");
+        i.putExtra(EXTRA_PAL_JSON,
+            draft == null ? "" : Pals.palToJson(draft));
+        ctx.startActivity(i);
+    }
+
     private EditText nameInput;
+    private EditText descriptionInput;
     private EditText promptInput;
+    private EditText personaInput;
+    private EditText startersInput;
     private TextView brainValue;
+    private Button avatarButton;
+    private Button thinkingButton;
     private Button strictnessButton;
+    private LinearLayout knowledgeHost;
+    private LinearLayout skillsHost;
 
     private String editingId = "";
     private boolean editingBuiltin;
+    private String avatar = Pals.DEFAULT_AVATAR;
     private String brainProviderId = "";
     private String brainModelId = "";
+    private String thinking = "off";
+    private final Map<String, Integer> thinkingCustom =
+        new LinkedHashMap<>();
     private int strictness = UiSettings.RUNG_CONFIRM_RISKY;
     private final List<CheckBox> toolBoxes = new ArrayList<>();
     private final List<String> toolBoxIds = new ArrayList<>();
     private List<String> unknownToolIds = new ArrayList<>();
+    private final List<Switch> capabilitySwitches = new ArrayList<>();
+    private RadioGroup memoryGroup;
+    private Switch sharedHistorySwitch;
+    private final List<Pals.KnowledgeFile> knowledge =
+        new ArrayList<>();
+    private final List<Pals.SkillSnap> skills = new ArrayList<>();
 
     private final ModelPickerSheet.Callback pickerCallback =
         new ModelPickerSheet.Callback() {
@@ -93,16 +184,46 @@ public class PalEditActivity extends Activity {
         Core.setup(this);
         super.onCreate(savedInstanceState);
 
+        String draftJson = getIntent() == null ? ""
+            : orEmpty(getIntent().getStringExtra(EXTRA_PAL_JSON));
         String wanted = getIntent() == null ? ""
             : orEmpty(getIntent().getStringExtra(EXTRA_PAL_ID));
-        Pals.Pal existing = wanted.isEmpty()
-            ? null : Pals.load(this).find(wanted);
+        Pals.Pal existing = null;
+        if (!draftJson.isEmpty()) {
+            existing = Pals.palFromJson(draftJson);
+        } else if (!wanted.isEmpty()) {
+            existing = Pals.load(this).find(wanted);
+        }
         if (existing != null) {
-            editingId = existing.id;
+            editingId = orEmpty(existing.id);
             editingBuiltin = existing.builtin;
             brainProviderId = orEmpty(existing.providerId);
             brainModelId = orEmpty(existing.modelId);
             strictness = clampRung(existing.strictness);
+            avatar = existing.avatar == null
+                || existing.avatar.isEmpty()
+                ? Pals.DEFAULT_AVATAR : existing.avatar;
+            thinking = existing.thinking == null
+                || existing.thinking.isEmpty()
+                ? "off" : existing.thinking;
+            if (existing.thinkingCustom != null) {
+                thinkingCustom.putAll(existing.thinkingCustom);
+            }
+            if (existing.knowledge != null) {
+                for (Pals.KnowledgeFile k : existing.knowledge) {
+                    if (k == null) continue;
+                    knowledge.add(new Pals.KnowledgeFile(
+                        orEmpty(k.id), orEmpty(k.name),
+                        orEmpty(k.text)));
+                }
+            }
+            if (existing.skills != null) {
+                for (Pals.SkillSnap s : existing.skills) {
+                    if (s == null) continue;
+                    skills.add(new Pals.SkillSnap(
+                        orEmpty(s.name), orEmpty(s.content)));
+                }
+            }
         }
         Core.nativeDiag(existing == null
             ? "pals: editor opened for a new Pal"
@@ -129,22 +250,33 @@ public class PalEditActivity extends Activity {
             root.addView(withGap(note));
         }
 
+        // Basics group.
+        root.addView(fieldLabel("Basics"));
+
+        root.addView(fieldLabel("Avatar"));
+        avatarButton = UiTheme.secondaryButton(this, "");
+        avatarButton.setOnClickListener(v -> chooseAvatar());
+        root.addView(withGap(avatarButton));
+        refreshAvatarButton();
+
         root.addView(fieldLabel("Name"));
         nameInput = field("Pal name");
         if (existing != null) nameInput.setText(existing.name);
         root.addView(withGap(nameInput));
 
-        root.addView(fieldLabel("Brain"));
-        brainValue = UiTheme.text(this, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_TEXT, false);
-        root.addView(withGap(brainValue));
-        Button chooseBrain = UiTheme.secondaryButton(this,
-            "Choose brain");
-        chooseBrain.setOnClickListener(v -> chooseBrain());
-        root.addView(withGap(chooseBrain));
-        refreshBrainLine();
+        root.addView(fieldLabel("Description"));
+        descriptionInput = field("What this Pal is for, in one line");
+        descriptionInput.setSingleLine(false);
+        descriptionInput.setInputType(InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        descriptionInput.setMinLines(2);
+        descriptionInput.setGravity(android.view.Gravity.TOP);
+        if (existing != null) {
+            descriptionInput.setText(existing.description);
+        }
+        root.addView(withGap(descriptionInput));
 
-        root.addView(fieldLabel("System prompt"));
+        root.addView(fieldLabel("Instructions"));
         promptInput = field("What this Pal should be and do");
         promptInput.setSingleLine(false);
         promptInput.setInputType(InputType.TYPE_CLASS_TEXT
@@ -156,6 +288,77 @@ public class PalEditActivity extends Activity {
         }
         root.addView(withGap(promptInput));
 
+        root.addView(fieldLabel("Persona"));
+        personaInput = field("How this Pal talks and comes across");
+        personaInput.setSingleLine(false);
+        personaInput.setInputType(InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        personaInput.setMinLines(2);
+        personaInput.setGravity(android.view.Gravity.TOP);
+        if (existing != null) personaInput.setText(existing.persona);
+        root.addView(withGap(personaInput));
+
+        root.addView(fieldLabel("Starters, one per line"));
+        startersInput = field("A first message a tap can send");
+        startersInput.setSingleLine(false);
+        startersInput.setInputType(InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        startersInput.setMinLines(3);
+        startersInput.setGravity(android.view.Gravity.TOP);
+        if (existing != null && existing.starters != null) {
+            startersInput.setText(
+                String.join("\n", existing.starters));
+        }
+        root.addView(withGap(startersInput));
+        TextView startersNote = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        startersNote.setText("Up to four starters, each up to "
+            + "200 characters.");
+        root.addView(withGap(startersNote));
+
+        // Brain group.
+        root.addView(fieldLabel("Brain"));
+
+        brainValue = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        root.addView(withGap(brainValue));
+        Button chooseBrain = UiTheme.secondaryButton(this,
+            "Choose brain");
+        chooseBrain.setOnClickListener(v -> chooseBrain());
+        root.addView(withGap(chooseBrain));
+        refreshBrainLine();
+
+        root.addView(fieldLabel("Thinking"));
+        thinkingButton = UiTheme.secondaryButton(this, "");
+        thinkingButton.setOnClickListener(v -> chooseThinking());
+        root.addView(withGap(thinkingButton));
+        refreshThinkingButton();
+        TextView thinkingNote = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        thinkingNote.setText("Custom uses the custom thinking "
+            + "values stored with this Pal. Choosing any level "
+            + "here leaves those stored values untouched.");
+        root.addView(withGap(thinkingNote));
+
+        // Knowledge group.
+        root.addView(fieldLabel("Knowledge"));
+        TextView knowledgeNote = UiTheme.text(this, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_MUTED, false);
+        knowledgeNote.setText("Text this Pal can look things up "
+            + "in. Up to eight files, 32,000 characters each, "
+            + "96,000 characters across the Pal.");
+        root.addView(withGap(knowledgeNote));
+        knowledgeHost = new LinearLayout(this);
+        knowledgeHost.setOrientation(LinearLayout.VERTICAL);
+        root.addView(withGap(knowledgeHost));
+        rebuildKnowledge();
+        Button addKnowledge = UiTheme.secondaryButton(this,
+            "Add knowledge");
+        addKnowledge.setOnClickListener(v -> chooseKnowledgeAdd());
+        root.addView(withGap(addKnowledge));
+
+        // Tools group.
+        root.addView(fieldLabel("Tools"));
         root.addView(fieldLabel("Tool set"));
         String storedToolSet = existing == null
             ? Pals.TOOL_SET_NONE : orEmpty(existing.toolSet);
@@ -210,19 +413,137 @@ public class PalEditActivity extends Activity {
             + "is set to Full access.");
         root.addView(withGap(strictNote));
 
+        root.addView(fieldLabel("Capabilities"));
+        List<String> storedCaps = existing == null
+            ? new Pals.Pal().capabilities : existing.capabilities;
+        for (int i = 0; i < Pals.CAPABILITIES.length; i++) {
+            Switch sw = new Switch(this);
+            sw.setText(CAPABILITY_LABELS[i]);
+            sw.setTextColor(UiTheme.COLOR_TEXT);
+            sw.setTextSize(UiTheme.TEXT_BODY);
+            sw.setChecked(storedCaps != null
+                && storedCaps.contains(Pals.CAPABILITIES[i]));
+            capabilitySwitches.add(sw);
+            root.addView(withGap(sw));
+        }
+
+        root.addView(fieldLabel("Memory"));
+        memoryGroup = new RadioGroup(this);
+        memoryGroup.setOrientation(RadioGroup.VERTICAL);
+        String storedMemory = existing == null
+            ? "private" : orEmpty(existing.memoryMode);
+        for (int i = 0; i < Pals.MEMORY_MODES.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setText(MEMORY_LABELS[i]);
+            rb.setTextColor(UiTheme.COLOR_TEXT);
+            rb.setTextSize(UiTheme.TEXT_BODY);
+            rb.setId(View.generateViewId());
+            memoryGroup.addView(rb);
+            if (Pals.MEMORY_MODES[i].equals(storedMemory)) {
+                memoryGroup.check(rb.getId());
+            }
+        }
+        if (memoryGroup.getCheckedRadioButtonId() == -1
+                && memoryGroup.getChildCount() > 0) {
+            memoryGroup.check(memoryGroup.getChildAt(0).getId());
+        }
+        root.addView(withGap(memoryGroup));
+
+        sharedHistorySwitch = new Switch(this);
+        sharedHistorySwitch.setText("Shared history");
+        sharedHistorySwitch.setTextColor(UiTheme.COLOR_TEXT);
+        sharedHistorySwitch.setTextSize(UiTheme.TEXT_BODY);
+        sharedHistorySwitch.setChecked(
+            existing != null && existing.sharedHistory);
+        root.addView(withGap(sharedHistorySwitch));
+        TextView historyNote = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        historyNote.setText("Shared history lets this Pal's "
+            + "chats read history from chats that carry no Pal. "
+            + "Off keeps its history to chats with this same Pal.");
+        root.addView(withGap(historyNote));
+
+        // Skills group.
+        root.addView(fieldLabel("Skills"));
+        TextView skillsNote = UiTheme.text(this, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_MUTED, false);
+        skillsNote.setText("Playbook snapshots this Pal carries "
+            + "as instructions. Up to six, 8,000 characters each, "
+            + "24,000 characters across the Pal.");
+        root.addView(withGap(skillsNote));
+        skillsHost = new LinearLayout(this);
+        skillsHost.setOrientation(LinearLayout.VERTICAL);
+        root.addView(withGap(skillsHost));
+        rebuildSkills();
+        Button addSkill = UiTheme.secondaryButton(this, "Add a skill");
+        addSkill.setOnClickListener(v -> chooseSkill());
+        root.addView(withGap(addSkill));
+
         if (!editingBuiltin) {
             Button save = UiTheme.primaryButton(this, "Save Pal");
             save.setOnClickListener(v -> save());
             root.addView(withGap(save));
         } else {
             nameInput.setEnabled(false);
+            descriptionInput.setEnabled(false);
             promptInput.setEnabled(false);
+            personaInput.setEnabled(false);
+            startersInput.setEnabled(false);
+            avatarButton.setEnabled(false);
             chooseBrain.setEnabled(false);
+            thinkingButton.setEnabled(false);
             strictnessButton.setEnabled(false);
+            addKnowledge.setEnabled(false);
+            addSkill.setEnabled(false);
             for (CheckBox box : toolBoxes) box.setEnabled(false);
+            for (Switch sw : capabilitySwitches) sw.setEnabled(false);
+            for (int i = 0; i < memoryGroup.getChildCount(); i++) {
+                memoryGroup.getChildAt(i).setEnabled(false);
+            }
+            sharedHistorySwitch.setEnabled(false);
         }
 
         setContentView(scroll);
+    }
+
+    // Choosers
+
+    private void chooseAvatar() {
+        String[] labels = new String[Pals.AVATARS.length];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = capitalize(Pals.AVATARS[i]);
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Avatar")
+            .setItems(labels, (d, which) -> {
+                avatar = Pals.AVATARS[which];
+                refreshAvatarButton();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void chooseThinking() {
+        int current = 0;
+        for (int i = 0; i < Pals.THINKING_LEVELS.length; i++) {
+            if (Pals.THINKING_LEVELS[i].equals(thinking)) {
+                current = i;
+                break;
+            }
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Thinking")
+            .setSingleChoiceItems(THINKING_LABELS, current,
+                (d, which) -> {
+                    // Only the level word changes here. The
+                    // stored custom map rides along untouched,
+                    // whichever level is picked.
+                    thinking = Pals.THINKING_LEVELS[which];
+                    refreshThinkingButton();
+                    d.dismiss();
+                })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     private void chooseBrain() {
@@ -261,6 +582,20 @@ public class PalEditActivity extends Activity {
             .show();
     }
 
+    private void refreshAvatarButton() {
+        avatarButton.setText(capitalize(avatar));
+    }
+
+    private void refreshThinkingButton() {
+        for (int i = 0; i < Pals.THINKING_LEVELS.length; i++) {
+            if (Pals.THINKING_LEVELS[i].equals(thinking)) {
+                thinkingButton.setText(THINKING_LABELS[i]);
+                return;
+            }
+        }
+        thinkingButton.setText(THINKING_LABELS[0]);
+    }
+
     private void refreshBrainLine() {
         Pals.Pal probe = new Pals.Pal();
         probe.providerId = brainProviderId;
@@ -273,38 +608,492 @@ public class PalEditActivity extends Activity {
             UiSettings.RUNG_NAMES[clampRung(strictness)]);
     }
 
+    private static String capitalize(String s) {
+        if (s == null || s.isEmpty()) return "";
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    // Knowledge
+
+    private void rebuildKnowledge() {
+        if (knowledgeHost == null) return;
+        knowledgeHost.removeAllViews();
+        if (knowledge.isEmpty()) {
+            TextView none = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            none.setText("No knowledge files yet.");
+            knowledgeHost.addView(none);
+            return;
+        }
+        for (final Pals.KnowledgeFile k : knowledge) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            TextView label = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_TEXT, false);
+            label.setText(k.name + " (" + k.text.length()
+                + " characters)");
+            label.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(label);
+            Button remove = UiTheme.secondaryButton(this, "Remove");
+            remove.setOnClickListener(v -> {
+                knowledge.remove(k);
+                rebuildKnowledge();
+            });
+            row.addView(remove);
+            knowledgeHost.addView(withGap(row));
+        }
+    }
+
+    private void chooseKnowledgeAdd() {
+        if (knowledge.size() >= MAX_KNOWLEDGE_FILES) {
+            popup("Knowledge is full",
+                "This Pal already holds eight knowledge files. "
+                + "Remove one before adding another.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Add knowledge")
+            .setItems(new String[]{
+                "Pick a text file",
+                "Paste text",
+            }, (d, which) -> {
+                if (which == 0) {
+                    Intent pick =
+                        new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    pick.addCategory(Intent.CATEGORY_OPENABLE);
+                    pick.setType("text/*");
+                    startActivityForResult(pick, REQ_KNOWLEDGE_DOC);
+                } else {
+                    showPasteKnowledge();
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void showPasteKnowledge() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiTheme.dp(this, UiTheme.PAD_CARD);
+        box.setPadding(pad, pad, pad, pad);
+        final EditText nameField = field("File name");
+        box.addView(nameField);
+        final EditText textField = field("The text itself");
+        textField.setSingleLine(false);
+        textField.setInputType(InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        textField.setMinLines(5);
+        textField.setGravity(android.view.Gravity.TOP);
+        box.addView(textField);
+        new AlertDialog.Builder(this)
+            .setTitle("Paste knowledge")
+            .setView(box)
+            .setPositiveButton("Add", (d, which) -> {
+                String name = nameField.getText() == null
+                    ? "" : nameField.getText().toString().trim();
+                String text = textField.getText() == null
+                    ? "" : textField.getText().toString();
+                if (name.isEmpty()) name = "pasted.txt";
+                addKnowledge(name, text);
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode,
+                                      Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_KNOWLEDGE_DOC) return;
+        if (resultCode != RESULT_OK || data == null
+                || data.getData() == null) {
+            return;
+        }
+        readKnowledgeFile(data.getData());
+    }
+
+    /** Read a picked document as UTF-8 text. Anything that is
+     *  not text, a PDF included, is refused with a plain popup:
+     *  knowledge files are text for now. */
+    private void readKnowledgeFile(Uri uri) {
+        String name = displayName(uri);
+        String mime = null;
+        try {
+            mime = getContentResolver().getType(uri);
+        } catch (Throwable ignored) {}
+        boolean looksText = mime != null && mime.startsWith("text/");
+        boolean pdfName = name.toLowerCase().endsWith(".pdf");
+        if (!looksText || pdfName) {
+            popup("That file is not text",
+                "Knowledge files are text for now, so PDFs and "
+                + "other files that are not plain text cannot "
+                + "be added. Nothing was added.");
+            return;
+        }
+        String text;
+        try {
+            InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null) {
+                popup("The file could not be read",
+                    "Nothing was added.");
+                return;
+            }
+            try {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = in.read(chunk)) > 0) {
+                    buf.write(chunk, 0, n);
+                    if (buf.size() > 512_000) {
+                        popup("That file is too large",
+                            "A knowledge file can hold at most "
+                            + "32,000 characters. Nothing was added.");
+                        return;
+                    }
+                }
+                text = new String(buf.toByteArray(),
+                    StandardCharsets.UTF_8);
+            } finally {
+                in.close();
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("pals: knowledge file read failed: "
+                + t.getClass().getSimpleName());
+            popup("The file could not be read", "Nothing was added.");
+            return;
+        }
+        if (text.startsWith("\uFEFF")) text = text.substring(1);
+        addKnowledge(name, text);
+    }
+
+    private String displayName(Uri uri) {
+        try {
+            Cursor c = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME},
+                null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) {
+                        String name = c.getString(0);
+                        if (name != null && !name.isEmpty()) {
+                            return name;
+                        }
+                    }
+                } finally {
+                    c.close();
+                }
+            }
+        } catch (Throwable ignored) {}
+        return "knowledge.txt";
+    }
+
+    /** Add one knowledge file, enforcing the count, per file,
+     *  and total caps with plain popups. */
+    private void addKnowledge(String name, String text) {
+        if (knowledge.size() >= MAX_KNOWLEDGE_FILES) {
+            popup("Knowledge is full",
+                "This Pal already holds eight knowledge files. "
+                + "Remove one before adding another.");
+            return;
+        }
+        if (text == null || text.trim().isEmpty()) {
+            popup("That file has no text",
+                "An empty knowledge file cannot be added.");
+            return;
+        }
+        if (text.length() > MAX_KNOWLEDGE_FILE_CHARS) {
+            popup("That file is too large",
+                "A knowledge file can hold at most 32,000 "
+                + "characters. This one has " + text.length()
+                + ". Nothing was added.");
+            return;
+        }
+        int total = text.length();
+        for (Pals.KnowledgeFile k : knowledge) total += k.text.length();
+        if (total > MAX_KNOWLEDGE_TOTAL_CHARS) {
+            popup("Knowledge is over its limit",
+                "Knowledge across a Pal can hold at most 96,000 "
+                + "characters. Adding this file would take it "
+                + "past that. Nothing was added.");
+            return;
+        }
+        knowledge.add(new Pals.KnowledgeFile(
+            UUID.randomUUID().toString(), name, text));
+        rebuildKnowledge();
+    }
+
+    // Skills
+
+    private void rebuildSkills() {
+        if (skillsHost == null) return;
+        skillsHost.removeAllViews();
+        if (skills.isEmpty()) {
+            TextView none = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            none.setText("No skill snapshots yet.");
+            skillsHost.addView(none);
+            return;
+        }
+        for (final Pals.SkillSnap s : skills) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            TextView label = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_TEXT, false);
+            label.setText(s.name + " (" + s.content.length()
+                + " characters)");
+            label.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(label);
+            Button remove = UiTheme.secondaryButton(this, "Remove");
+            remove.setOnClickListener(v -> {
+                skills.remove(s);
+                rebuildSkills();
+            });
+            row.addView(remove);
+            skillsHost.addView(withGap(row));
+        }
+    }
+
+    /** The picker lists the playbooks the Skills screen lists,
+     *  read from the same catalog native it uses. Picking one
+     *  snapshots its name and instruction text into the Pal. */
+    private void chooseSkill() {
+        if (skills.size() >= MAX_SKILLS) {
+            popup("Skills are full",
+                "This Pal already holds six skill snapshots. "
+                + "Remove one before adding another.");
+            return;
+        }
+        final List<String> names = new ArrayList<>();
+        final List<String> lines = new ArrayList<>();
+        try {
+            String json = Core.nativeSkillsCatalogJson();
+            JSONObject catalog = json == null || json.isEmpty()
+                ? null : new JSONObject(json);
+            JSONArray rows = catalog == null
+                ? null : catalog.optJSONArray("skills");
+            if (rows != null) {
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.optJSONObject(i);
+                    if (row == null) continue;
+                    String name = row.optString("name", "");
+                    if (name.isEmpty()) continue;
+                    if (hasSkill(name)) continue;
+                    names.add(name);
+                    String desc = row.optString("description", "");
+                    lines.add(desc.isEmpty()
+                        ? name : name + ": " + desc);
+                }
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("pals: skill catalog read failed: "
+                + t.getClass().getSimpleName());
+        }
+        if (names.isEmpty()) {
+            popup("No skills to add",
+                "No playbook could be listed, or every listed "
+                + "one is already on this Pal.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Add a skill")
+            .setItems(lines.toArray(new String[0]), (d, which) ->
+                snapshotSkill(names.get(which)))
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private boolean hasSkill(String name) {
+        for (Pals.SkillSnap s : skills) {
+            if (name.equals(s.name)) return true;
+        }
+        return false;
+    }
+
+    /** Copy one playbook's instruction text into the Pal. The
+     *  core has no view-one-playbook text call, so the text is
+     *  read out of the prepare seam the chat runner uses: a
+     *  prepare call naming the playbook loads it whole into
+     *  the answer block when it matches, and the snapshot is
+     *  that playbook's section of the block. */
+    private void snapshotSkill(String name) {
+        String content = skillContent(name);
+        if (content == null || content.trim().isEmpty()) {
+            popup("That skill could not be read",
+                "Its text did not come back from the core, so "
+                + "no snapshot was taken. Skills that are "
+                + "waiting for approval cannot be snapshotted.");
+            return;
+        }
+        if (content.length() > MAX_SKILL_CHARS) {
+            popup("That skill is too large",
+                "A skill snapshot can hold at most 8,000 "
+                + "characters. This one has " + content.length()
+                + ". Nothing was added.");
+            return;
+        }
+        int total = content.length();
+        for (Pals.SkillSnap s : skills) total += s.content.length();
+        if (total > MAX_SKILL_TOTAL_CHARS) {
+            popup("Skills are over their limit",
+                "Skill snapshots across a Pal can hold at most "
+                + "24,000 characters. Adding this one would "
+                + "take it past that. Nothing was added.");
+            return;
+        }
+        skills.add(new Pals.SkillSnap(name, content));
+        rebuildSkills();
+    }
+
+    private String skillContent(String name) {
+        String[] brainClasses = {"local", "remote"};
+        for (String brainClass : brainClasses) {
+            try {
+                String json = Core.nativeSkillsPrepareJson(
+                    "", name, brainClass);
+                if (json == null || json.isEmpty()) continue;
+                JSONObject prepared = new JSONObject(json);
+                JSONArray loaded = prepared.optJSONArray("names");
+                boolean named = false;
+                if (loaded != null) {
+                    for (int i = 0; i < loaded.length(); i++) {
+                        if (name.equals(loaded.optString(i, ""))) {
+                            named = true;
+                            break;
+                        }
+                    }
+                }
+                if (!named) continue;
+                String block = prepared.optString("block", "");
+                String marker = "## " + name + "\n";
+                int start = block.indexOf(marker);
+                if (start < 0) continue;
+                start += marker.length();
+                int next = block.indexOf("\n\n## ", start);
+                String content = next < 0
+                    ? block.substring(start)
+                    : block.substring(start, next);
+                if (!content.trim().isEmpty()) return content;
+            } catch (Throwable t) {
+                Core.nativeDiag("pals: skill read failed for "
+                    + name + ": " + t.getClass().getSimpleName());
+            }
+        }
+        return null;
+    }
+
+    // Save
+
     private void save() {
         String name = nameInput.getText() == null
             ? "" : nameInput.getText().toString().trim();
         if (name.isEmpty()) {
-            new AlertDialog.Builder(this)
-                .setTitle("A Pal needs a name")
-                .setMessage("Give this Pal a name before saving, "
-                    + "so you can pick it out in the list.")
-                .setPositiveButton("OK", null)
-                .show();
+            popup("A Pal needs a name",
+                "Give this Pal a name before saving, so you can "
+                + "pick it out in the list.");
             return;
+        }
+        if (name.length() > 60) {
+            popup("That name is too long",
+                "A Pal name can be at most 60 characters.");
+            return;
+        }
+        String description = descriptionInput.getText() == null
+            ? "" : descriptionInput.getText().toString();
+        if (description.length() > 240) {
+            popup("That description is too long",
+                "A description can be at most 240 characters.");
+            return;
+        }
+        String systemPrompt = promptInput.getText() == null
+            ? "" : promptInput.getText().toString();
+        if (systemPrompt.length() > 8_000) {
+            popup("Those instructions are too long",
+                "Instructions can be at most 8,000 characters.");
+            return;
+        }
+        String persona = personaInput.getText() == null
+            ? "" : personaInput.getText().toString();
+        if (persona.length() > 2_000) {
+            popup("That persona is too long",
+                "A persona can be at most 2,000 characters.");
+            return;
+        }
+        List<String> starters = new ArrayList<>();
+        String startersText = startersInput.getText() == null
+            ? "" : startersInput.getText().toString();
+        for (String line : startersText.split("\n")) {
+            String s = line.trim();
+            if (!s.isEmpty()) starters.add(s);
+        }
+        if (starters.size() > 4) {
+            popup("Too many starters",
+                "A Pal can carry at most four starters.");
+            return;
+        }
+        for (String s : starters) {
+            if (s.length() > 200) {
+                popup("A starter is too long",
+                    "Each starter can be at most 200 characters.");
+                return;
+            }
         }
         Pals.Pal pal = new Pals.Pal();
         pal.id = editingId;
         pal.name = name;
+        pal.avatar = avatar;
+        pal.description = description;
         pal.providerId = brainProviderId;
         pal.modelId = brainModelId;
-        pal.systemPrompt = promptInput.getText() == null
-            ? "" : promptInput.getText().toString();
+        pal.systemPrompt = systemPrompt;
+        pal.persona = persona;
+        pal.starters.addAll(starters);
+        pal.thinking = thinking;
+        pal.thinkingCustom.putAll(thinkingCustom);
         pal.toolSet = toolSetToSave();
         pal.strictness = strictness;
+        // The holder starts with the default capabilities, so
+        // the switch states replace them, never merge with them.
+        pal.capabilities.clear();
+        pal.capabilities.addAll(selectedCapabilities());
+        pal.memoryMode = selectedMemoryMode();
+        pal.sharedHistory = sharedHistorySwitch != null
+            && sharedHistorySwitch.isChecked();
+        pal.knowledge.addAll(knowledge);
+        pal.skills.addAll(skills);
+        pal.updatedAt = System.currentTimeMillis();
         if (Pals.saveUserPal(this, pal)) {
             Core.nativeDiag("pals: saved Pal " + pal.id);
             finish();
         } else {
-            new AlertDialog.Builder(this)
-                .setTitle("The Pal could not be saved")
-                .setMessage("The core refused the save. The "
-                    + "reason is in the diagnostic log.")
-                .setPositiveButton("OK", null)
-                .show();
+            popup("The Pal could not be saved",
+                "The core refused the save. The reason is in "
+                + "the diagnostic log.");
         }
+    }
+
+    private List<String> selectedCapabilities() {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < capabilitySwitches.size(); i++) {
+            if (capabilitySwitches.get(i).isChecked()) {
+                out.add(Pals.CAPABILITIES[i]);
+            }
+        }
+        return out;
+    }
+
+    private String selectedMemoryMode() {
+        if (memoryGroup == null) return "private";
+        int checked = memoryGroup.getCheckedRadioButtonId();
+        for (int i = 0; i < memoryGroup.getChildCount(); i++) {
+            View child = memoryGroup.getChildAt(i);
+            if (child.getId() == checked
+                    && i < Pals.MEMORY_MODES.length) {
+                return Pals.MEMORY_MODES[i];
+            }
+        }
+        return "private";
     }
 
     /**
@@ -326,6 +1115,14 @@ public class PalEditActivity extends Activity {
         }
         return ids.isEmpty() ? Pals.TOOL_SET_NONE
             : String.join(",", ids);
+    }
+
+    private void popup(String title, String message) {
+        new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("OK", null)
+            .show();
     }
 
     private TextView fieldLabel(String label) {

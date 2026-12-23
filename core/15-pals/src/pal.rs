@@ -2,20 +2,70 @@
 //!
 //! A Pal is a brain choice (`provider_id` + `model_id`, the same
 //! identity the per-chat override uses; both empty means the
-//! global default brain), a system prompt, a tool set name, and
-//! an approval strictness rung. The JSON field names are the
-//! wire contract with the shell: `id`, `name`, `providerId`,
-//! `modelId`, `systemPrompt`, `toolSet`, `strictness`.
+//! global default brain), a system prompt, a tool set name, an
+//! approval strictness rung, and the agent profile fields:
+//! avatar, description, persona, thinking, capabilities,
+//! memory mode, starters, knowledge files, and skill
+//! snapshots. The tool set name is live data: `resolve` turns
+//! it into the tool families a run offers. The JSON field
+//! names are the wire contract with the shell: `id`, `name`,
+//! `providerId`, `modelId`, `systemPrompt`, `toolSet`,
+//! `strictness`, `avatar`, `description`, `persona`,
+//! `thinking`, `thinkingCustom`, `capabilities`, `memoryMode`,
+//! `sharedHistory`, `starters`, `knowledge`, `skills`, and
+//! `updatedAt`.
 //!
 //! Validation never panics. A bad Pal is rejected with a plain
-//! words reason the caller logs through the diag channel: an
-//! empty name, a strictness outside 0..3, or a duplicate id.
+//! words reason the caller logs through the diag channel.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{json, Value};
 
+use crate::knowledge::{
+    KnowledgeFile, SkillSnapshot, MAX_KNOWLEDGE_FILES, MAX_KNOWLEDGE_FILE_CHARS,
+    MAX_KNOWLEDGE_TOTAL_CHARS, MAX_SKILLS, MAX_SKILLS_TOTAL_CHARS, MAX_SKILL_CONTENT_CHARS,
+};
 use crate::strictness::{effective_strictness, valid_rung};
+
+/// Avatar values a Pal may carry.
+pub const AVATARS: [&str; 6] = ["spark", "study", "write", "research", "idea", "travel"];
+/// Thinking values a Pal may carry.
+pub const THINKING_LEVELS: [&str; 5] = ["off", "low", "medium", "high", "custom"];
+/// Capability values a Pal may carry.
+pub const CAPABILITIES: [&str; 3] = ["web", "images", "github"];
+/// Memory mode values a Pal may carry.
+pub const MEMORY_MODES: [&str; 3] = ["private", "shared", "off"];
+/// Max chars in a Pal id.
+pub const MAX_ID_CHARS: usize = 100;
+/// Max chars in a Pal name.
+pub const MAX_NAME_CHARS: usize = 60;
+/// Max chars in a Pal description.
+pub const MAX_DESCRIPTION_CHARS: usize = 240;
+/// Max chars in a Pal persona.
+pub const MAX_PERSONA_CHARS: usize = 2_000;
+/// Max chars in a Pal system prompt (the instructions field).
+pub const MAX_SYSTEM_PROMPT_CHARS: usize = 8_000;
+/// Max entries in the custom thinking map.
+pub const MAX_THINKING_CUSTOM_ENTRIES: usize = 64;
+/// Max chars in one custom thinking key.
+pub const MAX_THINKING_CUSTOM_KEY_CHARS: usize = 200;
+/// Highest value allowed in the custom thinking map.
+pub const MAX_THINKING_CUSTOM_VALUE: i64 = 100;
+/// Max conversation starters on one Pal.
+pub const MAX_STARTERS: usize = 4;
+/// Max chars in one conversation starter.
+pub const MAX_STARTER_CHARS: usize = 200;
+/// Max chars in one knowledge file id.
+pub const MAX_KNOWLEDGE_ID_CHARS: usize = 100;
+/// Max chars in one knowledge file name.
+pub const MAX_KNOWLEDGE_NAME_CHARS: usize = 180;
+/// Max chars in one skill snapshot name.
+pub const MAX_SKILL_NAME_CHARS: usize = 100;
+
+fn char_count(text: &str) -> usize {
+    text.chars().count()
+}
 
 /// One Pal preset.
 #[derive(Debug, Clone, PartialEq)]
@@ -29,18 +79,70 @@ pub struct Pal {
     pub provider_id: String,
     /// Model half of the brain identity.
     pub model_id: String,
-    /// The system prompt this Pal runs chats with.
+    /// The system prompt this Pal runs chats with. This is
+    /// the instructions field of the agent profile.
     pub system_prompt: String,
-    /// Tool set name. Stored data only until Phase 6; every Pal
-    /// carries "none" in this phase.
+    /// Tool set name, resolved live by `crate::resolve` into
+    /// the tool families a run offers.
     pub tool_set: String,
     /// Approval strictness rung on the ladder scale, 0..3.
     pub strictness: i64,
+    /// Avatar name from `AVATARS`.
+    pub avatar: String,
+    /// Short plain words description of this Pal.
+    pub description: String,
+    /// Voice and personality text for this Pal.
+    pub persona: String,
+    /// Thinking level name from `THINKING_LEVELS`.
+    pub thinking: String,
+    /// Custom thinking values, keyed by model or mode name.
+    pub thinking_custom: BTreeMap<String, i64>,
+    /// Capability names from `CAPABILITIES`.
+    pub capabilities: Vec<String>,
+    /// Memory mode name from `MEMORY_MODES`.
+    pub memory_mode: String,
+    /// Whether history access reaches ordinary conversations
+    /// as well as this Pal's own.
+    pub shared_history: bool,
+    /// Conversation starter prompts, at most four.
+    pub starters: Vec<String>,
+    /// Knowledge files this Pal can search.
+    pub knowledge: Vec<KnowledgeFile>,
+    /// Skill snapshots this Pal can load.
+    pub skills: Vec<SkillSnapshot>,
+    /// Last update time in milliseconds, 0 when unknown.
+    pub updated_at: i64,
+}
+
+impl Default for Pal {
+    fn default() -> Self {
+        Pal {
+            id: String::new(),
+            name: String::new(),
+            provider_id: String::new(),
+            model_id: String::new(),
+            system_prompt: String::new(),
+            tool_set: "none".to_owned(),
+            strictness: 0,
+            avatar: "spark".to_owned(),
+            description: String::new(),
+            persona: String::new(),
+            thinking: "off".to_owned(),
+            thinking_custom: BTreeMap::new(),
+            capabilities: vec!["web".to_owned(), "images".to_owned()],
+            memory_mode: "private".to_owned(),
+            shared_history: false,
+            starters: Vec::new(),
+            knowledge: Vec::new(),
+            skills: Vec::new(),
+            updated_at: 0,
+        }
+    }
 }
 
 impl Pal {
-    /// Parse one Pal from its JSON object. Missing string fields
-    /// read as empty and a missing strictness as 0; the shape is
+    /// Parse one Pal from its JSON object. Missing fields read
+    /// as their defaults (see the struct fields); the shape is
     /// lenient here and `validate` is the gate that rejects.
     /// `None` only when the value is not a JSON object at all.
     pub fn from_json(value: &Value) -> Option<Pal> {
@@ -51,6 +153,83 @@ impl Pal {
                 .unwrap_or("")
                 .to_owned()
         };
+        let text_or = |key: &str, fallback: &str| {
+            obj.get(key)
+                .and_then(Value::as_str)
+                .unwrap_or(fallback)
+                .to_owned()
+        };
+        let string_list = |key: &str| -> Vec<String> {
+            obj.get(key)
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let mut thinking_custom = BTreeMap::new();
+        if let Some(map) = obj.get("thinkingCustom").and_then(Value::as_object) {
+            for (key, val) in map {
+                if let Some(number) = val.as_i64() {
+                    thinking_custom.insert(key.clone(), number);
+                }
+            }
+        }
+        let capabilities = match obj.get("capabilities") {
+            Some(_) => string_list("capabilities"),
+            None => vec!["web".to_owned(), "images".to_owned()],
+        };
+        let knowledge = obj
+            .get("knowledge")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|item| KnowledgeFile {
+                        id: item
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned(),
+                        name: item
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned(),
+                        text: item
+                            .get("text")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let skills = obj
+            .get("skills")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|item| SkillSnapshot {
+                        name: item
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned(),
+                        content: item
+                            .get("content")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Some(Pal {
             id: text("id"),
             name: text("name"),
@@ -59,13 +238,29 @@ impl Pal {
             system_prompt: text("systemPrompt"),
             tool_set: text("toolSet"),
             strictness: obj.get("strictness").and_then(Value::as_i64).unwrap_or(0),
+            avatar: text_or("avatar", "spark"),
+            description: text("description"),
+            persona: text("persona"),
+            thinking: text_or("thinking", "off"),
+            thinking_custom,
+            capabilities,
+            memory_mode: text_or("memoryMode", "private"),
+            shared_history: obj
+                .get("sharedHistory")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            starters: string_list("starters"),
+            knowledge,
+            skills,
+            updated_at: obj.get("updatedAt").and_then(Value::as_i64).unwrap_or(0),
         })
     }
 
-    /// This Pal as a JSON object in the wire shape. When
-    /// `ladder` is given, the object also carries
-    /// `effectiveStrictness`, the rung in force for this Pal
-    /// under that ladder (see `crate::strictness`).
+    /// This Pal as a JSON object in the wire shape. Every
+    /// field is always written. When `ladder` is given, the
+    /// object also carries `effectiveStrictness`, the rung in
+    /// force for this Pal under that ladder (see
+    /// `crate::strictness`).
     pub fn to_json(&self, ladder: Option<i64>) -> Value {
         let mut obj = json!({
             "id": self.id,
@@ -75,6 +270,22 @@ impl Pal {
             "systemPrompt": self.system_prompt,
             "toolSet": self.tool_set,
             "strictness": self.strictness,
+            "avatar": self.avatar,
+            "description": self.description,
+            "persona": self.persona,
+            "thinking": self.thinking,
+            "thinkingCustom": self.thinking_custom,
+            "capabilities": self.capabilities,
+            "memoryMode": self.memory_mode,
+            "sharedHistory": self.shared_history,
+            "starters": self.starters,
+            "knowledge": self.knowledge.iter().map(|f| json!({
+                "id": f.id, "name": f.name, "text": f.text,
+            })).collect::<Vec<_>>(),
+            "skills": self.skills.iter().map(|s| json!({
+                "name": s.name, "content": s.content,
+            })).collect::<Vec<_>>(),
+            "updatedAt": self.updated_at,
         });
         if let Some(ladder) = ladder {
             obj["effectiveStrictness"] = json!(effective_strictness(ladder, self.strictness));
@@ -82,14 +293,31 @@ impl Pal {
         obj
     }
 
+    /// A full copy of this Pal under a new id, named after
+    /// the original with a copy marker, the whole name cut
+    /// at 60 chars so the copy still validates.
+    pub fn duplicate(&self, new_id: &str) -> Pal {
+        let mut copy = self.clone();
+        copy.id = new_id.to_owned();
+        let named = format!("{} (copy)", self.name);
+        copy.name = named.chars().take(MAX_NAME_CHARS).collect();
+        copy
+    }
+
     /// The plain words rejection reason for this Pal, or `None`
     /// when it is valid. `seen_ids` holds the ids already taken
     /// (built-ins first, then earlier user Pals); a Pal whose id
     /// is already there is a duplicate and is rejected.
     pub fn validate(&self, seen_ids: &HashSet<String>) -> Option<String> {
-        if self.id.is_empty() {
+        if self.id.trim().is_empty() {
             return Some(format!(
                 "pals: a Pal named {:?} has no id, so it was rejected",
+                self.name
+            ));
+        }
+        if char_count(&self.id) > MAX_ID_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} has an id longer than 100 characters, so it was rejected",
                 self.name
             ));
         }
@@ -105,10 +333,144 @@ impl Pal {
                 self.id
             ));
         }
+        if char_count(&self.name) > MAX_NAME_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} has a name longer than 60 characters, so it was rejected",
+                self.id
+            ));
+        }
         if !valid_rung(self.strictness) {
             return Some(format!(
                 "pals: the Pal {:?} has strictness {}, which is not a rung on the ladder (0 to 3), so it was rejected",
                 self.name, self.strictness
+            ));
+        }
+        if !AVATARS.contains(&self.avatar.as_str()) {
+            return Some(format!(
+                "pals: the Pal {:?} has avatar {:?}, which is not one of the known avatars, so it was rejected",
+                self.name, self.avatar
+            ));
+        }
+        if char_count(&self.description) > MAX_DESCRIPTION_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} has a description longer than 240 characters, so it was rejected",
+                self.name
+            ));
+        }
+        if char_count(&self.persona) > MAX_PERSONA_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} has a persona longer than 2000 characters, so it was rejected",
+                self.name
+            ));
+        }
+        if char_count(&self.system_prompt) > MAX_SYSTEM_PROMPT_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} has a system prompt longer than 8000 characters, so it was rejected",
+                self.name
+            ));
+        }
+        if !THINKING_LEVELS.contains(&self.thinking.as_str()) {
+            return Some(format!(
+                "pals: the Pal {:?} has thinking {:?}, which is not a known thinking level, so it was rejected",
+                self.name, self.thinking
+            ));
+        }
+        if self.thinking_custom.len() > MAX_THINKING_CUSTOM_ENTRIES
+            || self.thinking_custom.iter().any(|(key, val)| {
+                !(1..=MAX_THINKING_CUSTOM_KEY_CHARS).contains(&char_count(key))
+                    || !(1..=MAX_THINKING_CUSTOM_VALUE).contains(val)
+            })
+        {
+            return Some(format!(
+                "pals: the Pal {:?} has a custom thinking map that is too large or holds a key or value outside its limits, so it was rejected",
+                self.name
+            ));
+        }
+        if self
+            .capabilities
+            .iter()
+            .any(|cap| !CAPABILITIES.contains(&cap.as_str()))
+        {
+            return Some(format!(
+                "pals: the Pal {:?} names a capability outside web, images, and github, so it was rejected",
+                self.name
+            ));
+        }
+        if !MEMORY_MODES.contains(&self.memory_mode.as_str()) {
+            return Some(format!(
+                "pals: the Pal {:?} has memory mode {:?}, which is not private, shared, or off, so it was rejected",
+                self.name, self.memory_mode
+            ));
+        }
+        if self.starters.len() > MAX_STARTERS
+            || self
+                .starters
+                .iter()
+                .any(|s| s.trim().is_empty() || char_count(s) > MAX_STARTER_CHARS)
+        {
+            return Some(format!(
+                "pals: the Pal {:?} has starters outside the limit of four starters of at most 200 characters each, so it was rejected",
+                self.name
+            ));
+        }
+        if self.knowledge.len() > MAX_KNOWLEDGE_FILES {
+            return Some(format!(
+                "pals: the Pal {:?} carries more than eight knowledge files, so it was rejected",
+                self.name
+            ));
+        }
+        let knowledge_ids: HashSet<&str> = self.knowledge.iter().map(|f| f.id.as_str()).collect();
+        if knowledge_ids.len() != self.knowledge.len() {
+            return Some(format!(
+                "pals: the Pal {:?} carries two knowledge files with the same id, so it was rejected",
+                self.name
+            ));
+        }
+        let knowledge_total: usize = self.knowledge.iter().map(|f| char_count(&f.text)).sum();
+        if self.knowledge.iter().any(|f| {
+            !(1..=MAX_KNOWLEDGE_ID_CHARS).contains(&char_count(&f.id))
+                || !(1..=MAX_KNOWLEDGE_NAME_CHARS).contains(&char_count(&f.name))
+                || f.text.trim().is_empty()
+                || char_count(&f.text) > MAX_KNOWLEDGE_FILE_CHARS
+        }) {
+            return Some(format!(
+                "pals: the Pal {:?} carries a knowledge file with an id, name, or text outside its limits, so it was rejected",
+                self.name
+            ));
+        }
+        if knowledge_total > MAX_KNOWLEDGE_TOTAL_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} carries knowledge text longer than 96000 characters in total, so it was rejected",
+                self.name
+            ));
+        }
+        if self.skills.len() > MAX_SKILLS {
+            return Some(format!(
+                "pals: the Pal {:?} carries more than six skills, so it was rejected",
+                self.name
+            ));
+        }
+        let skill_names: HashSet<&str> = self.skills.iter().map(|s| s.name.as_str()).collect();
+        if skill_names.len() != self.skills.len() {
+            return Some(format!(
+                "pals: the Pal {:?} carries two skills with the same name, so it was rejected",
+                self.name
+            ));
+        }
+        let skills_total: usize = self.skills.iter().map(|s| char_count(&s.content)).sum();
+        if self.skills.iter().any(|s| {
+            !(1..=MAX_SKILL_NAME_CHARS).contains(&char_count(&s.name))
+                || !(1..=MAX_SKILL_CONTENT_CHARS).contains(&char_count(&s.content))
+        }) {
+            return Some(format!(
+                "pals: the Pal {:?} carries a skill with a name or content outside its limits, so it was rejected",
+                self.name
+            ));
+        }
+        if skills_total > MAX_SKILLS_TOTAL_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} carries skill content longer than 24000 characters in total, so it was rejected",
+                self.name
             ));
         }
         None
@@ -141,27 +503,84 @@ pub fn keep_valid(values: &[Value], seen_ids: &mut HashSet<String>) -> (Vec<Pal>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::knowledge::{KnowledgeFile, SkillSnapshot};
 
     fn pal(id: &str, name: &str, strictness: i64) -> Pal {
         Pal {
             id: id.to_owned(),
             name: name.to_owned(),
-            provider_id: String::new(),
-            model_id: String::new(),
-            system_prompt: String::new(),
-            tool_set: "none".to_owned(),
             strictness,
+            ..Pal::default()
         }
     }
 
-    #[test]
-    fn json_round_trip_keeps_every_field() {
+    fn full_pal() -> Pal {
         let mut p = pal("mine", "Mine", 2);
         p.provider_id = "local".to_owned();
         p.model_id = "model.gguf".to_owned();
         p.system_prompt = "Be brief.".to_owned();
+        p.avatar = "study".to_owned();
+        p.description = "A study helper.".to_owned();
+        p.persona = "Calm and direct.".to_owned();
+        p.thinking = "custom".to_owned();
+        p.thinking_custom.insert("model.gguf".to_owned(), 42);
+        p.capabilities = vec!["web".to_owned(), "github".to_owned()];
+        p.memory_mode = "shared".to_owned();
+        p.shared_history = true;
+        p.starters = vec!["Start here".to_owned()];
+        p.knowledge.push(KnowledgeFile {
+            id: "notes1".to_owned(),
+            name: "Notes".to_owned(),
+            text: "Some text.".to_owned(),
+        });
+        p.skills.push(SkillSnapshot {
+            name: "Summarize".to_owned(),
+            content: "Keep it short.".to_owned(),
+        });
+        p.updated_at = 1_700_000_000_000;
+        p
+    }
+
+    #[test]
+    fn json_round_trip_keeps_every_field() {
+        let p = full_pal();
         let parsed = Pal::from_json(&p.to_json(None)).expect("object parses");
         assert_eq!(parsed, p);
+    }
+
+    #[test]
+    fn from_json_defaults_the_new_fields() {
+        let parsed = Pal::from_json(&json!({"id": "x", "name": "X"})).expect("object parses");
+        assert_eq!(parsed.avatar, "spark");
+        assert_eq!(parsed.description, "");
+        assert_eq!(parsed.persona, "");
+        assert_eq!(parsed.thinking, "off");
+        assert!(parsed.thinking_custom.is_empty());
+        assert_eq!(parsed.capabilities, vec!["web", "images"]);
+        assert_eq!(parsed.memory_mode, "private");
+        assert!(!parsed.shared_history);
+        assert!(parsed.starters.is_empty());
+        assert!(parsed.knowledge.is_empty());
+        assert!(parsed.skills.is_empty());
+        assert_eq!(parsed.updated_at, 0);
+        assert!(parsed.validate(&HashSet::new()).is_none());
+        let written = parsed.to_json(None);
+        for key in [
+            "avatar",
+            "description",
+            "persona",
+            "thinking",
+            "thinkingCustom",
+            "capabilities",
+            "memoryMode",
+            "sharedHistory",
+            "starters",
+            "knowledge",
+            "skills",
+            "updatedAt",
+        ] {
+            assert!(written.get(key).is_some(), "missing {key}");
+        }
     }
 
     #[test]
@@ -212,5 +631,133 @@ mod tests {
         let (kept, reasons) = keep_valid(&values, &mut HashSet::new());
         assert!(kept.is_empty());
         assert_eq!(reasons.len(), 2);
+    }
+
+    #[test]
+    fn each_validation_cap_rejects() {
+        let mut cases: Vec<(&str, Pal)> = Vec::new();
+        let mut p = full_pal();
+        p.id = "x".repeat(101);
+        cases.push(("id too long", p));
+        let mut p = full_pal();
+        p.id = " ".to_owned();
+        cases.push(("id blank", p));
+        let mut p = full_pal();
+        p.name = "n".repeat(61);
+        cases.push(("name too long", p));
+        let mut p = full_pal();
+        p.avatar = "rocket".to_owned();
+        cases.push(("avatar unknown", p));
+        let mut p = full_pal();
+        p.description = "d".repeat(241);
+        cases.push(("description too long", p));
+        let mut p = full_pal();
+        p.persona = "p".repeat(2001);
+        cases.push(("persona too long", p));
+        let mut p = full_pal();
+        p.system_prompt = "s".repeat(8001);
+        cases.push(("system prompt too long", p));
+        let mut p = full_pal();
+        p.thinking = "extreme".to_owned();
+        cases.push(("thinking unknown", p));
+        let mut p = full_pal();
+        p.thinking_custom = (0..65).map(|i| (format!("k{i}"), 1)).collect();
+        cases.push(("thinking custom too many", p));
+        let mut p = full_pal();
+        p.thinking_custom.insert("k".repeat(201), 1);
+        cases.push(("thinking custom key too long", p));
+        let mut p = full_pal();
+        p.thinking_custom.insert("ok".to_owned(), 0);
+        cases.push(("thinking custom value too low", p));
+        let mut p = full_pal();
+        p.thinking_custom.insert("ok".to_owned(), 101);
+        cases.push(("thinking custom value too high", p));
+        let mut p = full_pal();
+        p.capabilities = vec!["files".to_owned()];
+        cases.push(("capability unknown", p));
+        let mut p = full_pal();
+        p.memory_mode = "open".to_owned();
+        cases.push(("memory mode unknown", p));
+        let mut p = full_pal();
+        p.starters = vec!["a".to_owned(); 5];
+        cases.push(("too many starters", p));
+        let mut p = full_pal();
+        p.starters = vec![" ".to_owned()];
+        cases.push(("blank starter", p));
+        let mut p = full_pal();
+        p.starters = vec!["s".repeat(201)];
+        cases.push(("starter too long", p));
+        let mut p = full_pal();
+        p.knowledge = (0..9)
+            .map(|i| KnowledgeFile {
+                id: format!("f{i}"),
+                name: "N".to_owned(),
+                text: "T".to_owned(),
+            })
+            .collect();
+        cases.push(("too many knowledge files", p));
+        let mut p = full_pal();
+        p.knowledge[0].text = "t".repeat(32_001);
+        cases.push(("knowledge file too large", p));
+        let mut p = full_pal();
+        p.knowledge = (0..4)
+            .map(|i| KnowledgeFile {
+                id: format!("f{i}"),
+                name: "N".to_owned(),
+                text: "t".repeat(25_000),
+            })
+            .collect();
+        cases.push(("knowledge total too large", p));
+        let mut p = full_pal();
+        p.knowledge[0].name = "n".repeat(181);
+        cases.push(("knowledge name too long", p));
+        let mut p = full_pal();
+        p.skills = (0..7)
+            .map(|i| SkillSnapshot {
+                name: format!("s{i}"),
+                content: "c".to_owned(),
+            })
+            .collect();
+        cases.push(("too many skills", p));
+        let mut p = full_pal();
+        p.skills.push(SkillSnapshot {
+            name: "Summarize".to_owned(),
+            content: "Again.".to_owned(),
+        });
+        cases.push(("duplicate skill name", p));
+        let mut p = full_pal();
+        p.skills[0].content = "c".repeat(8001);
+        cases.push(("skill content too large", p));
+        let mut p = full_pal();
+        p.skills = (0..4)
+            .map(|i| SkillSnapshot {
+                name: format!("s{i}"),
+                content: "c".repeat(7_000),
+            })
+            .collect();
+        cases.push(("skills total too large", p));
+        for (label, case) in cases {
+            assert!(
+                case.validate(&HashSet::new()).is_some(),
+                "case must reject: {label}"
+            );
+        }
+        assert!(full_pal().validate(&HashSet::new()).is_none());
+    }
+
+    #[test]
+    fn duplicate_names_the_copy_and_truncates_at_sixty() {
+        let p = full_pal();
+        let copy = p.duplicate("copy1");
+        assert_eq!(copy.id, "copy1");
+        assert_eq!(copy.name, "Mine (copy)");
+        assert_eq!(copy.knowledge, p.knowledge);
+        assert_eq!(copy.skills, p.skills);
+        let mut long = full_pal();
+        long.name = "n".repeat(60);
+        let copy = long.duplicate("copy2");
+        assert_eq!(copy.name.chars().count(), 60);
+        assert!(copy.name.starts_with(&"n".repeat(53)));
+        assert!(copy.validate(&HashSet::new()).is_none());
     }
 }

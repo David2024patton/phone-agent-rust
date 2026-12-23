@@ -22,14 +22,23 @@ import android.widget.TextView;
  * confirmation when the tap is on a different Pal. The switch
  * applies to the NEXT new chat; chats that already exist keep
  * the brain and prompt they started with, and nothing here
- * reaches into a live chat. "New Pal" opens the editor.
- * Built-in Pals cannot be edited or deleted; user Pals get
- * Edit and Delete, and deleting the active Pal clears the
- * active Pal.
+ * reaches into a live chat. "New Pal" opens the editor, and
+ * it is disabled when the user library is at its cap.
+ *
+ * Every card carries a Start button: it makes a fresh thread,
+ * stamps that Pal's snapshot onto it, saves it, and opens the
+ * chat screen on it. The card menu carries Edit, Duplicate,
+ * and Delete on user Pals; built-in Pals cannot be edited or
+ * deleted, so their menu carries Duplicate only, and the copy
+ * is a user Pal. Duplicate opens the editor on the copy as an
+ * unsaved draft, so backing out stores nothing. Deleting asks
+ * first, and deleting the active Pal clears the active Pal.
  */
 public class PalsActivity extends Activity {
 
     private LinearLayout listHost;
+    private TextView countLabel;
+    private Button newPalButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,10 +65,14 @@ public class PalsActivity extends Activity {
             + "have keep the Pal they started with.");
         root.addView(withGap(intro));
 
-        Button newPal = UiTheme.primaryButton(this, "New Pal");
-        newPal.setOnClickListener(v ->
+        countLabel = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        root.addView(withGap(countLabel));
+
+        newPalButton = UiTheme.primaryButton(this, "New Pal");
+        newPalButton.setOnClickListener(v ->
             PalEditActivity.open(PalsActivity.this, ""));
-        root.addView(withGap(newPal));
+        root.addView(withGap(newPalButton));
 
         listHost = new LinearLayout(this);
         listHost.setOrientation(LinearLayout.VERTICAL);
@@ -87,6 +100,13 @@ public class PalsActivity extends Activity {
         listHost.removeAllViews();
         Pals.State st = Pals.load(this);
         int ladder = UiSettings.rung(this);
+        if (countLabel != null) {
+            countLabel.setText("Yours: " + st.user.size() + " of "
+                + Pals.MAX_USER_PALS);
+        }
+        if (newPalButton != null) {
+            newPalButton.setEnabled(st.user.size() < Pals.MAX_USER_PALS);
+        }
 
         listHost.addView(sectionLabel("Built-in Pals"));
         for (Pals.Pal p : st.builtins) {
@@ -134,6 +154,13 @@ public class PalsActivity extends Activity {
         if (isActive) nameRow.addView(UiTheme.badge(this, "Active"));
         card.addView(nameRow);
 
+        if (pal.description != null && !pal.description.isEmpty()) {
+            TextView desc = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            desc.setText(pal.description);
+            card.addView(withGap(desc));
+        }
+
         TextView brain = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
         brain.setText("Brain: " + Pals.brainSummary(this, pal));
@@ -144,21 +171,17 @@ public class PalsActivity extends Activity {
         strict.setText(strictnessLine(pal, ladder));
         card.addView(withGap(strict));
 
-        if (!pal.builtin) {
-            LinearLayout actions = new LinearLayout(this);
-            actions.setOrientation(LinearLayout.HORIZONTAL);
-            Button edit = UiTheme.secondaryButton(this, "Edit");
-            edit.setOnClickListener(v ->
-                PalEditActivity.open(PalsActivity.this, pal.id));
-            actions.addView(edit, halfWidth());
-            Button delete = UiTheme.secondaryButton(this, "Delete");
-            delete.setTextColor(UiTheme.COLOR_PALE_RED);
-            delete.setOnClickListener(v -> confirmDelete(pal));
-            LinearLayout.LayoutParams dlp = halfWidth();
-            dlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
-            actions.addView(delete, dlp);
-            card.addView(withGap(actions));
-        }
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button start = UiTheme.primaryButton(this, "Start");
+        start.setOnClickListener(v -> startChat(pal));
+        actions.addView(start, halfWidth());
+        Button menu = UiTheme.secondaryButton(this, "Menu");
+        menu.setOnClickListener(v -> showMenu(st, pal));
+        LinearLayout.LayoutParams mlp = halfWidth();
+        mlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+        actions.addView(menu, mlp);
+        card.addView(withGap(actions));
 
         card.setOnClickListener(v -> {
             if (pal.id != null && pal.id.equals(st.activeId)) return;
@@ -170,6 +193,79 @@ public class PalsActivity extends Activity {
     private LinearLayout.LayoutParams halfWidth() {
         return new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    /**
+     * Start a chat with this Pal: a fresh thread is created,
+     * the Pal is stamped onto it (brain, prompt, and the full
+     * Pal snapshot), the thread is saved, and the chat screen
+     * opens on it through the same thread id extra the thread
+     * list uses.
+     */
+    private void startChat(final Pals.Pal pal) {
+        ChatStore.ThreadData t = ChatStore.create("");
+        Pals.applyPal(this, t, pal);
+        ChatStore.save(this, t);
+        UiSettings.setLastOpenedThread(this, t.id);
+        Intent i = new Intent(this, MainActivity.class);
+        i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
+        startActivity(i);
+    }
+
+    /**
+     * The row menu. User Pals get Edit, Duplicate, and Delete;
+     * built-in Pals get Duplicate only, because they cannot be
+     * edited or deleted and the copy is a user Pal.
+     */
+    private void showMenu(final Pals.State st, final Pals.Pal pal) {
+        final String[] items = pal.builtin
+            ? new String[]{"Duplicate"}
+            : new String[]{"Edit", "Duplicate", "Delete"};
+        new AlertDialog.Builder(this)
+            .setTitle(pal.name)
+            .setItems(items, (d, which) -> {
+                String pick = items[which];
+                if ("Edit".equals(pick)) {
+                    PalEditActivity.open(PalsActivity.this, pal.id);
+                } else if ("Duplicate".equals(pick)) {
+                    startDuplicate(st, pal);
+                } else if ("Delete".equals(pick)) {
+                    confirmDelete(pal);
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    /**
+     * Duplicate a Pal into the editor as an unsaved draft.
+     * Refused with a plain popup when the user library is at
+     * its cap, because saving the copy would add a Pal.
+     */
+    private void startDuplicate(final Pals.State st, final Pals.Pal pal) {
+        if (st.user.size() >= Pals.MAX_USER_PALS) {
+            new AlertDialog.Builder(this)
+                .setTitle("Your Pal library is full")
+                .setMessage("You already have " + Pals.MAX_USER_PALS
+                    + " Pals of your own, so a copy cannot be "
+                    + "saved. Delete one first if you want this "
+                    + "copy.")
+                .setPositiveButton("OK", null)
+                .show();
+            return;
+        }
+        Pals.Pal copy = Pals.duplicate(this, pal);
+        if (copy == null) {
+            new AlertDialog.Builder(this)
+                .setTitle("The copy could not be made")
+                .setMessage("Something went wrong while copying "
+                    + "this Pal. The reason is in the diagnostic "
+                    + "log.")
+                .setPositiveButton("OK", null)
+                .show();
+            return;
+        }
+        PalEditActivity.openDraft(PalsActivity.this, copy);
     }
 
     /**

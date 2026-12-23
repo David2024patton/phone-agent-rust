@@ -110,6 +110,65 @@ public class ChatRunner {
         if (engine == null) return;
         engine.thinkingOff = !UiSettings.thinkingEnabled(ctx,
             thread == null ? null : thread.id);
+        // A Pal snapshot on this thread can pin the thinking
+        // level for its own turns: "off" forces thinking off,
+        // and a named level ("low", "medium", or "high")
+        // forces thinking on. "custom" and an absent value
+        // keep the resolution above, exactly as a plain
+        // thread resolves it.
+        String thinking = snapshotField("thinking");
+        if ("off".equals(thinking)) {
+            engine.thinkingOff = true;
+        } else if ("low".equals(thinking)
+                || "medium".equals(thinking)
+                || "high".equals(thinking)) {
+            engine.thinkingOff = false;
+        }
+    }
+
+    /** The Pal profile JSON stamped on this thread at
+     *  creation, or "" when the thread is a plain one or
+     *  there is no thread. */
+    private String palSnapshot() {
+        if (thread == null || thread.palSnapshot == null) {
+            return "";
+        }
+        return thread.palSnapshot;
+    }
+
+    /** One string field read from the Pal snapshot JSON, or
+     *  "" when the thread carries no snapshot, the field is
+     *  absent, or the snapshot does not parse. Guarded: any
+     *  failure reads as absent, never as an error. */
+    private String snapshotField(String key) {
+        String snapshot = palSnapshot();
+        if (snapshot.isEmpty()) return "";
+        try {
+            return new JSONObject(snapshot).optString(key, "");
+        } catch (Throwable t) {
+            Core.nativeDiag("chat: pal snapshot field read "
+                + "skipped: " + t.getClass().getSimpleName());
+            return "";
+        }
+    }
+
+    /** The agent tools JSON for this thread's Pal snapshot,
+     *  or "" when the thread carries no snapshot or the
+     *  snapshot's Pal offers no agent tools. Guarded: the
+     *  Pals wrapper never throws, and any failure here reads
+     *  as no tools, so the turn falls back to a plain
+     *  generate. */
+    private String agentToolsJson() {
+        String snapshot = palSnapshot();
+        if (snapshot.isEmpty()) return "";
+        try {
+            String json = Pals.agentToolsJson(snapshot);
+            return json == null ? "" : json;
+        } catch (Throwable t) {
+            Core.nativeDiag("chat: pal agent tools read "
+                + "skipped: " + t.getClass().getSimpleName());
+            return "";
+        }
     }
 
     /**
@@ -156,9 +215,32 @@ public class ChatRunner {
     private List<String[]> buildHistory() {
         List<String[]> history = new ArrayList<String[]>();
         if (thread == null) return history;
-        if (thread.systemPrompt != null
+        // A thread created from a Pal carries that Pal's
+        // profile snapshot, and its lead system entry is the
+        // agent prompt block built from the snapshot, so the
+        // turn runs with the Pal's full profile rather than
+        // the bare prompt. When the snapshot is absent or the
+        // block comes back empty, the lead falls back to the
+        // thread's system prompt exactly as before.
+        String snapshot = palSnapshot();
+        String lead = null;
+        if (!snapshot.isEmpty()) {
+            try {
+                String block = Pals.agentPromptBlock(snapshot);
+                if (block != null && !block.isEmpty()) {
+                    lead = block;
+                }
+            } catch (Throwable t) {
+                Core.nativeDiag("chat: pal agent prompt block "
+                    + "skipped: " + t.getClass().getSimpleName());
+            }
+        }
+        if (lead == null && thread.systemPrompt != null
                 && !thread.systemPrompt.isEmpty()) {
-            history.add(new String[]{"system", thread.systemPrompt});
+            lead = thread.systemPrompt;
+        }
+        if (lead != null) {
+            history.add(new String[]{"system", lead});
         }
         for (ChatStore.Msg m : thread.messages) {
             String t = m.text == null ? "" : m.text;
@@ -190,6 +272,10 @@ public class ChatRunner {
      */
     private void applyMemoryRecall(List<String[]> history) {
         if (thread == null || thread.id == null) return;
+        // A Pal snapshot whose memory mode is "off" turns
+        // recall off for this thread's turns. "private" and
+        // "shared" leave recall exactly as it runs today.
+        if ("off".equals(snapshotField("memoryMode"))) return;
         String lastUser = "";
         for (String[] pair : history) {
             if (ROLE_USER.equals(pair[0])) lastUser = pair[1];
@@ -495,7 +581,18 @@ public class ChatRunner {
             engine.executeMedia(text, history, engineMediaJson,
                 newTurnListener());
         } else {
-            engine.execute(text, history, newTurnListener());
+            String toolsJson = agentToolsJson();
+            if (!toolsJson.isEmpty()) {
+                // A Pal thread whose Pal offers agent tools
+                // runs the turn through the agent loop, which
+                // settles through the same turn listener, so
+                // storage, output filtering, and notices match
+                // a plain turn.
+                new ChatAgentLoop(engine, palSnapshot(),
+                    toolsJson, history, newTurnListener()).start();
+            } else {
+                engine.execute(text, history, newTurnListener());
+            }
         }
         return true;
     }
@@ -569,7 +666,18 @@ public class ChatRunner {
                 MediaItems.toEngineJson(MediaItems.parse(lastUserMedia)),
                 newTurnListener());
         } else {
-            engine.execute(lastUserText, history, newTurnListener());
+            String toolsJson = agentToolsJson();
+            if (!toolsJson.isEmpty()) {
+                // The agent loop path, the send path's shape:
+                // a non-media resend on a Pal thread whose Pal
+                // offers agent tools runs through the loop and
+                // settles through the same turn listener.
+                new ChatAgentLoop(engine, palSnapshot(),
+                    toolsJson, history, newTurnListener()).start();
+            } else {
+                engine.execute(lastUserText, history,
+                    newTurnListener());
+            }
         }
         return true;
     }

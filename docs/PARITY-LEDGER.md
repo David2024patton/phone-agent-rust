@@ -6,7 +6,7 @@ This ledger lists only the four gap buckets: KNOWN GAP, NEW GAP, PLACEHOLDER, an
 
 Campaign totals after folding in the UNREAD dispositions: MATCH 82, KNOWN GAP 52, NEW GAP 44, PLACEHOLDER 7, OURS AHEAD 20, EXTRA WORK 17, PHONE-PROOF 3, of 225 compared items.
 
-Open build items at campaign open: 101 (103 gross gap items minus the two closed by 0.36.5).
+Open build items at campaign open: 101 (103 gross gap items minus the two closed by 0.36.5). After batch 1 (0.36.7): 94.
 
 Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
@@ -24,12 +24,12 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
 | # | Item | Status | Notes |
 | - | - | - | - |
-| NG1 | Knowledge retrieval with citation has no equivalent | OPEN | Original searches 1,400-char passages and cites filename and passage number |
-| NG2 | Per-agent profile fields beyond prompt and brain | OPEN | Description, persona, avatar, starters, thinking level, capability toggles, memory mode, skill snapshots have no home in Pal record |
-| NG3 | No per-conversation agent snapshot | OPEN | Thread stores no Pal id; tool set and strictness are not stored on the thread |
-| NG4 | Starting a chat with a chosen agent | OPEN | Ours sets one global active Pal; original picks the agent at start |
-| NG5 | Duplicate agent | OPEN | Original row menu duplicates with fresh UUID and copy name; ours has no duplicate action |
-| NG6 | Agent library cap and field validation limits | OPEN | Original caps library at 24 and caps fields; ours has no cap or length limits |
+| NG1 | Knowledge retrieval with citation has no equivalent | CLOSED (0.36.7) | search_agent_knowledge built at the original's fidelity (1,400-char passages, step 1,200, top 6, filename and passage citation); proof capture 264 shows the retrieved passage and its citation in chat, with the wire bodies saved beside it |
+| NG2 | Per-agent profile fields beyond prompt and brain | CLOSED (0.36.7) | The Pal record and editor now carry avatar, description, persona, thinking level and custom values, capabilities, memory mode, shared history, starters, knowledge files, and skill snapshots at the original's caps; proof captures 264 to 269 run through the new editor and list |
+| NG3 | No per-conversation agent snapshot | CLOSED (0.36.7) | Every thread created from a Pal carries palSnapshot, the full profile JSON; proof capture 265 shows the thread answering from its snapshot after an app restart, and the stored thread record saved beside it carries the snapshot |
+| NG4 | Starting a chat with a chosen agent | CLOSED (0.36.7) | Every Pal row carries Start, which creates a thread stamped with that Pal and opens it; proof captures 264 and 265 both began from a row Start |
+| NG5 | Duplicate agent | CLOSED (0.36.7) | Row menu Duplicate makes a full copy with a fresh id and the copy name, opened in the editor; proof capture 266 shows the copy in the editor and 267 shows both Pals listed after the copy was renamed, with distinct ids in the store |
+| NG6 | Agent library cap and field validation limits | CLOSED (0.36.7) | User library capped at 24 in the shell and again in the core store; field caps validated in the core at the original's limits; proof capture 268 shows the library at 24 of 24 with New Pal disabled and 269 shows Duplicate refused with a plain popup |
 | NG7 | No Chat-mode empty state | OPEN | Original Chat home shows agent name, description, and starters; ours shows the Code home in all modes |
 | NG8 | Chat search matching semantics | OPEN | Original is FTS4 word mode with prefix, snippets, and highlights; ours is plain substring |
 | NG9 | The built-in free provider's pooled, wire-probing shape | OPEN | Original pools Kilo, Pollinations, and OpenCode Zen and probes the wire per model; ours has two separate static presets |
@@ -66,7 +66,7 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
 | # | Item | Status | Notes |
 | - | - | - | - |
-| KG1 | Per-agent knowledge files (up to 8 per agent, 32,000 chars each) not built | OPEN | Record: MAPPING-LEDGER line 393; retrieval design is NG1 |
+| KG1 | Per-agent knowledge files (up to 8 per agent, 32,000 chars each) not built | CLOSED (0.36.7) | Knowledge files live on the Pal record (up to 8, 32,000 chars each, 96,000 across the Pal) with editor add by paste or text file pick; retrieval is NG1; proof capture 264 |
 | KG2 | Projects and thread folders: the Projects tab renders "No projects yet." with no create path | OPEN | Record: MAPPING-LEDGER lines 449 and 787, NOT-YET, Phase 5 |
 | KG3 | Regenerate a reply, with switchable answer versions and retry-with-another-model | OPEN | Record: MAPPING-LEDGER line 400 |
 | KG4 | Edit a sent message and resend | OPEN | Record: MAPPING-LEDGER line 454 |
@@ -115,7 +115,7 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 
 | # | Item | Status | Notes |
 | - | - | - | - |
-| U1 | Whether a Pal's tool set and strictness are enforced per run in ours, and against the Pal active at run time or at thread creation | OPEN | KNOWN GAP. Pal tool sets are enforced additive-only, palWantsMemory is dead code (memory and skills missing from known_families()), and Pal strictness is enforced nowhere |
+| U1 | Whether a Pal's tool set and strictness are enforced per run in ours, and against the Pal active at run time or at thread creation | OPEN | KNOWN GAP, partly closed in 0.36.7: memory and skills are registered families now, so palWantsMemory is live and palWantsSkills was added, and a run's approval rung now takes the run-time Pal's effective strictness as its floor. Still open: a Pal's tool set remains additive; making it restrictive reworks the keyword install behavior across every family and is its own build |
 | U2 | Whether the original lets a user switch the agent of an open conversation mid-chat | CLOSED (settled by reading, no build) | MATCH. Choosing an agent always creates a new conversation in the original, which is also ours |
 | U3 | Whether the original's sidebar search shows the ChatSearch snippet excerpts or just the chat row | OPEN | NEW GAP. The original shows a Messages section with highlighted snippets of about 180 chars; ours is chat-row only |
 | U4 | Whether the original's Providers list itself reorders | OPEN | NEW GAP. The original reorders the Providers list under one persisted order; ours reorders only the free-router shelf |

@@ -420,6 +420,24 @@ public class AgentRunner {
         return history;
     }
 
+    /** The approval rung a run begins with: the active
+     *  Pal's effective strictness when a Pal is active, else
+     *  the ladder rung from UiSettings. Guarded: any failure
+     *  reading the Pal falls back to the ladder rung. The
+     *  rule the value carries is commented where buildBeginJson
+     *  puts it. */
+    private int approvalRungForRun() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal != null) return pal.effectiveStrictness;
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal strictness read "
+                + "failed, using the ladder rung: "
+                + t.getClass().getSimpleName());
+        }
+        return UiSettings.rung(ctx);
+    }
+
     private String buildBeginJson(boolean code) {
         try {
             JSONObject o = new JSONObject();
@@ -455,7 +473,16 @@ public class AgentRunner {
                 resumeThreadId = null;
             }
             o.put("mode", options.mode == null ? MODE_ACT : options.mode);
-            o.put("approval_rung", UiSettings.rung(ctx));
+            // The approval rung for this run is the active
+            // Pal's effective strictness when a Pal is active,
+            // else the ladder rung itself. Pals.load already
+            // computes that effective value against the live
+            // ladder with the floor rule and the Full access
+            // carve-out: a Pal can raise the rung, never loosen
+            // it past the ladder, and Full access needs the
+            // ladder itself at Full access. Any failure reading
+            // the Pal falls back to the ladder rung.
+            o.put("approval_rung", approvalRungForRun());
             o.put("identity", "");
             ModelEntry eff = effectiveEntry();
             String date = new SimpleDateFormat("EEE, MMM d, yyyy",
@@ -890,12 +917,40 @@ public class AgentRunner {
     }
 
     /** True when the skills family installs for this run:
-     *  the user message mentions a skill or a playbook. The
-     *  memory family keyword shape, with the two words the
+     *  the user message mentions a skill or a playbook, or
+     *  the active Pal's resolved tool families include it.
+     *  The memory family shape, with the two words the
      *  playbooks go by. */
     private boolean skillsToolsWanted(String lower) {
-        if (lower == null) return false;
-        return lower.contains("skill") || lower.contains("playbook");
+        if (lower != null
+                && (lower.contains("skill")
+                    || lower.contains("playbook"))) {
+            return true;
+        }
+        return palWantsSkills();
+    }
+
+    /** True when the active Pal's resolved families include
+     *  "skills". The palWantsMemory pattern, guarded the
+     *  same way: any failure degrades the install test to
+     *  keyword-only. */
+    private boolean palWantsSkills() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("skills");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only skills tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
     }
 
     /** True when the active Pal's resolved families include

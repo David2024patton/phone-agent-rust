@@ -58,6 +58,14 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Workspace (files and shell)",
         },
         KnownFamily {
+            id: "memory",
+            display: "Memory",
+        },
+        KnownFamily {
+            id: "skills",
+            display: "Skills",
+        },
+        KnownFamily {
             id: "github_read",
             display: "GitHub read tools",
         },
@@ -146,6 +154,8 @@ mod tests {
                 "perception",
                 "actions",
                 "workspace",
+                "memory",
+                "skills",
                 "github_read",
                 "gitlab_read",
                 "forgejo_read",

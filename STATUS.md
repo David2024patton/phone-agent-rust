@@ -1,5 +1,33 @@
 # STATUS
 
+2026-12-22 (0.36.7): the parity campaign's
+batch 1, the Pal cluster, closes ledger items
+NG1 to NG6 and KG1. Pals carry the original's
+full profile (avatar, description, persona,
+thinking, capabilities, memory mode, shared
+history, starters, knowledge files, skill
+snapshots) at the original's caps; the user
+library caps at 24. Threads created from a Pal
+carry palSnapshot, and plain Chat gains a tool
+step loop (ChatAgentLoop) so a Pal's knowledge
+tool (search_agent_knowledge, passages of
+1,400 chars stepped by 1,200, citation format
+matching the original) and its snapshot skill
+tool run inside chat. U1 partly closed: memory
+and skills are registered families and a run's
+approval rung takes the Pal strictness floor;
+the restrictive tool set half stays open.
+Proof on the emulator against a scripted stub
+door, captures 264 to 269: knowledge answer
+with citation, snapshot answering after an app
+restart, Duplicate independence, and the cap
+refusal popup. One editor defect (new Pal
+capability defaults) was caught by the proof
+and fixed before release. Gates: 1,097
+workspace tests, clippy and fmt clean, readelf
+clean, signer 175b1863, APK 104,060,906 bytes.
+Ledger: 94 open build items remain.
+
 2026-12-22 (0.36.6): Phase 17 lands. Output
 rules are enforced by the harness now: the
 new core/26-output-rules module filters

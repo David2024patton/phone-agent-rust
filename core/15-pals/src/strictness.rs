@@ -14,8 +14,9 @@
 //! and the ladder is below 3, the result is the ladder rung, so
 //! a Pal switch alone can never grant Full access.
 //!
-//! Until Phase 7 lands, this value is stored data and a display
-//! value only: nothing enforces it and it loosens nothing.
+//! Strictness is a floor the run's approval rung now takes,
+//! and it can only raise the rung, never loosen past the
+//! ladder.
 
 /// The lowest rung on the ladder scale.
 pub const RUNG_MIN: i64 = 0;

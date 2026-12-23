@@ -70,6 +70,7 @@ public final class ChatStore {
         public String providerId;
         public String modelId;
         public String systemPrompt;
+        public String palSnapshot = "";
         public final List<Msg> messages = new ArrayList<>();
     }
 
@@ -195,6 +196,7 @@ public final class ChatStore {
             JSONObject o = new JSONObject(json.trim());
             ThreadData t = parseSummary(o);
             t.systemPrompt = o.optString("systemPrompt", "");
+            t.palSnapshot = o.optString("palSnapshot", "");
             JSONArray msgs = o.optJSONArray("messages");
             if (msgs != null) {
                 for (int i = 0; i < msgs.length(); i++) {
@@ -231,6 +233,7 @@ public final class ChatStore {
             o.put("providerId", t.providerId == null ? "" : t.providerId);
             o.put("modelId", t.modelId == null ? "" : t.modelId);
             o.put("systemPrompt", t.systemPrompt == null ? "" : t.systemPrompt);
+            o.put("palSnapshot", t.palSnapshot == null ? "" : t.palSnapshot);
             JSONArray msgs = new JSONArray();
             for (Msg m : t.messages) {
                 JSONObject mo = new JSONObject();

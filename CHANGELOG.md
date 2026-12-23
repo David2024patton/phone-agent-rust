@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.7 (build 51) - 2026-12-22
+- Parity batch 1, the Pal cluster (the parity
+  campaign's first release; docs/PARITY-LEDGER.md
+  tracks it). Pals become full agents like the
+  original's: the record and editor now carry
+  avatar, description, persona, thinking level,
+  capability toggles, memory mode, shared
+  history, starters, knowledge files, and skill
+  snapshots, all capped at the original's limits,
+  and the library is capped at 24 of your own.
+- Knowledge retrieval with citation: a Pal with
+  knowledge files can be asked in chat, and it
+  looks the answer up in its files and cites the
+  file and passage it came from.
+- Every Pal row gains Start: a chat started with
+  that Pal, carrying a snapshot of the Pal's full
+  setup, so later edits to the Pal never change
+  a chat that already started. Duplicate joins
+  the row menu: a full copy under a fresh id,
+  opened in the editor.
+- Two quiet fixes from the sweep's unread pile:
+  a run's approval rung now takes the active
+  Pal's strictness as its floor, and the memory
+  and skills tool families a Pal can name are
+  registered, so a Pal asking for them gets them.
+
 ## 0.36.6 (build 50) - 2026-12-22
 - Phase 17: output rules, enforced by the
   harness. The no em dash rule stops being

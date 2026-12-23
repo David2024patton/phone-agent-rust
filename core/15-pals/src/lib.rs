@@ -23,13 +23,18 @@
 //!   a Pal's stored tool set string against it (Phase 6):
 //!   "none", "all", or a comma-separated list of family ids,
 //!   with ids that do not exist yet reported as unknown.
+//! - `knowledge` holds the knowledge files and skill
+//!   snapshots a Pal carries, plus the bounded local passage
+//!   search over them.
+//! - `prompt` holds the agent prompt block for a Pal, the
+//!   tool definitions it offers a model, and the runner that
+//!   executes those tools against the Pal's own data.
 //!
-//! One Phase 4 limit still rides with this crate, stated
-//! plainly: strictness is stored plus computed and shown,
-//! with no loosening effect at all until Phase 7. A Pal's
-//! strictness is a floor it can raise, never a way past the
-//! ladder: a Pal carrying Full access takes effect only when
-//! the ladder itself is set to Full access.
+//! Strictness is a floor the run's approval rung now takes,
+//! and it can only raise the rung, never loosen past the
+//! ladder, per `strictness.rs`: a Pal carrying Full access
+//! takes effect only when the ladder itself is set to Full
+//! access.
 //!
 //! The feature sits behind the `pals_enabled` switch in
 //! pa-config (named opt-out, default on); the shell wiring
@@ -40,13 +45,20 @@
 //! app diag channel.
 
 mod builtins;
+mod knowledge;
 mod pal;
+mod prompt;
 mod resolve;
 mod store;
 mod strictness;
 
 pub use builtins::builtins;
+pub use knowledge::{
+    passages, read_knowledge, relevance, search_knowledge, KnowledgeFile, KnowledgeHit,
+    SkillSnapshot,
+};
 pub use pal::Pal;
+pub use prompt::{agent_tools_json, prompt_block, run_agent_tool};
 pub use resolve::{known_families, resolve_tool_set, KnownFamily, ResolvedToolSet};
-pub use store::{load, save, state_json, Loaded};
+pub use store::{load, save, state_json, Loaded, MAX_USER_PALS};
 pub use strictness::{effective_strictness, valid_rung};
