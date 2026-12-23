@@ -1,5 +1,59 @@
 # STATUS
 
+2026-12-23 (0.36.12): parity batch 3, shipped
+whole through pull request #2: branch
+release/0.36.12, judge verdict with receipts posted
+on the PR, squash merge f575def, branch deleted,
+feed published from the merged result. NG9 replaces
+the separate Kilo and Pollinations presets with one
+built-in Harness provider. Its pooled shape keeps
+Kilo's free tool-capable models in pool order, puts
+the Pollinations model last, refreshes and caches
+the Kilo list, falls back to the two named pool
+models when the cache tag does not match, strips
+keys and Zen headers on pooled requests, borrows a
+saved OpenCode key for Zen requests, and pins each
+Zen model to the first wire shape that answers:
+chat, Anthropic, or Responses. A 2xx probe body
+carrying an embedded error is rejected. NG11 adds
+custom model IDs from the picker: the dialog stores
+the trimmed ID, an optional reasoning flag, and a
+custom mark; customs sort first, merge with fetched
+rows without losing that mark, select at once when
+added, persist across relaunch, and can be removed.
+Proof on the emulator, captures 356 to 385: every
+NG9 and NG11 drive step passed against a fixture
+server, including refresh and cache restore, tag
+corruption fallback, pooled routing for both doors,
+wire probing and pin survival across relaunch,
+error-body rejection, the all-wires-down path, the
+exact Zen gate wording, sanitizing back to a pooled
+model, custom add and select, chat under a custom
+ID, re-add ordering, and removal. The proof caught
+one integration defect before merge: the Add
+Provider rows for Kilo and Pollinations still named
+the removed preset IDs; both now open the Harness
+form, verified live. The ledger closes NG9 and
+NG11 and opens NG38 and NG39 from the onboarding
+investigation, so the open count stays 87. The
+skills cluster inputs David settled, the Agent
+Skills format decision and the capability router
+over skills, MCPs, and tools, are recorded in
+DRIFT-0.36.12 as binding for the batch that takes
+NG19 through NG23; no format conversion was done
+here. 1,182 workspace tests passed with 0 failed,
+fmt clean, clippy clean of code warnings, no-secret
+grep clean, readelf sweep clean on all six
+libraries. Built on ubuntu-server (this VM
+OOM-kills the fat-LTO link) and published by
+replicating release.sh's upload and read-back steps
+exactly: the published APK is 133,924,842 bytes
+against the 146,800,640 cap, sha256
+e807421148a1319b1bf4d42bfbeb7971baa766a2b928ce786916b800cffbd547,
+signer 175b1863 unchanged, feed verified by HTTPS
+read-back of version.json and a full APK download
+matching bytes and hash.
+
 2026-12-23 (0.36.11): run survival, shipped whole
 through pull request #1, the first release landed
 under the PR flow David ordered the same morning:
