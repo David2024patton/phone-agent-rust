@@ -814,6 +814,24 @@ public final class ModelPickerSheet {
         ModelEntry current = st.currentEntry != null
             ? st.currentEntry : currentEntry(st);
         current = fetchedTwin(st, current);
+        if (current == null) {
+            // The threadless home form hands the sheet no
+            // entry at all: the current remote entry is the
+            // one the card check marks, in the fetched lists.
+            String activeId = activeRemoteId(st.act);
+            if (!activeId.isEmpty()) {
+                for (List<ModelEntry> fetched
+                        : st.remoteModels.values()) {
+                    for (ModelEntry f : fetched) {
+                        if (activeId.equals(f.id)) {
+                            current = f;
+                            break;
+                        }
+                    }
+                    if (current != null) break;
+                }
+            }
+        }
         JSONObject resolved = null;
         if (current != null) {
             boolean local = !current.isRemote();
