@@ -1160,6 +1160,9 @@ public class MainActivity extends Activity {
 
         // Model name plus chevron in the same compact pill the
         // home top bar carries: one click target for the picker.
+        // The pill fits its label instead of stretching across
+        // the bar (David's order, 2026-12-24); the label caps at
+        // MODEL_PILL_MAX_W and ellipsizes past it.
         LinearLayout modelBox = new LinearLayout(this);
         modelBox.setOrientation(LinearLayout.HORIZONTAL);
         modelBox.setGravity(Gravity.CENTER_VERTICAL);
@@ -1167,13 +1170,15 @@ public class MainActivity extends Activity {
             UiTheme.COLOR_SURFACE));
         modelBox.setPadding(UiTheme.dp(this, 10), UiTheme.dp(this, 5),
             UiTheme.dp(this, 10), UiTheme.dp(this, 5));
-        LinearLayout.LayoutParams mblp = new LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams mblp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
         mblp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
         modelBox.setLayoutParams(mblp);
         modelName = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
         modelName.setSingleLine(true);
         modelName.setEllipsize(TextUtils.TruncateAt.END);
+        modelName.setMaxWidth(UiTheme.dp(this, UiTheme.MODEL_PILL_MAX_W));
         modelBox.addView(modelName);
         modelBox.addView(UiTheme.iconView(this, R.drawable.ic_chev_down,
             UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
@@ -1196,17 +1201,15 @@ public class MainActivity extends Activity {
         // selected is always the effective pick for the open
         // chat (the thread override when one is set, resolved
         // through ModelScope at restore and at pick time), so
-        // the chip names the model this chat actually runs.
+        // the pill names the model this chat actually runs, in
+        // the pill label's shape: name and quant for a local
+        // model, name alone for a remote one, plus where it
+        // runs (ModelEntry.pillLabel).
         if (modelName == null) return;
         if (selected == null) {
             modelName.setText("No model");
-        } else if (selected.isRemote()
-                && !selected.providerName.isEmpty()) {
-            // The chip shows the remote model id and its provider.
-            modelName.setText(selected.title + META_SEPARATOR
-                + selected.providerName);
         } else {
-            modelName.setText(selected.title);
+            modelName.setText(selected.pillLabel());
         }
     }
 

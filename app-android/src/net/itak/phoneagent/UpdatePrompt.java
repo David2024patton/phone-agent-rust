@@ -2,6 +2,10 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -33,6 +37,22 @@ import android.widget.TextView;
  * card never cancels a download; the download keeps its own
  * thread and the record keeps the state. All copy lives here
  * as named constants.
+ *
+ * While a download or its verify is in flight the surface is
+ * the centered card instead (SheetUi.centerCard, David's
+ * order, 2026-12-24): middle of the screen, framed in the logo
+ * gradient so it stands clear of the page, and locked, no
+ * outside tap and no back press dismisses it, because a
+ * download that slipped to the background invisibly is how
+ * this surface lost his trust. The one deliberate exit on the
+ * locked card is its Cancel button, which closes the card
+ * only: the native download has no cancel hook, so the
+ * download itself keeps running and the card reattaches from
+ * the Settings Updates row or the next launch, the same
+ * reattach the record already backs. When the download
+ * finishes, the locked card gives way to the ordinary sheet
+ * surface for the ready and failed shapes, and a refusal hands
+ * over to the refusal pop-up as before.
  */
 public final class UpdatePrompt {
     private UpdatePrompt() {}
@@ -51,6 +71,7 @@ public final class UpdatePrompt {
     public static final String TITLE_FAILED = "Update failed";
     public static final String BTN_INSTALL = "Install";
     public static final String BTN_RESUME = "Resume download";
+    public static final String BTN_CANCEL = "Cancel";
     public static final String BODY_DOWNLOADING =
         "Version %s\n%d%% downloaded: %d of %d MB.";
     public static final String BODY_PAUSED =
@@ -73,6 +94,10 @@ public final class UpdatePrompt {
     private static final int BODY_MAX_H = 320;
     private static final int BTN_PAD_H = 20;
     private static final int BTN_PAD_V = 12;
+    // The progress bar's corner radius: the fill is the logo
+    // gradient drawn as the bar's progress drawable, and the
+    // track and fill share this rounding.
+    private static final int PROGRESS_RADIUS_DP = 4;
 
     // True while a state surface card is open. Callers whose
     // onUpdateReady used to install straight away check this:
@@ -123,6 +148,25 @@ public final class UpdatePrompt {
         Surface s = new Surface(activity, snap.versionName, "",
             onResume, onInstall, onLater);
         s.begin(snap.phase);
+    }
+
+    /**
+     * Show the locked centered card for a download the caller
+     * has just started (the offer's Update now path): the
+     * record may not say downloading yet at this instant, so
+     * the surface begins in the downloading shape on the
+     * caller's word and the poll picks the record up as it
+     * lands. onResume is the caller's check(), which dedupes
+     * against the in-flight download.
+     */
+    public static void showDownloading(Activity activity,
+                                       String versionName,
+                                       Runnable onResume,
+                                       Runnable onInstall,
+                                       Runnable onLater) {
+        Surface s = new Surface(activity, versionName, "",
+            onResume, onInstall, onLater);
+        s.begin(UpdateState.PHASE_DOWNLOADING);
     }
 
     /** One reading of the effective state a surface renders:
@@ -191,6 +235,13 @@ public final class UpdatePrompt {
         private final boolean[] answered = {false};
         private boolean dismissed = false;
         private String shapeKey = "";
+        // True while this surface is the locked centered card
+        // (a download or verify in flight). A surface's mode
+        // never changes in place: crossing between the sheet
+        // and the centered card dismisses this surface and
+        // opens a fresh one in the other mode through
+        // showState, the reattach path the record backs.
+        private boolean modal = false;
 
         private TextView title;
         private TextView body;
@@ -208,6 +259,8 @@ public final class UpdatePrompt {
         }
 
         void begin(String phase) {
+            modal = phase.equals(UpdateState.PHASE_DOWNLOADING)
+                || phase.equals(UpdateState.PHASE_VERIFYING);
             build();
             stateSurfaceOpen = true;
             render(effectiveNow(phase));
@@ -267,9 +320,7 @@ public final class UpdatePrompt {
             bar = new ProgressBar(activity, null,
                 android.R.attr.progressBarStyleHorizontal);
             bar.setMax(1000);
-            bar.setProgressTintList(
-                android.content.res.ColorStateList.valueOf(
-                    UiTheme.COLOR_ACCENT));
+            bar.setProgressDrawable(logoProgressDrawable());
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -289,13 +340,69 @@ public final class UpdatePrompt {
             actions.setLayoutParams(actionsLp);
             content.addView(actions);
 
-            box[0] = SheetUi.cardSheet(activity, content);
+            if (modal) {
+                box[0] = SheetUi.centerCard(activity, content);
+                // Locked: no outside tap and no back press
+                // dismisses the card while a download or its
+                // verify is in flight. The Cancel button in
+                // the actions row is the one deliberate exit.
+                box[0].setCancelable(false);
+                box[0].setCanceledOnTouchOutside(false);
+            } else {
+                box[0] = SheetUi.cardSheet(activity, content);
+            }
             box[0].setOnCancelListener(d -> laterOnce());
             box[0].setOnDismissListener(d -> {
                 dismissed = true;
                 stateSurfaceOpen = false;
                 poller.removeCallbacksAndMessages(null);
             });
+        }
+
+        /** The progress bar's drawable: a plain track with the
+         *  fill running the logo gradient, green on the left to
+         *  blue on the right, clipped to the bar's progress. */
+        private Drawable logoProgressDrawable() {
+            GradientDrawable fill = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{UiTheme.COLOR_LOGO_GREEN,
+                    UiTheme.COLOR_LOGO_BLUE});
+            fill.setCornerRadius(
+                UiTheme.dp(activity, PROGRESS_RADIUS_DP));
+            ClipDrawable clip = new ClipDrawable(fill, Gravity.LEFT,
+                ClipDrawable.HORIZONTAL);
+            GradientDrawable track = UiTheme.rounded(activity,
+                UiTheme.COLOR_EDGE, PROGRESS_RADIUS_DP);
+            LayerDrawable layers = new LayerDrawable(
+                new Drawable[]{track, clip});
+            layers.setId(0, android.R.id.background);
+            layers.setId(1, android.R.id.progress);
+            return layers;
+        }
+
+        /** Cross to the other surface mode for the record's
+         *  current state: dismiss this surface and open a fresh
+         *  one through showState, which picks the sheet or the
+         *  centered card from the phase. The caller's runnables
+         *  carry over unchanged (onAction is showState's
+         *  onResume, the deduping check()). */
+        private void crossSurface() {
+            UpdateState.Snapshot snap = UpdateState.read(activity);
+            Runnable resume = onAction;
+            Runnable install = onInstall;
+            Runnable later = onLater;
+            dismiss();
+            if (snap.is(UpdateState.PHASE_REFUSED)) {
+                showRefused(activity, snap.reason);
+                return;
+            }
+            if (snap.is(UpdateState.PHASE_IDLE)
+                    || snap.is(UpdateState.PHASE_OFFERING)) {
+                // No state worth a surface (a finished install
+                // cleared the record under us): stay closed.
+                return;
+            }
+            showState(activity, snap, resume, install, later);
         }
 
         private void laterOnce() {
@@ -363,15 +470,17 @@ public final class UpdatePrompt {
                     actions.addView(pillButton(BTN_UPDATE_NOW, () -> {
                         if (answered[0]) return;
                         answered[0] = true;
-                        // Swap this same card to the downloading
-                        // shape and start (or reattach to) the
-                        // download. The card stays open; the
-                        // poll takes over from here.
-                        shapeKey = "";
-                        render(effectiveNow(
-                            UpdateState.PHASE_DOWNLOADING));
-                        poll();
+                        // Start (or reattach to) the download,
+                        // then hand the surface over to the
+                        // locked centered card: the offer sheet
+                        // closes and the downloading card opens
+                        // in its place, so the download is never
+                        // shown by a card that can be clicked
+                        // out of.
+                        dismiss();
                         if (onAction != null) onAction.run();
+                        showDownloading(activity, versionName,
+                            onAction, onInstall, onLater);
                     }));
                 }
             } else if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
@@ -392,7 +501,19 @@ public final class UpdatePrompt {
                 if (!shapeKey.equals(key)) {
                     shapeKey = key;
                     actions.removeAllViews();
-                    actions.addView(plainButton(BTN_LATER, this::dismiss));
+                    if (modal) {
+                        // The locked card's one deliberate exit.
+                        // Cancel closes the card only: the
+                        // download has no cancel hook and keeps
+                        // running, reattachable from the
+                        // Settings Updates row or the next
+                        // launch (see the class comment).
+                        actions.addView(plainButton(BTN_CANCEL,
+                            this::dismiss));
+                    } else {
+                        actions.addView(plainButton(BTN_LATER,
+                            this::dismiss));
+                    }
                     actions.addView(SheetUi.hSpacer(activity));
                     if (!e.running) {
                         actions.addView(pillButton(BTN_RESUME, () -> {
@@ -410,7 +531,8 @@ public final class UpdatePrompt {
                 if (!shapeKey.equals("verifying")) {
                     shapeKey = "verifying";
                     actions.removeAllViews();
-                    actions.addView(plainButton(BTN_LATER, this::dismiss));
+                    actions.addView(plainButton(
+                        modal ? BTN_CANCEL : BTN_LATER, this::dismiss));
                 }
             } else if (e.phase.equals(UpdateState.PHASE_READY)) {
                 title.setText(TITLE_READY);
@@ -455,6 +577,18 @@ public final class UpdatePrompt {
                         String reason = e.reason;
                         dismiss();
                         showRefused(activity, reason);
+                        return;
+                    }
+                    if (modal && (e.phase.equals(UpdateState.PHASE_READY)
+                            || e.phase.equals(
+                                UpdateState.PHASE_FAILED))) {
+                        // The download is done: the locked card
+                        // gives way to the ordinary sheet
+                        // surface, whose ready shape carries the
+                        // Install button (and whose failed shape
+                        // carries the reason), dismissible as
+                        // before.
+                        crossSurface();
                         return;
                     }
                     render(e);

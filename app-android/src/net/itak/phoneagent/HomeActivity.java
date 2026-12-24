@@ -843,7 +843,7 @@ public class HomeActivity extends Activity {
         }
         @Override public String modelShortName() {
             ModelEntry current = currentModelEntry();
-            return current == null ? "No model" : current.title;
+            return current == null ? "No model" : current.pillLabel();
         }
         @Override public boolean hasModel() { return hasAnyModel(); }
     };

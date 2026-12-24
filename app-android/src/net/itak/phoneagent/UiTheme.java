@@ -59,11 +59,24 @@ public final class UiTheme {
     public static final int COLOR_DOT_SYSTEM = 0xFF64748B;
     public static final int COLOR_DOT_META = 0xFF6B7280;
     public static final int COLOR_DOT_FREE = 0xFFD1D5DB;
+    // The logo colors: the two ends of the lit edge on David's
+    // triangular 83 emblem, green on the left running to blue on
+    // the right. Sampled from the settled frame of his supplied
+    // emblem artwork (the brightest saturated pixels in each edge
+    // band), not invented: green #5EB3A0, blue #3B85B3. The
+    // update download card's border and progress fill run this
+    // gradient (David's order, 2026-12-24).
+    public static final int COLOR_LOGO_GREEN = 0xFF5EB3A0;
+    public static final int COLOR_LOGO_BLUE = 0xFF3B85B3;
 
     // Sizes, in dp (text sizes in sp).
     public static final int PAD_ROOT = 16;
     public static final int PAD_CARD = 14;
     public static final int GAP = 10;
+    // The widest the top bar model pill may grow: the pill fits
+    // its label and stops here, so a long model name ellipsizes
+    // instead of pushing the bar's buttons off the screen.
+    public static final int MODEL_PILL_MAX_W = 240;
     public static final int RADIUS_CARD = 16;
     public static final int RADIUS_BUBBLE = 18;
     public static final int RADIUS_INPUT = 24;
