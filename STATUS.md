@@ -53,6 +53,41 @@ wires carry no thinking fields until R2, as
 today. NG10 stays OPEN; R2 (Anthropic and
 Responses fields), R3 (Gemini), R3b (local
 binding), and R5 (custom editor) remain.
+Shipped through pull request #8: branch
+release/0.36.17 (pinned pair base 52fb078,
+head e69b325), judge verdict PASS with
+receipts posted on the PR, squash merge
+6787dc1, branch deleted local and remote,
+feed published from the merged tree. The
+proof drives (captures 418 to 451, full
+record in DRIFT-0.36.17) found and fixed
+four defects: the picker thinking row in
+both its forms, the per-thread migration
+not updating the caller's copy, and the
+catalog lookup's missing suffix rule (the
+original's ModelsDev.entry rule; exact
+matches still win, three unit tests pin
+it). Drive 4, the router host, is recorded
+in DRIFT as not proven for an environmental
+reason: the TLS fixture CA could not be
+made trusted inside app processes on this
+emulator, and the four expected wire
+shapes are named there for the first
+healthy rig. 1,279 workspace tests on the
+merged head, fmt clean, clippy exit 0 with
+only the standing warnings, javac 348
+classes, readelf sweep clean on six
+libraries, signer unchanged. The APK was
+built on ubuntu-server from the merged
+tree with a private cargo target dir, and
+the publish ran release.sh's upload and
+HTTPS read-back verification steps from
+this VM against that build, full APK hash
+match. APK 134,252,522 bytes against the
+146,800,640 cap, sha256 begins 6eac304d.
+The parity ledger is unchanged by R1
+(NG10 was already counted open; it stays
+open for R2, R3, R3b, and R5).
 2026-12-23 (0.36.16): the onboarding marks,
 shipped through pull request #3: branch
 release/0.36.16, built and proven in parallel,
