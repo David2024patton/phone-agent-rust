@@ -1536,6 +1536,12 @@ labeled instead of hidden.
 
 ---
 
+## Phase 21: Code and Assistant
+
+Spec: docs/PHASE-21-ASSISTANT.md (David's order, 2026-12-24). The Chat mode is renamed Assistant and reshaped into a real assistant: a morning brief, standing jobs on schedules, and drafts held for his tap, all riding the Pals, memory, playbooks, run records, and approvals ladder that already exist.
+
+---
+
 ## Run survival: agents do not die silently
 
 Settled by David's order on 2026-12-22, after a
