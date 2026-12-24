@@ -28,6 +28,7 @@ members = [
   "core/25-tools-workspace",
   "core/26-output-rules",
   "core/27-documents",
+  "core/28-reasoning-cel",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

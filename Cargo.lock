@@ -1920,6 +1920,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-reasoning-cel"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "pa-skills"
 version = "0.1.0"
 dependencies = [
