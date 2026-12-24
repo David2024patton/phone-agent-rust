@@ -155,19 +155,18 @@ impl Catalog {
     /// Facts for one model under one of our provider keys.
     /// The mapped models.dev provider is tried first, then
     /// any provider carrying that model id (first in
-    /// provider id order). `None` when nobody publishes it.
+    /// provider id order). Id matching follows the
+    /// original's ModelsDev.entry rule: exact first, then
+    /// the suffix rule in [`model_id_matches`], because
+    /// catalog ids and door ids differ in vendor prefixing
+    /// both ways. `None` when nobody publishes it.
     pub fn lookup(&self, provider: &str, model: &str) -> Option<ModelFacts> {
         if let Some(provider_id) = models_dev_provider_id(provider) {
             if let Some(facts) = self.facts_at(provider_id, model) {
                 return Some(facts);
             }
         }
-        self.providers.iter().find_map(|p| {
-            p.models
-                .iter()
-                .find(|m| m.model_id == model)
-                .map(|m| m.facts)
-        })
+        self.find_any(model).map(|m| m.facts)
     }
 
     /// Case-insensitive substring search over model ids and
@@ -208,12 +207,7 @@ impl Catalog {
                 return Some(facts);
             }
         }
-        self.providers.iter().find_map(|p| {
-            p.models
-                .iter()
-                .find(|m| m.model_id == model)
-                .map(|m| m.reasoning_facts.clone())
-        })
+        self.find_any(model).map(|m| m.reasoning_facts.clone())
     }
 
     /// Estimated cost in USD of one call at the published
@@ -245,10 +239,8 @@ impl Catalog {
     fn facts_at(&self, provider_id: &str, model: &str) -> Option<ModelFacts> {
         self.providers
             .iter()
-            .find(|p| p.provider_id == provider_id)?
-            .models
-            .iter()
-            .find(|m| m.model_id == model)
+            .find(|p| p.provider_id == provider_id)
+            .and_then(|p| find_model(&p.models, model))
             .map(|m| m.facts)
     }
 
@@ -257,12 +249,53 @@ impl Catalog {
     fn reasoning_facts_at(&self, provider_id: &str, model: &str) -> Option<ReasoningFacts> {
         self.providers
             .iter()
-            .find(|p| p.provider_id == provider_id)?
-            .models
-            .iter()
-            .find(|m| m.model_id == model)
+            .find(|p| p.provider_id == provider_id)
+            .and_then(|p| find_model(&p.models, model))
             .map(|m| m.reasoning_facts.clone())
     }
+
+    /// One model under any provider: an exact id match
+    /// anywhere wins over a suffix match anywhere, so a
+    /// reseller's prefixed listing never shadows the
+    /// canonical bare entry.
+    fn find_any(&self, model: &str) -> Option<&CatalogEntry> {
+        self.providers
+            .iter()
+            .find_map(|p| p.models.iter().find(|m| m.model_id == model))
+            .or_else(|| {
+                self.providers.iter().find_map(|p| {
+                    p.models
+                        .iter()
+                        .find(|m| model_id_matches(&m.model_id, model))
+                })
+            })
+    }
+}
+
+/// Whether a stored catalog id names the requested model:
+/// exact, or the original's suffix rule (ModelsDev.entry):
+/// the stored id's last path segment equals the requested
+/// id's last segment, or the stored id ends with the full
+/// requested id. Catalog ids and door-reported ids differ
+/// in vendor prefixing both ways ("anthropic/claude-sonnet"
+/// in the feed, "claude-sonnet" at the door, and the
+/// reverse), so the last segment decides.
+fn model_id_matches(stored: &str, requested: &str) -> bool {
+    if stored == requested {
+        return true;
+    }
+    let suffix = requested.rsplit('/').next().unwrap_or(requested);
+    stored.rsplit('/').next().unwrap_or(stored) == suffix
+        || stored.ends_with(&format!("/{requested}"))
+}
+
+/// Find one model in a provider's list: exact id first,
+/// then the suffix rule, first hit wins.
+fn find_model<'a>(models: &'a [CatalogEntry], model: &str) -> Option<&'a CatalogEntry> {
+    models
+        .iter()
+        .find(|m| m.model_id == model)
+        .or_else(|| models.iter().find(|m| model_id_matches(&m.model_id, model)))
 }
 
 #[cfg(test)]
@@ -425,6 +458,119 @@ mod tests {
     fn model_count_covers_every_provider() {
         assert_eq!(fixture().model_count(), 3);
         assert_eq!(Catalog::default().model_count(), 0);
+    }
+
+    #[test]
+    fn suffix_match_finds_a_bare_feed_key_for_a_prefixed_door_id() {
+        // The live greenpt feed keys this model bare while
+        // doors report it prefixed (found by the 0.36.17
+        // compaction drive): both facts and reasoning facts
+        // must resolve, the way the original's
+        // ModelsDev.entry suffix rule resolves them.
+        let catalog = Catalog::from_models_dev_json(
+            r#"{
+            "greenpt": {
+                "id": "greenpt",
+                "name": "GreenPT",
+                "models": {
+                    "holo2-30b-a3b": {
+                        "id": "holo2-30b-a3b",
+                        "name": "Holo2",
+                        "reasoning": true,
+                        "reasoning_options": [
+                            {"type": "effort",
+                             "values": ["low", "medium", "high"]}
+                        ],
+                        "limit": {"context": 22016, "output": 16384}
+                    }
+                }
+            }
+        }"#,
+        )
+        .expect("feed parses");
+        let facts = catalog
+            .lookup("", "greenpt/holo2-30b-a3b")
+            .expect("suffix match finds the bare-keyed entry");
+        assert_eq!(facts.window, 22_016);
+        assert_eq!(facts.max_output, 16_384);
+        let reasoning = catalog
+            .reasoning_facts("", "greenpt/holo2-30b-a3b")
+            .expect("suffix match finds the reasoning facts");
+        assert_eq!(reasoning.reasoning, Some(true));
+        assert_eq!(
+            reasoning.efforts,
+            Some(vec![
+                "low".to_owned(),
+                "medium".to_owned(),
+                "high".to_owned()
+            ])
+        );
+    }
+
+    #[test]
+    fn suffix_match_finds_a_prefixed_feed_key_for_a_bare_door_id() {
+        // The reverse prefixing: the poolside feed keys its
+        // models with the full prefixed id.
+        let catalog = Catalog::from_models_dev_json(
+            r#"{
+            "poolside": {
+                "id": "poolside",
+                "name": "Poolside",
+                "models": {
+                    "poolside/laguna-m.1": {
+                        "id": "poolside/laguna-m.1",
+                        "name": "Laguna M.1",
+                        "reasoning": true,
+                        "reasoning_options": [{"type": "toggle"}],
+                        "limit": {"context": 262144, "output": 32768}
+                    }
+                }
+            }
+        }"#,
+        )
+        .expect("feed parses");
+        let reasoning = catalog
+            .reasoning_facts("", "laguna-m.1")
+            .expect("suffix match finds the prefixed entry");
+        assert!(reasoning.toggle);
+        assert_eq!(
+            catalog
+                .lookup("", "laguna-m.1")
+                .expect("facts resolve too")
+                .window,
+            262_144
+        );
+    }
+
+    #[test]
+    fn exact_match_wins_over_suffix_match() {
+        let catalog = Catalog::from_models_dev_json(
+            r#"{
+            "aaa": {
+                "id": "aaa", "name": "A",
+                "models": {
+                    "x/model": {
+                        "id": "x/model", "name": "Prefixed",
+                        "limit": {"context": 111, "output": 10}
+                    }
+                }
+            },
+            "zzz": {
+                "id": "zzz", "name": "Z",
+                "models": {
+                    "model": {
+                        "id": "model", "name": "Bare",
+                        "limit": {"context": 222, "output": 10}
+                    }
+                }
+            }
+        }"#,
+        )
+        .expect("feed parses");
+        // The exact prefixed entry wins for the prefixed id
+        // even though the bare entry's id also suffix-matches.
+        assert_eq!(catalog.lookup("", "x/model").expect("exact").window, 111);
+        assert_eq!(catalog.lookup("", "model").expect("exact").window, 222);
     }
 
     #[test]
