@@ -71,8 +71,9 @@ public final class ThinkingSupport {
      * thinking_default_level setting.
      *
      * The legacy per-thread migration writes the migrated
-     * word onto the thread record and deletes the pref, so
-     * it happens once per thread.
+     * word onto the thread record (and the caller's
+     * in-memory copy of it) and deletes the pref, so it
+     * happens once per thread.
      */
     public static String effectiveLevel(Context ctx,
                                         ChatStore.ThreadData thread) {
@@ -90,6 +91,15 @@ public final class ThinkingSupport {
                     ? UiSettings.thinkingMigrationLevel(ctx)
                     : "off";
                 ChatStore.setThinking(ctx, thread.id, migrated);
+                // The caller's own copy of the thread must
+                // carry the migrated word too: the chat
+                // screen saves its in-memory record when a
+                // reply lands, and a stale empty field
+                // there would overwrite the migrated pick
+                // (and the pref is already gone, so the
+                // pick would be lost). The picker's own
+                // writes update both copies the same way.
+                thread.thinkingLevel = migrated;
                 UiSettings.clearLegacyThreadThinking(ctx, thread.id);
                 Core.nativeDiag("thinking: migrated thread "
                     + thread.id + "'s " + legacy
