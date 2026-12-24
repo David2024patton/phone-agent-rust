@@ -12,25 +12,36 @@
 //! specs, withheld when the level is OFF spelled "none"
 //! and a toggle field already carries the off state.
 //!
-//! The Anthropic and Responses wire fields land in R2;
-//! on those kinds this returns an empty patch in R1, as
-//! those bodies carry no thinking fields today. The
-//! custom-mapping application (the original's
-//! applyReasoningMapping) is R5 and is not here.
+//! R2 adds the Anthropic and Responses wire fields,
+//! built the way the original's native providers build
+//! them (AnthropicProvider, OpenAiResponsesProvider):
+//! on the Anthropic wire an ADAPTIVE spec sends the
+//! adaptive (or deepseek-key "enabled") thinking object
+//! with the summarized display for Claude models plus
+//! the output_config effort, and a BUDGET spec sends
+//! the enabled thinking object with its budget in
+//! tokens; on the Responses wire the resolved effort
+//! rides in the reasoning object, with the summary and
+//! the encrypted-content include whenever the effort is
+//! not "none". The custom-mapping application (the
+//! original's applyReasoningMapping) is R5 and is not
+//! here.
 
 use crate::thinking::ThinkingLevel;
 use crate::thinking_spec_table as table;
 use crate::thinking_specs::{
-    router_reasoning, uses_router_reasoning, ProviderKind, ResolvedThinking, ThinkingQuery,
+    router_reasoning, uses_router_reasoning, ProviderKind, ResolvedThinking, Style, ThinkingQuery,
 };
 
-/// The top-level fields to merge into a chat-wire request
-/// body for one resolution, as a JSON object (empty when
-/// the resolution puts nothing on the wire).
+/// The top-level fields to merge into a request body
+/// for one resolution, as a JSON object (empty when the
+/// resolution puts nothing on the wire).
 pub fn native_patch(query: &ThinkingQuery, resolved: &ResolvedThinking) -> serde_json::Value {
     let mut patch = serde_json::Map::new();
-    if query.kind != ProviderKind::Compat {
-        return serde_json::Value::Object(patch);
+    match query.kind {
+        ProviderKind::Anthropic => return anthropic_patch(query, resolved),
+        ProviderKind::Responses => return responses_patch(resolved),
+        ProviderKind::Compat => {}
     }
     if uses_router_reasoning(&query.base_url) {
         if let Some(reasoning) = router_reasoning(resolved) {
@@ -82,6 +93,97 @@ pub fn native_patch(query: &ThinkingQuery, resolved: &ResolvedThinking) -> serde
     serde_json::Value::Object(patch)
 }
 
+/// The Anthropic-wire fields for one resolution, exactly
+/// as the original's AnthropicProvider builds them: an
+/// ADAPTIVE spec sends the thinking object (type
+/// "disabled" at OFF; "enabled" when the serving key is
+/// deepseek, else "adaptive"; the summarized display
+/// rides only for Claude models and only when thinking
+/// is on) plus the output_config effort when a level is
+/// in force; a BUDGET spec sends the thinking object
+/// enabled with its budget in tokens, or disabled when
+/// the budget is 0. Every other style sends nothing on
+/// this wire, as the provider's own dispatch does.
+fn anthropic_patch(query: &ThinkingQuery, resolved: &ResolvedThinking) -> serde_json::Value {
+    let mut patch = serde_json::Map::new();
+    match resolved.spec.style {
+        Style::Adaptive => {
+            let mut thinking = serde_json::Map::new();
+            if resolved.level == ThinkingLevel::Off {
+                thinking.insert("type".to_owned(), serde_json::json!("disabled"));
+            } else {
+                let deepseek =
+                    table::provider_key_for_url(&query.base_url).as_deref() == Some("deepseek");
+                thinking.insert(
+                    "type".to_owned(),
+                    serde_json::json!(if deepseek { "enabled" } else { "adaptive" }),
+                );
+                // The original tests the configured model
+                // id; ours tests the same stripped,
+                // lowercased id the family rules read.
+                let model = query
+                    .model_id
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("")
+                    .to_lowercase();
+                if model.starts_with("claude-") {
+                    thinking.insert("display".to_owned(), serde_json::json!("summarized"));
+                }
+            }
+            patch.insert("thinking".to_owned(), serde_json::Value::Object(thinking));
+            if resolved.level != ThinkingLevel::Off {
+                if let Some(effort) = &resolved.effort {
+                    let mut output_config = serde_json::Map::new();
+                    output_config.insert("effort".to_owned(), serde_json::json!(effort));
+                    patch.insert(
+                        "output_config".to_owned(),
+                        serde_json::Value::Object(output_config),
+                    );
+                }
+            }
+        }
+        Style::Budget => {
+            let budget = resolved.budget.unwrap_or(0);
+            let mut thinking = serde_json::Map::new();
+            if budget == 0 {
+                thinking.insert("type".to_owned(), serde_json::json!("disabled"));
+            } else {
+                thinking.insert("type".to_owned(), serde_json::json!("enabled"));
+                thinking.insert("budget_tokens".to_owned(), serde_json::json!(budget));
+            }
+            patch.insert("thinking".to_owned(), serde_json::Value::Object(thinking));
+        }
+        _ => {}
+    }
+    serde_json::Value::Object(patch)
+}
+
+/// The Responses-wire fields for one resolution, exactly
+/// as the original's OpenAiResponsesProvider builds
+/// them: the resolved effort word in the reasoning
+/// object, and when the effort is not "none", the auto
+/// summary inside it and the encrypted-content include
+/// beside it. A resolution with no effort word (NONE,
+/// AUTOMATIC, and the styles the Responses wire
+/// degrades to AUTOMATIC) sends nothing.
+fn responses_patch(resolved: &ResolvedThinking) -> serde_json::Value {
+    let mut patch = serde_json::Map::new();
+    if let Some(effort) = &resolved.effort {
+        let mut reasoning = serde_json::Map::new();
+        reasoning.insert("effort".to_owned(), serde_json::json!(effort));
+        if effort != "none" {
+            reasoning.insert("summary".to_owned(), serde_json::json!("auto"));
+            patch.insert(
+                "include".to_owned(),
+                serde_json::json!(["reasoning.encrypted_content"]),
+            );
+        }
+        patch.insert("reasoning".to_owned(), serde_json::Value::Object(reasoning));
+    }
+    serde_json::Value::Object(patch)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,6 +225,198 @@ mod tests {
         let resolved = resolve(&q, ThinkingLevel::High, &settings());
         let patch = native_patch(&q, &resolved);
         assert_eq!(patch["reasoning_effort"], serde_json::json!("high"));
+    }
+
+    fn kind_query(base_url: &str, model_id: &str, kind: ProviderKind) -> ThinkingQuery {
+        ThinkingQuery {
+            base_url: base_url.to_owned(),
+            model_id: model_id.to_owned(),
+            kind,
+            local: false,
+            dev_entry: None,
+            live_entry: None,
+            max_output_tokens: 0,
+        }
+    }
+
+    #[test]
+    fn anthropic_adaptive_sends_type_display_and_effort() {
+        let q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-opus-4-6",
+            ProviderKind::Anthropic,
+        );
+        let resolved = resolve(&q, ThinkingLevel::Low, &settings());
+        assert_eq!(resolved.spec.style, Style::Adaptive);
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(
+            patch,
+            serde_json::json!({
+                "thinking": {"type": "adaptive", "display": "summarized"},
+                "output_config": {"effort": "low"},
+            })
+        );
+    }
+
+    #[test]
+    fn anthropic_adaptive_off_is_disabled_only() {
+        let q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-opus-4-6",
+            ProviderKind::Anthropic,
+        );
+        let resolved = resolve(&q, ThinkingLevel::Off, &settings());
+        assert_eq!(resolved.level, ThinkingLevel::Off);
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(patch, serde_json::json!({"thinking": {"type": "disabled"}}));
+    }
+
+    #[test]
+    fn anthropic_adaptive_on_the_deepseek_key_sends_enabled() {
+        // Claude models on the Anthropic wire shape served
+        // by the deepseek key borrow the deepseek capability
+        // shape; the thinking type is "enabled", not
+        // "adaptive", and the display still rides because
+        // the model is a Claude.
+        let q = kind_query(
+            "https://api.deepseek.com/v1",
+            "claude-opus-4-6",
+            ProviderKind::Anthropic,
+        );
+        let resolved = resolve(&q, ThinkingLevel::High, &settings());
+        assert_eq!(resolved.spec.style, Style::Adaptive);
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(
+            patch,
+            serde_json::json!({
+                "thinking": {"type": "enabled", "display": "summarized"},
+                "output_config": {"effort": "high"},
+            })
+        );
+    }
+
+    #[test]
+    fn anthropic_manual_budget_sends_budget_tokens() {
+        let q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-3-7-sonnet",
+            ProviderKind::Anthropic,
+        );
+        let resolved = resolve(&q, ThinkingLevel::Medium, &settings());
+        assert_eq!(resolved.spec.style, Style::Budget);
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(
+            patch,
+            serde_json::json!({"thinking": {"type": "enabled", "budget_tokens": 4096}})
+        );
+        let resolved = resolve(&q, ThinkingLevel::Off, &settings());
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(patch, serde_json::json!({"thinking": {"type": "disabled"}}));
+    }
+
+    #[test]
+    fn anthropic_none_family_sends_nothing() {
+        let q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-2.1",
+            ProviderKind::Anthropic,
+        );
+        let resolved = resolve(&q, ThinkingLevel::High, &settings());
+        assert_eq!(native_patch(&q, &resolved), serde_json::json!({}));
+    }
+
+    #[test]
+    fn anthropic_reported_vocabulary_forces_adaptive() {
+        // Drive C at unit level: a door-reported vocabulary
+        // on the Anthropic wire forces the ADAPTIVE reported
+        // spec, and the patch follows it.
+        let mut q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-opus-4-6",
+            ProviderKind::Anthropic,
+        );
+        q.live_entry = Some(crate::thinking_specs::LiveEntry {
+            reasoning: Some(true),
+            reasoning_efforts: Some(vec!["low".to_owned(), "high".to_owned()]),
+            default_reasoning_effort: None,
+        });
+        let resolved = resolve(&q, ThinkingLevel::Medium, &settings());
+        assert_eq!(resolved.spec.style, Style::Adaptive);
+        assert_eq!(resolved.level, ThinkingLevel::Low);
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(
+            patch,
+            serde_json::json!({
+                "thinking": {"type": "adaptive", "display": "summarized"},
+                "output_config": {"effort": "low"},
+            })
+        );
+    }
+
+    #[test]
+    fn anthropic_reported_off_readds_only_under_the_rule() {
+        // The native spec here is BUDGET with no toggle
+        // field, so OFF is not re-added to the reported
+        // vocabulary (section 1.3's rule), and an OFF pick
+        // resolves to the first offered level instead.
+        let mut q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-3-7-sonnet",
+            ProviderKind::Anthropic,
+        );
+        q.live_entry = Some(crate::thinking_specs::LiveEntry {
+            reasoning: Some(true),
+            reasoning_efforts: Some(vec!["low".to_owned(), "high".to_owned()]),
+            default_reasoning_effort: None,
+        });
+        let resolved = resolve(&q, ThinkingLevel::Off, &settings());
+        assert!(!resolved.spec.levels.contains(&ThinkingLevel::Off));
+        assert_eq!(resolved.level, ThinkingLevel::Low);
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(patch["output_config"], serde_json::json!({"effort": "low"}));
+    }
+
+    #[test]
+    fn responses_effort_sends_summary_and_include() {
+        let q = kind_query("https://api.openai.com/v1", "o3", ProviderKind::Responses);
+        let resolved = resolve(&q, ThinkingLevel::High, &settings());
+        assert_eq!(resolved.spec.style, Style::Effort);
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(
+            patch,
+            serde_json::json!({
+                "reasoning": {"effort": "high", "summary": "auto"},
+                "include": ["reasoning.encrypted_content"],
+            })
+        );
+    }
+
+    #[test]
+    fn responses_disabled_sends_effort_none_only() {
+        let q = kind_query(
+            "https://api.openai.com/v1",
+            "deepseek-v4-pro",
+            ProviderKind::Responses,
+        );
+        let resolved = resolve(&q, ThinkingLevel::Off, &settings());
+        assert_eq!(resolved.effort.as_deref(), Some("none"));
+        let patch = native_patch(&q, &resolved);
+        assert_eq!(patch, serde_json::json!({"reasoning": {"effort": "none"}}));
+    }
+
+    #[test]
+    fn responses_budget_spec_degrades_and_sends_nothing() {
+        // Drive B's degradation at unit level: a BUDGET
+        // family on the Responses wire resolves AUTOMATIC,
+        // whose patch is empty.
+        let q = kind_query(
+            "https://api.openai.com/v1",
+            "gemini-2.5-pro",
+            ProviderKind::Responses,
+        );
+        let resolved = resolve(&q, ThinkingLevel::High, &settings());
+        assert_eq!(resolved.spec.style, Style::Automatic);
+        assert_eq!(native_patch(&q, &resolved), serde_json::json!({}));
     }
 
     #[test]
