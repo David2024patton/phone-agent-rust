@@ -813,6 +813,7 @@ public final class ModelPickerSheet {
         if (st.thinkingValue == null) return;
         ModelEntry current = st.currentEntry != null
             ? st.currentEntry : currentEntry(st);
+        current = fetchedTwin(st, current);
         JSONObject resolved = null;
         if (current != null) {
             boolean local = !current.isRemote();
@@ -839,6 +840,29 @@ public final class ModelPickerSheet {
             }
             st.thinkingState.setText(detail);
         }
+    }
+
+    /**
+     * The fact-carrying twin of a remote entry: the fetched
+     * list for its provider holds the same entry with the
+     * door-reported reasoning facts attached (NG10), while
+     * an entry restored from the saved selection carries
+     * none. The thinking row resolves against the twin when
+     * the fetch has landed, so a restored selection shows
+     * its real vocabulary instead of the unverified line;
+     * before the fetch, or for a local entry, the entry
+     * itself stands.
+     */
+    private static ModelEntry fetchedTwin(State st,
+                                          ModelEntry e) {
+        if (e == null || !e.isRemote()) return e;
+        List<ModelEntry> fetched = st.remoteModels.get(
+            e.providerId);
+        if (fetched == null) return e;
+        for (ModelEntry f : fetched) {
+            if (f.id.equals(e.id)) return f;
+        }
+        return e;
     }
 
     /** Opens the level menu for the current entry: the
