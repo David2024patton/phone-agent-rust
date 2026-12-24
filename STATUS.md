@@ -1,5 +1,47 @@
 # STATUS
 
+2026-12-24 (0.36.18): NG10 release R4, the reasoning
+CEL evaluator crate. One new module,
+core/28-reasoning-cel (package pa-reasoning-cel),
+plus the workspace member line that carries it;
+nothing calls the evaluator yet and no production
+path is touched, so the app behaves exactly as
+0.36.17 did. The custom reasoning editor (NG10
+release R5) is its first caller. The plan's
+build-or-adopt spike ran against cel-rust 0.10.0
+and found three load-bearing bounds a wrapper
+cannot enforce around it (parse recursion depth,
+comprehension iterations, regex program size; its
+parser aborts the process on deep nesting), so
+the crate is the plan's pre-decided bounded
+subset interpreter, with every bound a named
+constant in the crate's config.rs and the
+original's refusal strings kept verbatim. 44
+crate tests green (corpus, bounds, merge, fuzz
+style). Landed by the PR flow: branch
+release/0.36.18 rebased onto the 0.36.17 base
+(conflicts only in VERSION and CHANGELOG,
+resolved by rule), judge verdict PASS with
+receipts on PR #7 (comment 8023603319), squash
+merge 18100e3. Combined-tree gates: cargo test
+--workspace 1,323 passed, 0 failed; clippy and
+fmt clean; combined APK built on ubuntu-server
+with a private CARGO_TARGET_DIR. Sanity proof:
+the emulator framework was down and got a full
+restart; the combined build was installed,
+dumpsys verified versionCode 62 before capture,
+and capture 452 shows the app opening normally
+on the home screen. Published from the merged
+tree: APK 134,252,522 bytes against the
+146,800,640 cap, sha256
+f7726825677bb4aad404be9d0cc9054b5beab40b83e8f502df8b0c5a3594a4ec,
+signer SHA-256 begins 175b1863 (unchanged),
+readelf sweep clean on all six libraries. Feed
+verified by HTTPS read-back: version.json fields
+match and a full APK download matches on bytes
+and sha256. NG10 stays open; R5 closes the row.
+Detail in docs/DRIFT-0.36.18.md.
+
 2026-12-23 (0.36.17): NG10 release R1, the thinking
 ladder core. The 0.36.4 boolean is retired: an
 8-level ladder (Off, Minimal, Low, Medium, High,
