@@ -549,3 +549,201 @@ section unchanged, and a Pro saved after a paste
 round-tripping through a relaunch. David pasting a
 real persona into a Pro on his own phone is the
 closing proof, and it is his to give.
+
+## Addendum two, 2026-12-24: crew isolation, the
+master list, pull-ins, and the Pro creation skill
+
+David's second round, the same day. Three
+refinements. First, a boundary on the mesh: Pros
+talk only inside their own crew. Second, every Pro
+can see the master Pro list, and a Pro can ask to
+pull an outsider in, or pull-ins run on auto.
+Third, a Pro creation skill: the Pros can make new
+Pros, the way the harness already makes new
+skills. The first is a routing rule inside Step 3.
+The second is a release after Step 3. The third is
+a skill and its write road, its own release. All
+three queue in the phase's order unless David
+pulls them forward.
+
+### Crew isolation: the mesh stops at the crew
+door
+
+The rule: a Pro can only talk to Pros inside its
+own crew. The first addendum's full mesh holds
+within the crew, and this addendum bounds it:
+across crews there is no talk. Step 3's addressing
+resolves only among the crew's members. A Pro that
+names an outsider in a crew reply has not opened a
+road to that outsider; the outsider does not
+speak, and the exchange moves on by the normal
+rules. The road to an outsider is the pull-in
+below, and only that road.
+
+Isolation is per crew, not per Pro. A Pro that
+sits in two crews holds two separate
+conversations, and nothing carries across: not
+talk, and not memory, which Step 4 already scopes
+to the exchanges a Pro took part in. David is not
+bound by isolation. He talks to any Pro solo and
+to any crew he has; isolation binds Pro to Pro
+talk only.
+
+### The master list: every Pro can see who
+exists
+
+Every Pro can see the master Pro list: the roster
+of all the Pros on the phone. The roster carries
+name, avatar, and description, and the specialty
+reads from the description, so a Pro knows who
+exists outside its crew and what each one is for.
+The roster is the same records the Pro list
+surface shows David; there is no second list. A
+Pro's instructions, persona, knowledge, and memory
+are not on the roster. The soul stays the Pro's
+own; only the identity basics are listed.
+
+Seeing is not talking. The master list gives a Pro
+awareness of the roster, never a channel to it.
+Its purpose is the pull-in: a Pro cannot ask for
+help it does not know exists.
+
+### Pull-ins: how an outsider joins a crew
+
+A Pro in a crew may request that a named outside
+Pro be pulled into the crew. The request names the
+Pro and the reason. How the request is settled is
+a named setting in core/01-config,
+crew_pull_in_mode, with two values:
+
+- Ask (the default): the request is written into
+  the crew thread as a request event and raised to
+  David for a tap. Approval seats the Pro, and a
+  join event is written into the thread saying who
+  joined and why. A refusal is written into the
+  thread too, so the crew sees the answer in the
+  conversation instead of wondering.
+- Auto: the named Pro joins at once, and the join
+  is noted in the crew thread the same way, with
+  the requesting Pro, the joined Pro, and the
+  reason all in the note.
+
+Pull-ins are the Pros' road, not a limit on David.
+He adds and removes members in the crew editor any
+time, exactly as Step 2 says, whatever the setting
+says. And the Step 2 rule stands untouched:
+membership edits never edit the Pros themselves.
+A pull-in changes the crew record only.
+
+A pulled-in Pro joins under the same crew rules
+from that point. Its memory learns only from
+exchanges it takes part in, per Step 4's rule, and
+joining does not backfill: the crew's earlier talk
+is not the new member's memory. The join event in
+the thread is the join point, and the new member's
+recall of that crew reaches from the join point
+onward. That narrows Step 4's member wording to
+the join, and it is meant to.
+
+### The Pro creation skill
+
+The harness has edited itself before. Since
+0.36.14, skill_manage creates, patches, and
+deletes the harness's own skills live
+(core/13-skills, manage.rs: save_user,
+patch_user_or_copy, delete_user, behind the
+skill_manage tool), and agent-authored skills land
+live under David's ruling. The Pro creation skill
+is that pattern one level up: a skill that does
+for Pros what skill_manage does for skills.
+
+The skill itself is a skill in the adopted Agent
+Skills standard shape, living in the skills
+library in core/13-skills, its description
+carrying what it does and when it triggers, the
+way the converted bundled skills do. Its procedure
+builds a complete Pro record and writes it through
+the Pal store, and the record must pass the same
+gate an editor-made Pro passes: Pal::validate in
+core/15-pals and the caps it enforces (name 60,
+description 240, persona 2,000, instructions
+8,000, starters four at 200 each, the knowledge
+and snapshot caps, the tool set, the strictness,
+and the skill access field from the first
+addendum). A draft that fails validation is
+refused with the validation's own reason and
+nothing is written. A skill-made Pro is identical
+in shape to an editor-made one: same record, same
+store, and the editor opens it like any other.
+
+Two doors lead into it:
+
+- David says to make one. His word is approval
+  enough, in either mode below. The skill drafts
+  the record from his words and creates it.
+- A Pro doing work judges that a new specialist
+  Pro would better the workflow, and proposes one.
+  The proposal is a finished draft record: name,
+  specialty (the description), persona,
+  instructions, starters, the brain and tool
+  picks, and the skill picks.
+
+Pro-initiated creation is governed by a named
+setting in core/01-config, pro_creation_mode, with
+two values:
+
+- Ask (the default): the proposal is held for
+  David's tap. Before approval the tap shows the
+  name, the specialty, the persona, the
+  instructions, and the skill picks, and the
+  proposal opens in the Pro editor prefilled, so
+  the tap is review and edit, not a blind yes.
+  Saving creates the Pro; discarding drops the
+  proposal; nothing is ever half-made.
+- Auto: the Pro is created at once, and the
+  creation is noted where the proposal arose, in
+  the crew thread or in the run that proposed it,
+  and the new Pro appears on the master list and
+  in the Pro list like any other.
+
+The guardrails, stated plainly. Creation never
+edits an existing Pro, and never deletes one:
+edits stay in the editor, or in a later spec. A
+created Pro is a new record with a fresh id, even
+when its name matches a Pro that already exists;
+creation never overwrites. Creation grants
+nothing: the BLOCKED floor and the approvals
+ladder are untouched by it, and the new Pro's
+outward acts ride the ladder at its own rung
+exactly like any Pro's. A created Pro starts at
+the strictness its proposal carried, and in ask
+mode that rung is part of what the tap shows.
+Creation seats nobody: a new Pro lands on the
+master list, and joining a crew follows the
+pull-in road above, or David's own edit in the
+crew editor. A proposal may say which crew wants
+the new Pro, and that want is recorded with it,
+but the seating still follows the crew rules. And
+reach is as usual: a Pro can run the creation
+skill only where its skill access, per the first
+addendum, reaches it, under the same tool set
+ceiling as any skill.
+
+Gate: core tests pinning both settings' defaults
+at ask, and a creation draft over a cap refused by
+Pal::validate with nothing written. Emulator
+drives: an isolation drive where a Pro addresses
+an outsider by name and the outsider never speaks
+while the exchange continues; a master list drive
+showing a Pro reading the roster; a pull-in drive
+in ask mode, request in the thread, tap, join
+noted, and a second request refused and recorded;
+a pull-in drive in auto mode, joined at once and
+noted; a creation drive on David's word; a
+creation drive in ask mode, proposal shown in the
+editor, edited at the tap, saved, and the new Pro
+answering in its own chat; a creation drive in
+auto mode, created and noted. David's first
+pulled-in Pro and his first skill-made Pro, on his
+phone, are the closing proofs, and they are his to
+give.
