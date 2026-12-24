@@ -747,3 +747,192 @@ auto mode, created and noted. David's first
 pulled-in Pro and his first skill-made Pro, on his
 phone, are the closing proofs, and they are his to
 give.
+
+## Addendum three, 2026-12-24: the creation skill
+researches, Examples and Thinking habits sections
+
+David's third round, the same day. All three
+refinements are about the Pro creation skill from
+addendum two and about the Pro's makeup. First,
+the skill researches the specialty before it
+drafts anything. Second, examples are forced on
+the skill's road, and holding them takes a new
+stored section on the Pro, Examples. Third, how a
+Pro reasons takes a section of its own, Thinking
+habits. The two new sections are record fields
+with caps in Pal::validate and editor sections of
+their own, and addendum one's editor affordances
+(Paste, Upload file, live character and token
+count beside the maximum) extend to both of them.
+The research rule is procedure inside the creation
+skill; it builds no new machinery.
+
+### The creation skill researches first
+
+The skill's procedure, in order: research the
+specialty, distill what the research finds, then
+draft the Pro. The deep understanding of what
+makes a quality Pro in that specialty is the
+skill's first job; the drafting is second, and it
+is only as good as the understanding under it.
+
+Research means the specialty as it is actually
+practiced: what separates a good Rust reviewer
+from a mediocre one, what a strong social media
+manager does all day, the specialty's real tasks,
+its standards of good work, its common failure
+modes, and the judgments its practitioners make
+without thinking about them. The findings are
+distilled into the draft, not pasted into it: the
+Pro's instructions, persona, thinking habits, and
+examples carry the conclusions the research
+supports, in the specialty's own shape. The Pro
+does not carry the bibliography.
+
+The basis is shown, not hidden. In ask mode, the
+proposal David reviews carries a short basis note:
+what was researched and which findings shaped the
+draft, so his tap is a judgment on the grounding,
+not only on the wording. In auto mode, the
+creation note carries the same basis. The basis
+rides with the proposal and the note; it is not a
+new stored section on the Pro.
+
+The honest edge, stated plainly: research rides
+the creating Pro's Web capability, the "web"
+capability name on the Pro record (CAPABILITIES in
+core/15-pals, beside "images" and "github"). If
+the creating Pro has no web access, the skill
+cannot research, and it says so: the proposal or
+the creation note is marked unresearched, and the
+draft is presented as built from the creator's own
+knowledge, nothing more. The skill never presents
+an unresearched draft as a researched one. The
+procedure is the same through both of addendum
+two's doors; David's word is still approval
+enough, and the research still comes first on his
+door too, because the quality of the Pro is the
+point of the skill.
+
+### Examples: a section, and the skill must
+fill it
+
+What examples are: worked examples that show the
+Pro what good work in its specialty looks like. An
+example exchange, an example output, an example
+decision, each in the specialty's real shape, with
+the quality visible in the piece itself. The
+instructions tell the Pro what good work is; the
+examples show it.
+
+The Pro record gains a stored section, Examples,
+standing beside identity and soul in the makeup:
+identity is name, avatar, and description; soul is
+persona plus instructions; examples are the shown
+work. The field rides the record and its
+serialization the way persona does, and
+Pal::validate enforces its cap: MAX_EXAMPLES_CHARS,
+16,000 characters. The justification: examples are
+plural by design, several complete worked pieces,
+and each piece is a real artifact with its own
+length, so the section that shows the work needs
+more room than the 8,000 characters of instructions
+that only describe it; twice the instructions cap,
+and still half the room of a single knowledge
+file. At run time the examples ride into the Pro's
+instruction stack through the same prompt assembly
+in core/15-pals (src/prompt.rs) that already
+carries the system prompt and the persona.
+
+The editor gains the Examples section with it,
+with the Paste button, the Upload file button, and
+the live character and token count beside the
+maximum, exactly as addendum one specced for the
+other long-text sections. An over-cap paste or
+upload refuses in the plain popup box with the
+limit named, and the section keeps what it held.
+
+The forcing rule, and it binds the skill's road
+only: a creation proposal with an empty Examples
+section refuses to submit. The refusal is the
+plain refusal shape, it names that examples are
+required, and nothing is written. There is no
+skill-made Pro without examples. Editor-made Pros
+may leave Examples empty: in the editor David is
+the judge of his own hire, and the section is his
+to fill or skip. The asymmetry is deliberate and
+is David's intent, stated here so nobody evens it
+out later: the skill is held to the higher bar
+because nobody reviews its judgment the way David
+reviews his own, so the proof of quality is forced
+into the record where his tap can see it.
+
+### Thinking habits: a section
+
+What thinking habits are: how this Pro reasons, in
+plain words. What it checks first. How it shows
+its work. When it asks instead of guessing. What
+it distrusts. How it breaks a problem down. All of
+it in the specialty's habits, because a Rust
+reviewer and a social media manager do not reason
+alike, and the difference is part of the specialty.
+
+The Pro record gains the second new stored
+section, Thinking habits, riding the record and
+its serialization the way persona does, enforced
+in Pal::validate at MAX_THINKING_HABITS_CHARS,
+2,000 characters. The justification: habits are a
+compact discipline statement, the same kind of
+text as the persona, which is how the Pro comes
+across at the same 2,000 characters; a habits text
+that needs more room than that is instructions in
+disguise and belongs in the instructions section.
+The editor gains the Thinking habits section with
+the same affordances as Examples: Paste, Upload
+file, and the live character and token count
+beside the maximum. At run time the habits ride
+into the Pro's instruction stack through the same
+prompt assembly, beside the persona and the
+instructions.
+
+The distinction from the NG10 thinking ladder, in
+one paragraph, because the two are easy to
+confuse and they are not the same thing. The
+ladder (the thinking level on the Pro record,
+resolving through the thinking modules in
+core/16-cloud-brain, thinking.rs, thinking_specs.rs,
+and thinking_spec_table.rs) sets how much a Pro
+thinks: the level and the budget that land on the
+wire for that run. Thinking habits set how the Pro
+thinks: the style and discipline in its head,
+carried as text in its instructions. Both ride
+into every run, the habits in the prompt, the
+ladder at the thinking seam, and neither replaces
+the other: a Pro can run at a high ladder level
+with sloppy habits, or a low one with sharp
+habits, and the two settings are changed in two
+different places because they are two different
+things.
+
+The creation skill drafts the thinking habits from
+its specialty research, the same as the examples:
+what the research says the specialty's best
+practitioners check first, distrust, and do by
+habit becomes the draft's habits section, and the
+basis note shows that it came from the research.
+
+Gate: core tests pinning both new caps in
+Pal::validate (a record at each cap passes, one
+character over refuses), records written before the
+sections existed loading with both sections empty,
+and a creation draft with empty examples refused
+with nothing written. Emulator drives: the editor
+showing both new sections with their affordances,
+a paste and an upload filling Examples, the counts
+moving; a skill-made Pro whose Examples and
+Thinking habits show in the editor after creation;
+a proposal from a creator without the Web
+capability arriving marked unresearched. David's
+first researched, skill-made specialist Pro,
+working on his phone, is the closing proof, and it
+is his to give.
