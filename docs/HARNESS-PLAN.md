@@ -1544,7 +1544,7 @@ Spec: docs/PHASE-21-ASSISTANT.md (David's order, 2026-12-24). The Chat mode is r
 
 ## Phase 22: Pros and Crews
 
-Spec: docs/PHASE-22-CREWS.md (David's order, 2026-12-24). Pals are renamed Pros, visible names only, and Crews arrive: a named group of two or more Pros holding one conversation together, each speaking from its own brain, prompt, knowledge, and memory, under the same tool ceilings and approvals ladder as solo chats.
+Spec: docs/PHASE-22-CREWS.md (David's order, 2026-12-24). Pals are renamed Pros, visible names only, and Crews arrive: a named group of two or more Pros holding one conversation together, each speaking from its own brain, prompt, knowledge, and memory, under the same tool ceilings and approvals ladder as solo chats. Addendum in the same spec (2026-12-24): Pros framed as specialist employees, crew talk confirmed full mesh, per-Pro skill access (the whole library or a chosen set, defaulting to snapshots only), and an editor input step (paste, upload, live token count beside each cap) that may ship with the rename.
 
 ---
 

@@ -339,3 +339,213 @@ one answerable for its own words, and he can speak
 to the table or to one seat at it. Code builds; the
 Assistant, now Pros and Crews, runs the day with
 more than one mind at the table.
+
+## Addendum, 2026-12-24: employees, full-mesh
+crews, skill access, editor input
+
+Written the same day as the phase, hours later,
+from David's phone, with screenshots of the New
+Pal editor in hand. Four refinements, in his
+order: a crew can talk to every Pro; Pros are
+specialists (a coding Pro, a Rust Pro, a PHP Pro,
+a database Pro, a marketing Pro, a social media
+manager Pro); each Pro can have the whole skill
+library or only certain skills; and the editor's
+text sections should carry a paste button, an
+upload file button, and a live token count beside
+the maximum, so a user can see the budget and
+cannot go over it. The first two below are design
+statements and build nothing. The third is a
+record field with run-time wiring. The fourth is
+a build item of its own.
+
+### Pros are employees
+
+The design intent for a Pro, stated plainly: a
+Pro is a specialist employee, not a chat preset.
+What makes the employee is its persona, its
+instructions, its skills, and its brain, and the
+specialty follows from those: a Pro whose
+instructions and skills are Rust is the Rust Pro,
+whatever its display name says. The editor already
+carries most of the makeup (Persona, Instructions,
+Brain, Thinking, Knowledge, Tools, Strictness,
+Capabilities, Memory mode, Shared history). This
+addendum names the two parts of a Pro the phase
+had not named:
+
+- Identity: the Pro's name, avatar, and
+  description. They live on the record today (the
+  Pal struct in core/15-pals) and in the editor's
+  Basics section.
+- Soul: the Pro's persona plus its instructions,
+  the two long-text sections the editor already
+  has. Persona is how the Pro talks and comes
+  across; instructions are what the Pro is for
+  and what it does.
+
+Memory stands as the phase already has it: each
+Pro carries its own memory under its memory mode,
+and shared memory is the shared memory mode and
+the shared history flag, both already on the
+record. The built-in Aide, Coder, and Researcher
+are generalist employees; the framing expects
+David, and later users, to hire specialists by
+writing them.
+
+### Crew talk is full mesh
+
+David's sharpening, and it strengthens Step 3
+rather than replacing it: in a crew, every Pro can
+talk to every other Pro. Pro to Pro addressing by
+name, already specced in Step 3, is not a side
+path; it is the normal way a crew exchange moves.
+Any Pro may address any other Pro, the addressed
+Pro speaks next, and the exchange driver routes by
+address exactly as Step 3 says. The crew's listed
+order still settles only the turns nobody
+addressed. Nothing else in Step 3 changes.
+
+### Per-Pro skill access
+
+What exists today, verified in the tree. The
+editor's Skills section attaches playbook
+snapshots to the Pro: up to six snapshots, 8,000
+characters each, 24,000 characters across the Pro
+(MAX_SKILLS, MAX_SKILL_CONTENT_CHARS, and
+MAX_SKILLS_TOTAL_CHARS in
+core/15-pals/src/knowledge.rs, enforced by
+Pal::validate). At run time the snapshot names
+ride into the Pro's prompt (core/15-pals,
+src/prompt.rs) and their texts load through the
+skill_view tool; the prompt tells the model that
+only these saved skill instructions are available.
+Apart from the snapshots, core/13-skills owns the
+live library: the catalog across the built-in,
+user, and project layers, per-skill enable state,
+the approval pins keyed by name plus source, the
+grouped index, and the capability router. Today a
+Pro reaches the library only through its
+snapshots.
+
+The addendum adds one field to the Pro record,
+skill access, with two modes:
+
+- Whole library: the Pro may load any skill in
+  the library, resolved live at run time through
+  the capability router's index. Live means the
+  library as it stands when the run starts:
+  per-skill enable state and the pins still rule,
+  so a disabled skill is not reachable, and a
+  changed skill whose new text is unapproved is
+  not approved.
+- Chosen set: the Pro may load only the library
+  skills named on the Pro, keyed by name plus
+  source, the way the pins are keyed.
+
+The default is the chosen set, and an empty chosen
+set means the snapshots only. That is today's
+behavior exactly, so every existing Pro keeps the
+reach it has and none gains library access by
+surprise when the field lands. Records written
+before the field existed load with the default.
+
+How the two roads sit together: a snapshot is
+fixed text pinned to the Pro, carried in the
+record, the same words on every run until David
+edits it. Library access is live reach; nothing is
+copied onto the record but the mode and, in chosen
+mode, the names. A Pro can carry both: snapshots
+for the instructions that must never drift, and
+library access for the skills that should stay
+current. The tool set ceiling is untouched: a Pro
+whose tool set leaves the skills family out loads
+no skills at all, by either road, exactly as
+prompt.rs rules today.
+
+Gate: core tests pinning the default on old
+records and the reach of both modes; emulator
+drives where a Pro on the default loads its
+snapshot and cannot load a library skill it does
+not name, a chosen-set Pro loads its named skill,
+and a whole-library Pro loads an enabled library
+skill and is refused a disabled one.
+
+### Editor input: paste, upload, and a live
+token count
+
+The build item. It touches PalEditActivity, on the
+four long-text sections: Description, Instructions,
+Persona, and Starters, and it takes the same shape
+anywhere else the editor takes long text. Each of
+those sections gains three things:
+
+- A Paste button, which fills the section from
+  the clipboard. The clipboard's text replaces
+  what the section holds. The Knowledge section
+  beside these already offers paste and file
+  picking for its own adds; this item brings the
+  same ease to the text sections, reading the
+  clipboard directly.
+- An Upload file button, which fills the section
+  from a picked text file. Picking reuses the
+  editor's own file picker road, the
+  ACTION_OPEN_DOCUMENT intent the Knowledge
+  section already uses, and reading reuses the
+  app's existing text reading, the UTF-8 read the
+  knowledge import performs and the same road the
+  chat file attach (0.36.22) uses.
+- A live count beside the section's maximum,
+  showing characters and estimated tokens,
+  updated as David types, pastes, or uploads. The
+  token figure comes from the harness's own
+  estimator, estimate_tokens in core/07-agent-loop
+  (the pa-agent-loop crate, src/estimate.rs):
+  characters divided by four, rounding up, the
+  same estimator the context budgeting code runs
+  on. The editor is Java and no seam exposes that
+  estimator to the shell today, so this step
+  includes one thin native seam for it. The count
+  is labeled an estimate, in words, next to the
+  number.
+
+The maximum stays the maximum, enforced exactly as
+today. The caps are character caps, held in
+core/15-pals/src/pal.rs and enforced by
+Pal::validate, with the editor's save() refusing
+an over-cap section in a plain popup before the
+store is reached:
+
+- Name: 60 characters (MAX_NAME_CHARS).
+- Description: 240 characters
+  (MAX_DESCRIPTION_CHARS).
+- Persona: 2,000 characters (MAX_PERSONA_CHARS).
+- Instructions: 8,000 characters
+  (MAX_SYSTEM_PROMPT_CHARS, the system prompt
+  field).
+- Starters: four starters, 200 characters each
+  (MAX_STARTERS and MAX_STARTER_CHARS).
+
+No token cap exists in the tree today, so the
+character cap remains the enforcing limit and the
+token count is a gauge, not a second gate. A paste
+or an upload that would put a section over its cap
+is refused in the plain popup box, with the
+section's limit named, and the section keeps what
+it held. A picked file that is not readable text
+refuses the same way, in the same box. Typing is
+never blocked mid-word; the count shows the
+approach, and the save refusal stays the backstop
+it is today.
+
+This item is its own small release. It may ship
+with the Step 1 Pros rename, ahead of the crew
+steps, at David's call. Gate: emulator drives of
+the editor showing a paste filling a section, an
+upload filling a section, the count moving under
+typing, paste, and upload, an over-cap paste and
+an over-cap file each refused plainly with the
+section unchanged, and a Pro saved after a paste
+round-tripping through a relaunch. David pasting a
+real persona into a Pro on his own phone is the
+closing proof, and it is his to give.
