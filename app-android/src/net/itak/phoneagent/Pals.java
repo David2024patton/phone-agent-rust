@@ -29,7 +29,7 @@ import java.util.UUID;
  * "toolSet","strictness"} plus the core-computed
  * "effectiveStrictness" and, since the parity batch, the
  * full profile fields: "avatar", "description", "persona",
- * "thinking", "thinkingCustom" (an object of string to int),
+ * "thinking", "thinkingCustom" (an object of string to string),
  * "capabilities", "memoryMode", "sharedHistory", "starters",
  * "knowledge" (a list of {"id","name","text"}), "skills"
  * (a list of {"name","content"}), and "updatedAt" (epoch
@@ -80,9 +80,11 @@ public final class Pals {
     /** The default avatar key for a Pal that names none. */
     public static final String DEFAULT_AVATAR = "spark";
 
-    /** The thinking level words a Pal may carry. */
+    /** The thinking level words a Pal may carry: the full
+     *  NG10 ladder, plus "custom". */
     public static final String[] THINKING_LEVELS = {
-        "off", "low", "medium", "high", "custom",
+        "off", "minimal", "low", "medium", "high", "xhigh",
+        "max", "ultra", "custom",
     };
 
     /** The capability words a Pal may carry, in row order. */
@@ -151,10 +153,11 @@ public final class Pals {
         public String persona = "";
         /** Thinking level word, one of {@link #THINKING_LEVELS}. */
         public String thinking = "off";
-        /** The custom thinking map, name to level value. It is
-         *  stored even when the level word is not "custom", so
+        /** The custom thinking map, name to chosen level
+         *  NAME (the NG10 name-to-name shape). It is stored
+         *  even when the level word is not "custom", so
          *  switching levels never throws the map away. */
-        public final Map<String, Integer> thinkingCustom =
+        public final Map<String, String> thinkingCustom =
             new LinkedHashMap<>();
         /** Capability words, a subset of {@link #CAPABILITIES}. */
         public final List<String> capabilities = defaultCapabilities();
@@ -555,7 +558,11 @@ public final class Pals {
         while (keys.hasNext()) {
             String key = keys.next();
             if (key == null || key.isEmpty()) continue;
-            p.thinkingCustom.put(key, map.optInt(key, 0));
+            // Name-to-name only: a stored NG2-era integer is
+            // dropped here, matching the core's load (whose
+            // store note reports the drop).
+            String name = map.optString(key, null);
+            if (name != null) p.thinkingCustom.put(key, name);
         }
     }
 
@@ -653,11 +660,11 @@ public final class Pals {
                 ? "off" : p.thinking);
         JSONObject custom = new JSONObject();
         if (p.thinkingCustom != null) {
-            for (Map.Entry<String, Integer> e
+            for (Map.Entry<String, String> e
                     : p.thinkingCustom.entrySet()) {
                 if (e.getKey() == null || e.getKey().isEmpty()) continue;
                 custom.put(e.getKey(),
-                    e.getValue() == null ? 0 : e.getValue().intValue());
+                    e.getValue() == null ? "" : e.getValue());
             }
         }
         o.put("thinkingCustom", custom);

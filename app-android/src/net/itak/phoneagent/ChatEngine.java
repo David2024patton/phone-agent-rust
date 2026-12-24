@@ -43,22 +43,26 @@ public class ChatEngine {
     private Provider provider;
 
     /**
-     * The thinking off state for the current chat, resolved by
-     * the runner from UiSettings (the thread's override, else
-     * the global value) before every turn and run. Synced onto
-     * each remote provider this engine creates or holds, so the
-     * request the door receives carries it. The on-device
-     * provider ignores it: that engine manages its own
-     * thinking in this build.
+     * The current chat's effective NG10 stored thinking level
+     * word, resolved by the runner (ThinkingSupport: the Pal
+     * seed, the thread's pick, or the global pick) before
+     * every turn and run. Synced onto each remote provider
+     * this engine creates or holds, together with the current
+     * entry, so each request resolves it against the attempt's
+     * own door, model, and wire in the core. The on-device
+     * provider ignores it in this build: the local ladder is
+     * spec, resolution, and display only until the R3b engine
+     * binding lands.
      */
-    public volatile boolean thinkingOff = false;
+    public volatile String thinkingLevel = "";
 
-    /** Pushes the current thinking state onto the loaded
-     *  provider when it is a remote one. */
+    /** Pushes the current thinking level and entry onto the
+     *  loaded provider when it is a remote one. */
     private void syncThinking() {
         Provider p = provider;
         if (p instanceof RemoteProvider) {
-            ((RemoteProvider) p).thinkingOff = thinkingOff;
+            ((RemoteProvider) p).thinkingStoredLevel = thinkingLevel;
+            ((RemoteProvider) p).thinkingEntry = current;
         }
     }
     private ModelEntry current;
@@ -284,7 +288,8 @@ public class ChatEngine {
         Core.nativeDiag("load start");
         final RemoteProvider next =
             new RemoteProvider(ctx, rec, e.remoteModelId);
-        next.thinkingOff = thinkingOff;
+        next.thinkingStoredLevel = thinkingLevel;
+        next.thinkingEntry = e;
         next.load(ok -> finishLoad(next, e, ok, cb));
     }
 

@@ -13,7 +13,7 @@
 //! to 0 (unknown) at parse time, so a bad feed value can
 //! never reach the router as a real window.
 
-use crate::catalog::{CatalogEntry, ModelFacts, ProviderEntry};
+use crate::catalog::{CatalogEntry, ModelFacts, ProviderEntry, ReasoningFacts};
 
 /// Parse one models.dev body into provider entries, sorted
 /// by provider id then model id so every later read is
@@ -42,6 +42,7 @@ pub(crate) fn parse_models_dev(body: &str, sanity_max: u64) -> Option<Vec<Provid
                     .unwrap_or(model_id)
                     .to_owned(),
                 facts: facts_of(model, sanity_max),
+                reasoning_facts: reasoning_facts_of(model),
             })
             .collect();
         entries.sort_by(|a, b| a.model_id.cmp(&b.model_id));
@@ -79,6 +80,51 @@ fn facts_of(model: &serde_json::Value, sanity_max: u64) -> ModelFacts {
         input_price: price(cost.and_then(|c| c.get("input"))),
         output_price: price(cost.and_then(|c| c.get("output"))),
     }
+}
+
+/// The reasoning vocabulary facts of one model entry,
+/// from its `reasoning_options` array, parsed the way the
+/// original's ModelsDev parser reads it: an "effort"
+/// option contributes its string values, a "budget_tokens"
+/// option sets the budget flag and contributes its min
+/// and max, and a "toggle" option sets the toggle flag.
+/// No array at all leaves every fact absent.
+fn reasoning_facts_of(model: &serde_json::Value) -> ReasoningFacts {
+    let mut facts = ReasoningFacts {
+        reasoning: model.get("reasoning").and_then(|r| r.as_bool()),
+        ..ReasoningFacts::default()
+    };
+    let Some(options) = model.get("reasoning_options").and_then(|o| o.as_array()) else {
+        return facts;
+    };
+    for option in options {
+        match option.get("type").and_then(|t| t.as_str()) {
+            Some("effort") => {
+                facts.efforts = Some(
+                    option
+                        .get("values")
+                        .and_then(|v| v.as_array())
+                        .map(|values| {
+                            values
+                                .iter()
+                                .filter_map(|v| v.as_str().map(str::to_owned))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                );
+            }
+            Some("budget_tokens") => {
+                facts.budget_tokens = true;
+                facts.budget_max = option.get("max").and_then(|v| v.as_u64());
+                facts.budget_min = option.get("min").and_then(|v| v.as_u64());
+            }
+            Some("toggle") => {
+                facts.toggle = true;
+            }
+            _ => {}
+        }
+    }
+    facts
 }
 
 /// One limit field: missing or non-numeric stays 0
@@ -161,6 +207,49 @@ mod tests {
         assert!(!small.facts.vision);
         assert_eq!(small.facts.input_price, None);
         assert_eq!(small.facts.output_price, None);
+    }
+
+    #[test]
+    fn reasoning_options_parse_into_vocabulary_facts() {
+        let body = r#"{
+            "acme": {"models": {
+                "acme/effortful": {
+                    "reasoning_options": [
+                        {"type": "effort", "values": ["low", "medium", "high"]}
+                    ]
+                },
+                "acme/budgeted": {
+                    "reasoning_options": [
+                        {"type": "budget_tokens", "min": 1024, "max": 64000}
+                    ]
+                },
+                "acme/toggled": {
+                    "reasoning_options": [{"type": "toggle"}]
+                },
+                "acme/plain": {}
+            }}
+        }"#;
+        let providers = parse_models_dev(body, CEILING).expect("body parses");
+        let models = &providers[0].models;
+        let find = |id: &str| models.iter().find(|m| m.model_id == id).unwrap();
+        assert_eq!(
+            find("acme/effortful").reasoning_facts.efforts,
+            Some(vec![
+                "low".to_owned(),
+                "medium".to_owned(),
+                "high".to_owned()
+            ])
+        );
+        let budgeted = &find("acme/budgeted").reasoning_facts;
+        assert!(budgeted.budget_tokens);
+        assert_eq!(budgeted.budget_min, Some(1024));
+        assert_eq!(budgeted.budget_max, Some(64_000));
+        assert!(find("acme/toggled").reasoning_facts.toggle);
+        // No array at all: every fact absent, nothing invented.
+        assert_eq!(
+            find("acme/plain").reasoning_facts,
+            ReasoningFacts::default()
+        );
     }
 
     #[test]

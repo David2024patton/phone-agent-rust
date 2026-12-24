@@ -1,5 +1,58 @@
 # STATUS
 
+2026-12-23 (0.36.17): NG10 release R1, the thinking
+ladder core. The 0.36.4 boolean is retired: an
+8-level ladder (Off, Minimal, Low, Medium, High,
+X-High, Max, Ultra) with the original's resolution
+engine in core/16-cloud-brain (thinking.rs,
+thinking_spec_table.rs, thinking_specs.rs,
+reasoning_defaults.rs): per-model specs from the
+models.dev catalog's reasoning_options and from
+each door's own /models reporting, clamping that
+never rewrites the stored pick, budget math with
+the named settings (thinking_default_level "high",
+thinking_answer_reserve_tokens,
+thinking_default_output_tokens,
+thinking_budget_min_default,
+thinking_budget_max_default). Native wire fields
+land for the chat road and the router hosts
+(OpenRouter, Kilo), merged into the body in Rust
+at build time; the ours-only reasoning exclude
+shape and both Java post-build patch sites are
+deleted, and the whole thinkingOff plumbing
+(ChatEngine, ChatRunner, AgentRunner, Router) is
+replaced by one resolve seam
+(nativeProviderThinkingJson) that both runners
+feed with the same effective stored level: Pal
+seed, per-thread pick, global pick. Agent runs
+now apply the Pal seed, fixing the pre-NG10
+inconsistency where AgentRunner ignored Pal
+thinking. Storage migrated on first read: global
+true to "high", false to "off", per-thread "on"
+to "high" and "off" to "off", old keys deleted;
+the per-thread pick now lives on the ChatStore
+thread record beside the model selection, with
+the chosen-custom-level map stored empty for R5.
+Pal storage re-shaped to the original's:
+THINKING_LEVELS is the full ladder, thinkingCustom
+is a name-to-name map, stored NG2 integer maps are
+dropped on load with a note (they were never
+consumed). Compaction summary calls resolve OFF:
+the core's compact action carries "thinking":
+"off" (pinned by a test) and AgentDriver runs the
+summary step with the engine level set to "off".
+The step-0 llama.cpp spike came back Branch B
+(no bindable thinking seam in the pinned build),
+so local models get spec, resolution, and display
+only, with the picker's honest engine line kept;
+the local wire effect is cut to remainder release
+R3b and NG10 stays OPEN. The Anthropic and
+Responses family spec branches are in (the
+resolver takes the wire from day one) but those
+wires carry no thinking fields until R2, as
+today. NG10 stays OPEN; R2 (Anthropic and
+Responses fields), R3 (Gemini), R3b (local
+binding), and R5 (custom editor) remain.
 2026-12-23 (0.36.16): the onboarding marks,
 shipped through pull request #3: branch
 release/0.36.16, built and proven in parallel,

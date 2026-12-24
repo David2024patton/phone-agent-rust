@@ -208,6 +208,70 @@ public final class ModelCatalog {
      * doors, so every other provider gets an empty line and
      * renderers omit it.
      */
+    /**
+     * Attaches the door-reported NG10 reasoning facts of one
+     * /models body to the entries it names, matched by the
+     * model id the door knows them by. Entries the body does
+     * not name, and every entry when the body reports no
+     * facts at all, pass through unchanged. The parse lives
+     * in the core (nativeProviderReportedModelsJson); this
+     * only matches rows to entries.
+     */
+    public static List<ModelEntry> attachReported(
+            String modelsBody, List<ModelEntry> entries) {
+        if (modelsBody == null || entries == null
+                || entries.isEmpty()) {
+            return entries;
+        }
+        try {
+            String parsed = Core.nativeProviderReportedModelsJson(
+                modelsBody, false);
+            if (parsed == null || parsed.trim().isEmpty()) {
+                return entries;
+            }
+            JSONArray rows = new JSONArray(parsed.trim());
+            if (rows.length() == 0) return entries;
+            Map<String, JSONObject> byId = new HashMap<>();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row != null) {
+                    byId.put(row.optString("id", ""), row);
+                }
+            }
+            List<ModelEntry> out = new ArrayList<>(entries.size());
+            for (ModelEntry e : entries) {
+                JSONObject row = byId.get(e.remoteModelId);
+                if (row == null
+                        || (row.isNull("reasoning")
+                            && row.isNull("efforts")
+                            && row.isNull("defaultEffort"))) {
+                    out.add(e);
+                    continue;
+                }
+                Boolean reasoning = row.isNull("reasoning")
+                    ? null
+                    : Boolean.valueOf(row.optBoolean("reasoning"));
+                String[] efforts = null;
+                JSONArray rawEfforts = row.optJSONArray("efforts");
+                if (rawEfforts != null) {
+                    efforts = new String[rawEfforts.length()];
+                    for (int i = 0; i < rawEfforts.length(); i++) {
+                        efforts[i] = rawEfforts.optString(i, "");
+                    }
+                }
+                String defaultEffort = row.isNull("defaultEffort")
+                    ? null : row.optString("defaultEffort", null);
+                out.add(e.withReported(reasoning, efforts,
+                    defaultEffort));
+            }
+            return out;
+        } catch (Exception e) {
+            Core.nativeDiag("remote models: reported reasoning "
+                + "facts not attached: " + e);
+            return entries;
+        }
+    }
+
     public static ModelEntry remoteEntry(android.content.Context ctx,
                                          ProviderStore.Record rec,
                                          String modelId) {
@@ -374,7 +438,13 @@ public final class ModelCatalog {
                             out.add(remoteEntry(appCtx, rec, modelId));
                         }
                     }
-                    cb.onModels(mergeCustomModels(appCtx, rec, out));
+                    // NG10: the same /models body carries the
+                    // door-reported reasoning facts; attach
+                    // them after the custom merge, whose copy
+                    // step does not carry them.
+                    List<ModelEntry> merged =
+                        mergeCustomModels(appCtx, rec, out);
+                    cb.onModels(attachReported(body, merged));
                 } catch (Exception e) {
                     Core.nativeDiag("remote models fetch failed for "
                         + rec.name + ": " + e);

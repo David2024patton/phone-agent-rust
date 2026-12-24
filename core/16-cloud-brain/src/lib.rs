@@ -30,6 +30,13 @@
 //! - `catalog`: the models.dev catalog of real windows,
 //!   prices, and flags for the whole shelf, plus the
 //!   snapshot of it bundled with the crate.
+//! - `thinking` / `thinking_spec_table` / `thinking_specs`:
+//!   the NG10 thinking ladder: the eight stored levels,
+//!   the family data tables, and the per-model spec and
+//!   resolution engine the picker and every transport
+//!   share.
+//! - `reasoning_defaults`: the native request fields one
+//!   resolution puts on the chat and router roads.
 //!
 //! Provider timeouts and limits are named settings in
 //! pa-config (`provider_*`), never literals here. The app
@@ -43,6 +50,7 @@ mod harness_pool;
 mod kilo_catalog;
 mod models;
 mod presets;
+mod reasoning_defaults;
 mod redact;
 mod request;
 mod request_anthropic;
@@ -51,10 +59,13 @@ mod sse;
 mod sse_anthropic;
 mod sse_responses;
 mod stream;
+mod thinking;
+mod thinking_spec_table;
+mod thinking_specs;
 mod urlrule;
 mod wire;
 
-pub use catalog::{models_dev_provider_id, Catalog, CatalogHit, ModelFacts};
+pub use catalog::{models_dev_provider_id, Catalog, CatalogHit, ModelFacts, ReasoningFacts};
 pub use errors::{classify, Classified, ErrorClass};
 pub use harness_pool::{
     effective_key, effective_pool, fallback_pool, is_opencode_branded, is_pooled, pool_from_json,
@@ -64,12 +75,13 @@ pub use harness_pool::{
     POLLINATIONS_NOTE, USER_AGENT,
 };
 pub use kilo_catalog::filter_kilo_free_models;
-pub use models::parse_models;
+pub use models::{parse_models, parse_reported_models, ReportedModel};
 pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
+pub use reasoning_defaults::native_patch;
 pub use redact::{redact, MASK};
 pub use request::{
-    build_body, build_body_from_json, build_body_with_tools, parse_messages_from_json, ChatMessage,
-    ToolCallOut,
+    build_body, build_body_from_json, build_body_with_tools, merge_patch, parse_messages_from_json,
+    ChatMessage, ToolCallOut,
 };
 pub use request_anthropic::{build_body_anthropic, ANTHROPIC_DEFAULT_MAX_TOKENS};
 pub use request_responses::build_body_responses;
@@ -77,5 +89,11 @@ pub use sse::{ChunkFact, SseParser, ToolCallDelta, Usage};
 pub use sse_anthropic::AnthropicSseParser;
 pub use sse_responses::ResponsesSseParser;
 pub use stream::{build_wire_body_from_json, StreamSession, ToolCall};
+pub use thinking::ThinkingLevel;
+pub use thinking_spec_table::provider_key_for_url;
+pub use thinking_specs::{
+    for_provider, resolve, router_reasoning, uses_router_reasoning, DevEntry, LiveEntry,
+    ProviderKind, ResolvedThinking, RouterReasoning, Spec, Style, ThinkingQuery, ThinkingSettings,
+};
 pub use urlrule::{check, UrlCheck};
 pub use wire::Wire;

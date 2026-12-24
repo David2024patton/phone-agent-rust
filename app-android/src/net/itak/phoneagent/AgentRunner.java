@@ -319,12 +319,15 @@ public class AgentRunner {
         // mirror before the begin JSON reads it, so the rung in
         // force for this run is the core's rung.
         UiSettings.refreshRungFromCore(ctx);
-        // The chat's thinking value rides the same road as the
-        // plain turn's: resolved here, at run start, onto the
-        // engine, whose remote providers carry it in the
-        // request.
-        engine.thinkingOff = !UiSettings.thinkingEnabled(ctx,
-            thread.id);
+        // The chat's effective NG10 stored thinking level
+        // rides the same road as the plain turn's, through
+        // the same seam (ThinkingSupport): the Pal seed
+        // where the thread carries one, else the thread's
+        // pick, else the global. Runs apply the Pal seed
+        // exactly as chats do; before NG10 this runner
+        // ignored the Pal thinking word entirely.
+        engine.thinkingLevel = ThinkingSupport.effectiveLevel(
+            ctx, thread);
         startedMs = System.currentTimeMillis();
         recordId = RunStore.create(ctx, thread.id, code,
             options.mode == null ? MODE_ACT : options.mode);

@@ -30,8 +30,12 @@ use crate::strictness::{effective_strictness, valid_rung};
 
 /// Avatar values a Pal may carry.
 pub const AVATARS: [&str; 6] = ["spark", "study", "write", "research", "idea", "travel"];
-/// Thinking values a Pal may carry.
-pub const THINKING_LEVELS: [&str; 5] = ["off", "low", "medium", "high", "custom"];
+/// Thinking values a Pal may carry: the full NG10 ladder
+/// words, plus "custom" for a Pal whose chats carry
+/// per-model custom level names in `thinkingCustom`.
+pub const THINKING_LEVELS: [&str; 9] = [
+    "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "custom",
+];
 /// Capability values a Pal may carry.
 pub const CAPABILITIES: [&str; 3] = ["web", "images", "github"];
 /// Memory mode values a Pal may carry.
@@ -51,7 +55,11 @@ pub const MAX_THINKING_CUSTOM_ENTRIES: usize = 64;
 /// Max chars in one custom thinking key.
 pub const MAX_THINKING_CUSTOM_KEY_CHARS: usize = 200;
 /// Highest value allowed in the custom thinking map.
-pub const MAX_THINKING_CUSTOM_VALUE: i64 = 100;
+/// Max chars in one custom thinking value: a chosen
+/// custom level NAME (NG10 re-shaped the map from the
+/// NG2-era unitless integers to the original's
+/// name-to-name form).
+pub const MAX_THINKING_CUSTOM_VALUE_CHARS: usize = 200;
 /// Max conversation starters on one Pal.
 pub const MAX_STARTERS: usize = 4;
 /// Max chars in one conversation starter.
@@ -95,8 +103,9 @@ pub struct Pal {
     pub persona: String,
     /// Thinking level name from `THINKING_LEVELS`.
     pub thinking: String,
-    /// Custom thinking values, keyed by model or mode name.
-    pub thinking_custom: BTreeMap<String, i64>,
+    /// Chosen custom level names, keyed by model or mode
+    /// name (the original's name-to-name map).
+    pub thinking_custom: BTreeMap<String, String>,
     /// Capability names from `CAPABILITIES`.
     pub capabilities: Vec<String>,
     /// Memory mode name from `MEMORY_MODES`.
@@ -141,6 +150,20 @@ impl Default for Pal {
 }
 
 impl Pal {
+    /// True when a stored Pal JSON carries a NG2-era
+    /// integer in its `thinkingCustom` map: those values
+    /// are dropped by `from_json` (the NG10 name-to-name
+    /// re-shape), and the store's load note reports the
+    /// drop so it is a recorded migration, not a silent
+    /// one.
+    pub fn has_legacy_thinking_custom(value: &Value) -> bool {
+        value
+            .get("thinkingCustom")
+            .and_then(Value::as_object)
+            .map(|map| map.values().any(|v| !v.is_string()))
+            .unwrap_or(false)
+    }
+
     /// Parse one Pal from its JSON object. Missing fields read
     /// as their defaults (see the struct fields); the shape is
     /// lenient here and `validate` is the gate that rejects.
@@ -174,8 +197,13 @@ impl Pal {
         let mut thinking_custom = BTreeMap::new();
         if let Some(map) = obj.get("thinkingCustom").and_then(Value::as_object) {
             for (key, val) in map {
-                if let Some(number) = val.as_i64() {
-                    thinking_custom.insert(key.clone(), number);
+                // Name-to-name only. A stored NG2-era
+                // integer value is dropped here on load
+                // (the store's load note reports the drop;
+                // the integers were never consumed by any
+                // runner, so nothing observable is lost).
+                if let Some(name) = val.as_str() {
+                    thinking_custom.insert(key.clone(), name.to_owned());
                 }
             }
         }
@@ -378,7 +406,7 @@ impl Pal {
         if self.thinking_custom.len() > MAX_THINKING_CUSTOM_ENTRIES
             || self.thinking_custom.iter().any(|(key, val)| {
                 !(1..=MAX_THINKING_CUSTOM_KEY_CHARS).contains(&char_count(key))
-                    || !(1..=MAX_THINKING_CUSTOM_VALUE).contains(val)
+                    || !(1..=MAX_THINKING_CUSTOM_VALUE_CHARS).contains(&char_count(val))
             })
         {
             return Some(format!(
@@ -486,13 +514,21 @@ pub fn keep_valid(values: &[Value], seen_ids: &mut HashSet<String>) -> (Vec<Pal>
     let mut reasons = Vec::new();
     for value in values {
         match Pal::from_json(value) {
-            Some(pal) => match pal.validate(seen_ids) {
-                Some(reason) => reasons.push(reason),
-                None => {
-                    seen_ids.insert(pal.id.clone());
-                    kept.push(pal);
+            Some(pal) => {
+                if Pal::has_legacy_thinking_custom(value) {
+                    reasons.push(format!(
+                        "pals: the Pal {:?} carried NG2-era integer custom thinking values, dropped on load by the NG10 name-to-name re-shape (the integers were never read by any runner)",
+                        pal.name
+                    ));
                 }
-            },
+                match pal.validate(seen_ids) {
+                    Some(reason) => reasons.push(reason),
+                    None => {
+                        seen_ids.insert(pal.id.clone());
+                        kept.push(pal);
+                    }
+                }
+            }
             None => reasons
                 .push("pals: one stored Pal was not a JSON object, so it was rejected".to_owned()),
         }
@@ -523,7 +559,8 @@ mod tests {
         p.description = "A study helper.".to_owned();
         p.persona = "Calm and direct.".to_owned();
         p.thinking = "custom".to_owned();
-        p.thinking_custom.insert("model.gguf".to_owned(), 42);
+        p.thinking_custom
+            .insert("model.gguf".to_owned(), "high".to_owned());
         p.capabilities = vec!["web".to_owned(), "github".to_owned()];
         p.memory_mode = "shared".to_owned();
         p.shared_history = true;
@@ -661,17 +698,19 @@ mod tests {
         p.thinking = "extreme".to_owned();
         cases.push(("thinking unknown", p));
         let mut p = full_pal();
-        p.thinking_custom = (0..65).map(|i| (format!("k{i}"), 1)).collect();
+        p.thinking_custom = (0..65)
+            .map(|i| (format!("k{i}"), "low".to_owned()))
+            .collect();
         cases.push(("thinking custom too many", p));
         let mut p = full_pal();
-        p.thinking_custom.insert("k".repeat(201), 1);
+        p.thinking_custom.insert("k".repeat(201), "low".to_owned());
         cases.push(("thinking custom key too long", p));
         let mut p = full_pal();
-        p.thinking_custom.insert("ok".to_owned(), 0);
-        cases.push(("thinking custom value too low", p));
+        p.thinking_custom.insert("ok".to_owned(), String::new());
+        cases.push(("thinking custom value blank", p));
         let mut p = full_pal();
-        p.thinking_custom.insert("ok".to_owned(), 101);
-        cases.push(("thinking custom value too high", p));
+        p.thinking_custom.insert("ok".to_owned(), "v".repeat(201));
+        cases.push(("thinking custom value too long", p));
         let mut p = full_pal();
         p.capabilities = vec!["files".to_owned()];
         cases.push(("capability unknown", p));

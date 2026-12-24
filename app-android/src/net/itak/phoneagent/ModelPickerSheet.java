@@ -1,6 +1,7 @@
 package net.itak.phoneagent;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
@@ -11,9 +12,11 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -35,7 +38,12 @@ import java.util.Set;
  * through UiSettings. One rebuild() re-renders the tabs, the
  * count line, and the rows whenever the tab, the search text, a
  * favourite, the thinking-only filter, or the show-all state
- * changes, so they never drift apart.
+ * changes, so they never drift apart. Since NG10 (0.36.17)
+ * the card's thinking control is the ladder, not the
+ * switch: the core resolves the scope's stored level
+ * against the current model's own vocabulary and the row
+ * shows the resolved label and detail lines; tapping
+ * opens the level menu.
  *
  * The entry point matters, as in the reference captures: opened
  * from chat, the header carries the scope chip and the Thinking
@@ -137,12 +145,13 @@ public final class ModelPickerSheet {
         ModelEntry globalEntry;
         ModelEntry overrideEntry;
         TextView scopeLabel;
-        Switch thinkingSwitch;
+        /** The thinking row's resolved level label (NG10). */
+        TextView thinkingValue;
         TextView thinkingState;
-        /** True while refreshThinkingRow is setting the switch
-         *  from the stored value, so the flip listener does not
-         *  write the same value back. */
-        boolean thinkingSync;
+        /** The last NG10 resolution for the current entry, as
+         *  the core answered it: the level menu reads its
+         *  offered levels and resolved level from here. */
+        JSONObject thinkingResolution;
         LinearLayout tabsBox;
         LinearLayout listBox;
         TextView countView;
@@ -706,65 +715,216 @@ public final class ModelPickerSheet {
         rebuild(st);
     }
 
-    /** The thinking value the sheet's current scope sets: the
-     *  thread's override under This chat, else the global
-     *  value. */
-    private static boolean thinkingValue(State st) {
-        if (st.thread != null && st.thisChat) {
-            return UiSettings.thinkingEnabled(st.act, st.thread.id);
+    /** The stored thinking level the sheet's current scope
+     *  sets (NG10): the thread's own pick under This chat
+     *  when it carries one, else the global pick. "" when
+     *  nothing is stored at that scope: the core resolves
+     *  its default level. A This chat write never touches
+     *  the global pick, and an All chats write never
+     *  touches a thread pick, exactly as the 0.36.4 switch
+     *  scoped its writes. */
+    private static String thinkingStoredLevel(State st) {
+        if (st.thread != null && st.thisChat
+                && st.thread.thinkingLevel != null
+                && !st.thread.thinkingLevel.isEmpty()) {
+            return st.thread.thinkingLevel;
         }
-        return UiSettings.thinkingEnabled(st.act);
+        return UiSettings.thinkingLevel(st.act);
     }
 
-    /** Writes a thinking flip at the sheet's current scope. */
-    private static void writeThinking(State st, boolean on) {
+    /** Writes a thinking level pick at the sheet's current
+     *  scope. */
+    private static void writeThinking(State st, String level) {
         if (st.thread != null && st.thisChat) {
-            UiSettings.setThinkingForThread(st.act, st.thread.id, on);
-            Core.nativeDiag("picker thinking set for this chat: " + on);
+            ChatStore.setThinking(st.act, st.thread.id, level);
+            st.thread.thinkingLevel = level;
+            Core.nativeDiag("picker thinking set for this chat: "
+                + level);
         } else {
-            UiSettings.setThinkingEnabled(st.act, on);
-            Core.nativeDiag("picker thinking set for all chats: " + on);
+            UiSettings.setThinkingLevel(st.act, level);
+            Core.nativeDiag("picker thinking set for all chats: "
+                + level);
         }
     }
 
-    /**
-     * Re-reads the thinking row from the stored value and the
-     * current scope: the switch position and the state line,
-     * which names the scope the switch sets and, when the
-     * selected model cannot think or runs on the on-device
-     * engine, says that plainly.
-     */
-    private static void refreshThinkingRow(State st) {
-        if (st.thinkingSwitch == null) return;
-        boolean on = thinkingValue(st);
-        st.thinkingSync = true;
-        if (st.thinkingSwitch.isChecked() != on) {
-            st.thinkingSwitch.setChecked(on);
+    /** The routed base URL the picker resolves an entry
+     *  against: the record's base for a plain provider; for
+     *  a Harness entry, the pool door of its route or the
+     *  Zen base of its wire, the same doors the request
+     *  itself will post to. */
+    private static String thinkingBaseUrl(State st,
+                                          ModelEntry entry) {
+        if (entry == null || !entry.isRemote()) return "";
+        ProviderStore.Record rec =
+            ProviderStore.get(st.act, entry.providerId);
+        if (rec != null && !HarnessStore.isHarness(rec)) {
+            return rec.baseUrl == null ? "" : rec.baseUrl;
         }
-        st.thinkingSync = false;
-        ModelEntry current = st.currentEntry != null
-            ? st.currentEntry : currentEntry(st);
-        String state;
-        if (current != null && !current.supportsThinking) {
-            state = "The selected model does not think.";
-        } else {
-            state = (on ? "On" : "Off")
-                + (st.thread != null && st.thisChat
-                    ? " for this chat" : " for all chats");
-            if (current != null && !current.isRemote()) {
-                state += ". The on-device engine manages its"
-                    + " own thinking.";
+        if (rec != null) {
+            String route = HarnessStore.route(st.act,
+                entry.remoteModelId);
+            if ("kilo".equals(route)) {
+                return ProviderPresets.harnessKiloBaseUrl();
+            }
+            if (!route.isEmpty()) {
+                return ProviderPresets.harnessPollinationsBaseUrl();
+            }
+            try {
+                String zenJson = Core.nativeHarnessZenUrlJson(
+                    thinkingWire(st, entry));
+                JSONObject zen = new JSONObject(
+                    zenJson == null ? "{}" : zenJson);
+                return zen.optString("base", "");
+            } catch (Exception ignored) {}
+        }
+        return "";
+    }
+
+    /** The wire token the picker resolves an entry against:
+     *  the pinned Zen wire for a Harness custom, the chat
+     *  wire for everything else (provider-typed wires are
+     *  R3; plain records speak chat in this build). */
+    private static String thinkingWire(State st, ModelEntry entry) {
+        if (entry != null && entry.isRemote()) {
+            ProviderStore.Record rec =
+                ProviderStore.get(st.act, entry.providerId);
+            if (rec != null && HarnessStore.isHarness(rec)
+                    && HarnessStore.route(st.act,
+                        entry.remoteModelId).isEmpty()) {
+                String pin = HarnessStore.pinToken(st.act,
+                    entry.remoteModelId);
+                if (pin != null && !pin.isEmpty()) return pin;
             }
         }
-        if (st.thinkingState != null) st.thinkingState.setText(state);
+        return "chat";
     }
 
     /**
-     * The current model card's Thinking row: brain icon, the
-     * label and its state line, and the switch. Flipping the
-     * switch (or tapping the row) writes the value at the
-     * current scope at once; the menu of one control replaces
-     * the old header pill and QuickMenu row.
+     * Re-reads the thinking row from the stored level and
+     * the current entry: the core resolves the stored pick
+     * against the entry's own vocabulary, and the row shows
+     * the resolved label and the core's detail lines (the
+     * clamp line rides inside them when the pick had to
+     * move). A NONE model shows the core's no-control line;
+     * a local model shows the TOGGLE wording plus the
+     * honest engine line this build has always shown.
+     */
+    private static void refreshThinkingRow(State st) {
+        if (st.thinkingValue == null) return;
+        ModelEntry current = st.currentEntry != null
+            ? st.currentEntry : currentEntry(st);
+        current = fetchedTwin(st, current);
+        if (current == null) {
+            // The threadless home form hands the sheet no
+            // entry at all: the current remote entry is the
+            // one the card check marks, in the fetched lists.
+            String activeId = activeRemoteId(st.act);
+            if (!activeId.isEmpty()) {
+                for (List<ModelEntry> fetched
+                        : st.remoteModels.values()) {
+                    for (ModelEntry f : fetched) {
+                        if (activeId.equals(f.id)) {
+                            current = f;
+                            break;
+                        }
+                    }
+                    if (current != null) break;
+                }
+            }
+        }
+        JSONObject resolved = null;
+        if (current != null) {
+            boolean local = !current.isRemote();
+            resolved = ThinkingSupport.resolve(st.act,
+                thinkingBaseUrl(st, current),
+                local ? current.id : current.remoteModelId,
+                thinkingWire(st, current),
+                thinkingStoredLevel(st), current, 0, local);
+        }
+        st.thinkingResolution = resolved;
+        if (resolved == null) {
+            st.thinkingValue.setText("");
+            if (st.thinkingState != null) {
+                st.thinkingState.setText("");
+            }
+            return;
+        }
+        st.thinkingValue.setText(resolved.optString("label", ""));
+        if (st.thinkingState != null) {
+            String detail = resolved.optString("detail", "");
+            if (current != null && !current.isRemote()) {
+                detail += "\nThe on-device engine manages its"
+                    + " own thinking.";
+            }
+            st.thinkingState.setText(detail);
+        }
+    }
+
+    /**
+     * The fact-carrying twin of a remote entry: the fetched
+     * list for its provider holds the same entry with the
+     * door-reported reasoning facts attached (NG10), while
+     * an entry restored from the saved selection carries
+     * none. The thinking row resolves against the twin when
+     * the fetch has landed, so a restored selection shows
+     * its real vocabulary instead of the unverified line;
+     * before the fetch, or for a local entry, the entry
+     * itself stands.
+     */
+    private static ModelEntry fetchedTwin(State st,
+                                          ModelEntry e) {
+        if (e == null || !e.isRemote()) return e;
+        List<ModelEntry> fetched = st.remoteModels.get(
+            e.providerId);
+        if (fetched == null) return e;
+        for (ModelEntry f : fetched) {
+            if (f.id.equals(e.id)) return f;
+        }
+        return e;
+    }
+
+    /** Opens the level menu for the current entry: the
+     *  spec's offered levels with the resolved one checked,
+     *  in the app's single-choice chooser shape. A spec
+     *  with no offered levels (NONE, AUTOMATIC) has no
+     *  menu: the row's detail line already says why. */
+    private static void showThinkingMenu(final State st) {
+        JSONObject resolved = st.thinkingResolution;
+        if (resolved == null) return;
+        JSONArray levels = resolved.optJSONArray("levels");
+        JSONArray labels = resolved.optJSONArray("levelLabels");
+        if (levels == null || labels == null
+                || levels.length() == 0) {
+            return;
+        }
+        final String[] words = new String[levels.length()];
+        String[] names = new String[levels.length()];
+        int checked = -1;
+        String resolvedLevel = resolved.optString("level", "");
+        for (int i = 0; i < levels.length(); i++) {
+            words[i] = levels.optString(i, "");
+            names[i] = labels.optString(i, words[i]);
+            if (words[i].equals(resolvedLevel)) checked = i;
+        }
+        new AlertDialog.Builder(st.act)
+            .setTitle("Thinking")
+            .setSingleChoiceItems(names, checked, (d, which) -> {
+                writeThinking(st, words[which]);
+                refreshThinkingRow(st);
+                d.dismiss();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    /**
+     * The current model card's Thinking row (NG10): brain
+     * icon, the label and its detail lines, and the
+     * resolved level label. Tapping the row opens the
+     * level menu for the current model's own vocabulary;
+     * the pick writes at the current scope at once. The
+     * ladder control replaces the 0.36.4 switch in the
+     * slot 0.36.13 put it, on the current model's card.
      */
     private static View thinkingRow(final State st) {
         final Activity act = st.act;
@@ -796,16 +956,11 @@ public final class ModelPickerSheet {
             UiTheme.COLOR_MUTED, false);
         col.addView(st.thinkingState);
         row.addView(col);
-        st.thinkingSwitch = new Switch(act);
-        st.thinkingSwitch.setContentDescription("Thinking");
-        st.thinkingSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            if (st.thinkingSync) return;
-            writeThinking(st, checked);
-            refreshThinkingRow(st);
-        });
-        row.addView(st.thinkingSwitch);
-        row.setOnClickListener(v -> st.thinkingSwitch.setChecked(
-            !st.thinkingSwitch.isChecked()));
+        st.thinkingValue = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_ACCENT, true);
+        st.thinkingValue.setContentDescription("Thinking level");
+        row.addView(st.thinkingValue);
+        row.setOnClickListener(v -> showThinkingMenu(st));
         refreshThinkingRow(st);
         return row;
     }

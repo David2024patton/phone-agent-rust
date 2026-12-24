@@ -70,6 +70,14 @@ public final class ChatStore {
         public String providerId;
         public String modelId;
         public String systemPrompt;
+        /** The per-thread NG10 thinking level word, or ""
+         *  when this chat carries no pick of its own and
+         *  follows the Pal seed or the global level. */
+        public String thinkingLevel = "";
+        /** The per-thread chosen custom level names as a
+         *  JSON object string (NG10 storage for the R5
+         *  custom editor; empty until R5 writes it). */
+        public String thinkingCustomLevels = "";
         public String palSnapshot = "";
         public String pins = "";
         public String summaryOverride = "";
@@ -177,6 +185,24 @@ public final class ChatStore {
     }
 
     /**
+     * Set one thread's NG10 thinking level word, end to end
+     * like setArchived. An empty word clears the pick, so
+     * the thread follows the Pal seed or the global level
+     * again.
+     */
+    public static boolean setThinking(Context ctx, String id,
+                                      String level) {
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag("threads: setThinking found no thread " + id);
+            return false;
+        }
+        full.thinkingLevel = level == null ? "" : level;
+        save(ctx, full);
+        return true;
+    }
+
+    /**
      * Set one thread's system prompt, end to end like
      * setArchived. An empty prompt clears it.
      */
@@ -199,6 +225,9 @@ public final class ChatStore {
             JSONObject o = new JSONObject(json.trim());
             ThreadData t = parseSummary(o);
             t.systemPrompt = o.optString("systemPrompt", "");
+            t.thinkingLevel = o.optString("thinkingLevel", "");
+            t.thinkingCustomLevels =
+                o.optString("thinkingCustomLevels", "");
             t.palSnapshot = o.optString("palSnapshot", "");
             t.pins = o.optString("pins", "");
             t.summaryOverride = o.optString("summaryOverride", "");
@@ -239,6 +268,11 @@ public final class ChatStore {
             o.put("providerId", t.providerId == null ? "" : t.providerId);
             o.put("modelId", t.modelId == null ? "" : t.modelId);
             o.put("systemPrompt", t.systemPrompt == null ? "" : t.systemPrompt);
+            o.put("thinkingLevel",
+                t.thinkingLevel == null ? "" : t.thinkingLevel);
+            o.put("thinkingCustomLevels",
+                t.thinkingCustomLevels == null
+                    ? "" : t.thinkingCustomLevels);
             o.put("palSnapshot", t.palSnapshot == null ? "" : t.palSnapshot);
             o.put("pins", t.pins == null ? "" : t.pins);
             o.put("summaryOverride",

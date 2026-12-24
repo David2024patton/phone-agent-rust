@@ -233,12 +233,19 @@ impl StreamSession {
 /// a non-empty tools string does not parse, so the
 /// caller can refuse in plain words instead of sending a
 /// broken request.
+///
+/// `thinking_patch_json` is the native-fields object of
+/// one NG10 thinking resolution (see
+/// `reasoning_defaults`), merged into the built body at
+/// the top level; an empty string merges nothing, which
+/// is every caller that does not resolve thinking.
 pub fn build_wire_body_from_json(
     messages_json: &str,
     model: &str,
     max_tokens: u32,
     tools_json: &str,
     wire: Wire,
+    thinking_patch_json: &str,
 ) -> Option<String> {
     let messages = parse_messages_from_json(messages_json)?;
     let tools: Option<serde_json::Value> = if tools_json.trim().is_empty() {
@@ -256,7 +263,7 @@ pub fn build_wire_body_from_json(
         }
         Wire::OpenAiResponses => build_body_responses(&messages, model, max_tokens, tools.as_ref()),
     };
-    Some(body)
+    Some(crate::request::merge_patch(body, thinking_patch_json))
 }
 
 #[cfg(test)]
@@ -382,6 +389,7 @@ mod tests {
             256,
             WIRE_TOOLS_JSON,
             Wire::ChatCompletions,
+            "",
         )
         .expect("messages parse");
         let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -397,7 +405,7 @@ mod tests {
 
         // No tools string: exactly the plain builder's body.
         let plain =
-            build_wire_body_from_json(WIRE_MESSAGES_JSON, "m", 256, "", Wire::ChatCompletions)
+            build_wire_body_from_json(WIRE_MESSAGES_JSON, "m", 256, "", Wire::ChatCompletions, "")
                 .expect("messages parse");
         let messages = parse_messages_from_json(WIRE_MESSAGES_JSON).expect("messages parse");
         assert_eq!(plain, build_body(&messages, "m", 256));
@@ -411,6 +419,7 @@ mod tests {
             256,
             WIRE_TOOLS_JSON,
             Wire::AnthropicMessages,
+            "",
         )
         .expect("messages parse");
         let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -441,6 +450,7 @@ mod tests {
             256,
             WIRE_TOOLS_JSON,
             Wire::OpenAiResponses,
+            "",
         )
         .expect("messages parse");
         let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
@@ -463,15 +473,46 @@ mod tests {
 
     #[test]
     fn wire_body_rejects_bad_messages_and_bad_tools() {
-        assert!(build_wire_body_from_json("not json", "m", 8, "", Wire::ChatCompletions).is_none());
+        assert!(
+            build_wire_body_from_json("not json", "m", 8, "", Wire::ChatCompletions, "").is_none()
+        );
         assert!(build_wire_body_from_json(
             WIRE_MESSAGES_JSON,
             "m",
             8,
             "not json",
-            Wire::AnthropicMessages
+            Wire::AnthropicMessages,
+            ""
         )
         .is_none());
+    }
+
+    #[test]
+    fn wire_body_merges_the_thinking_patch() {
+        let body = build_wire_body_from_json(
+            WIRE_MESSAGES_JSON,
+            "m",
+            256,
+            "",
+            Wire::ChatCompletions,
+            r#"{"reasoning_effort":"medium"}"#,
+        )
+        .expect("messages parse");
+        let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
+        assert_eq!(v["reasoning_effort"], "medium");
+        assert_eq!(v["max_tokens"], 256);
+        // A junk patch merges nothing and loses nothing.
+        let body = build_wire_body_from_json(
+            WIRE_MESSAGES_JSON,
+            "m",
+            256,
+            "",
+            Wire::ChatCompletions,
+            "not json",
+        )
+        .expect("messages parse");
+        let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
+        assert!(v.get("reasoning_effort").is_none());
     }
 
     #[test]

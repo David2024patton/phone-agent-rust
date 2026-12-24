@@ -2045,6 +2045,12 @@ impl AgentSession {
             "messages": summary_request_messages(&to_summarize),
             "max_tokens": self.settings.compaction_summary_max_tokens,
             "attempt": attempt,
+            // Internal calls resolve thinking OFF (NG10):
+            // a summary request never reasons, matching the
+            // original's HistoryCompactor. The shell reads
+            // this field and resolves the summary call with
+            // the stored level "off".
+            "thinking": "off",
         })
     }
 

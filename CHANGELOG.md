@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## 0.36.17 (build 61) - 2026-12-23
+- Thinking is a ladder now, not a switch. The
+  Thinking control on the current model's card in
+  the model picker shows the level your pick
+  resolves to for the model you have selected, with
+  plain detail lines under it. Tapping the row opens
+  the levels that model actually offers: Off,
+  Minimal, Low, Medium, High, X-High, and Max. Your
+  pick is stored as a level and is never rewritten;
+  when you change models, the same pick is resolved
+  against the new model's own levels, stepping down
+  to the nearest level it offers, and the row says
+  so ("Requested X-High, Using High") instead of
+  silently changing your setting.
+- Every model speaks for itself. Levels come from
+  the model catalog and from what each provider
+  reports about its own models, so a model with no
+  reasoning control says exactly that, a model that
+  only turns thinking on or off offers just that,
+  and budget models show their thinking token
+  budget. Router doors (OpenRouter, Kilo) receive
+  the structured reasoning object; other chat doors
+  receive the fields their model family documents.
+  The old on/off shape the app used to send is gone.
+- Your current setting carries over: if thinking
+  was on, your level is now High; if it was off, it
+  stays Off, per chat and overall, exactly as you
+  left it.
+- A Pal's thinking level now applies to agent runs
+  as well as chats (runs used to ignore it), and a
+  Pal can carry any ladder level. Summary calls the
+  app makes for itself never reason.
+- On-device models show the same ladder display
+  (On/Off), and the row still says the on-device
+  engine manages its own thinking: the engine
+  cannot take a thinking instruction yet, so the
+  local pick is display and resolution only for
+  now. That binding is a named follow-up release,
+  not a silent gap.
 ## 0.36.16 (build 60) - 2026-12-23
 - Onboarding stays done. Finishing the first-run
   setup, or leaving it partway, is now remembered:

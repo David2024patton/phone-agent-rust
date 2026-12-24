@@ -368,7 +368,21 @@ final class AgentDriver {
             failed.ok = false;
             return afterCompaction(sendCompaction(failed), attempt);
         }
-        StepOut out = runStep(msgs == null ? "[]" : msgs.toString(), maxTokens);
+        // Internal calls resolve thinking OFF (NG10): the
+        // summary call runs with the stored level "off" on
+        // the engine, and the chat's own level is restored
+        // before the next real step. The compact action
+        // itself carries "thinking": "off" from the core;
+        // this is the shell half of that pin.
+        String savedLevel = r.engine.thinkingLevel;
+        r.engine.thinkingLevel = "off";
+        StepOut out;
+        try {
+            out = runStep(msgs == null ? "[]" : msgs.toString(),
+                maxTokens);
+        } finally {
+            r.engine.thinkingLevel = savedLevel;
+        }
         return afterCompaction(sendCompaction(out), attempt);
     }
 

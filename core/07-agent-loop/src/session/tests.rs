@@ -511,6 +511,10 @@ fn compaction_fallback_drops_oldest_keeps_newest_and_says_so() {
     assert_eq!(first["action"], "compact");
     assert_eq!(first["attempt"], 1);
     assert_eq!(first["max_tokens"], 512);
+    // NG10: internal calls resolve thinking OFF; the
+    // compact action carries the stored level word the
+    // shell resolves the summary call with.
+    assert_eq!(first["thinking"], "off");
 
     // Attempt 1 cut off at the length cap: judged
     // incomplete, so attempt 2 goes out.

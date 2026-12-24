@@ -35,6 +35,11 @@ public final class ProviderPresets {
     public static final String CONFIG_READ_TIMEOUT_MS = "readTimeoutMs";
     public static final String CONFIG_PROBE_TIMEOUT_MS = "probeTimeoutMs";
     public static final String CONFIG_PROBE_MAX_TOKENS = "probeMaxTokens";
+    /** The core's thinking_default_level setting (NG10),
+     *  read through configString: the level word a fresh
+     *  install resolves to and a pre-NG10 "on" migrates to. */
+    public static final String CONFIG_THINKING_DEFAULT_LEVEL =
+        "thinkingDefaultLevel";
 
     /** Config keys for the built-in Harness provider (NG9 and
      *  NG11), read through configString, configBoolean, and
