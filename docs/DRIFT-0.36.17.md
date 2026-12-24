@@ -159,11 +159,129 @@ kept, and NG10 does not close until R3b lands.
 
 ## Proof
 
-(Filled at merge time with the emulator capture
-range and the drive results, per the plan's R1
-proof design: reported vocabulary, stored intent
-surviving model switches, the clamp notice, the
-router-host shapes, scope behavior, the upgrade
-migration, Pal seeding on both runners, and the
-compaction OFF wire form, each with request-body
-evidence.)
+Gates on the merged head: cargo test --workspace
+1,279 passed, 0 failed (the 1,276 of the R1 build
+plus the three catalog tests of the suffix fix
+below); clippy exit 0 with only the standing
+warnings; cargo fmt clean; full-tree javac 348
+classes, no errors. The proof APK was built on
+ubuntu-server from the branch tree (134,248,426
+bytes before the catalog fix; the fix is core-only
+and the release build is rebuilt from the merged
+tree), installed on the emulator, and the installed
+versionCode was verified as 61 by dumpsys before
+every capture set. Captures 418-451 in
+app-captures/captures. Fixture evidence is the
+plain-door log (~/ng10-fixture-log.jsonl on
+ubuntu-server) and the TLS kilo log
+(~/ng10-tls/kilo-log.jsonl).
+
+- Drive 1, reported vocabulary: captures 422-423.
+  The fixture/effortful rows carry reasoning_effort
+  "high" and "medium" in the log for the matching
+  stored picks.
+- Drive 2, NONE and TOGGLE degradations: capture
+  427. poolside/laguna-m.1 bodies carry no thinking
+  fields, which is the spec's answer for a TOGGLE
+  spec without a toggle field (plan 1.5: it degrades
+  to AUTOMATIC and sends nothing), and the picker
+  shows the "manages its own reasoning effort" line;
+  fixture/plain bodies likewise carry no fields.
+- Drive 3, the clamp notice: captures 424-426,
+  "Requested X-High · Using High" on fixture/wide,
+  with the wire carrying "high".
+- Drive 4, the router host: NOT PROVEN, for an
+  environmental reason, recorded honestly. The TLS
+  kilo fixture never received an app POST (its log
+  holds only the two setup GET lines). The fixture
+  CA could not be made trusted inside app processes:
+  the bind mount into the conscrypt APEX store lives
+  in the root mount namespace, app processes fork
+  from zygote's namespace, toybox nsenter on this
+  emulator cannot enter another namespace, and the
+  last resort (restarting zygote so the new zygote
+  inherits init's namespace) destabilized the
+  emulator framework (system_server crash loop) and
+  was abandoned. The four sends and their expected
+  shapes stand ready for the first healthy rig:
+  effortful at Medium carries {"reasoning":
+  {"effort": "medium"}}; laguna On carries
+  {"reasoning": {"enabled": true}}; laguna Off
+  carries {"reasoning": {"enabled": false}};
+  effortful with stored Off carries {"reasoning":
+  {"effort": "none"}}. What this release does prove
+  about the router road: the ours-only
+  {"reasoning": {"exclude": true}} shape is deleted
+  from every code path (a source sweep finds no
+  "exclude" construction), and the string "exclude"
+  appears 0 times in both fixture logs.
+- Drive 5, scope: captures 440-444. The global,
+  This chat, and All chats picks resolve
+  independently and the per-chat pick is the one on
+  the wire. Caveat: after an app restart the picker
+  opens on the All chats view rather than the This
+  chat view; the stored per-chat level is intact,
+  is shown under This chat, and is used on the
+  wire.
+- Drive 6, the upgrade migration: captures 418,
+  420, 428. A stored boolean on comes forward as
+  High; a stored off resolves per the model's spec
+  (effortful shows "Requested Off · Using Medium",
+  its reported default, persisting across a model
+  switch and back).
+- Drive 7, Pal seeding: captures 445-449. A chat
+  seeded by a Low Pal and an agent run seeded by
+  the same Pal both carried reasoning_effort "low"
+  in the fixture log.
+- Compaction: captures 450-451. Two compactions
+  fired in a Code run on greenpt/holo2-30b-a3b;
+  both summary requests carry no thinking fields.
+  That is the OFF wire form for this family on this
+  door, not a miss: the door is a local host, and
+  both this port (the Compat arm's is_local_host
+  rule, pinned by the localhost_compat_is_automatic
+  test) and the original (ThinkingSpecs.kt, the
+  isLocalHost line) resolve a local-host compat
+  door to AUTOMATIC, whose OFF form is no field.
+  The OFF mechanism itself is pinned in code: the
+  core's compact action carries "thinking": "off"
+  (a session test pins it) and AgentDriver runs the
+  summary step with the engine level set to "off"
+  and restores it after.
+
+Defects the drives found and this release fixed:
+
+- The picker thinking row resolved against the
+  wrong entry in the sheet form and did not resolve
+  at all in the home form (captures 421 vs 436);
+  fixed in 7fc251e and 7e7d574.
+- The per-thread migration updated the stored
+  thread but not the caller's in-memory copy, so a
+  migrated pick did not take effect until a reload;
+  fixed in 29207eb.
+- The catalog lookup matched model ids by exact
+  equality only, while the original's
+  ModelsDev.entry falls back to a suffix rule.
+  Catalog ids and door ids differ in vendor
+  prefixing both ways: the live greenpt feed keys
+  holo2-30b-a3b bare while doors report
+  greenpt/holo2-30b-a3b, so catalog facts and
+  reasoning facts silently missed for that whole
+  class. Fixed in 4802177 (exact still wins; the
+  suffix rule is the fallback), with three unit
+  tests. The fix does not change holo2's result on
+  the localhost fixture door (AUTOMATIC by the
+  local-host rule in both implementations); it
+  changes real doors whose prefixing differs.
+
+Side observations, not R1 pass conditions: the
+home form's top selector still reads "No model"
+after a picker selection marks a model Current
+(driver observation during Drive A), and the
+Drive 5 picker-view caveat above.
+
+NG10 stays OPEN after R1: R2 (Anthropic and
+Responses wire fields), R3 (the Gemini transport,
+closing KG6), R3b (the local-engine wire binding),
+and R5 (the custom reasoning editor) remain, per
+the plan.
