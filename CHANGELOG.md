@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 0.36.20 (build 64) - 2026-12-24
+- Thinking levels now reach Claude and OpenAI
+  Responses models in their own native shape. On a
+  Claude model served on the Anthropic wire, your
+  picked level arrives as the thinking setting that
+  wire expects: adaptive thinking with the effort
+  level for current Claude models, a thinking token
+  budget for the 3.7 line, and a clean off that sends
+  the disabled setting and nothing else. On a model
+  served on the Responses wire, your level arrives
+  as the reasoning effort that wire expects, with
+  the reasoning summary turned on and encrypted
+  reasoning content requested, except at Off, which
+  sends the plain none effort. A model whose family
+  manages its own reasoning on those wires sends no
+  fields, exactly as its provider expects.
+
 ## 0.36.19 (build 63) - 2026-12-23
 - Your emblem opens the app. On a cold start, the
   animated emblem plays once on black, then the app

@@ -1,5 +1,33 @@
 # STATUS
 
+2026-12-24 (0.36.20): NG10 release R2, the Anthropic
+and Responses thinking wire fields. The remainder
+audit found R1 had already ported the spec branches
+and the per-attempt delivery seam; the one missing
+piece was native_patch returning an empty patch for
+the Anthropic and Responses kinds. Both arms are now
+built in core/16-cloud-brain reasoning_defaults.rs,
+shaped as the original's AnthropicProvider and
+OpenAiResponsesProvider build them: adaptive thinking
+with output_config effort (enabled on the deepseek
+key, summarized display for Claude models), manual
+budgets as budget_tokens, OFF as the disabled object
+alone, and on the Responses wire the reasoning effort
+with the auto summary and the encrypted-content
+include (effort none rides alone). Proven at the
+wire on the emulator against a fixture Zen door
+whose models each speak one wire: opus-4-6 adaptive
+at Low and disabled at OFF, 3-7 sonnet budget 4096
+at Medium under a raised 8192 cap, o3 reasoning
+effort high with summary and include, a BUDGET model
+on the Responses wire sending no reasoning fields.
+Drive C's listed path does not exist on the Zen
+road (the Harness list never reads the door's
+/models), so the reported vocabulary stands on its
+unit tests and the custom path was driven instead;
+one picker wording deviation on the gemini fixture
+model is recorded in DRIFT-0.36.20. NG10 stays OPEN:
+R3, R3b, and R5 remain.
 2026-12-24 (0.36.19): the opening logo, David's
 animated triangular 83 emblem as the cold-start
 splash. Playback is MediaPlayer into a TextureView
