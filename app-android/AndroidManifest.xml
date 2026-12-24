@@ -117,8 +117,13 @@
             android:name=".OnboardingActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- The opening logo (0.36.19): the launcher door.
+             Plays David's emblem once on a cold start, then
+             hands off to HomeActivity and finishes, so the
+             home flow and its onboarding gate run exactly as
+             before and warm returns never replay it. -->
         <activity
-            android:name=".HomeActivity"
+            android:name=".OpeningActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
@@ -126,6 +131,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".HomeActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".MainActivity"
             android:exported="false"

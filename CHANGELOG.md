@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0.36.19 (build 63) - 2026-12-23
+- Your emblem opens the app. On a cold start, the
+  animated emblem plays once on black, then the app
+  lands where it always landed, home screen or the
+  first-run setup offer on a new phone. A tap skips
+  the rest of the opening, and returning to the app
+  from something else never replays it.
+
 ## 0.36.18 (build 62) - 2026-12-23
 - No visible change. A new internal module lands:
   the reasoning mapping evaluator, the engine a
