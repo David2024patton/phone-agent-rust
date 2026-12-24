@@ -108,8 +108,61 @@ resting lit edge, and they wash out as UI chrome.
 
 ## Proof
 
-(Emulator captures, filled in when the proof runs:
-the centered card mid-download against a doctored
-feed, an outside tap with the card still up, the
-completion crossing to the install prompt, and the
-pill on a local chat and a remote chat.)
+Run by the landing finisher on a second emulator
+instance (AVD harness21, adb emulator-5560, stood
+up on ubuntu-server beside the shared harness AVD
+so no lane's state was touched), proof build
+versionCode 65 verified by dumpsys before captures.
+The doctored feed was a throttled local server
+offering code 66 whose APK is the published 0.36.18
+build, so verification passes for real. Captures in
+app-captures/captures, 03621-harness21 names:
+
+- 495: the update offer sheet on Home (the existing
+  surface, unchanged).
+- 496: the centered downloading card mid-download:
+  gradient border in the logo colors (green left,
+  blue right), gradient progress bar, "4% downloaded:
+  6 of 134 MB", Cancel. The page behind is dimmed
+  and the card stands clear of it.
+- 497: after a tap outside the card, the card is
+  still up (16%). 498: after a Back press, the card
+  is still up (18%). The card cannot be clicked or
+  backed out of.
+- The first download was force-stopped at 89 MB by
+  another lane's adb command landing on this
+  instance (logcat 07:42:24, recorded in the landing
+  note). Re-offered and resumed from the .part file,
+  it completed: diag "update download: complete at
+  134252522 of 134252522 bytes", then "update ready".
+- 505: completion crosses to the install prompt:
+  the system install-permission gate for Alpha83.
+  The card converted back to the sheet path and the
+  install intent fired, as designed.
+- 507: a remote chat header pill reads
+  "stub/file-model · API" at fit width, with a live
+  round trip through the stub provider.
+- 508: the home top bar pill reads "Qwen3.5-0.8B
+  Q4_K_M · Local". 509: a local chat header pill
+  reads the same. Name, quant, and kind, at fit
+  width, in both places the header appears.
+
+Two remainders observed during the proof, neither
+in this release's scope, recorded plainly:
+
+- After the install was refused at the system gate,
+  the surface fell back to a card reading "Download
+  paused at 0 of 0 MB. Tap Resume download to
+  continue from there." The download had in fact
+  completed and verified; the 0 of 0 counters and
+  the paused wording are the pre-existing update
+  state machine speaking through the new card shape,
+  and the counters are wrong for that state. The
+  state machine is untouched by this release.
+- The home top bar can show a stale "No model"
+  after a model finishes downloading elsewhere in
+  the app, until HomeActivity is recreated; the
+  label rule itself reads the current entry
+  correctly on a fresh surface (508). The same
+  staleness was observed in the 0.36.17 landing.
+  Refresh timing is untouched by this release.
