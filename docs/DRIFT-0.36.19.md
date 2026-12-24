@@ -143,3 +143,48 @@ the base), and the readelf sweep over them is clean:
 NEEDED entries are siblings and Android system
 libraries only. The signer is the standing key,
 SHA-256 beginning 175b1863.
+
+## Landing proof (finisher, combined tree)
+
+The branch was rebased onto phase1-chat-apk at
+e9e871b (0.36.18 shipped) by the finisher; conflicts
+only in VERSION (63 / 0.36.19) and CHANGELOG (the
+0.36.19 entry on top, every lane's entries kept).
+Gates re-run on the combined tree: cargo test
+--workspace 1,323 passed, 0 failed; clippy exit 0;
+fmt clean; secret and dash scans over the diff
+clean. The combined-tree APK, built on ubuntu-server
+with a private target dir, measures 134,420,530
+bytes (the 0.36.18 evaluator crate rides in the core
+now, hence the growth over the branch build), signer
+SHA-256 175b1863 unchanged, readelf sweep clean on
+all six libraries, full-tree javac rode the build.
+
+Proof re-run on the combined build, installed over a
+fresh uninstall, dumpsys verified versionCode 63 /
+0.36.19 before any capture. Captures in
+app-captures/captures, each viewed:
+
+- 481: fresh install, about 1.6 s in: emblem mid
+  fade-up on black.
+- 482: about 5 s in: emblem lit, shine crossing.
+- 483: about 6.9 s in: the settled emblem.
+- 484 and 485: after the clip, Welcome to Alpha83
+  offered with Get started (the first-launch
+  notification permission ask on top in 484), the
+  onboarding gate firing after the opening.
+- 486: set-up cold start, about 5 s in: the shine
+  peak at the emblem's apex, edge fully lit.
+- 487: after that clip: the home screen, hero and
+  all, unchanged.
+- 488: tap at about 2 s: home screen 1.5 s after
+  the tap, HomeActivity the top activity.
+- 489: leave with Home and return: the same home
+  frame byte for byte, no opening replay; the
+  system brought the existing task to the front.
+
+One correction to the pull request body, recorded
+here: it describes playback on the platform
+VideoView, but the shipped build renders with
+MediaPlayer into a TextureView, for the reasons in
+the TextureView section above.
