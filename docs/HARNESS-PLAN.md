@@ -1542,6 +1542,12 @@ Spec: docs/PHASE-21-ASSISTANT.md (David's order, 2026-12-24). The Chat mode is r
 
 ---
 
+## Phase 22: Pros and Crews
+
+Spec: docs/PHASE-22-CREWS.md (David's order, 2026-12-24). Pals are renamed Pros, visible names only, and Crews arrive: a named group of two or more Pros holding one conversation together, each speaking from its own brain, prompt, knowledge, and memory, under the same tool ceilings and approvals ladder as solo chats.
+
+---
+
 ## Run survival: agents do not die silently
 
 Settled by David's order on 2026-12-22, after a
