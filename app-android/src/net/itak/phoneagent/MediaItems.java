@@ -9,8 +9,11 @@ import java.util.List;
 /**
  * One chat attachment and the JSON shapes it travels in. An
  * attachment is a file the app copied into its own chat-media
- * folder, with a kind ("image" or "audio"), the display name,
- * its byte count, and its absolute path.
+ * folder, with a kind ("image", "audio", or "file"), the
+ * display name, its byte count, and its absolute path. A
+ * "file" item's content rides inline in the message text
+ * (see FileAttach); it never enters the engine shape, which
+ * carries only the kinds the engine media path can take.
  *
  * Two shapes are built from the same items:
  * - the thread shape, stored on the user message in ChatStore:
@@ -26,6 +29,7 @@ public final class MediaItems {
 
     public static final String KIND_IMAGE = "image";
     public static final String KIND_AUDIO = "audio";
+    public static final String KIND_FILE = "file";
 
     /** One attachment. */
     public static final class Item {
@@ -62,11 +66,15 @@ public final class MediaItems {
         return arr.toString();
     }
 
-    /** The engine media JSON for a list of attachments. */
+    /** The engine media JSON for a list of attachments.
+     *  File items are skipped: their content already rides
+     *  in the message text, and the engine media path takes
+     *  only image and audio kinds. */
     public static String toEngineJson(List<Item> items) {
         JSONArray arr = new JSONArray();
         if (items != null) {
             for (Item it : items) {
+                if (KIND_FILE.equals(it.kind)) continue;
                 try {
                     JSONObject o = new JSONObject();
                     o.put("kind", it.kind);
@@ -121,6 +129,7 @@ public final class MediaItems {
     /** Drawn icon resource for a kind, for chips and rows. */
     public static int kindIcon(String kind) {
         if (KIND_AUDIO.equals(kind)) return R.drawable.ic_wave;
+        if (KIND_FILE.equals(kind)) return R.drawable.ic_file;
         return R.drawable.ic_image;
     }
 }

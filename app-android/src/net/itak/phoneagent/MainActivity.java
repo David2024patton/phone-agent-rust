@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
     /** Activity result codes for the attach system picks. */
     private static final int REQ_ATTACH_IMAGE = 21;
     private static final int REQ_ATTACH_AUDIO = 22;
+    private static final int REQ_ATTACH_FILE = 23;
     private static final String READY_TEXT =
         "Ready. The brain is on this phone now. Say hello.";
     /** Estimate divisor for reply token counts, per drift 01. */
@@ -129,6 +130,12 @@ public class MainActivity extends Activity {
      *  draft media folder and shown as chips above the composer
      *  until the send moves them into the thread's folder. */
     private final List<MediaItems.Item> pendingMedia = new ArrayList<>();
+    /** The extracted text of each pending file attachment,
+     *  keyed by the item's draft path: the FileAttach.Ready
+     *  the importer produced, held until the send folds it
+     *  into the message as inline blocks. */
+    private final java.util.Map<String, FileAttach.Ready> pendingFileTexts =
+        new java.util.HashMap<>();
     private LinearLayout attachBar;
     private AgentRunner agentRunner;
     /** The hands emergency stop receiver: a HANDS_STOP
@@ -1746,6 +1753,33 @@ public class MainActivity extends Activity {
             }).start();
             return;
         }
+        if (requestCode == REQ_ATTACH_FILE) {
+            if (resultCode != RESULT_OK || data == null
+                    || data.getData() == null) {
+                diag("attach: file pick cancelled");
+                return;
+            }
+            final android.net.Uri uri = data.getData();
+            // The import reads and extracts off the UI thread
+            // (a PDF can take a while); the chip or the plain
+            // refusal popup lands when it ends.
+            new Thread(() -> {
+                final FileImporter.Outcome o = FileImporter.importPicked(
+                    MainActivity.this, plusHost, uri);
+                runOnUiThread(() -> {
+                    if (o.item == null) {
+                        showRefusal(o.refusalTitle, o.refusalMessage);
+                    } else {
+                        pendingMedia.add(o.item);
+                        if (o.ready != null) {
+                            pendingFileTexts.put(o.item.path, o.ready);
+                        }
+                        refreshAttachBar();
+                    }
+                });
+            }, "attach-file-import").start();
+            return;
+        }
         if (PermissionsSheet.handleConfirmResult(this, requestCode,
                 resultCode)) {
             refreshLockBtn();
@@ -1984,11 +2018,21 @@ public class MainActivity extends Activity {
     private void launchAttachPicker(String kind) {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType(MediaItems.KIND_IMAGE.equals(kind)
-            ? "image/*" : "audio/*");
+        int request;
+        if (MediaItems.KIND_IMAGE.equals(kind)) {
+            pick.setType("image/*");
+            request = REQ_ATTACH_IMAGE;
+        } else if (MediaItems.KIND_AUDIO.equals(kind)) {
+            pick.setType("audio/*");
+            request = REQ_ATTACH_AUDIO;
+        } else {
+            // Any file: the importer classifies the pick and
+            // reads what chat can read (FileImporter).
+            pick.setType("*/*");
+            request = REQ_ATTACH_FILE;
+        }
         try {
-            startActivityForResult(pick, MediaItems.KIND_IMAGE.equals(kind)
-                ? REQ_ATTACH_IMAGE : REQ_ATTACH_AUDIO);
+            startActivityForResult(pick, request);
             diag("attach: picker launched for " + kind);
         } catch (Exception e) {
             diag("attach: no picker available: " + e);
@@ -2050,6 +2094,7 @@ public class MainActivity extends Activity {
             drop.setPadding(dp, dp, dp, dp);
             drop.setOnClickListener(vw -> {
                 pendingMedia.remove(item);
+                pendingFileTexts.remove(item.path);
                 new File(item.path).delete();
                 diag("attach: removed " + item.name);
                 refreshAttachBar();
@@ -2077,13 +2122,24 @@ public class MainActivity extends Activity {
             // media folder, named by its id; the stored message
             // then names the files where they will stay, and a
             // resend carries the same media again.
+            // The file blocks are built before the move: the
+            // extracted texts are keyed by the draft paths the
+            // move replaces.
+            List<FileAttach.Ready> readyFiles = new ArrayList<>();
+            for (MediaItems.Item item : pendingMedia) {
+                FileAttach.Ready ready = pendingFileTexts.get(item.path);
+                if (ready != null) readyFiles.add(ready);
+            }
+            String fileSuffix = readyFiles.isEmpty()
+                ? "" : FileAttach.buildMessageSuffix(readyFiles);
             ChatStore.ThreadData t = runner.ensureThread();
             List<MediaItems.Item> moved = new ArrayList<>();
             for (MediaItems.Item item : pendingMedia) {
                 moved.add(MediaFiles.moveTo(this, item, t.id));
             }
-            if (runner.sendMedia(text, moved)) {
+            if (runner.sendMedia(text, moved, fileSuffix)) {
                 pendingMedia.clear();
+                pendingFileTexts.clear();
                 refreshAttachBar();
                 input.setText("");
             }
