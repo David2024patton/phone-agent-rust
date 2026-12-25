@@ -100,7 +100,7 @@ public final class QuickMenu {
             }));
 
         content.addView(row(act, R.drawable.ic_person, UiTheme.COLOR_TEXT,
-            "Pals", null, false, v -> {
+            "Pros", null, false, v -> {
                 dismiss(box);
                 act.startActivity(new android.content.Intent(act,
                     PalsActivity.class));

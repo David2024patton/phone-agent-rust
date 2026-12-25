@@ -467,7 +467,7 @@ public class HomeActivity extends Activity {
         LinearLayout seg = HomeRows.segContainer(this);
         seg.addView(HomeRows.segHalf(this, R.drawable.ic_code, "Code",
             mode == UiSettings.MODE_CODE, v -> setMode(UiSettings.MODE_CODE)));
-        seg.addView(HomeRows.segHalf(this, R.drawable.ic_chat, "Chat",
+        seg.addView(HomeRows.segHalf(this, R.drawable.ic_chat, "Assistant",
             mode == UiSettings.MODE_CHAT, v -> setMode(UiSettings.MODE_CHAT)));
         modeSeg.addView(seg, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));

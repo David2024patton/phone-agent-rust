@@ -263,13 +263,13 @@ public class PalEditActivity extends Activity {
         scroll.addView(root);
 
         root.addView(BackBar.build(this,
-            existing == null ? "New Pal" : "Edit Pal",
+            existing == null ? "New Pro" : "Edit Pro",
             UiTheme.COLOR_TEXT));
 
         if (editingBuiltin) {
             TextView note = UiTheme.text(this, UiTheme.TEXT_NOTE,
                 UiTheme.COLOR_WARNING, false);
-            note.setText("Built-in Pals ship with the app and "
+            note.setText("Built-in Pros ship with the app and "
                 + "cannot be edited or deleted.");
             root.addView(withGap(note));
         }
@@ -284,12 +284,12 @@ public class PalEditActivity extends Activity {
         refreshAvatarButton();
 
         root.addView(fieldLabel("Name"));
-        nameInput = field("Pal name");
+        nameInput = field("Pro name");
         if (existing != null) nameInput.setText(existing.name);
         root.addView(withGap(nameInput));
 
         root.addView(fieldLabel("Description"));
-        descriptionInput = field("What this Pal is for, in one line");
+        descriptionInput = field("What this Pro is for, in one line");
         descriptionInput.setSingleLine(false);
         descriptionInput.setInputType(InputType.TYPE_CLASS_TEXT
             | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -301,7 +301,7 @@ public class PalEditActivity extends Activity {
         root.addView(withGap(descriptionInput));
 
         root.addView(fieldLabel("Instructions"));
-        promptInput = field("What this Pal should be and do");
+        promptInput = field("What this Pro should be and do");
         promptInput.setSingleLine(false);
         promptInput.setInputType(InputType.TYPE_CLASS_TEXT
             | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -313,7 +313,7 @@ public class PalEditActivity extends Activity {
         root.addView(withGap(promptInput));
 
         root.addView(fieldLabel("Persona"));
-        personaInput = field("How this Pal talks and comes across");
+        personaInput = field("How this Pro talks and comes across");
         personaInput.setSingleLine(false);
         personaInput.setInputType(InputType.TYPE_CLASS_TEXT
             | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -360,7 +360,7 @@ public class PalEditActivity extends Activity {
         TextView thinkingNote = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
         thinkingNote.setText("Custom uses the custom thinking "
-            + "values stored with this Pal. Choosing any level "
+            + "values stored with this Pro. Choosing any level "
             + "here leaves those stored values untouched.");
         root.addView(withGap(thinkingNote));
 
@@ -368,10 +368,10 @@ public class PalEditActivity extends Activity {
         root.addView(fieldLabel("Knowledge"));
         TextView knowledgeNote = UiTheme.text(this, UiTheme.TEXT_NOTE,
             UiTheme.COLOR_MUTED, false);
-        knowledgeNote.setText("Text this Pal can look things up "
+        knowledgeNote.setText("Text this Pro can look things up "
             + "in, from text files, PDFs, and photos of "
             + "documents. Up to eight files, 32,000 characters "
-            + "each, 96,000 characters across the Pal.");
+            + "each, 96,000 characters across the Pro.");
         root.addView(withGap(knowledgeNote));
         knowledgeHost = new LinearLayout(this);
         knowledgeHost.setOrientation(LinearLayout.VERTICAL);
@@ -393,7 +393,7 @@ public class PalEditActivity extends Activity {
         if (Pals.TOOL_SET_ALL.equals(storedToolSet.trim())) {
             TextView allNote = UiTheme.text(this, UiTheme.TEXT_NOTE,
                 UiTheme.COLOR_MUTED, false);
-            allNote.setText("This Pal uses every tool family "
+            allNote.setText("This Pro uses every tool family "
                 + "that exists, so every box below is checked.");
             root.addView(withGap(allNote));
         }
@@ -418,7 +418,7 @@ public class PalEditActivity extends Activity {
         if (!resolved.unknown.isEmpty()) {
             TextView unknownNote = UiTheme.text(this,
                 UiTheme.TEXT_NOTE, UiTheme.COLOR_MUTED, false);
-            unknownNote.setText("This Pal also names "
+            unknownNote.setText("This Pro also names "
                 + String.join(", ", resolved.unknown)
                 + ", which do not exist yet. They are kept in "
                 + "the saved value and do nothing.");
@@ -432,7 +432,7 @@ public class PalEditActivity extends Activity {
         refreshStrictnessButton();
         TextView strictNote = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        strictNote.setText("A Pal can only raise the floor the "
+        strictNote.setText("A Pro can only raise the floor the "
             + "permission ladder sets, never lower it. Full "
             + "access takes effect only when the ladder itself "
             + "is set to Full access.");
@@ -483,18 +483,18 @@ public class PalEditActivity extends Activity {
         root.addView(withGap(sharedHistorySwitch));
         TextView historyNote = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        historyNote.setText("Shared history lets this Pal's "
-            + "chats read history from chats that carry no Pal. "
-            + "Off keeps its history to chats with this same Pal.");
+        historyNote.setText("Shared history lets this Pro's "
+            + "chats read history from chats that carry no Pro. "
+            + "Off keeps its history to chats with this same Pro.");
         root.addView(withGap(historyNote));
 
         // Skills group.
         root.addView(fieldLabel("Skills"));
         TextView skillsNote = UiTheme.text(this, UiTheme.TEXT_NOTE,
             UiTheme.COLOR_MUTED, false);
-        skillsNote.setText("Playbook snapshots this Pal carries "
+        skillsNote.setText("Playbook snapshots this Pro carries "
             + "as instructions. Up to six, 8,000 characters each, "
-            + "24,000 characters across the Pal.");
+            + "24,000 characters across the Pro.");
         root.addView(withGap(skillsNote));
         skillsHost = new LinearLayout(this);
         skillsHost.setOrientation(LinearLayout.VERTICAL);
@@ -505,7 +505,7 @@ public class PalEditActivity extends Activity {
         root.addView(withGap(addSkill));
 
         if (!editingBuiltin) {
-            Button save = UiTheme.primaryButton(this, "Save Pal");
+            Button save = UiTheme.primaryButton(this, "Save Pro");
             save.setOnClickListener(v -> save());
             root.addView(withGap(save));
         } else {
@@ -584,7 +584,7 @@ public class PalEditActivity extends Activity {
 
     private void chooseBrain() {
         new AlertDialog.Builder(this)
-            .setTitle("Brain for this Pal")
+            .setTitle("Brain for this Pro")
             .setItems(new String[]{
                 "Global default",
                 "Pick a model...",
@@ -678,7 +678,7 @@ public class PalEditActivity extends Activity {
     private void chooseKnowledgeAdd() {
         if (knowledge.size() >= MAX_KNOWLEDGE_FILES) {
             popup("Knowledge is full",
-                "This Pal already holds eight knowledge files. "
+                "This Pro already holds eight knowledge files. "
                 + "Remove one before adding another.");
             return;
         }
@@ -1007,7 +1007,7 @@ public class PalEditActivity extends Activity {
     private void addKnowledge(String name, String text) {
         if (knowledge.size() >= MAX_KNOWLEDGE_FILES) {
             popup("Knowledge is full",
-                "This Pal already holds eight knowledge files. "
+                "This Pro already holds eight knowledge files. "
                 + "Remove one before adding another.");
             return;
         }
@@ -1027,7 +1027,7 @@ public class PalEditActivity extends Activity {
         for (Pals.KnowledgeFile k : knowledge) total += k.text.length();
         if (total > MAX_KNOWLEDGE_TOTAL_CHARS) {
             popup("Knowledge is over its limit",
-                "Knowledge across a Pal can hold at most 96,000 "
+                "Knowledge across a Pro can hold at most 96,000 "
                 + "characters. Adding this file would take it "
                 + "past that. Nothing was added.");
             return;
@@ -1075,7 +1075,7 @@ public class PalEditActivity extends Activity {
     private void chooseSkill() {
         if (skills.size() >= MAX_SKILLS) {
             popup("Skills are full",
-                "This Pal already holds six skill snapshots. "
+                "This Pro already holds six skill snapshots. "
                 + "Remove one before adding another.");
             return;
         }
@@ -1107,7 +1107,7 @@ public class PalEditActivity extends Activity {
         if (names.isEmpty()) {
             popup("No skills to add",
                 "No playbook could be listed, or every listed "
-                + "one is already on this Pal.");
+                + "one is already on this Pro.");
             return;
         }
         new AlertDialog.Builder(this)
@@ -1151,7 +1151,7 @@ public class PalEditActivity extends Activity {
         for (Pals.SkillSnap s : skills) total += s.content.length();
         if (total > MAX_SKILL_TOTAL_CHARS) {
             popup("Skills are over their limit",
-                "Skill snapshots across a Pal can hold at most "
+                "Skill snapshots across a Pro can hold at most "
                 + "24,000 characters. Adding this one would "
                 + "take it past that. Nothing was added.");
             return;
@@ -1203,14 +1203,14 @@ public class PalEditActivity extends Activity {
         String name = nameInput.getText() == null
             ? "" : nameInput.getText().toString().trim();
         if (name.isEmpty()) {
-            popup("A Pal needs a name",
-                "Give this Pal a name before saving, so you can "
+            popup("A Pro needs a name",
+                "Give this Pro a name before saving, so you can "
                 + "pick it out in the list.");
             return;
         }
         if (name.length() > 60) {
             popup("That name is too long",
-                "A Pal name can be at most 60 characters.");
+                "A Pro name can be at most 60 characters.");
             return;
         }
         String description = descriptionInput.getText() == null
@@ -1243,7 +1243,7 @@ public class PalEditActivity extends Activity {
         }
         if (starters.size() > 4) {
             popup("Too many starters",
-                "A Pal can carry at most four starters.");
+                "A Pro can carry at most four starters.");
             return;
         }
         for (String s : starters) {
@@ -1281,7 +1281,7 @@ public class PalEditActivity extends Activity {
             Core.nativeDiag("pals: saved Pal " + pal.id);
             finish();
         } else {
-            popup("The Pal could not be saved",
+            popup("The Pro could not be saved",
                 "The core refused the save. The reason is in "
                 + "the diagnostic log.");
         }

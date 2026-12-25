@@ -55,21 +55,21 @@ public class PalsActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root);
 
-        root.addView(BackBar.build(this, "Pals", UiTheme.COLOR_TEXT));
+        root.addView(BackBar.build(this, "Pros", UiTheme.COLOR_TEXT));
 
         TextView intro = UiTheme.text(this, UiTheme.TEXT_NOTE,
             UiTheme.COLOR_MUTED, false);
-        intro.setText("A Pal is a brain, a prompt, and a "
+        intro.setText("A Pro is a brain, a prompt, and a "
             + "strictness, saved as one named preset. The active "
-            + "Pal shapes the next new chat. Chats you already "
-            + "have keep the Pal they started with.");
+            + "Pro shapes the next new chat. Chats you already "
+            + "have keep the Pro they started with.");
         root.addView(withGap(intro));
 
         countLabel = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
         root.addView(withGap(countLabel));
 
-        newPalButton = UiTheme.primaryButton(this, "New Pal");
+        newPalButton = UiTheme.primaryButton(this, "New Pro");
         newPalButton.setOnClickListener(v ->
             PalEditActivity.open(PalsActivity.this, ""));
         root.addView(withGap(newPalButton));
@@ -108,16 +108,16 @@ public class PalsActivity extends Activity {
             newPalButton.setEnabled(st.user.size() < Pals.MAX_USER_PALS);
         }
 
-        listHost.addView(sectionLabel("Built-in Pals"));
+        listHost.addView(sectionLabel("Built-in Pros"));
         for (Pals.Pal p : st.builtins) {
             listHost.addView(withGap(palCard(st, p, ladder)));
         }
 
-        listHost.addView(sectionLabel("Your Pals"));
+        listHost.addView(sectionLabel("Your Pros"));
         if (st.user.isEmpty()) {
             TextView none = UiTheme.text(this, UiTheme.TEXT_NOTE,
                 UiTheme.COLOR_MUTED, false);
-            none.setText("No Pals of your own yet. Use New Pal "
+            none.setText("No Pros of your own yet. Use New Pro "
                 + "to make one.");
             listHost.addView(withGap(none));
         }
@@ -245,9 +245,9 @@ public class PalsActivity extends Activity {
     private void startDuplicate(final Pals.State st, final Pals.Pal pal) {
         if (st.user.size() >= Pals.MAX_USER_PALS) {
             new AlertDialog.Builder(this)
-                .setTitle("Your Pal library is full")
+                .setTitle("Your Pro library is full")
                 .setMessage("You already have " + Pals.MAX_USER_PALS
-                    + " Pals of your own, so a copy cannot be "
+                    + " Pros of your own, so a copy cannot be "
                     + "saved. Delete one first if you want this "
                     + "copy.")
                 .setPositiveButton("OK", null)
@@ -259,7 +259,7 @@ public class PalsActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle("The copy could not be made")
                 .setMessage("Something went wrong while copying "
-                    + "this Pal. The reason is in the diagnostic "
+                    + "this Pro. The reason is in the diagnostic "
                     + "log.")
                 .setPositiveButton("OK", null)
                 .show();
@@ -302,8 +302,8 @@ public class PalsActivity extends Activity {
     private void confirmSwitch(final Pals.Pal pal) {
         new AlertDialog.Builder(this)
             .setTitle("Switch to " + pal.name + "?")
-            .setMessage("New chats will use this Pal. Chats you "
-                + "already have keep the Pal they started with.")
+            .setMessage("New chats will use this Pro. Chats you "
+                + "already have keep the Pro they started with.")
             .setPositiveButton("Switch", (d, w) -> {
                 if (Pals.setActive(this, pal.id)) {
                     Core.nativeDiag("pals: active Pal is now " + pal.id);
@@ -316,7 +316,7 @@ public class PalsActivity extends Activity {
 
     private void confirmDelete(final Pals.Pal pal) {
         new AlertDialog.Builder(this)
-            .setTitle("Delete this Pal?")
+            .setTitle("Delete this Pro?")
             .setMessage(pal.name + " will be removed. Chats that "
                 + "already started with it keep their brain and "
                 + "prompt.")

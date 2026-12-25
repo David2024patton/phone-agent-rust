@@ -592,7 +592,7 @@ public class AgentRunner {
             ModelEntry eff = effectiveEntry();
             String date = new SimpleDateFormat("EEE, MMM d, yyyy",
                 Locale.US).format(new Date());
-            String env = date + " \u00B7 " + (code ? "Code" : "Chat")
+            String env = date + " \u00B7 " + (code ? "Code" : "Assistant")
                 + " \u00B7 " + Build.MODEL + " \u00B7 "
                 + (eff == null ? "No model" : eff.title);
             if (code) {

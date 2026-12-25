@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 0.36.26 (build 70) - 2026-12-25
+- The two modes have their real names now. The
+  home screen's two halves read Code and
+  Assistant, and the plain conversation side is
+  called Assistant everywhere it is named as a
+  mode: the run environment line, the settings
+  rows, and the attach refusals. A single
+  conversation is still a chat, and chat tools
+  keep their name; only the mode was renamed.
+- Pals are Pros now. The list, the editor, the
+  picker wording, and every helper text and
+  popup that named the feature say Pro: New Pro,
+  Built-in Pros, Your Pros, Save Pro. A Pro saved
+  before this release is the same record after
+  it; nothing about the stored data changed,
+  only the words on the screen.
 ## 0.36.25 (build 69) - 2026-12-25
 - Custom thinking levels are yours to shape now. The
   Thinking menu on the current model's card gains
