@@ -1,5 +1,27 @@
 # STATUS
 
+2026-12-25 (0.36.24 shipped): landed by the PR
+flow, every GitHub write carried by the GraphQL
+route on the stored credential, no approval card:
+judge verdict PASS with receipts on PR #14
+(comment 8065258584), marked ready through the
+GraphQL markPullRequestReadyForReview mutation,
+squash merge f083305 through mergePullRequest,
+branch deleted. Combined gates on the rebased
+tree: cargo test --workspace 1,355 passed, 0
+failed; clippy exit 0; fmt clean. Published from
+the merged tree built on ubuntu-server with a
+private CARGO_TARGET_DIR: versionCode 68, APK
+139,753,731 bytes, sha256 8cdfa380c85836e98f87
+be0d4654847a01c2c187c475050ef0d8e520afb1f861,
+signer SHA-256 175b1863... unchanged, readelf
+sweep clean on all eight libraries (the two new
+ones, libllama-common and libpa_chat_templates,
+included); feed verified by HTTPS read-back of
+version.json and the full APK (bytes and sha256
+match). NG10 stays open: R5 (0.36.25) remains in
+the wave.
+
 2026-12-25 (0.36.23 shipped): landed by the PR
 flow: judge verdict PASS with receipts on PR #15
 (comment 8062853904), marked ready through the
