@@ -49,5 +49,6 @@ pa-connector-sourcehut = { path = "../core/24-connector-sourcehut" }
 pa-tools-workspace = { path = "../core/25-tools-workspace" }
 pa-output-rules = { path = "../core/26-output-rules" }
 pa-documents = { path = "../core/27-documents" }
+pa-reasoning-cel = { path = "../core/28-reasoning-cel" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

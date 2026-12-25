@@ -58,12 +58,19 @@ public class ChatEngine {
      */
     public volatile String thinkingLevel = "";
 
+    /** The chat's effective chosen custom levels (NG10 R5)
+     *  as one JSON object ({key: name}), riding beside
+     *  thinkingLevel through the same sync points. */
+    public volatile String thinkingCustomLevels = "{}";
+
     /** Pushes the current thinking level and entry onto the
      *  loaded provider, remote or local. */
     private void syncThinking() {
         Provider p = provider;
         if (p instanceof RemoteProvider) {
             ((RemoteProvider) p).thinkingStoredLevel = thinkingLevel;
+            ((RemoteProvider) p).thinkingCustomLevelsJson =
+                thinkingCustomLevels;
             ((RemoteProvider) p).thinkingEntry = current;
         }
         if (p instanceof LocalProvider) {
@@ -295,6 +302,7 @@ public class ChatEngine {
         final RemoteProvider next =
             new RemoteProvider(ctx, rec, e.remoteModelId);
         next.thinkingStoredLevel = thinkingLevel;
+        next.thinkingCustomLevelsJson = thinkingCustomLevels;
         next.thinkingEntry = e;
         next.load(ok -> finishLoad(next, e, ok, cb));
     }

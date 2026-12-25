@@ -747,6 +747,39 @@ public final class ModelPickerSheet {
         }
     }
 
+    /** The chosen-custom-levels map the picker resolves
+     *  with (NG10 R5): the thread-effective map under This
+     *  chat (global, thread, Pal layers), the global map
+     *  alone under All chats, mirroring how the stored
+     *  level itself is scoped. */
+    private static String thinkingCustomLevelsJson(State st) {
+        return ThinkingSupport.effectiveCustomLevelsJson(st.act,
+            st.thisChat ? st.thread : null);
+    }
+
+    /** Writes a custom level pick at the sheet's current
+     *  scope, under the config key the resolution carried:
+     *  the thread's map under This chat (with the in-memory
+     *  copy updated beside the stored one, the same
+     *  two-copy rule the level migration follows), the
+     *  global map under All chats. */
+    private static void writeCustomThinking(State st, String key,
+                                            String name) {
+        if (key == null || key.isEmpty()) return;
+        if (st.thread != null && st.thisChat) {
+            ChatStore.setCustomLevel(st.act, st.thread.id, key, name);
+            st.thread.thinkingCustomLevels =
+                ThinkingSupport.mergeCustomLevel(
+                    st.thread.thinkingCustomLevels, key, name);
+            Core.nativeDiag("picker custom thinking set for this chat: "
+                + name);
+        } else {
+            UiSettings.setThinkingCustomLevel(st.act, key, name);
+            Core.nativeDiag("picker custom thinking set for all chats: "
+                + name);
+        }
+    }
+
     /** The routed base URL the picker resolves an entry
      *  against: the record's base for a plain provider; for
      *  a Harness entry, the pool door of its route or the
@@ -844,7 +877,9 @@ public final class ModelPickerSheet {
                 thinkingBaseUrl(st, current),
                 local ? current.id : current.remoteModelId,
                 thinkingWire(st, current),
-                thinkingStoredLevel(st), current, 0, local);
+                thinkingStoredLevel(st), current, 0, local,
+                current.providerId,
+                thinkingCustomLevelsJson(st));
         }
         st.thinkingResolution = resolved;
         if (resolved == null) {
@@ -888,38 +923,126 @@ public final class ModelPickerSheet {
         return e;
     }
 
-    /** Opens the level menu for the current entry: the
-     *  spec's offered levels with the resolved one checked,
-     *  in the app's single-choice chooser shape. A spec
-     *  with no offered levels (NONE, AUTOMATIC) has no
-     *  menu: the row's detail line already says why. */
+    /** The entry the thinking menu acts on: the sheet's
+     *  current entry, twin-resolved for its reported facts
+     *  the same way the thinking row resolves it. The
+     *  search mirrors refreshThinkingRow's own: the
+     *  sheet's current entry, the by-file entry, then the
+     *  active remote entry in the fetched lists (the
+     *  threadless home form's case, where neither of the
+     *  first two names the remote current). */
+    private static ModelEntry menuEntry(State st) {
+        ModelEntry current = st.currentEntry != null
+            ? st.currentEntry : currentEntry(st);
+        if (current == null) {
+            String activeId = activeRemoteId(st.act);
+            if (!activeId.isEmpty()) {
+                for (List<ModelEntry> fetched
+                        : st.remoteModels.values()) {
+                    for (ModelEntry f : fetched) {
+                        if (activeId.equals(f.id)) {
+                            current = f;
+                            break;
+                        }
+                    }
+                    if (current != null) break;
+                }
+            }
+        }
+        return fetchedTwin(st, current);
+    }
+
+    /** Opens the level menu for the current entry, in the
+     *  app's single-choice chooser shape. When a custom
+     *  config is in play the menu lists the CUSTOM levels
+     *  only, the chosen one checked (the original's
+     *  MainHeader semantics); otherwise the spec's offered
+     *  native levels with the resolved one checked. The
+     *  "Customize thinking" and "Add thinking level"
+     *  entries always follow the levels (NG10 R5): they
+     *  open the custom reasoning editor, so a model with
+     *  no offered levels (NONE, AUTOMATIC) still reaches
+     *  the editor from this menu. A level pick writes at
+     *  the current scope at once; a custom pick writes the
+     *  chosen name under the resolution's config key. */
     private static void showThinkingMenu(final State st) {
-        JSONObject resolved = st.thinkingResolution;
+        final JSONObject resolved = st.thinkingResolution;
         if (resolved == null) return;
-        JSONArray levels = resolved.optJSONArray("levels");
-        JSONArray labels = resolved.optJSONArray("levelLabels");
-        if (levels == null || labels == null
-                || levels.length() == 0) {
-            return;
-        }
-        final String[] words = new String[levels.length()];
-        String[] names = new String[levels.length()];
+        final boolean custom = resolved.optBoolean("custom", false);
+        final List<String> words = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
         int checked = -1;
-        String resolvedLevel = resolved.optString("level", "");
-        for (int i = 0; i < levels.length(); i++) {
-            words[i] = levels.optString(i, "");
-            names[i] = labels.optString(i, words[i]);
-            if (words[i].equals(resolvedLevel)) checked = i;
+        if (custom) {
+            JSONArray customLevels =
+                resolved.optJSONArray("customLevels");
+            String chosenWire = resolved.optString("customLevel", "");
+            if (customLevels != null) {
+                for (int i = 0; i < customLevels.length(); i++) {
+                    JSONObject row = customLevels.optJSONObject(i);
+                    if (row == null) continue;
+                    words.add(row.optString("name", ""));
+                    names.add(row.optString("label", ""));
+                    if (row.optString("wire", "").equals(chosenWire)) {
+                        checked = words.size() - 1;
+                    }
+                }
+            }
+        } else {
+            JSONArray levels = resolved.optJSONArray("levels");
+            JSONArray labels = resolved.optJSONArray("levelLabels");
+            String resolvedLevel = resolved.optString("level", "");
+            if (levels != null && labels != null) {
+                for (int i = 0; i < levels.length(); i++) {
+                    words.add(levels.optString(i, ""));
+                    names.add(labels.optString(i, words.get(i)));
+                    if (words.get(i).equals(resolvedLevel)) {
+                        checked = i;
+                    }
+                }
+            }
         }
+        final int levelCount = words.size();
+        names.add("Customize thinking");
+        names.add("Add thinking level");
+        final String key = resolved.optString("key", "");
+        String[] items = names.toArray(new String[0]);
         new AlertDialog.Builder(st.act)
             .setTitle("Thinking")
-            .setSingleChoiceItems(names, checked, (d, which) -> {
-                writeThinking(st, words[which]);
-                refreshThinkingRow(st);
+            .setSingleChoiceItems(items, checked, (d, which) -> {
                 d.dismiss();
+                if (which >= levelCount) {
+                    openCustomEditor(st, which == levelCount + 1);
+                } else if (custom) {
+                    writeCustomThinking(st, key, words.get(which));
+                    refreshThinkingRow(st);
+                } else {
+                    writeThinking(st, words.get(which));
+                    refreshThinkingRow(st);
+                }
             })
             .setNegativeButton("Cancel", null)
             .show();
+    }
+
+    /** Opens the custom reasoning editor for the current
+     *  entry (NG10 R5). addMode starts the editor with a
+     *  fresh level row appended, the menu's Add entry.
+     *  When the editor saves or deletes a config, the
+     *  thinking row re-resolves so the ladder and the
+     *  detail lines follow the new state. */
+    private static void openCustomEditor(final State st,
+                                         boolean addMode) {
+        ModelEntry entry = menuEntry(st);
+        if (entry == null) return;
+        boolean local = !entry.isRemote();
+        CustomReasoningSheet.show(st.act,
+            entry.providerId,
+            thinkingBaseUrl(st, entry),
+            local ? entry.id : entry.remoteModelId,
+            thinkingWire(st, entry),
+            ThinkingSupport.liveJson(entry), local,
+            entry.providerName, entry.title,
+            addMode, () -> refreshThinkingRow(st));
     }
 
     /**

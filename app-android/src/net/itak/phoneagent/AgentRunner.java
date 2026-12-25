@@ -328,6 +328,8 @@ public class AgentRunner {
         // ignored the Pal thinking word entirely.
         engine.thinkingLevel = ThinkingSupport.effectiveLevel(
             ctx, thread);
+        engine.thinkingCustomLevels =
+            ThinkingSupport.effectiveCustomLevelsJson(ctx, thread);
         startedMs = System.currentTimeMillis();
         recordId = RunStore.create(ctx, thread.id, code,
             options.mode == null ? MODE_ACT : options.mode);

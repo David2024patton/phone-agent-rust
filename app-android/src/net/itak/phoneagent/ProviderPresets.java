@@ -40,6 +40,16 @@ public final class ProviderPresets {
      *  install resolves to and a pre-NG10 "on" migrates to. */
     public static final String CONFIG_THINKING_DEFAULT_LEVEL =
         "thinkingDefaultLevel";
+    /** The custom reasoning editor's caps (NG10 R5), read
+     *  through configInt from the same core provider
+     *  config JSON: the level count cap, the level name
+     *  length cap, and the mapping length cap. */
+    public static final String CONFIG_THINKING_CUSTOM_LEVELS_MAX =
+        "thinkingCustomLevelsMax";
+    public static final String CONFIG_THINKING_CUSTOM_LEVEL_NAME_MAX =
+        "thinkingCustomLevelNameMaxChars";
+    public static final String CONFIG_THINKING_MAPPING_MAX_CHARS =
+        "thinkingMappingMaxChars";
 
     /** Config keys for the built-in Harness provider (NG9 and
      *  NG11), read through configString, configBoolean, and
