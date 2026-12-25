@@ -115,10 +115,11 @@ public final class ProviderProbe {
                 int maxTokens = ProviderPresets.configInt(
                     ProviderPresets.CONFIG_PROBE_MAX_TOKENS, 16);
                 // A probe is an internal call: it carries no
-                // thinking patch (NG10 internal calls resolve
-                // OFF, and a probe sends no thinking fields).
+                // thinking patch and no custom mapping patch
+                // (NG10 internal calls resolve OFF, and a
+                // probe sends no thinking fields).
                 String body = Core.nativeProviderBuildRequestJson(
-                    messagesJson, modelHint, maxTokens, "");
+                    messagesJson, modelHint, maxTokens, "", "");
                 HttpURLConnection conn =
                     open(baseUrl, "chat/completions", key);
                 conn.setRequestMethod("POST");

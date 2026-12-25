@@ -217,6 +217,49 @@ public final class UiSettings {
             .apply();
     }
 
+    // ---- Custom thinking levels (NG10 R5, 0.36.25) --------
+    // The global chosen custom level per config key, as one
+    // JSON object ({key: name}) under
+    // KEY_THINKING_CUSTOM_LEVELS. The configs themselves
+    // live only in the core's global store; this map, the
+    // per-thread map on the thread record, and a Pal
+    // snapshot's map are the three selection layers
+    // ThinkingSupport merges, in that order.
+
+    public static final String KEY_THINKING_CUSTOM_LEVELS =
+        "thinking_custom_levels";
+
+    /** The global custom level map as a JSON object string,
+     *  or "" when no global custom pick has been stored. */
+    public static String thinkingCustomLevels(Context ctx) {
+        String v = prefs(ctx).getString(
+            KEY_THINKING_CUSTOM_LEVELS, "");
+        return v == null ? "" : v;
+    }
+
+    /** Stores one global custom level pick under its
+     *  config key. A bad stored map is replaced, never
+     *  merged into garbage. */
+    public static void setThinkingCustomLevel(Context ctx,
+                                              String key,
+                                              String name) {
+        if (key == null || key.isEmpty()) return;
+        org.json.JSONObject map;
+        try {
+            String raw = thinkingCustomLevels(ctx);
+            map = raw.isEmpty() ? new org.json.JSONObject()
+                : new org.json.JSONObject(raw);
+        } catch (Exception e) {
+            map = new org.json.JSONObject();
+        }
+        try {
+            map.put(key, name == null ? "" : name);
+        } catch (Exception ignored) {}
+        prefs(ctx).edit()
+            .putString(KEY_THINKING_CUSTOM_LEVELS, map.toString())
+            .apply();
+    }
+
     /** The pre-NG10 per-thread pref value ("on" or "off"),
      *  or null when the thread never carried one. Read by
      *  the NG10 migration only. */

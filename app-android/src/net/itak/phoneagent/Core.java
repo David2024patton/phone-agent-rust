@@ -214,11 +214,11 @@ public final class Core {
     public static native String nativeProviderConfigJson();
     public static native String nativeProviderBuildRequestJson(
         String messagesJson, String model, int maxTokens,
-        String thinkingPatchJson);
+        String thinkingPatchJson, String mappingPatchJson);
     public static native String nativeProviderBuildWireRequestJson(
         String messagesJson, String model, int maxTokens,
         String toolsJson, String wireToken,
-        String thinkingPatchJson);
+        String thinkingPatchJson, String mappingPatchJson);
     /** NG10 thinking ladder: the reported reasoning facts of
      *  one /models answer, and the one resolve seam both the
      *  picker and the request path use. All thinking logic
@@ -229,7 +229,30 @@ public final class Core {
     public static native String nativeProviderThinkingJson(
         String baseUrl, String modelId, String wireToken,
         String storedLevel, String liveJson, int maxTokens,
-        boolean local);
+        boolean local, String providerId,
+        String customLevelsJson);
+    /** NG10 R5 custom reasoning: the config key for one
+     *  door and model, the editor's open data, the
+     *  per-level preview, the save validation, and the
+     *  global config store's put and delete. */
+    public static native String nativeReasoningConfigKey(
+        String providerId, String baseUrl, String modelId,
+        String wireToken);
+    public static native String nativeReasoningEditorJson(
+        String providerId, String baseUrl, String modelId,
+        String wireToken, String liveJson, boolean local);
+    public static native String nativeReasoningPreviewJson(
+        String baseUrl, String modelId, String wireToken,
+        String liveJson, boolean local, String levelsJson,
+        String mapping, String levelName);
+    public static native String nativeReasoningValidateJson(
+        String baseUrl, String modelId, String wireToken,
+        String liveJson, boolean local, String levelsJson,
+        String mapping);
+    public static native boolean nativeReasoningConfigPut(
+        String key, String levelsJson, String mapping);
+    public static native boolean nativeReasoningConfigDelete(
+        String key);
     public static native long nativeProviderStreamNew();
     public static native long nativeProviderStreamNewWire(
         String wireToken);

@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 0.36.25 (build 69) - 2026-12-25
+- Custom thinking levels are yours to shape now. The
+  Thinking menu on the current model's card gains
+  "Customize thinking" and "Add thinking level": the
+  editor lets you name your own reasoning levels for a
+  model (lowest to highest), reorder or remove them,
+  and, under Advanced request mapping, write a CEL
+  mapping that decides exactly which request fields
+  each level sends, with a live preview of the fields
+  per level. A mapping that does not work is refused
+  in a plain box saying why, in the evaluator's own
+  words. "Use defaults" removes your config and the
+  model's own ladder returns. Your levels apply on
+  the wire with the next message, and a config belongs
+  to the exact provider address and model it was made
+  for: the same model on another provider keeps its
+  own.
 ## 0.36.24 (build 68) - 2026-12-25
 - Thinking on this device is real now. The
   thinking level you pick for a model that runs

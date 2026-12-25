@@ -109,6 +109,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
         "harnessProbeReadTimeoutMs": s.harness_probe_read_timeout_ms,
         "harnessProbeMaxTokens": s.harness_probe_max_tokens,
         "thinkingDefaultLevel": s.thinking_default_level,
+        "thinkingCustomLevelsMax": s.thinking_custom_levels_max,
+        "thinkingCustomLevelNameMaxChars": s.thinking_custom_level_name_max_chars,
+        "thinkingMappingMaxChars": s.thinking_mapping_max_chars,
     })
     .to_string();
     string_to_jstring(&mut env, &json)
@@ -136,11 +139,13 @@ fn parse_id_list(text: &str) -> Vec<String> {
 }
 
 /// `nativeProviderBuildRequestJson(String messagesJson,
-/// String model, int maxTokens, String thinkingPatchJson)`:
-/// the chat completions request body for those messages,
-/// with the NG10 thinking patch merged in, or "" when the
-/// messages JSON does not parse (with a diag line saying
-/// so).
+/// String model, int maxTokens, String thinkingPatchJson,
+/// String mappingPatchJson)`: the chat completions
+/// request body for those messages, with the NG10 thinking
+/// patch merged in and then the R5 custom mapping patch
+/// (the evaluated CEL object, or "" on the native path)
+/// merged over it, or "" when the messages JSON does not
+/// parse (with a diag line saying so).
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderBuildRequestJson<'local>(
     mut env: JNIEnv<'local>,
@@ -149,13 +154,16 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderBuildRequestJ
     model: JString<'local>,
     max_tokens: jint,
     thinking_patch_json: JString<'local>,
+    mapping_patch_json: JString<'local>,
 ) -> JString<'local> {
     let messages_text = jstring_to_string(&mut env, &messages_json);
     let model_text = jstring_to_string(&mut env, &model);
     let patch_text = jstring_to_string(&mut env, &thinking_patch_json);
+    let mapping_text = jstring_to_string(&mut env, &mapping_patch_json);
     let cap = max_tokens.max(0) as u32;
     let body = pa_cloud_brain::build_body_from_json(&messages_text, &model_text, cap)
-        .map(|body| pa_cloud_brain::merge_patch(body, &patch_text));
+        .map(|body| pa_cloud_brain::merge_patch(body, &patch_text))
+        .map(|body| pa_cloud_brain::merge_mapping_patch(body, &mapping_text));
     match body {
         Some(body) => string_to_jstring(&mut env, &body),
         None => {
@@ -169,11 +177,13 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderBuildRequestJ
 
 /// `nativeProviderBuildWireRequestJson(String messagesJson,
 /// String model, int maxTokens, String toolsJson,
-/// String wireToken, String thinkingPatchJson)`: the
-/// request body for those messages in the shape of the
-/// wire the token names, with the NG10 thinking patch
-/// merged in, or "" when the messages JSON (or a non-empty
-/// tools JSON) does not parse (with a diag line saying so).
+/// String wireToken, String thinkingPatchJson,
+/// String mappingPatchJson)`: the request body for those
+/// messages in the shape of the wire the token names, with
+/// the NG10 thinking patch merged in and then the R5
+/// custom mapping patch merged over it, or "" when the
+/// messages JSON (or a non-empty tools JSON) does not
+/// parse (with a diag line saying so).
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderBuildWireRequestJson<'local>(
     mut env: JNIEnv<'local>,
@@ -184,12 +194,14 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderBuildWireRequ
     tools_json: JString<'local>,
     wire_token: JString<'local>,
     thinking_patch_json: JString<'local>,
+    mapping_patch_json: JString<'local>,
 ) -> JString<'local> {
     let messages_text = jstring_to_string(&mut env, &messages_json);
     let model_text = jstring_to_string(&mut env, &model);
     let tools_text = jstring_to_string(&mut env, &tools_json);
     let token_text = jstring_to_string(&mut env, &wire_token);
     let patch_text = jstring_to_string(&mut env, &thinking_patch_json);
+    let mapping_text = jstring_to_string(&mut env, &mapping_patch_json);
     let cap = max_tokens.max(0) as u32;
     let wire = pa_cloud_brain::Wire::from_token(&token_text);
     let body = pa_cloud_brain::build_wire_body_from_json(
@@ -199,7 +211,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderBuildWireRequ
         &tools_text,
         wire,
         &patch_text,
-    );
+    )
+    .map(|body| pa_cloud_brain::merge_mapping_patch(body, &mapping_text));
     match body {
         Some(body) => string_to_jstring(&mut env, &body),
         None => {
@@ -763,18 +776,87 @@ fn thinking_live_entry(text: &str) -> Option<pa_cloud_brain::LiveEntry> {
     })
 }
 
+/// The provider kind a wire token names, the mapping the
+/// thinking natives share.
+fn thinking_kind(wire_token: &str) -> pa_cloud_brain::ProviderKind {
+    match pa_cloud_brain::Wire::from_token(wire_token) {
+        pa_cloud_brain::Wire::AnthropicMessages => pa_cloud_brain::ProviderKind::Anthropic,
+        pa_cloud_brain::Wire::OpenAiResponses => pa_cloud_brain::ProviderKind::Responses,
+        pa_cloud_brain::Wire::Gemini => pa_cloud_brain::ProviderKind::Gemini,
+        pa_cloud_brain::Wire::ChatCompletions => pa_cloud_brain::ProviderKind::Compat,
+    }
+}
+
+/// One thinking query for one door and model, built the
+/// way the resolve seam builds it: catalog dev entry, the
+/// shell's live entry, and the caller's output cap.
+fn thinking_query(
+    base_url: &str,
+    model_id: &str,
+    kind: pa_cloud_brain::ProviderKind,
+    local: bool,
+    live_text: &str,
+    max_tokens: i32,
+) -> pa_cloud_brain::ThinkingQuery {
+    pa_cloud_brain::ThinkingQuery {
+        base_url: base_url.to_owned(),
+        model_id: model_id.to_owned(),
+        kind,
+        local,
+        dev_entry: thinking_dev_entry(base_url, model_id),
+        live_entry: thinking_live_entry(live_text),
+        max_output_tokens: max_tokens.max(0) as u64,
+    }
+}
+
+/// The global custom reasoning config store (NG10 R5),
+/// rooted at `files_dir/reasoning_configs.json`. `None`
+/// only before the app state exists, which the shell
+/// never reaches: state is built at startup.
+fn reasoning_store() -> Option<pa_cloud_brain::ReasoningConfigStore> {
+    state::with_state(|s| {
+        pa_cloud_brain::ReasoningConfigStore::new(s.files_dir.join("reasoning_configs.json"))
+    })
+}
+
+/// The custom reasoning settings (the level caps and the
+/// evaluator bounds) from the loaded app settings.
+fn custom_settings() -> pa_cloud_brain::CustomSettings {
+    pa_cloud_brain::CustomSettings::from_settings(&state::settings_or_default())
+}
+
+/// The per-key chosen custom level names the shell passes
+/// as one JSON object (`{key: name}`), parsed leniently:
+/// a bad body reads as no choices.
+fn custom_level_choices(text: &str) -> serde_json::Map<String, serde_json::Value> {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
 /// `nativeProviderThinkingJson(String baseUrl, String
 /// modelId, String wireToken, String storedLevel, String
-/// liveJson, int maxTokens, boolean local)`: one NG10
+/// liveJson, int maxTokens, boolean local, String
+/// providerId, String customLevelsJson)`: one NG10
 /// thinking resolution for one door and model, as
 /// `{"style":..,"label":..,"detail":..,"active":bool,
 /// "level":..,"requested":..,"levels":[..],
-/// "levelLabels":[..],"patch":{..},"maxOutputTokens":..}`.
-/// The one resolve seam: the picker renders label, detail,
-/// and the offered levels from it, and the request path
-/// merges `patch` into the body and sends
-/// `maxOutputTokens` as the cap. An unparseable stored
-/// level falls back to the `thinking_default_level`
+/// "levelLabels":[..],"patch":{..},"maxOutputTokens":..}`
+/// plus the R5 custom fields: `"key"` (the routed
+/// identity hash of this door and model), `"custom"`
+/// (a custom config is in play), `"customLevels"`
+/// (`[{"name":..,"label":..,"wire":..}]`, the config's
+/// vocabulary), `"customLevel"` (the chosen level's wire
+/// name), `"mappingPatch"` (the evaluated CEL mapping
+/// object to merge over the body, or null on the native
+/// path), and `"error"` (the request-time mapping refusal
+/// text, "" when the send may proceed; the shell fails
+/// the send with it). The one resolve seam: the picker
+/// renders label, detail, and the offered levels from it,
+/// and the request path merges `patch` into the body and
+/// sends `maxOutputTokens` as the cap. An unparseable
+/// stored level falls back to the `thinking_default_level`
 /// setting; the stored pick itself is never rewritten.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderThinkingJson<'local>(
@@ -787,34 +869,65 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderThinkingJson<
     live_json: JString<'local>,
     max_tokens: jint,
     local: jboolean,
+    provider_id: JString<'local>,
+    custom_levels_json: JString<'local>,
 ) -> JString<'local> {
     let base_text = jstring_to_string(&mut env, &base_url);
     let model_text = jstring_to_string(&mut env, &model_id);
     let token_text = jstring_to_string(&mut env, &wire_token);
     let stored_text = jstring_to_string(&mut env, &stored_level);
     let live_text = jstring_to_string(&mut env, &live_json);
+    let provider_text = jstring_to_string(&mut env, &provider_id);
+    let choices_text = jstring_to_string(&mut env, &custom_levels_json);
     let settings = state::settings_or_default();
     let ts = pa_cloud_brain::ThinkingSettings::from_settings(&settings);
     let requested = pa_cloud_brain::ThinkingLevel::from_stored(&stored_text)
         .or_else(|| pa_cloud_brain::ThinkingLevel::from_stored(&settings.thinking_default_level))
         .unwrap_or(pa_cloud_brain::ThinkingLevel::High);
-    let kind = match pa_cloud_brain::Wire::from_token(&token_text) {
-        pa_cloud_brain::Wire::AnthropicMessages => pa_cloud_brain::ProviderKind::Anthropic,
-        pa_cloud_brain::Wire::OpenAiResponses => pa_cloud_brain::ProviderKind::Responses,
-        pa_cloud_brain::Wire::Gemini => pa_cloud_brain::ProviderKind::Gemini,
-        pa_cloud_brain::Wire::ChatCompletions => pa_cloud_brain::ProviderKind::Compat,
-    };
-    let query = pa_cloud_brain::ThinkingQuery {
-        base_url: base_text.clone(),
-        model_id: model_text.clone(),
+    let kind = thinking_kind(&token_text);
+    let query = thinking_query(
+        &base_text,
+        &model_text,
         kind,
-        local: local == JNI_TRUE,
-        dev_entry: thinking_dev_entry(&base_text, &model_text),
-        live_entry: thinking_live_entry(&live_text),
-        max_output_tokens: max_tokens.max(0) as u64,
-    };
-    let resolved = pa_cloud_brain::resolve(&query, requested, &ts);
+        local == JNI_TRUE,
+        &live_text,
+        max_tokens,
+    );
+    let key = pa_cloud_brain::config_key(
+        &provider_text,
+        pa_cloud_brain::type_name(kind),
+        &base_text,
+        &model_text,
+    );
+    let choices = custom_level_choices(&choices_text);
+    let selected = choices.get(&key).and_then(|v| v.as_str());
+    let saved = reasoning_store().and_then(|store| store.get(&key));
+    let resolved = pa_cloud_brain::resolve_custom(&query, requested, &ts, saved.as_ref(), selected);
     let patch = pa_cloud_brain::native_patch(&query, &resolved);
+    let custom = pa_cloud_brain::CustomSettings::from_settings(&settings);
+    let (mapping_patch, error) =
+        match pa_cloud_brain::mapping_patch(&resolved, &query, &ts, &custom) {
+            Ok(Some(map)) => (serde_json::Value::Object(map), String::new()),
+            Ok(None) => (serde_json::Value::Null, String::new()),
+            Err(text) => (serde_json::Value::Null, text),
+        };
+    let custom_levels: Vec<serde_json::Value> = resolved
+        .custom_config
+        .as_ref()
+        .map(|config| {
+            config
+                .levels
+                .iter()
+                .map(|name| {
+                    serde_json::json!({
+                        "name": name,
+                        "label": pa_cloud_brain::custom_label(name),
+                        "wire": pa_cloud_brain::custom_wire(name),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let style = match resolved.spec.style {
         pa_cloud_brain::Style::None => "none",
         pa_cloud_brain::Style::Automatic => "automatic",
@@ -844,7 +957,275 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderThinkingJson<
             .collect::<Vec<_>>(),
         "patch": patch,
         "maxOutputTokens": resolved.max_output_tokens,
+        "key": key,
+        "custom": resolved.custom_config.is_some(),
+        "customLevels": custom_levels,
+        "customLevel": resolved
+            .custom_level
+            .as_deref()
+            .map(pa_cloud_brain::custom_wire)
+            .unwrap_or_default(),
+        "mappingPatch": mapping_patch,
+        "error": error,
     })
     .to_string();
     string_to_jstring(&mut env, &json)
+}
+
+/// Parse a JSON array of level name strings (the editor's
+/// working list). Entries that are not strings drop; a
+/// wholly bad body yields an empty list.
+fn parse_level_names(text: &str) -> Vec<String> {
+    serde_json::from_str::<Vec<serde_json::Value>>(text)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `nativeReasoningConfigKey(String providerId, String
+/// baseUrl, String modelId, String wireToken)`: the
+/// routed-identity hash a custom config for this door and
+/// model is stored under.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReasoningConfigKey<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    provider_id: JString<'local>,
+    base_url: JString<'local>,
+    model_id: JString<'local>,
+    wire_token: JString<'local>,
+) -> JString<'local> {
+    let provider_text = jstring_to_string(&mut env, &provider_id);
+    let base_text = jstring_to_string(&mut env, &base_url);
+    let model_text = jstring_to_string(&mut env, &model_id);
+    let token_text = jstring_to_string(&mut env, &wire_token);
+    let key = pa_cloud_brain::config_key(
+        &provider_text,
+        pa_cloud_brain::type_name(thinking_kind(&token_text)),
+        &base_text,
+        &model_text,
+    );
+    string_to_jstring(&mut env, &key)
+}
+
+/// `nativeReasoningEditorJson(String providerId, String
+/// baseUrl, String modelId, String wireToken, String
+/// liveJson, boolean local)`: everything the custom
+/// reasoning editor opens with, as `{"key":..,
+/// "saved":{"levels":[..],"mapping":..}|null,
+/// "seedLevels":[..],"inheritedMapping":..|null,
+/// "local":bool,"help":..}`. The seed levels are the
+/// vocabulary a fresh config starts from; the inherited
+/// mapping is the expression a blank mapping falls back
+/// to (null when the family has none, and always null
+/// for a local model).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReasoningEditorJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    provider_id: JString<'local>,
+    base_url: JString<'local>,
+    model_id: JString<'local>,
+    wire_token: JString<'local>,
+    live_json: JString<'local>,
+    local: jboolean,
+) -> JString<'local> {
+    let provider_text = jstring_to_string(&mut env, &provider_id);
+    let base_text = jstring_to_string(&mut env, &base_url);
+    let model_text = jstring_to_string(&mut env, &model_id);
+    let token_text = jstring_to_string(&mut env, &wire_token);
+    let live_text = jstring_to_string(&mut env, &live_json);
+    let kind = thinking_kind(&token_text);
+    let query = thinking_query(
+        &base_text,
+        &model_text,
+        kind,
+        local == JNI_TRUE,
+        &live_text,
+        0,
+    );
+    let ts = pa_cloud_brain::ThinkingSettings::from_settings(&state::settings_or_default());
+    let spec = pa_cloud_brain::for_provider(&query, &ts);
+    let key = pa_cloud_brain::config_key(
+        &provider_text,
+        pa_cloud_brain::type_name(kind),
+        &base_text,
+        &model_text,
+    );
+    let saved = reasoning_store().and_then(|store| store.get(&key));
+    let saved_json = match &saved {
+        Some(config) => serde_json::json!({
+            "levels": config.levels,
+            "mapping": config.mapping,
+        }),
+        None => serde_json::Value::Null,
+    };
+    let json = serde_json::json!({
+        "key": key,
+        "saved": saved_json,
+        "seedLevels": pa_cloud_brain::default_levels(&spec),
+        "inheritedMapping": pa_cloud_brain::inherited_expression(&query, &spec),
+        "local": local == JNI_TRUE,
+        "help": pa_cloud_brain::LEVEL_HELP,
+    })
+    .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeReasoningPreviewJson(String baseUrl, String
+/// modelId, String wireToken, String liveJson, boolean
+/// local, String levelsJson, String mapping, String
+/// levelName)`: the request fields one editor level
+/// produces, as `{"patch":{..}|null}` (null when no
+/// mapping is in play for this model), or `{"error":..}`
+/// with the evaluator's refusal text. The editor runs it
+/// per level as the mapping is typed.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReasoningPreviewJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    base_url: JString<'local>,
+    model_id: JString<'local>,
+    wire_token: JString<'local>,
+    live_json: JString<'local>,
+    local: jboolean,
+    levels_json: JString<'local>,
+    mapping: JString<'local>,
+    level_name: JString<'local>,
+) -> JString<'local> {
+    let base_text = jstring_to_string(&mut env, &base_url);
+    let model_text = jstring_to_string(&mut env, &model_id);
+    let token_text = jstring_to_string(&mut env, &wire_token);
+    let live_text = jstring_to_string(&mut env, &live_json);
+    let levels_text = jstring_to_string(&mut env, &levels_json);
+    let mapping_text = jstring_to_string(&mut env, &mapping);
+    let level_text = jstring_to_string(&mut env, &level_name);
+    let kind = thinking_kind(&token_text);
+    let query = thinking_query(
+        &base_text,
+        &model_text,
+        kind,
+        local == JNI_TRUE,
+        &live_text,
+        0,
+    );
+    let ts = pa_cloud_brain::ThinkingSettings::from_settings(&state::settings_or_default());
+    let spec = pa_cloud_brain::for_provider(&query, &ts);
+    let config = pa_cloud_brain::CustomReasoningConfig {
+        levels: parse_level_names(&levels_text),
+        mapping: mapping_text,
+    };
+    let custom = custom_settings();
+    let json = match pa_cloud_brain::effective_expression(&config, &query, &spec) {
+        None => serde_json::json!({ "patch": serde_json::Value::Null }),
+        Some(expression) => {
+            match pa_reasoning_cel::evaluate_with_bounds(
+                &expression,
+                &level_text,
+                &custom.mapping_bounds,
+            ) {
+                Ok(map) => serde_json::json!({ "patch": map }),
+                Err(e) => serde_json::json!({ "error": e.to_string() }),
+            }
+        }
+    };
+    string_to_jstring(&mut env, &json.to_string())
+}
+
+/// `nativeReasoningValidateJson(String baseUrl, String
+/// modelId, String wireToken, String liveJson, boolean
+/// local, String levelsJson, String mapping)`: the full
+/// save validation for one editor config, as
+/// `{"ok":true,"levels":[..],"mapping":..}` carrying the
+/// NORMALIZED config to store, or `{"error":..}` with
+/// the exact refusal text the editor shows.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReasoningValidateJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    base_url: JString<'local>,
+    model_id: JString<'local>,
+    wire_token: JString<'local>,
+    live_json: JString<'local>,
+    local: jboolean,
+    levels_json: JString<'local>,
+    mapping: JString<'local>,
+) -> JString<'local> {
+    let base_text = jstring_to_string(&mut env, &base_url);
+    let model_text = jstring_to_string(&mut env, &model_id);
+    let token_text = jstring_to_string(&mut env, &wire_token);
+    let live_text = jstring_to_string(&mut env, &live_json);
+    let levels_text = jstring_to_string(&mut env, &levels_json);
+    let mapping_text = jstring_to_string(&mut env, &mapping);
+    let kind = thinking_kind(&token_text);
+    let query = thinking_query(
+        &base_text,
+        &model_text,
+        kind,
+        local == JNI_TRUE,
+        &live_text,
+        0,
+    );
+    let ts = pa_cloud_brain::ThinkingSettings::from_settings(&state::settings_or_default());
+    let spec = pa_cloud_brain::for_provider(&query, &ts);
+    let config = pa_cloud_brain::CustomReasoningConfig {
+        levels: parse_level_names(&levels_text),
+        mapping: mapping_text,
+    };
+    let custom = custom_settings();
+    let json = match pa_cloud_brain::validate_config(&config, &query, &spec, &custom) {
+        Ok(normalized) => serde_json::json!({
+            "ok": true,
+            "levels": normalized.levels,
+            "mapping": normalized.mapping,
+        }),
+        Err(text) => serde_json::json!({ "error": text }),
+    };
+    string_to_jstring(&mut env, &json.to_string())
+}
+
+/// `nativeReasoningConfigPut(String key, String
+/// levelsJson, String mapping)`: store one config under
+/// its key. The editor validates first and passes the
+/// normalized config; this native stores what it is
+/// given. False when the store is unavailable or the
+/// save failed.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReasoningConfigPut<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    key: JString<'local>,
+    levels_json: JString<'local>,
+    mapping: JString<'local>,
+) -> jboolean {
+    let key_text = jstring_to_string(&mut env, &key);
+    let levels_text = jstring_to_string(&mut env, &levels_json);
+    let mapping_text = jstring_to_string(&mut env, &mapping);
+    let config = pa_cloud_brain::CustomReasoningConfig {
+        levels: parse_level_names(&levels_text),
+        mapping: mapping_text,
+    };
+    match reasoning_store() {
+        Some(store) if store.put(&key_text, &config) => JNI_TRUE,
+        _ => JNI_FALSE,
+    }
+}
+
+/// `nativeReasoningConfigDelete(String key)`: delete the
+/// config under its key (the editor's Use defaults).
+/// False when the key was absent or the save failed.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReasoningConfigDelete<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    key: JString<'local>,
+) -> jboolean {
+    let key_text = jstring_to_string(&mut env, &key);
+    match reasoning_store() {
+        Some(store) if store.delete(&key_text) => JNI_TRUE,
+        _ => JNI_FALSE,
+    }
 }

@@ -92,12 +92,33 @@ pub struct ResolvedThinking {
     pub budget: Option<u64>,
     /// The output cap the request carries.
     pub max_output_tokens: u64,
+    /// The custom reasoning config in play for this
+    /// resolution (NG10 R5): the user's saved config, or
+    /// one auto-synthesized from the reported vocabulary.
+    /// `None` on the plain native path, which never
+    /// touches the mapping evaluator.
+    pub custom_config: Option<crate::custom_reasoning::CustomReasoningConfig>,
+    /// The chosen custom level's wire name, when a custom
+    /// config is in play.
+    pub custom_level: Option<String>,
+    /// The effective mapping expression for this
+    /// resolution (the config's own mapping, or the
+    /// inherited per-family expression), when a custom
+    /// config is in play on a remote door. `None` for
+    /// local models, whose custom levels ride the native
+    /// control only.
+    pub request_mapping: Option<String>,
 }
 
 impl ResolvedThinking {
     /// The short label for the resolved state, exactly as
-    /// the original renders it.
+    /// the original renders it: a chosen custom level's
+    /// label when a custom config is in play, else the
+    /// native style's label.
     pub fn label(&self) -> String {
+        if let Some(custom) = &self.custom_level {
+            return crate::thinking_specs::custom_label(custom);
+        }
         match self.spec.style {
             Style::Automatic => {
                 if self.spec.reasoning_supported {
@@ -128,14 +149,41 @@ impl ResolvedThinking {
         }
     }
 
-    /// True when reasoning will actually run.
+    /// True when reasoning will actually run: on the
+    /// custom path, whenever the chosen level is not the
+    /// disabled one.
     pub fn active(&self) -> bool {
+        if let Some(custom) = &self.custom_level {
+            return custom != "disabled";
+        }
         self.spec.style == Style::Automatic || self.level != ThinkingLevel::Off
     }
 
     /// The detail lines under the picker row, exactly as
-    /// the original words them, newline-joined.
+    /// the original words them, newline-joined. On the
+    /// custom path the second line names where the
+    /// request fields come from: the native control (a
+    /// local model, or a toggle spec with no mapping),
+    /// a missing mapping, the inherited mapping, or the
+    /// user's own CEL mapping.
     pub fn detail(&self) -> String {
+        if self.custom_level.is_some() {
+            let source = if self.spec.style == Style::Toggle && self.request_mapping.is_none() {
+                "Native on/off control"
+            } else if self.request_mapping.is_none() {
+                "Reasoning mapping required"
+            } else if self
+                .custom_config
+                .as_ref()
+                .map(|c| c.mapping.trim().is_empty())
+                .unwrap_or(true)
+            {
+                "Inherited model/provider mapping"
+            } else {
+                "Custom CEL request mapping"
+            };
+            return format!("Thinking: {}\n{}", self.label(), source);
+        }
         match self.spec.style {
             Style::None => "This model has no reasoning control".to_owned(),
             Style::Automatic => {
@@ -406,6 +454,9 @@ pub fn resolve(
         effort,
         budget,
         max_output_tokens: output,
+        custom_config: None,
+        custom_level: None,
+        request_mapping: None,
     }
 }
 
@@ -1016,8 +1067,10 @@ fn reported_spec(query: &ThinkingQuery, native: Spec, settings: &ThinkingSetting
 /// Normalize a reported or custom effort word the way the
 /// original's CustomReasoning.wire does: lowercase,
 /// collapse runs of spaces, underscores, and hyphens to
-/// one space, then fold the known spellings.
-fn custom_wire(value: &str) -> String {
+/// one space, then fold the known spellings. Public for
+/// `custom_reasoning`, which keys and matches custom
+/// level names by the same normalization.
+pub fn custom_wire(value: &str) -> String {
     let lowered = value.trim().to_lowercase();
     let mut collapsed = String::with_capacity(lowered.len());
     let mut in_run = false;
@@ -1058,8 +1111,10 @@ pub fn custom_native(value: &str) -> Option<ThinkingLevel> {
 }
 
 /// The display label for a reported effort word (the
-/// original's CustomReasoning.label).
-fn custom_label(value: &str) -> String {
+/// original's CustomReasoning.label). Public for
+/// `custom_reasoning`, which labels custom levels by the
+/// same rule.
+pub fn custom_label(value: &str) -> String {
     let wire = custom_wire(value);
     match wire.as_str() {
         "disabled" => "Disabled".to_owned(),

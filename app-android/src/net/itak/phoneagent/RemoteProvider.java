@@ -86,6 +86,12 @@ public class RemoteProvider implements Provider {
      */
     public volatile String thinkingStoredLevel = "";
 
+    /** The chat's effective chosen custom levels (NG10 R5)
+     *  as one JSON object ({key: name}), synced from the
+     *  engine beside thinkingStoredLevel. The core reads
+     *  the entry for this record's key at resolve time. */
+    public volatile String thinkingCustomLevelsJson = "{}";
+
     /** The current model entry as the engine knows it, set
      *  alongside thinkingStoredLevel: its door-reported
      *  reasoning facts feed the resolve as the live entry.
@@ -324,7 +330,10 @@ public class RemoteProvider implements Provider {
                 wireToken == null ? "chat" : wireToken,
                 thinkingStoredLevel == null
                     ? "" : thinkingStoredLevel,
-                liveJson(), maxTokens, false);
+                liveJson(), maxTokens, false,
+                rec == null || rec.id == null ? "" : rec.id,
+                thinkingCustomLevelsJson == null
+                    ? "" : thinkingCustomLevelsJson);
             if (json == null || json.isEmpty()) return null;
             JSONObject resolved = new JSONObject(json);
             Core.nativeDiag("thinking: "
@@ -336,6 +345,26 @@ public class RemoteProvider implements Provider {
                 + t.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /**
+     * True when the resolution refuses the send on a
+     * request-time mapping error (NG10 R5): the error is
+     * stored on the provider in the usual shape and the
+     * caller settles the listener with false. A custom
+     * mapping that does not validate or evaluate never
+     * falls back silently, exactly as the original fails
+     * the send with the mapping text.
+     */
+    private boolean mappingRefused(JSONObject resolved) {
+        String error = ThinkingSupport.errorText(resolved);
+        if (error.isEmpty()) return false;
+        lastErrorCode = "reasoning_mapping";
+        lastErrorMessage = error;
+        Core.nativeDiag("remote generate failed: reasoning_mapping: "
+            + error);
+        Core.nativePulse("provider_request_error");
+        return true;
     }
 
     @Override
@@ -491,21 +520,29 @@ public class RemoteProvider implements Provider {
                 String token = wireToken();
                 JSONObject resolved = resolveThinking(
                     rec.baseUrl, token, maxTokens);
+                if (mappingRefused(resolved)) {
+                    done = true;
+                    if (l != null) l.onDone(false);
+                    return;
+                }
                 int cap = ThinkingSupport.capTokens(
                     resolved, maxTokens);
                 String patch = ThinkingSupport.patchJson(resolved);
+                String mappingPatch =
+                    ThinkingSupport.mappingPatchJson(resolved);
                 String body;
                 HttpURLConnection conn;
                 if ("chat".equals(token)) {
                     body = Core.nativeProviderBuildRequestJson(
-                        messagesJson, modelId, cap, patch);
+                        messagesJson, modelId, cap, patch,
+                        mappingPatch);
                     body = applyTools(body, toolsJson);
                     conn = open("chat/completions", key);
                 } else {
                     body = Core.nativeProviderBuildWireRequestJson(
                         messagesJson, modelId, cap,
                         toolsJson == null ? "" : toolsJson, token,
-                        patch);
+                        patch, mappingPatch);
                     conn = openForWire(token, wireUrl(token), key);
                 }
                 inFlight = conn;
@@ -659,11 +696,16 @@ public class RemoteProvider implements Provider {
                 zen.optString("path", ""));
             JSONObject resolved = resolveThinking(
                 zen.optString("base", ""), wire, maxTokens);
+            if (mappingRefused(resolved)) {
+                if (l != null) l.onDone(false);
+                return;
+            }
             String body = Core.nativeProviderBuildWireRequestJson(
                 messagesJson, modelId,
                 ThinkingSupport.capTokens(resolved, maxTokens),
                 toolsJson == null ? "" : toolsJson, wire,
-                ThinkingSupport.patchJson(resolved));
+                ThinkingSupport.patchJson(resolved),
+                ThinkingSupport.mappingPatchJson(resolved));
             HttpURLConnection conn = openAbsolute(url);
             inFlight = conn;
             conn.setRequestMethod("POST");
@@ -743,10 +785,15 @@ public class RemoteProvider implements Provider {
             : ProviderPresets.harnessPollinationsBaseUrl();
         JSONObject resolved = resolveThinking(
             base, "chat", maxTokens);
+        if (mappingRefused(resolved)) {
+            if (l != null) l.onDone(false);
+            return true;
+        }
         String body = Core.nativeProviderBuildRequestJson(
             messagesJson, modelId,
             ThinkingSupport.capTokens(resolved, maxTokens),
-            ThinkingSupport.patchJson(resolved));
+            ThinkingSupport.patchJson(resolved),
+            ThinkingSupport.mappingPatchJson(resolved));
         body = applyTools(body, toolsJson);
         HttpURLConnection conn = openAbsolute(
             joinUrl(base, "chat/completions"));

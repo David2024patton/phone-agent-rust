@@ -38,7 +38,14 @@
 //!   resolution engine the picker and every transport
 //!   share.
 //! - `reasoning_defaults`: the native request fields one
-//!   resolution puts on the chat and router roads.
+//!   resolution puts on the chat and router roads, and
+//!   the inherited CEL expressions that generate the
+//!   same fields for a custom vocabulary (R5).
+//! - `custom_reasoning` / `reasoning_store`: the custom
+//!   reasoning vocabularies (NG10 R5): the config type,
+//!   its routed-identity keying, validation, resolution,
+//!   and the request-time mapping application, plus the
+//!   global store the configs live in.
 //!
 //! Provider timeouts and limits are named settings in
 //! pa-config (`provider_*`), never literals here. The app
@@ -47,12 +54,14 @@
 
 mod catalog;
 mod catalog_parse;
+mod custom_reasoning;
 mod errors;
 mod harness_pool;
 mod kilo_catalog;
 mod models;
 mod presets;
 mod reasoning_defaults;
+mod reasoning_store;
 mod redact;
 mod request;
 mod request_anthropic;
@@ -70,6 +79,11 @@ mod urlrule;
 mod wire;
 
 pub use catalog::{models_dev_provider_id, Catalog, CatalogHit, ModelFacts, ReasoningFacts};
+pub use custom_reasoning::{
+    config_key, default_levels, effective_expression, mapping_patch, merge_mapping_patch,
+    normalized, resolve_custom, type_name, validate_config, CustomReasoningConfig, CustomSettings,
+    LEVEL_HELP,
+};
 pub use errors::{classify, Classified, ErrorClass};
 pub use harness_pool::{
     effective_key, effective_pool, fallback_pool, is_opencode_branded, is_pooled, pool_from_json,
@@ -81,7 +95,8 @@ pub use harness_pool::{
 pub use kilo_catalog::filter_kilo_free_models;
 pub use models::{parse_models, parse_reported_models, ReportedModel};
 pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
-pub use reasoning_defaults::native_patch;
+pub use reasoning_defaults::{inherited_expression, native_patch};
+pub use reasoning_store::ReasoningConfigStore;
 pub use redact::{redact, MASK};
 pub use request::{
     build_body, build_body_from_json, build_body_with_tools, merge_patch, parse_messages_from_json,
@@ -98,8 +113,9 @@ pub use stream::{build_wire_body_from_json, StreamSession, ToolCall};
 pub use thinking::ThinkingLevel;
 pub use thinking_spec_table::provider_key_for_url;
 pub use thinking_specs::{
-    for_provider, resolve, router_reasoning, uses_router_reasoning, DevEntry, LiveEntry,
-    ProviderKind, ResolvedThinking, RouterReasoning, Spec, Style, ThinkingQuery, ThinkingSettings,
+    custom_label, custom_native, custom_wire, for_provider, resolve, router_reasoning,
+    uses_router_reasoning, DevEntry, LiveEntry, ProviderKind, ResolvedThinking, RouterReasoning,
+    Spec, Style, ThinkingQuery, ThinkingSettings,
 };
 pub use urlrule::{check, UrlCheck};
 pub use wire::Wire;

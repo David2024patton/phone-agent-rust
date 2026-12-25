@@ -288,6 +288,43 @@ pub struct Settings {
     /// Java: read through the thinking resolution in
     /// pa-cloud-brain.
     pub thinking_budget_max_default: u64,
+    /// Custom reasoning (NG10 R5): the most levels one
+    /// custom reasoning config may carry. The editor's
+    /// add-level action stops here and validation refuses
+    /// past it, with the original's wording.
+    /// Java: read through the provider config JSON by the
+    /// custom reasoning editor.
+    pub thinking_custom_levels_max: u64,
+    /// Custom reasoning: the longest name one custom level
+    /// may carry, in characters. The editor truncates name
+    /// input here and validation refuses past it.
+    /// Java: read through the provider config JSON by the
+    /// custom reasoning editor.
+    pub thinking_custom_level_name_max_chars: u64,
+    /// Custom reasoning: the longest mapping expression, in
+    /// characters (the CEL crate also counts code points
+    /// against the same bound). The editor truncates the
+    /// mapping field here; the evaluator refuses past it.
+    /// Java: read through the provider config JSON by the
+    /// custom reasoning editor; Rust: fed into the CEL
+    /// bounds at validate, preview, and request time.
+    pub thinking_mapping_max_chars: u64,
+    /// Custom reasoning: the longest serialized mapping
+    /// result, in characters, the evaluator accepts.
+    /// Rust: fed into the CEL bounds wherever a mapping is
+    /// evaluated.
+    pub thinking_mapping_result_max_chars: u64,
+    /// Custom reasoning: the deepest JSON nesting a mapping
+    /// result may carry, the evaluator accepts.
+    /// Rust: fed into the CEL bounds wherever a mapping is
+    /// evaluated.
+    pub thinking_mapping_max_depth: u64,
+    /// Custom reasoning: the character cap on a surfaced
+    /// mapping error's inner message, after the
+    /// "Reasoning mapping: " prefix.
+    /// Rust: fed into the CEL bounds wherever a mapping is
+    /// evaluated.
+    pub thinking_mapping_error_max_chars: u64,
     /// Provider router: how long a door may take to produce its
     /// first reply token before the shell writes a plain diag
     /// line that the attempt is still waiting, in milliseconds.
@@ -1774,6 +1811,12 @@ impl Default for Settings {
             thinking_default_output_tokens: 32_768,
             thinking_budget_min_default: 1_024,
             thinking_budget_max_default: 32_768,
+            thinking_custom_levels_max: 16,
+            thinking_custom_level_name_max_chars: 32,
+            thinking_mapping_max_chars: 8_192,
+            thinking_mapping_result_max_chars: 32_768,
+            thinking_mapping_max_depth: 32,
+            thinking_mapping_error_max_chars: 500,
             router_first_token_notice_ms: 6000,
             router_slow_backoff_ms: 30_000,
             router_rate_limit_retries: 2,
@@ -2172,6 +2215,12 @@ mod tests {
         assert_eq!(s.thinking_default_output_tokens, 32_768);
         assert_eq!(s.thinking_budget_min_default, 1_024);
         assert_eq!(s.thinking_budget_max_default, 32_768);
+        assert_eq!(s.thinking_custom_levels_max, 16);
+        assert_eq!(s.thinking_custom_level_name_max_chars, 32);
+        assert_eq!(s.thinking_mapping_max_chars, 8_192);
+        assert_eq!(s.thinking_mapping_result_max_chars, 32_768);
+        assert_eq!(s.thinking_mapping_max_depth, 32);
+        assert_eq!(s.thinking_mapping_error_max_chars, 500);
     }
 
     #[test]

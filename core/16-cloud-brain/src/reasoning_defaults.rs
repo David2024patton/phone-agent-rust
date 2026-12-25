@@ -23,9 +23,7 @@
 //! tokens; on the Responses wire the resolved effort
 //! rides in the reasoning object, with the summary and
 //! the encrypted-content include whenever the effort is
-//! not "none". The custom-mapping application (the
-//! original's applyReasoningMapping) is R5 and is not
-//! here.
+//! not "none".
 //!
 //! R3 adds the Gemini wire fields, built the way the
 //! original's GeminiProvider builds them: the thinking
@@ -36,11 +34,23 @@
 //! `thinkingBudget` and an EFFORT spec sending
 //! `thinkingLevel`, with `includeThoughts` true unless
 //! the level is OFF.
+//!
+//! R5 adds the second form of the same shapes: the
+//! inherited CEL expressions (`inherited_expression`),
+//! the port of the original's ReasoningDefaults. They
+//! are data generated from the family rules above, so a
+//! custom vocabulary can drive the native shapes through
+//! the evaluator. A drift-guard test in this module
+//! evaluates every inherited expression at every level
+//! and asserts the result equals `native_patch` for the
+//! same resolution, so the two forms cannot drift apart
+//! silently.
 
 use crate::thinking::ThinkingLevel;
 use crate::thinking_spec_table as table;
 use crate::thinking_specs::{
-    router_reasoning, uses_router_reasoning, ProviderKind, ResolvedThinking, Style, ThinkingQuery,
+    custom_native, router_reasoning, uses_router_reasoning, ProviderKind, ResolvedThinking, Spec,
+    Style, ThinkingQuery,
 };
 
 /// The top-level fields to merge into a request body
@@ -238,6 +248,175 @@ fn responses_patch(resolved: &ResolvedThinking) -> serde_json::Value {
         patch.insert("reasoning".to_owned(), serde_json::Value::Object(reasoning));
     }
     serde_json::Value::Object(patch)
+}
+
+/// The budget a custom level name carries on a BUDGET
+/// spec (the original's ReasoningDefaults.budgetFor):
+/// OFF is 0, MAX and ULTRA take the ceiling, MINIMAL the
+/// floor, the rest their fixed-table budget, clamped
+/// into the spec's bounds. `None` when the name maps to
+/// no native level.
+pub fn budget_for_custom(spec: &Spec, name: &str) -> Option<u64> {
+    let level = custom_native(name)?;
+    if level == ThinkingLevel::Off {
+        return Some(0);
+    }
+    let tokens = match level {
+        ThinkingLevel::Max | ThinkingLevel::Ultra => spec.budget_max,
+        ThinkingLevel::Minimal => spec.budget_min,
+        other => other.budget_tokens(),
+    };
+    if spec.budget_min <= spec.budget_max {
+        Some(tokens.clamp(spec.budget_min, spec.budget_max))
+    } else {
+        Some(spec.budget_min)
+    }
+}
+
+/// The budget lookup expression a BUDGET family's
+/// inherited mapping indexes: a JSON object mapping
+/// every ladder wire name, plus "on" and "enabled", to
+/// its budget, then `[reasoningLevel]` (the original's
+/// budgetExpression). Names with no budget are omitted,
+/// as the original omits them.
+pub fn budget_expression(spec: &Spec) -> String {
+    let mut names: Vec<String> = ThinkingLevel::ALL
+        .iter()
+        .map(|level| crate::thinking_specs::custom_wire(level.label()))
+        .collect();
+    names.push("on".to_owned());
+    names.push("enabled".to_owned());
+    let mut object = String::from("{");
+    let mut first = true;
+    for name in &names {
+        if let Some(budget) = budget_for_custom(spec, name) {
+            if !first {
+                object.push_str(", ");
+            }
+            first = false;
+            object.push_str(&serde_json::to_string(name).unwrap_or_default());
+            object.push_str(": ");
+            object.push_str(&budget.to_string());
+        }
+    }
+    object.push_str("}[reasoningLevel]");
+    object
+}
+
+/// The inherited CEL expression for one door, model, and
+/// spec: the expression a custom vocabulary with a blank
+/// mapping evaluates, generating exactly the fields
+/// `native_patch` builds for the same family (the port
+/// of the original's ReasoningDefaults.inherited).
+/// `None` when the family has no inherited mapping (a
+/// local model, a toggle spec with no toggle field on
+/// the compat wire, a non-adaptive non-budget Anthropic
+/// family, a Gemini spec that is neither budget nor
+/// effort). The Gemini arm arrived with R5's merge turn,
+/// once R3's transport had landed ahead of it: a budget
+/// spec indexes the same budget lookup the other budget
+/// families use, an effort spec speaks the level word,
+/// and both carry `includeThoughts` as the negation of
+/// the disabled test, exactly as `gemini_patch` builds
+/// them natively.
+pub fn inherited_expression(query: &ThinkingQuery, spec: &Spec) -> Option<String> {
+    if query.local {
+        return None;
+    }
+    let disabled = "reasoningLevel == \"disabled\"";
+    let managed = "reasoningLevel in [\"on\", \"enabled\"]";
+    let budget = budget_expression(spec);
+    if uses_router_reasoning(&query.base_url) {
+        return Some(match spec.style {
+            Style::Budget => format!(
+                "{disabled} ? dyn({{\"reasoning\": {{\"enabled\": false}}}}) : {{\"reasoning\": {{\"max_tokens\": {budget}}}}}"
+            ),
+            Style::Toggle => {
+                format!("{{\"reasoning\": {{\"enabled\": !({disabled})}}}}")
+            }
+            _ => format!(
+                "{managed} ? {{\"reasoning\": {{\"enabled\": true}}}} : {{\"reasoning\": {{\"effort\": {disabled} ? \"none\" : reasoningLevel}}}}"
+            ),
+        });
+    }
+    match query.kind {
+        ProviderKind::Compat => {
+            if let Some(field) = &spec.toggle_field {
+                let key = serde_json::to_string(field).unwrap_or_default();
+                let provider_key = table::provider_key_for_url(&query.base_url);
+                let family = provider_key
+                    .as_deref()
+                    .map(|k| k.split("-coding-plan").next().unwrap_or(""));
+                let extras = if matches!(family, Some("zhipuai") | Some("zai")) {
+                    ", \"clear_thinking\": false"
+                } else if matches!(
+                    provider_key.as_deref(),
+                    Some("moonshotai") | Some("moonshotai-cn")
+                ) && query.model_id.starts_with("kimi-k2.6")
+                {
+                    ", \"keep\": \"all\""
+                } else {
+                    ""
+                };
+                let on = format!("{{{key}: {{\"type\": \"enabled\"{extras}}}}}");
+                let off = format!("{{{key}: {{\"type\": \"disabled\"}}}}");
+                if spec.style == Style::Toggle {
+                    Some(format!("{disabled} ? {off} : {on}"))
+                } else {
+                    Some(format!(
+                        "{disabled} ? {off} : {managed} ? {on} : {{{key}: {{\"type\": \"enabled\"{extras}}}, \"reasoning_effort\": reasoningLevel}}"
+                    ))
+                }
+            } else if spec.style == Style::Toggle {
+                None
+            } else {
+                Some(format!(
+                    "{managed} ? {{}} : {{\"reasoning_effort\": {disabled} ? \"none\" : reasoningLevel}}"
+                ))
+            }
+        }
+        ProviderKind::Responses => Some(format!(
+            "{managed} ? {{}} : {disabled} ? {{\"reasoning\": {{\"effort\": \"none\"}}}} : {{\"reasoning\": {{\"effort\": reasoningLevel, \"summary\": \"auto\"}}, \"include\": [\"reasoning.encrypted_content\"]}}"
+        )),
+        ProviderKind::Anthropic => match spec.style {
+            Style::Adaptive | Style::Effort => {
+                let deepseek =
+                    table::provider_key_for_url(&query.base_url).as_deref() == Some("deepseek");
+                let kind = if deepseek { "enabled" } else { "adaptive" };
+                // The same stripped, lowercased model test
+                // the native patch applies (the R2 note).
+                let model = query
+                    .model_id
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("")
+                    .to_lowercase();
+                let display = if model.starts_with("claude-") {
+                    ", \"display\": \"summarized\""
+                } else {
+                    ""
+                };
+                let on =
+                    format!("{{\"thinking\": {{\"type\": \"{kind}\"{display}}}}}");
+                Some(format!(
+                    "{disabled} ? {{\"thinking\": {{\"type\": \"disabled\"}}}} : {managed} ? {on} : {{\"thinking\": {{\"type\": \"{kind}\"{display}}}, \"output_config\": {{\"effort\": reasoningLevel}}}}"
+                ))
+            }
+            Style::Budget => Some(format!(
+                "{disabled} ? {{\"thinking\": {{\"type\": \"disabled\"}}}} : {{\"thinking\": {{\"type\": \"enabled\", \"budget_tokens\": {budget}}}}}"
+            )),
+            _ => None,
+        },
+        ProviderKind::Gemini => match spec.style {
+            Style::Budget => Some(format!(
+                "{{\"generationConfig\": {{\"thinkingConfig\": {{\"thinkingBudget\": {budget}, \"includeThoughts\": !({disabled})}}}}}}"
+            )),
+            Style::Effort => Some(format!(
+                "{{\"generationConfig\": {{\"thinkingConfig\": {{\"thinkingLevel\": reasoningLevel, \"includeThoughts\": !({disabled})}}}}}}"
+            )),
+            _ => None,
+        },
+    }
 }
 
 #[cfg(test)]
@@ -617,5 +796,157 @@ mod tests {
         let patch = native_patch(&q, &resolved);
         assert_eq!(patch["thinking"], serde_json::json!({"type": "enabled"}));
         assert_eq!(patch["reasoning_effort"], serde_json::json!("high"));
+    }
+
+    /// The R5 drift guard (plan section 6.5): for every
+    /// family fixture, at every level the spec offers,
+    /// the evaluated inherited expression equals the
+    /// natively built patch for the same resolution, so
+    /// the CEL form and the native form of one family's
+    /// shapes can never drift apart silently. The level
+    /// fed to the expression is the custom-vocabulary
+    /// mirror of the native level (OFF speaks as
+    /// "disabled", the rest by name), which is the
+    /// vocabulary a mirrored custom config would carry.
+    fn assert_inherited_matches_native(q: &ThinkingQuery) {
+        let spec = crate::thinking_specs::for_provider(q, &settings());
+        let expression = inherited_expression(q, &spec)
+            .unwrap_or_else(|| panic!("no inherited expression for {} {}", q.base_url, q.model_id));
+        assert!(
+            !spec.levels.is_empty(),
+            "fixture {} {} offers no levels",
+            q.base_url,
+            q.model_id
+        );
+        for level in &spec.levels {
+            let resolved = resolve(q, *level, &settings());
+            let native = native_patch(q, &resolved);
+            let mirror = crate::thinking_specs::custom_wire(level.label());
+            let evaluated = pa_reasoning_cel::evaluate(&expression, &mirror)
+                .unwrap_or_else(|e| panic!("evaluation failed at {mirror}: {e}"));
+            assert_eq!(
+                serde_json::Value::Object(evaluated),
+                native,
+                "family {} {} at {}",
+                q.base_url,
+                q.model_id,
+                level.name()
+            );
+        }
+    }
+
+    #[test]
+    fn drift_guard_compat_effort() {
+        assert_inherited_matches_native(&query("https://api.openai.com/v1", "gpt-5.1"));
+    }
+
+    #[test]
+    fn drift_guard_compat_toggle() {
+        assert_inherited_matches_native(&query("https://api.deepseek.com/v1", "deepseek-v4-pro"));
+    }
+
+    #[test]
+    fn drift_guard_router_effort_and_toggle() {
+        assert_inherited_matches_native(&query("https://openrouter.ai/api/v1", "gpt-5.1"));
+        assert_inherited_matches_native(&query("https://openrouter.ai/api/v1", "deepseek-v4-pro"));
+    }
+
+    #[test]
+    fn drift_guard_gemini_budget() {
+        assert_inherited_matches_native(&kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-2.5-pro",
+            ProviderKind::Gemini,
+        ));
+        assert_inherited_matches_native(&kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-2.5-flash",
+            ProviderKind::Gemini,
+        ));
+    }
+
+    #[test]
+    fn drift_guard_gemini_effort() {
+        assert_inherited_matches_native(&kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-3-flash",
+            ProviderKind::Gemini,
+        ));
+    }
+
+    #[test]
+    fn drift_guard_router_budget() {
+        let mut q = query("https://openrouter.ai/api/v1", "acme/budget-model");
+        q.dev_entry = Some(crate::thinking_specs::DevEntry {
+            reasoning: Some(true),
+            effort_values: None,
+            budget_tokens: true,
+            budget_min: Some(1_024),
+            budget_max: Some(32_768),
+            toggle: false,
+            output_tokens: Some(65_536),
+        });
+        assert_inherited_matches_native(&q);
+    }
+
+    #[test]
+    fn drift_guard_responses_effort() {
+        let q = kind_query("https://api.openai.com/v1", "o3", ProviderKind::Responses);
+        assert_inherited_matches_native(&q);
+    }
+
+    #[test]
+    fn drift_guard_anthropic_adaptive_and_budget() {
+        let q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-opus-4-6",
+            ProviderKind::Anthropic,
+        );
+        assert_inherited_matches_native(&q);
+        let q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-3-7-sonnet",
+            ProviderKind::Anthropic,
+        );
+        assert_inherited_matches_native(&q);
+    }
+
+    #[test]
+    fn inherited_expression_absent_where_the_original_has_none() {
+        // A local model: no inherited mapping at all.
+        let mut q = query("local://", "qwen-local");
+        q.local = true;
+        let spec = crate::thinking_specs::for_provider(&q, &settings());
+        assert!(inherited_expression(&q, &spec).is_none());
+        // An Anthropic NONE family: no inherited mapping.
+        let q = kind_query(
+            "https://api.anthropic.com/v1",
+            "claude-2.1",
+            ProviderKind::Anthropic,
+        );
+        let spec = crate::thinking_specs::for_provider(&q, &settings());
+        assert!(inherited_expression(&q, &spec).is_none());
+    }
+
+    #[test]
+    fn budget_expression_maps_every_wire_name() {
+        let mut q = query("https://api.example.com/v1", "budget-model");
+        q.dev_entry = Some(crate::thinking_specs::DevEntry {
+            reasoning: Some(true),
+            effort_values: None,
+            budget_tokens: true,
+            budget_min: Some(1_024),
+            budget_max: Some(32_768),
+            toggle: false,
+            output_tokens: Some(65_536),
+        });
+        let spec = crate::thinking_specs::for_provider(&q, &settings());
+        let expression = budget_expression(&spec);
+        assert!(expression.ends_with("[reasoningLevel]"), "{expression}");
+        assert!(expression.contains("\"disabled\": 0"), "{expression}");
+        assert!(expression.contains("\"on\": 16384"), "{expression}");
+        assert!(expression.contains("\"enabled\": 16384"), "{expression}");
+        assert!(expression.contains("\"max\": 32768"), "{expression}");
+        assert!(expression.contains("\"minimal\": 1024"), "{expression}");
     }
 }

@@ -124,6 +124,8 @@ public class ChatRunner {
         if (engine == null) return;
         engine.thinkingLevel = ThinkingSupport.effectiveLevel(
             ctx, thread);
+        engine.thinkingCustomLevels =
+            ThinkingSupport.effectiveCustomLevelsJson(ctx, thread);
     }
 
     /** The Pal profile JSON stamped on this thread at

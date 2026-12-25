@@ -203,6 +203,37 @@ public final class ChatStore {
     }
 
     /**
+     * Set one thread's chosen custom thinking level for one
+     * config key (NG10 R5), end to end like setThinking: the
+     * pick merges into the thread's thinkingCustomLevels
+     * JSON object ({key: name}); the config itself lives
+     * only in the core's global store.
+     */
+    public static boolean setCustomLevel(Context ctx, String id,
+                                         String key, String name) {
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag("threads: setCustomLevel found no thread " + id);
+            return false;
+        }
+        org.json.JSONObject map;
+        try {
+            String raw = full.thinkingCustomLevels == null
+                ? "" : full.thinkingCustomLevels;
+            map = raw.isEmpty() ? new org.json.JSONObject()
+                : new org.json.JSONObject(raw);
+        } catch (Exception e) {
+            map = new org.json.JSONObject();
+        }
+        try {
+            map.put(key, name == null ? "" : name);
+        } catch (Exception ignored) {}
+        full.thinkingCustomLevels = map.toString();
+        save(ctx, full);
+        return true;
+    }
+
+    /**
      * Set one thread's system prompt, end to end like
      * setArchived. An empty prompt clears it.
      */

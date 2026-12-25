@@ -110,6 +110,78 @@ public final class ThinkingSupport {
         return UiSettings.thinkingLevel(ctx);
     }
 
+    /** One JSON object ({key: name}) merged into another:
+     *  returns base with overlay's entries written over it.
+     *  A bad body on either side reads as an empty object. */
+    private static JSONObject mergeMaps(String base, String overlay) {
+        JSONObject out = new JSONObject();
+        try {
+            if (base != null && !base.isEmpty()) {
+                JSONObject b = new JSONObject(base);
+                java.util.Iterator<String> keys = b.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    out.put(k, b.optString(k, ""));
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (overlay != null && !overlay.isEmpty()) {
+                JSONObject o = new JSONObject(overlay);
+                java.util.Iterator<String> keys = o.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    out.put(k, o.optString(k, ""));
+                }
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** A map JSON string with one key set to one name. */
+    public static String mergeCustomLevel(String mapJson, String key,
+                                          String name) {
+        JSONObject out = mergeMaps(mapJson, null);
+        try {
+            out.put(key, name == null ? "" : name);
+        } catch (Exception ignored) {}
+        return out.toString();
+    }
+
+    /**
+     * The effective chosen custom levels for one chat as
+     * one JSON object ({key: name}): the global map,
+     * overlaid by the thread's own map, overlaid by the
+     * Pal snapshot's "thinkingCustom" map, the same
+     * precedence the stored level itself follows (Pal,
+     * thread, global). The core reads the entry for the
+     * key of the door and model being resolved; every
+     * other entry rides along unread.
+     */
+    public static String effectiveCustomLevelsJson(
+            Context ctx, ChatStore.ThreadData thread) {
+        JSONObject out = mergeMaps(
+            UiSettings.thinkingCustomLevels(ctx), null);
+        if (thread != null) {
+            out = mergeMaps(out.toString(),
+                thread.thinkingCustomLevels);
+            if (thread.palSnapshot != null
+                    && !thread.palSnapshot.isEmpty()) {
+                try {
+                    JSONObject snap =
+                        new JSONObject(thread.palSnapshot);
+                    JSONObject custom =
+                        snap.optJSONObject("thinkingCustom");
+                    if (custom != null) {
+                        out = mergeMaps(out.toString(),
+                            custom.toString());
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+        return out.toString();
+    }
+
     /**
      * The live-entry JSON for one model entry, in the shape
      * the core's resolve reads: the door-reported reasoning
@@ -155,14 +227,17 @@ public final class ThinkingSupport {
                                      String modelId, String wireToken,
                                      String storedLevel,
                                      ModelEntry entry, int maxTokens,
-                                     boolean local) {
+                                     boolean local, String providerId,
+                                     String customLevelsJson) {
         try {
             String json = Core.nativeProviderThinkingJson(
                 baseUrl == null ? "" : baseUrl,
                 modelId == null ? "" : modelId,
                 wireToken == null ? "chat" : wireToken,
                 storedLevel == null ? "" : storedLevel,
-                liveJson(entry), maxTokens, local);
+                liveJson(entry), maxTokens, local,
+                providerId == null ? "" : providerId,
+                customLevelsJson == null ? "" : customLevelsJson);
             if (json == null || json.isEmpty()) return null;
             return new JSONObject(json);
         } catch (Throwable t) {
@@ -187,5 +262,24 @@ public final class ThinkingSupport {
         if (resolved == null) return fallback;
         int cap = resolved.optInt("maxOutputTokens", fallback);
         return cap > 0 ? cap : fallback;
+    }
+
+    /** The evaluated custom mapping patch of a resolution
+     *  as a JSON string for the body builders, or "" on the
+     *  native path (no custom config in play). */
+    public static String mappingPatchJson(JSONObject resolved) {
+        if (resolved == null) return "";
+        JSONObject patch = resolved.optJSONObject("mappingPatch");
+        return patch == null ? "" : patch.toString();
+    }
+
+    /** The request-time mapping refusal text of a
+     *  resolution, or "" when the send may proceed. A
+     *  non-empty text fails the send: the mapping in play
+     *  did not validate or evaluate, and the original
+     *  never falls back silently. */
+    public static String errorText(JSONObject resolved) {
+        if (resolved == null) return "";
+        return resolved.optString("error", "");
     }
 }
