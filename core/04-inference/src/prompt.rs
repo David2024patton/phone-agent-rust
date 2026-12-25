@@ -96,6 +96,18 @@ fn render_with_thinking(
     Some(buf)
 }
 
+/// True when a rendered prompt, ignoring trailing
+/// whitespace, ends with an opening think tag: the model
+/// continues inside the block (the prefill shape the
+/// original's bridge watches for on its own renders).
+pub(crate) fn prompt_ends_inside_think(prompt: &[u8]) -> bool {
+    let mut end = prompt.len();
+    while end > 0 && prompt[end - 1].is_ascii_whitespace() {
+        end -= 1;
+    }
+    prompt[..end].ends_with(b"<think>")
+}
+
 fn format_prompt_classic(
     model: *mut sys::LlamaModel,
     user_text: &[u8],

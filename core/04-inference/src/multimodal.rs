@@ -183,6 +183,20 @@ impl Session {
             &marked
         };
 
+        // The prefill shape (R3b), same as the text path: a
+        // thinking render can end with the think block already
+        // open; filter the stream from inside the block.
+        self.last_prefill_thought = false;
+        let mut prefilter =
+            if enable_thinking == Some(true) && crate::prompt::prompt_ends_inside_think(prompt) {
+                let mut f = crate::think_filter::ThinkFilter::new();
+                f.start_in_thought();
+                self.last_prefill_thought = true;
+                Some(f)
+            } else {
+                None
+            };
+
         // Decode every media file into a bitmap first, so a bad
         // file refuses the turn before any prompt work happens.
         let mut bitmaps: Vec<*mut sys::MtmdBitmap> = Vec::new();
@@ -361,12 +375,26 @@ impl Session {
                 break;
             }
             if let Some(piece) = crate::prompt::token_piece(self.vocab, t) {
-                on_piece(&piece);
+                match prefilter.as_mut() {
+                    Some(f) => {
+                        let visible = f.feed(&piece);
+                        if !visible.is_empty() {
+                            on_piece(&visible);
+                        }
+                    }
+                    None => on_piece(&piece),
+                }
             }
             batch.n_tokens = 0;
             batch_push(&mut batch, t, pos, true);
             if unsafe { sys::llama_decode(self.ctx, batch) } != 0 {
                 break;
+            }
+        }
+        if let Some(mut f) = prefilter {
+            let tail = f.flush();
+            if !tail.is_empty() {
+                on_piece(&tail);
             }
         }
         unsafe {

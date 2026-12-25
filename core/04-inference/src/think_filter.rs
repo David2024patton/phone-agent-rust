@@ -39,6 +39,19 @@ impl ThinkFilter {
         Self::default()
     }
 
+    /// Start the stream already inside a think block. This is
+    /// the prefill case (R3b): when the rendered prompt itself
+    /// ends with an opening think tag, the model continues
+    /// inside the block and only the closing tag appears in
+    /// the stream. The original's bridge detects the same
+    /// shape on its rendered prompt and tells its UI through
+    /// a thinking_prefill event; here the filter simply
+    /// starts in the state the stream is really in.
+    pub fn start_in_thought(&mut self) {
+        self.in_think = true;
+        self.ever_thought = true;
+    }
+
     /// True while the stream is inside a think block.
     pub fn is_thinking(&self) -> bool {
         self.in_think

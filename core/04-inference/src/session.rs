@@ -62,6 +62,12 @@ pub struct Session {
     pub(crate) vocab: *const sys::LlamaVocab,
     pub(crate) mtmd: *mut sys::MtmdContext,
     pub(crate) last_media_tokens: usize,
+    /// Whether the last generate's rendered prompt ended
+    /// inside an open think block (the R3b prefill shape),
+    /// so the turn's thought content arrived pre-opened and
+    /// was filtered inside the session. The bridge ORs this
+    /// into its own filter's thought record.
+    pub(crate) last_prefill_thought: bool,
 }
 
 impl Session {
@@ -103,6 +109,7 @@ impl Session {
             vocab,
             mtmd: std::ptr::null_mut(),
             last_media_tokens: 0,
+            last_prefill_thought: false,
         })
     }
 
@@ -223,6 +230,25 @@ impl Session {
             &formatted
         };
 
+        // The prefill shape (R3b): a thinking render can end
+        // with the think block already open, so the model's
+        // thought content streams without an opening tag and
+        // only the closing tag appears. Run the pieces
+        // through a filter that starts inside the block, the
+        // same detection the original's bridge makes on its
+        // rendered prompt, so the thought is held back from
+        // the answer exactly as on the classic path.
+        self.last_prefill_thought = false;
+        let mut prefilter =
+            if enable_thinking == Some(true) && crate::prompt::prompt_ends_inside_think(prompt) {
+                let mut f = crate::think_filter::ThinkFilter::new();
+                f.start_in_thought();
+                self.last_prefill_thought = true;
+                Some(f)
+            } else {
+                None
+            };
+
         // Tokenize, growing the buffer if the first guess was low.
         let mut tokens: Vec<sys::LlamaToken> = vec![0; prompt.len() + 16];
         let mut n_tok = unsafe {
@@ -320,7 +346,15 @@ impl Session {
                 break;
             }
             if let Some(piece) = crate::prompt::token_piece(self.vocab, t) {
-                on_piece(&piece);
+                match prefilter.as_mut() {
+                    Some(f) => {
+                        let visible = f.feed(&piece);
+                        if !visible.is_empty() {
+                            on_piece(&visible);
+                        }
+                    }
+                    None => on_piece(&piece),
+                }
             }
             batch.n_tokens = 0;
             batch_push(&mut batch, t, pos, true);
@@ -329,12 +363,25 @@ impl Session {
                 break;
             }
         }
+        if let Some(mut f) = prefilter {
+            let tail = f.flush();
+            if !tail.is_empty() {
+                on_piece(&tail);
+            }
+        }
         unsafe {
             sys::llama_sampler_free(smpl);
             sys::llama_batch_free(batch);
         }
         step("idle, last generate finished");
         true
+    }
+
+    /// Whether the last generate's prompt ended inside an
+    /// open think block and its thought content was filtered
+    /// inside the session (the R3b prefill shape).
+    pub fn last_prefill_thought(&self) -> bool {
+        self.last_prefill_thought
     }
 }
 

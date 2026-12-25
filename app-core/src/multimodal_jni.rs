@@ -122,7 +122,7 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeGenerateMedia(
     let tail = filter.flush();
     // SAFETY: same handles, same thread, still inside the call.
     unsafe { emit_token_bytes(env_ptr, obj_raw, &tail) };
-    state::set_last_thought(filter.ever_thought());
+    state::set_last_thought(filter.ever_thought() || session.last_prefill_thought());
     if ok {
         JNI_TRUE
     } else {
