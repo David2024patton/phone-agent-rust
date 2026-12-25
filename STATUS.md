@@ -1,5 +1,22 @@
 # STATUS
 
+2026-12-25 (0.36.21 shipped): David's phone fixes,
+the update download box and the top model pill.
+Landed by the PR flow: judge verdict PASS with
+receipts on PR #12 (comment 8057697809), marked
+ready, squash merge 2adf300, branch deleted.
+Combined-tree gates: cargo test --workspace
+1,333 passed, 0 failed; clippy and fmt clean.
+Published from the merged tree built on
+ubuntu-server with a private CARGO_TARGET_DIR:
+versionCode 65, APK 134,428,722 bytes, sha256
+8e69736d422eff2ae316b43434c72ab87cb624148291
+3500884cbc855e3fb675, signer SHA-256 175b1863...
+unchanged, readelf sweep clean on all six
+libraries; feed verified by HTTPS read-back of
+version.json and the full APK (bytes and sha256
+match).
+
 2026-12-25 (0.36.20 shipped): landed by the PR
 flow: judge verdict PASS with receipts on PR #10
 (comment 8056845473), marked ready, squash merge
