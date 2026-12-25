@@ -1,5 +1,23 @@
 # STATUS
 
+2026-12-25 (0.36.22 shipped): landed by the PR
+flow: judge verdict PASS with receipts on PR #11
+(comment 8058311791), marked ready, squash merge
+79afff3, branch deleted. Combined-tree gates:
+cargo test --workspace 1,333 passed, 0 failed;
+clippy and fmt clean. Published from the merged
+tree built on ubuntu-server with a private
+CARGO_TARGET_DIR: versionCode 66, APK
+134,432,818 bytes, sha256 6a868d67a6f2d404c6bb
+245b53af94758f542035c1b64280bf9da7d73bb8b5dc,
+signer SHA-256 175b1863... unchanged, readelf
+sweep clean on all six libraries; feed verified
+by HTTPS read-back of version.json and the full
+APK (bytes and sha256 match). Parity row P6
+closed by this release (added and closed in the
+same release, so the ledger's open count stays
+77).
+
 2026-12-24 (0.36.22): chat file attachment is
 real. The plus sheet's "Any file" row no longer
 opens the stale Phase 6 slot page; it opens the
