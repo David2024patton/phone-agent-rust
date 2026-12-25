@@ -126,9 +126,33 @@ impl Session {
         step: &dyn Fn(&str),
         on_piece: &mut dyn FnMut(&[u8]),
     ) -> bool {
+        self.generate_media_thinking(user_text, media, max_tokens, settings, None, step, on_piece)
+    }
+
+    /// `generate_media` with a resolved thinking instruction
+    /// for the turn (NG10 R3b), same contract as
+    /// `Session::generate_thinking`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_media_thinking(
+        &mut self,
+        user_text: &[u8],
+        media: &[MediaInput],
+        max_tokens: u32,
+        settings: &Settings,
+        enable_thinking: Option<bool>,
+        step: &dyn Fn(&str),
+        on_piece: &mut dyn FnMut(&[u8]),
+    ) -> bool {
         self.last_media_tokens = 0;
         if media.is_empty() {
-            return self.generate(user_text, max_tokens, settings, step, on_piece);
+            return self.generate_thinking(
+                user_text,
+                max_tokens,
+                settings,
+                enable_thinking,
+                step,
+                on_piece,
+            );
         }
         if self.mtmd.is_null() {
             step("media generate FAILED: no media projector loaded");
@@ -143,7 +167,8 @@ impl Session {
             marked.extend_from_slice(marker.as_bytes());
         }
         marked.extend_from_slice(user_text);
-        let formatted = crate::prompt::format_prompt(self.model, &marked, settings);
+        let formatted =
+            crate::prompt::format_prompt_thinking(self.model, &marked, settings, enable_thinking);
         let prompt: Vec<u8> = if formatted.is_empty() {
             marked.clone()
         } else {
@@ -157,6 +182,20 @@ impl Session {
         } else {
             &marked
         };
+
+        // The prefill shape (R3b), same as the text path: a
+        // thinking render can end with the think block already
+        // open; filter the stream from inside the block.
+        self.last_prefill_thought = false;
+        let mut prefilter =
+            if enable_thinking == Some(true) && crate::prompt::prompt_ends_inside_think(prompt) {
+                let mut f = crate::think_filter::ThinkFilter::new();
+                f.start_in_thought();
+                self.last_prefill_thought = true;
+                Some(f)
+            } else {
+                None
+            };
 
         // Decode every media file into a bitmap first, so a bad
         // file refuses the turn before any prompt work happens.
@@ -336,12 +375,26 @@ impl Session {
                 break;
             }
             if let Some(piece) = crate::prompt::token_piece(self.vocab, t) {
-                on_piece(&piece);
+                match prefilter.as_mut() {
+                    Some(f) => {
+                        let visible = f.feed(&piece);
+                        if !visible.is_empty() {
+                            on_piece(&visible);
+                        }
+                    }
+                    None => on_piece(&piece),
+                }
             }
             batch.n_tokens = 0;
             batch_push(&mut batch, t, pos, true);
             if unsafe { sys::llama_decode(self.ctx, batch) } != 0 {
                 break;
+            }
+        }
+        if let Some(mut f) = prefilter {
+            let tail = f.flush();
+            if !tail.is_empty() {
+                on_piece(&tail);
             }
         }
         unsafe {

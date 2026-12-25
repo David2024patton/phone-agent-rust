@@ -110,18 +110,19 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeGenerateMedia(
         // env and object, used only on this thread.
         unsafe { emit_token_bytes(env_ptr, obj_raw, &visible) };
     };
-    let ok = session.generate_media(
+    let ok = session.generate_media_thinking(
         &user_bytes,
         &media,
         max_tokens.max(0) as u32,
         &settings,
+        state::LOCAL_THINKING.get(),
         &step,
         &mut on_piece,
     );
     let tail = filter.flush();
     // SAFETY: same handles, same thread, still inside the call.
     unsafe { emit_token_bytes(env_ptr, obj_raw, &tail) };
-    state::set_last_thought(filter.ever_thought());
+    state::set_last_thought(filter.ever_thought() || session.last_prefill_thought());
     if ok {
         JNI_TRUE
     } else {

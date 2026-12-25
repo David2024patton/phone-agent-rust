@@ -67,7 +67,14 @@ cp "$HOME/workspace/phone-agent-rust/scratch/target-app-core/aarch64-linux-andro
 cp "$LLAMA_BIN"/libllama.so "$LLAMA_BIN"/libggml.so \
    "$LLAMA_BIN"/libggml-cpu.so "$LLAMA_BIN"/libggml-base.so \
    "$LLAMA_BIN"/libmtmd.so \
+   "$LLAMA_BIN"/libllama-common.so "$LLAMA_BIN"/libpa_chat_templates.so \
    "$OUT/lib/arm64-v8a/"
+# The common library (NG10 R3b) carries roughly 94 MB of
+# debug symbols as built, which would break the feed cap;
+# strip it and the shim like libphoneagent.so above. The
+# dynamic symbols the loader needs stay.
+"$LLVM/llvm-strip" --strip-all "$OUT/lib/arm64-v8a/libllama-common.so"
+"$LLVM/llvm-strip" --strip-all "$OUT/lib/arm64-v8a/libpa_chat_templates.so"
 
 echo "== resources (launcher icon)"
 "$BT/aapt2" compile --dir "$APP/res" -o "$OUT/res.zip"

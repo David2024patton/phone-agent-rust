@@ -50,19 +50,24 @@ public class ChatEngine {
      * this engine creates or holds, together with the current
      * entry, so each request resolves it against the attempt's
      * own door, model, and wire in the core. The on-device
-     * provider ignores it in this build: the local ladder is
-     * spec, resolution, and display only until the R3b engine
-     * binding lands.
+     * provider carries the same word and resolves it against
+     * the local TOGGLE spec at generate time; since 0.36.24
+     * (NG10 R3b) the resolved answer reaches the local
+     * engine's prompt render for templates that declare the
+     * thinking variable.
      */
     public volatile String thinkingLevel = "";
 
     /** Pushes the current thinking level and entry onto the
-     *  loaded provider when it is a remote one. */
+     *  loaded provider, remote or local. */
     private void syncThinking() {
         Provider p = provider;
         if (p instanceof RemoteProvider) {
             ((RemoteProvider) p).thinkingStoredLevel = thinkingLevel;
             ((RemoteProvider) p).thinkingEntry = current;
+        }
+        if (p instanceof LocalProvider) {
+            ((LocalProvider) p).thinkingStoredLevel = thinkingLevel;
         }
     }
     private ModelEntry current;
@@ -249,6 +254,7 @@ public class ChatEngine {
         final LocalProvider next = new LocalProvider(e,
             LocalProvider.modelPathFor(filesDir, e),
             new File(filesDir, DIAG_FILE_NAME).getAbsolutePath());
+        next.thinkingStoredLevel = thinkingLevel;
         next.load(ok -> finishLoad(next, e, ok, cb));
     }
 

@@ -858,8 +858,8 @@ public final class ModelPickerSheet {
         if (st.thinkingState != null) {
             String detail = resolved.optString("detail", "");
             if (current != null && !current.isRemote()) {
-                detail += "\nThe on-device engine manages its"
-                    + " own thinking.";
+                detail += "\nOn this device, thinking follows"
+                    + " the model's own template.";
             }
             st.thinkingState.setText(detail);
         }

@@ -39,6 +39,22 @@ extern "C" {
         model: *const LlamaModel,
         name: *const c_char,
     ) -> *const c_char;
+    /// Whether the model's chat template declares
+    /// enable_thinking support (the pa_chat_templates shim
+    /// over llama.cpp's common layer, NG10 R3b): 1 yes, 0 no,
+    /// -1 when the templates cannot be built for the model.
+    pub fn pa_chat_templates_support_thinking(model: *const LlamaModel) -> i32;
+    /// Render system and user through the model's jinja chat
+    /// template with enable_thinking set (the same shim).
+    /// Same buffer contract as llama_chat_apply_template.
+    pub fn pa_chat_templates_apply_thinking(
+        model: *const LlamaModel,
+        system_text: *const c_char,
+        user_text: *const c_char,
+        enable_thinking: i32,
+        out: *mut c_char,
+        cap: i32,
+    ) -> i32;
     /// Apply a chat template to messages.
     pub fn llama_chat_apply_template(
         tmpl: *const c_char,

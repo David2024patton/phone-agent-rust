@@ -62,6 +62,12 @@ pub struct Session {
     pub(crate) vocab: *const sys::LlamaVocab,
     pub(crate) mtmd: *mut sys::MtmdContext,
     pub(crate) last_media_tokens: usize,
+    /// Whether the last generate's rendered prompt ended
+    /// inside an open think block (the R3b prefill shape),
+    /// so the turn's thought content arrived pre-opened and
+    /// was filtered inside the session. The bridge ORs this
+    /// into its own filter's thought record.
+    pub(crate) last_prefill_thought: bool,
 }
 
 impl Session {
@@ -103,6 +109,7 @@ impl Session {
             vocab,
             mtmd: std::ptr::null_mut(),
             last_media_tokens: 0,
+            last_prefill_thought: false,
         })
     }
 
@@ -131,6 +138,31 @@ impl Session {
         self.generate_with_grammar(user_text, max_tokens, settings, None, step, on_piece)
     }
 
+    /// `generate` with a resolved thinking instruction for
+    /// the turn (NG10 R3b): Some(true) or Some(false) asks
+    /// the prompt layer to render the model's template with
+    /// enable_thinking set, for templates that declare the
+    /// variable; None is exactly `generate`.
+    pub fn generate_thinking(
+        &mut self,
+        user_text: &[u8],
+        max_tokens: u32,
+        settings: &Settings,
+        enable_thinking: Option<bool>,
+        step: &dyn Fn(&str),
+        on_piece: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        self.generate_inner(
+            user_text,
+            max_tokens,
+            settings,
+            None,
+            enable_thinking,
+            step,
+            on_piece,
+        )
+    }
+
     /// Run one chat turn, optionally constrained by a GBNF
     /// grammar. With `grammar` set, the grammar sampler goes
     /// first in the sampler chain, ahead of top-k, top-p, and
@@ -149,12 +181,73 @@ impl Session {
         step: &dyn Fn(&str),
         on_piece: &mut dyn FnMut(&[u8]),
     ) -> bool {
-        let formatted = crate::prompt::format_prompt(self.model, user_text, settings);
+        self.generate_inner(
+            user_text, max_tokens, settings, grammar, None, step, on_piece,
+        )
+    }
+
+    /// `generate_with_grammar` with a resolved thinking
+    /// instruction for the turn (NG10 R3b), same contract as
+    /// `generate_thinking`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_with_grammar_thinking(
+        &mut self,
+        user_text: &[u8],
+        max_tokens: u32,
+        settings: &Settings,
+        grammar: Option<&str>,
+        enable_thinking: Option<bool>,
+        step: &dyn Fn(&str),
+        on_piece: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        self.generate_inner(
+            user_text,
+            max_tokens,
+            settings,
+            grammar,
+            enable_thinking,
+            step,
+            on_piece,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn generate_inner(
+        &mut self,
+        user_text: &[u8],
+        max_tokens: u32,
+        settings: &Settings,
+        grammar: Option<&str>,
+        enable_thinking: Option<bool>,
+        step: &dyn Fn(&str),
+        on_piece: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        let formatted =
+            crate::prompt::format_prompt_thinking(self.model, user_text, settings, enable_thinking);
         let prompt: &[u8] = if formatted.is_empty() {
             user_text
         } else {
             &formatted
         };
+
+        // The prefill shape (R3b): a thinking render can end
+        // with the think block already open, so the model's
+        // thought content streams without an opening tag and
+        // only the closing tag appears. Run the pieces
+        // through a filter that starts inside the block, the
+        // same detection the original's bridge makes on its
+        // rendered prompt, so the thought is held back from
+        // the answer exactly as on the classic path.
+        self.last_prefill_thought = false;
+        let mut prefilter =
+            if enable_thinking == Some(true) && crate::prompt::prompt_ends_inside_think(prompt) {
+                let mut f = crate::think_filter::ThinkFilter::new();
+                f.start_in_thought();
+                self.last_prefill_thought = true;
+                Some(f)
+            } else {
+                None
+            };
 
         // Tokenize, growing the buffer if the first guess was low.
         let mut tokens: Vec<sys::LlamaToken> = vec![0; prompt.len() + 16];
@@ -253,7 +346,15 @@ impl Session {
                 break;
             }
             if let Some(piece) = crate::prompt::token_piece(self.vocab, t) {
-                on_piece(&piece);
+                match prefilter.as_mut() {
+                    Some(f) => {
+                        let visible = f.feed(&piece);
+                        if !visible.is_empty() {
+                            on_piece(&visible);
+                        }
+                    }
+                    None => on_piece(&piece),
+                }
             }
             batch.n_tokens = 0;
             batch_push(&mut batch, t, pos, true);
@@ -262,12 +363,25 @@ impl Session {
                 break;
             }
         }
+        if let Some(mut f) = prefilter {
+            let tail = f.flush();
+            if !tail.is_empty() {
+                on_piece(&tail);
+            }
+        }
         unsafe {
             sys::llama_sampler_free(smpl);
             sys::llama_batch_free(batch);
         }
         step("idle, last generate finished");
         true
+    }
+
+    /// Whether the last generate's prompt ended inside an
+    /// open think block and its thought content was filtered
+    /// inside the session (the R3b prefill shape).
+    pub fn last_prefill_thought(&self) -> bool {
+        self.last_prefill_thought
     }
 }
 
