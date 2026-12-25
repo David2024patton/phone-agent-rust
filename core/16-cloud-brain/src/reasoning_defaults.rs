@@ -23,10 +23,7 @@
 //! tokens; on the Responses wire the resolved effort
 //! rides in the reasoning object, with the summary and
 //! the encrypted-content include whenever the effort is
-<<<<<<< HEAD
-//! not "none". The custom-mapping application (the
-//! original's applyReasoningMapping) is R5 and is not
-//! here.
+//! not "none".
 //!
 //! R3 adds the Gemini wire fields, built the way the
 //! original's GeminiProvider builds them: the thinking
@@ -37,8 +34,6 @@
 //! `thinkingBudget` and an EFFORT spec sending
 //! `thinkingLevel`, with `includeThoughts` true unless
 //! the level is OFF.
-=======
-//! not "none".
 //!
 //! R5 adds the second form of the same shapes: the
 //! inherited CEL expressions (`inherited_expression`),
@@ -50,7 +45,6 @@
 //! and asserts the result equals `native_patch` for the
 //! same resolution, so the two forms cannot drift apart
 //! silently.
->>>>>>> e83d1d5 (0.36.25: NG10 R5 custom reasoning editor, config store, CEL merge)
 
 use crate::thinking::ThinkingLevel;
 use crate::thinking_spec_table as table;
