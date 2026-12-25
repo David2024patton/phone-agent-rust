@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.36.22 (build 66) - 2026-12-24
+- Attaching a file in chat is real now. The "Any
+  file" row in the attach sheet used to open a
+  stale page saying the feature arrives later; it
+  opens the file picker instead. Pick a text file
+  and its words ride with your message so the
+  model can read them; pick a PDF and its text is
+  pulled out the same way documents are read
+  elsewhere in the app. A file too large to read
+  in chat, or a kind chat cannot read, is refused
+  in a plain box saying why. The sent message
+  shows a chip with the file's name, and the
+  folded text stays folded.
+
 ## 0.36.21 (build 65) - 2026-12-24
 - The update download box stands its ground. While
   an update downloads, the box now appears in the
