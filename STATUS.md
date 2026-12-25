@@ -1,5 +1,25 @@
 # STATUS
 
+2026-12-25 (0.36.23 shipped): landed by the PR
+flow: judge verdict PASS with receipts on PR #15
+(comment 8062853904), marked ready through the
+GraphQL markPullRequestReadyForReview mutation,
+squash merge fa49161, branch deleted. Combined
+gates on the branch tree: cargo test --workspace
+1,355 passed, 0 failed; clippy and fmt clean.
+Published from the merged tree built on
+ubuntu-server with a private CARGO_TARGET_DIR:
+versionCode 67, APK 134,453,298 bytes, sha256
+f444c8879e0adaa3b3827cc69f776d2b5e1ed6dbc95e938
+a7f74599d4b7a08d8, signer SHA-256 175b1863...
+unchanged, readelf sweep clean on all six
+libraries; feed verified by HTTPS read-back of
+version.json and the full APK (bytes and sha256
+match). Parity row KG6 closed by this release;
+the ledger's open count goes 77 to 76. NG10
+stays open: R3b (0.36.24) and R5 (0.36.25)
+remain in the wave.
+
 2026-12-25 (0.36.22 shipped): landed by the PR
 flow: judge verdict PASS with receipts on PR #11
 (comment 8058311791), marked ready, squash merge
