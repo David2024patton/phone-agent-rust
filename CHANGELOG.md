@@ -14,6 +14,11 @@
   thinking switch behaves just as it did
   before, and the picker says thinking on this
   device follows the model's own template.
+  When thinking is on, the model's reasoning
+  stays in its Thought section instead of
+  spilling into the answer, the same as it
+  already did when the model opened its own
+  thinking.
 ## 0.36.23 (build 67) - 2026-12-25
 - Gemini models get their own wire. A provider can
   now be typed with the request format it speaks:
