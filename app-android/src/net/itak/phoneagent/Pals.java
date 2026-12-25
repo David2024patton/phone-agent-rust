@@ -29,6 +29,7 @@ import java.util.UUID;
  * "toolSet","strictness"} plus the core-computed
  * "effectiveStrictness" and, since the parity batch, the
  * full profile fields: "avatar", "description", "persona",
+ * "examples", "thinkingHabits",
  * "thinking", "thinkingCustom" (an object of string to string),
  * "capabilities", "memoryMode", "sharedHistory", "starters",
  * "knowledge" (a list of {"id","name","text"}), "skills"
@@ -151,6 +152,15 @@ public final class Pals {
         public String description = "";
         /** Voice and personality text for this Pal. */
         public String persona = "";
+        /** Worked examples that show this Pal what good
+         *  work in its specialty looks like, at most 16,000
+         *  characters (Phase 22 addendum three). */
+        public String examples = "";
+        /** How this Pal reasons, in plain words, at most
+         *  2,000 characters (Phase 22 addendum three). Not
+         *  the thinking level: the level sets how much the
+         *  Pal thinks, this sets how. */
+        public String thinkingHabits = "";
         /** Thinking level word, one of {@link #THINKING_LEVELS}. */
         public String thinking = "off";
         /** The custom thinking map, name to chosen level
@@ -535,6 +545,8 @@ public final class Pals {
             ? DEFAULT_AVATAR : avatar;
         p.description = o.optString("description", "");
         p.persona = o.optString("persona", "");
+        p.examples = o.optString("examples", "");
+        p.thinkingHabits = o.optString("thinkingHabits", "");
         String thinking = o.optString("thinking", "off");
         p.thinking = thinking == null || thinking.isEmpty()
             ? "off" : thinking;
@@ -655,6 +667,8 @@ public final class Pals {
                 ? DEFAULT_AVATAR : p.avatar);
         o.put("description", orEmpty(p.description));
         o.put("persona", orEmpty(p.persona));
+        o.put("examples", orEmpty(p.examples));
+        o.put("thinkingHabits", orEmpty(p.thinkingHabits));
         o.put("thinking",
             p.thinking == null || p.thinking.isEmpty()
                 ? "off" : p.thinking);
@@ -878,6 +892,8 @@ public final class Pals {
             ? DEFAULT_AVATAR : pal.avatar;
         copy.description = orEmpty(pal.description);
         copy.persona = orEmpty(pal.persona);
+        copy.examples = orEmpty(pal.examples);
+        copy.thinkingHabits = orEmpty(pal.thinkingHabits);
         copy.thinking = pal.thinking == null || pal.thinking.isEmpty()
             ? "off" : pal.thinking;
         if (pal.thinkingCustom != null) {

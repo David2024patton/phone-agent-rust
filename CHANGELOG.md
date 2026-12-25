@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.27 (build 71) - 2026-12-25
+- A Pro carries two new sections. Examples holds
+  worked examples that show the Pro what good work
+  in its specialty looks like, up to 16,000
+  characters. Thinking habits holds how the Pro
+  reasons, what it checks first and when it asks
+  instead of guessing, up to 2,000 characters. Both
+  ride into the Pro's instructions when it answers,
+  habits first, then the examples. Pros saved
+  before this release load with both sections
+  empty and work exactly as before.
+- The Pro editor's long text sections are easier
+  to fill. Description, Instructions, Examples,
+  Persona, Thinking habits, and Starters each have
+  a Paste button, an Upload file button that reads
+  a text file in, and a live count of characters
+  against the section's limit with the estimated
+  token count beside it. A paste or a file that
+  would pass the limit is refused in a plain box
+  naming the limit, and the section keeps what it
+  held.
 ## 0.36.26 (build 70) - 2026-12-25
 - The two modes have their real names now. The
   home screen's two halves read Code and

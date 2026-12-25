@@ -147,6 +147,25 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMaxTokens(
     state::settings_or_default().max_tokens as jint
 }
 
+/// `nativeEstimateTokens(String text)`: the harness token
+/// estimator (pa-agent-loop `estimate_tokens`: characters
+/// divided by 4, rounding up) exposed to the shell, so the
+/// Pal editor's live count beside each section cap is the
+/// same estimate the context budgeting code runs on. The
+/// count is a gauge for the editor; the character caps in
+/// pa-pals stay the enforcing limit. An unreadable input
+/// string reads as empty through `jstring_to_string`, so a
+/// bad call answers 0, never a panic.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeEstimateTokens(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+) -> jlong {
+    let input = jstring_to_string(&mut env, &text);
+    pa_agent_loop::estimate_tokens(&input) as jlong
+}
+
 /// `nativeLastGenerateThought()`: whether the last generate
 /// produced a think block.
 #[no_mangle]
