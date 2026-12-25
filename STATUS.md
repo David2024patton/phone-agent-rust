@@ -1,5 +1,26 @@
 # STATUS
 
+2026-12-24 (0.36.22): chat file attachment is
+real. The plus sheet's "Any file" row no longer
+opens the stale Phase 6 slot page; it opens the
+system picker, and FileImporter routes the pick
+on the original's shape: a photo takes the photo
+path, a PDF is read through the documents module,
+a text-like file is read as UTF-8 under the
+32,000 character inline cap, and anything else
+is refused in the plain popup box. FileAttach
+rides the content inline in the stored user
+message as the original's headed fenced blocks,
+and the bubble folds the blocks back into named
+chips. Parity row P6 was added by this release
+and is closed by it. Proof on a dedicated
+emulator instance (captures 496 to 504): text
+file and PDF answers used the files' own code
+words, with the wire bodies logged verbatim;
+oversize and unsupported files refused in plain
+boxes; both sent messages re-rendered from
+storage with named chips after a restart. Detail
+and honest gaps in docs/DRIFT-0.36.22.md.
 2026-12-25 (0.36.21 shipped): David's phone fixes,
 the update download box and the top model pill.
 Landed by the PR flow: judge verdict PASS with

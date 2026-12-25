@@ -537,7 +537,7 @@ public class ChatRunner {
      * saved in that case.
      */
     public boolean send(final String text) {
-        return sendInternal(text, "", null);
+        return sendInternal(text, text, "", null);
     }
 
     /**
@@ -549,12 +549,35 @@ public class ChatRunner {
      */
     public boolean sendMedia(final String text,
                              final List<MediaItems.Item> mediaItems) {
+        return sendMedia(text, mediaItems, "");
+    }
+
+    /**
+     * Sends one user message with attachments and file content:
+     * fileSuffix is the attached-file blocks built by FileAttach
+     * from the file items' extracted text. The stored user
+     * message carries the user's words plus the suffix, so the
+     * content rides in history to any serving model and a later
+     * turn still reads it; the title and the live bubble keep
+     * the user's own words, and the bubble folds the blocks
+     * away (ChatLog). The engine shape carries only image and
+     * audio items, so a send of files alone runs the plain text
+     * path, never the media path.
+     */
+    public boolean sendMedia(final String text,
+                             final List<MediaItems.Item> mediaItems,
+                             final String fileSuffix) {
         String threadJson = MediaItems.toThreadJson(mediaItems);
         String engineJson = MediaItems.toEngineJson(mediaItems);
-        return sendInternal(text, threadJson, engineJson);
+        if ("[]".equals(engineJson)) engineJson = null;
+        String stored = fileSuffix == null || fileSuffix.isEmpty()
+            ? text
+            : text.isEmpty() ? fileSuffix : text + "\n\n" + fileSuffix;
+        return sendInternal(text, stored, threadJson, engineJson);
     }
 
     private boolean sendInternal(final String text,
+                                 final String storedText,
                                  final String threadMediaJson,
                                  final String engineMediaJson) {
         if (busy) {
@@ -583,7 +606,7 @@ public class ChatRunner {
             thread.title = ChatStore.titleFor(text);
         }
         thread.messages.add(new ChatStore.Msg(
-            ROLE_USER, text, System.currentTimeMillis(),
+            ROLE_USER, storedText, System.currentTimeMillis(),
             threadMediaJson == null ? "" : threadMediaJson));
         ChatStore.save(ctx, thread);
 
@@ -608,7 +631,7 @@ public class ChatRunner {
         engine.setPerChatPinned(ModelScope.hasOverride(thread));
         refreshThinking();
         if (engineMediaJson != null) {
-            engine.executeMedia(text, history, engineMediaJson,
+            engine.executeMedia(storedText, history, engineMediaJson,
                 newTurnListener());
         } else {
             String toolsJson = agentToolsJson();
@@ -621,7 +644,7 @@ public class ChatRunner {
                 new ChatAgentLoop(engine, palSnapshot(),
                     toolsJson, history, newTurnListener()).start();
             } else {
-                engine.execute(text, history, newTurnListener());
+                engine.execute(storedText, history, newTurnListener());
             }
         }
         return true;
@@ -686,15 +709,21 @@ public class ChatRunner {
 
         engine.setPerChatPinned(ModelScope.hasOverride(thread));
         refreshThinking();
-        if (!lastUserMedia.isEmpty() && !"[]".equals(lastUserMedia)) {
+        String resendEngineJson = lastUserMedia.isEmpty()
+            ? "[]" : MediaItems.toEngineJson(
+                MediaItems.parse(lastUserMedia));
+        if (!"[]".equals(resendEngineJson)) {
             // A resend of a media turn re-uses its stored media:
             // the attachment files persist in the thread's
             // chat-media folder and the stored paths still name
             // them, so the retry carries the media again through
             // the media path instead of dropping to plain text.
+            // The engine shape holds only image and audio items:
+            // a message whose attachments are all files has an
+            // empty engine shape and resends as plain text, its
+            // file content riding in the stored text itself.
             engine.executeMedia(lastUserText, history,
-                MediaItems.toEngineJson(MediaItems.parse(lastUserMedia)),
-                newTurnListener());
+                resendEngineJson, newTurnListener());
         } else {
             String toolsJson = agentToolsJson();
             if (!toolsJson.isEmpty()) {

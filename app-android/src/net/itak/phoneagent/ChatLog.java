@@ -150,7 +150,7 @@ public class ChatLog {
     }
 
     public void addUser(String text) {
-        bubble(true).setText(text);
+        bubble(true).setText(FileAttach.splitForDisplay(text));
     }
 
     /**
@@ -158,10 +158,13 @@ public class ChatLog {
      * the text: one chip per item, drawn kind icon plus the
      * kind label and the file name. The chips are a plain row
      * view, not a bubble, so find and copy keep reading only
-     * the message text.
+     * the message text. The bubble text itself is folded
+     * (FileAttach.splitForDisplay): a file attachment's inline
+     * content blocks stay in the stored message for the model
+     * and never render as a wall of file text here.
      */
     public void addUser(String text, String mediaJson) {
-        bubble(true).setText(text);
+        bubble(true).setText(FileAttach.splitForDisplay(text));
         java.util.List<MediaItems.Item> items = MediaItems.parse(mediaJson);
         if (items.isEmpty()) return;
         LinearLayout row = new LinearLayout(ctx);

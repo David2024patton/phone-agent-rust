@@ -36,9 +36,11 @@ public final class PlusSheet {
      * Why an attach kind cannot open a picker right now, in
      * plain words for the row's subtitle, or an empty string
      * when the pick may open. The gates, in order: attachments
-     * switched off in the multimodal config; the serving model
-     * is not the on-device engine; the loaded on-device session
-     * does not report the sense this kind needs.
+     * switched off in the multimodal config; for the file kind
+     * nothing further (its content rides as text any model can
+     * read); for photo and audio, the serving model is not the
+     * on-device engine, or the loaded on-device session does
+     * not report the sense this kind needs.
      */
     /** The effective serving entry for the open thread, or
      *  the global entry when no thread is open or the host is
@@ -50,10 +52,18 @@ public final class PlusSheet {
         return ModelScope.resolve(act, open, global, library);
     }
 
-    private static String attachBlocker(Activity act, Host host, String kind) {
+    static String attachBlocker(Activity act, Host host, String kind) {
         if (!MediaConfig.get().enabled) {
             return "Attachments are switched off in the multimodal"
                 + " settings.";
+        }
+        // A file attachment's content rides in the message as
+        // text, so any serving model can read it: no on-device
+        // or sense gate stands in front of the file pick. (The
+        // FileImporter asks this same question for the image
+        // kind when a photo arrives through the file pick.)
+        if (MediaItems.KIND_FILE.equals(kind)) {
+            return "";
         }
         ModelEntry effective = effectiveEntry(act, host);
         if (effective != null && effective.isRemote()) {
@@ -182,12 +192,8 @@ public final class PlusSheet {
         content.addView(attachRow(act, box, host, MediaItems.KIND_AUDIO,
             R.drawable.ic_wave, "Audio clip"));
 
-        content.addView(row(act, R.drawable.ic_file, UiTheme.COLOR_TEXT,
-            "Any file", null, null, v -> {
-                dismiss(box);
-                SlotActivity.open(act, "Any file", "Phase 6",
-                    "Attaching files for the model to read arrives with tools in Phase 6.");
-            }, false));
+        content.addView(attachRow(act, box, host, MediaItems.KIND_FILE,
+            R.drawable.ic_file, "Any file"));
 
         content.addView(divider(act));
 
