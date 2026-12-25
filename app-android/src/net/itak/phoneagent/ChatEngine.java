@@ -75,6 +75,8 @@ public class ChatEngine {
         }
         if (p instanceof LocalProvider) {
             ((LocalProvider) p).thinkingStoredLevel = thinkingLevel;
+            ((LocalProvider) p).thinkingCustomLevelsJson =
+                thinkingCustomLevels;
         }
     }
     private ModelEntry current;

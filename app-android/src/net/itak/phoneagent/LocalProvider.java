@@ -89,6 +89,12 @@ public class LocalProvider implements Provider {
      */
     public volatile String thinkingStoredLevel = "";
 
+    /** The chat's effective chosen custom levels (NG10 R5)
+     *  as one JSON object ({key: name}), synced by
+     *  ChatEngine beside thinkingStoredLevel, exactly as
+     *  it syncs the remote provider's copy. */
+    public volatile String thinkingCustomLevelsJson = "{}";
+
     /**
      * The bridge thinking instruction for the next turn
      * (NG10 R3b): the synced stored level resolved through
@@ -105,7 +111,8 @@ public class LocalProvider implements Provider {
             return -1;
         }
         JSONObject resolved = ThinkingSupport.resolve(
-            null, "", entry.id, "chat", stored, entry, 0, true);
+            null, "", entry.id, "chat", stored, entry, 0, true,
+            entry.providerId, thinkingCustomLevelsJson);
         if (resolved == null) return -1;
         String level = resolved.optString("level", "");
         if (level.isEmpty()) return -1;
