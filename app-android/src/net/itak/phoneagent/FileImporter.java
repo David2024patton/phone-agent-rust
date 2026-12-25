@@ -101,7 +101,7 @@ public final class FileImporter {
             return importText(ctx, name, mime, uri);
         }
         return Outcome.refuse("That file cannot be attached",
-            "Chat can read text files and PDFs with readable"
+            "Assistant can read text files and PDFs with readable"
                 + " text. This file is neither, so it was not"
                 + " attached.");
     }
@@ -238,7 +238,7 @@ public final class FileImporter {
         if (text.startsWith("\uFEFF")) text = text.substring(1);
         if (text.indexOf('\0') >= 0) {
             return Outcome.refuse("That file cannot be attached",
-                "Chat can read text files and PDFs with readable"
+                "Assistant can read text files and PDFs with readable"
                     + " text. This file is neither, so it was not"
                     + " attached.");
         }

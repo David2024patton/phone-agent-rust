@@ -400,20 +400,20 @@ public class SettingsActivity extends Activity {
 
         Section assistant = new Section("Your assistant", true);
         assistant.rows.add(new RowData(R.drawable.ic_chat,
-            "Chat settings",
+            "Assistant settings",
             "Instructions, memory, and image settings, and "
                 + "where each lives",
-            () -> SlotActivity.open(this, "Chat settings", NO_PHASE,
-                "There is no single chat settings screen. "
+            () -> SlotActivity.open(this, "Assistant settings", NO_PHASE,
+                "There is no single assistant settings screen. "
                     + "Standing instructions for a chat are set "
-                    + "on its Pal, under the Pals row. What the "
+                    + "on its Pro, under the Pros row. What the "
                     + "assistant remembers is under Memory. Image "
                     + "handling (read text in images, photos and "
                     + "audio) is under Models & providers. There "
                     + "is no startup behavior setting: the app "
                     + "opens on its home screen.")));
         assistant.rows.add(new RowData(R.drawable.ic_person,
-            "Pals",
+            "Pros",
             "Named presets: brain, prompt and strictness for new chats",
             () -> startActivity(new Intent(this,
                 PalsActivity.class))));
