@@ -158,10 +158,11 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeGenerate(
         // env and object, used only on this thread (see above).
         unsafe { emit_token_bytes(env_ptr, obj_raw, &visible) };
     };
-    let ok = session.generate(
+    let ok = session.generate_thinking(
         &user_bytes,
         max_tokens.max(0) as u32,
         &settings,
+        state::LOCAL_THINKING.get(),
         &step,
         &mut on_piece,
     );
@@ -226,11 +227,12 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeGenerateWithGr
         // env and object, used only on this thread (see above).
         unsafe { emit_token_bytes(env_ptr, obj_raw, &visible) };
     };
-    let ok = session.generate_with_grammar(
+    let ok = session.generate_with_grammar_thinking(
         &user_bytes,
         max_tokens.max(0) as u32,
         &settings,
         grammar,
+        state::LOCAL_THINKING.get(),
         &step,
         &mut on_piece,
     );
@@ -259,6 +261,28 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeSetSystemPromp
 ) {
     let text = jstring_to_string(&mut env, &prompt);
     state::SYSTEM_PROMPT.set(text);
+}
+
+/// `nativeSetLocalThinking(int mode)`: store the turn's
+/// resolved local thinking instruction (NG10 R3b) the next
+/// generate applies when it renders the prompt: 0 renders
+/// with enable_thinking off, 1 with it on, and any other
+/// value clears the instruction, which renders exactly as
+/// builds before this release did. The Java local provider
+/// sets it on every turn beside the system prompt, so an
+/// instruction from one thread can never leak into another
+/// thread's turn.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeSetLocalThinking(
+    _env: JNIEnv,
+    _obj: JObject,
+    mode: jint,
+) {
+    state::LOCAL_THINKING.set(match mode {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    });
 }
 
 /// `nativeFree()`: drop the session, freeing the llama context

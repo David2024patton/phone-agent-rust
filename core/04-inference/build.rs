@@ -19,5 +19,12 @@ fn main() {
         println!("cargo:rustc-link-lib=dylib=ggml-cpu");
         println!("cargo:rustc-link-lib=dylib=ggml-base");
         println!("cargo:rustc-link-lib=dylib=mtmd");
+        // The chat template thinking shim and the common layer
+        // it wraps (NG10 R3b, shim/ in this crate). Staged in
+        // the same directory by the llama build flow; the shim
+        // links first because it depends on common, which
+        // depends on llama and ggml.
+        println!("cargo:rustc-link-lib=dylib=pa_chat_templates");
+        println!("cargo:rustc-link-lib=dylib=llama-common");
     }
 }

@@ -20,6 +20,87 @@ pub(crate) fn format_prompt(
     user_text: &[u8],
     settings: &Settings,
 ) -> Vec<u8> {
+    format_prompt_thinking(model, user_text, settings, None)
+}
+
+/// `format_prompt` with a resolved thinking instruction for
+/// the turn (NG10 R3b). When the instruction is present and
+/// the model's template declares enable_thinking support,
+/// the prompt renders through the common layer's jinja path
+/// (the pa_chat_templates shim) with the flag set, which is
+/// the one road by which the flag reaches a local model's
+/// prompt. When there is no instruction, the template does
+/// not declare the variable, or the shim cannot render, the
+/// classic template path below runs unchanged: a model whose
+/// template has no thinking variable behaves exactly as it
+/// did before this release, and nothing claims otherwise.
+pub(crate) fn format_prompt_thinking(
+    model: *mut sys::LlamaModel,
+    user_text: &[u8],
+    settings: &Settings,
+    enable_thinking: Option<bool>,
+) -> Vec<u8> {
+    if let Some(enabled) = enable_thinking {
+        if let Some(rendered) = render_with_thinking(model, user_text, settings, enabled) {
+            return rendered;
+        }
+    }
+    format_prompt_classic(model, user_text, settings)
+}
+
+/// The jinja render through the shim, or None when the
+/// model's template does not support the thinking variable
+/// or the render fails. Support is asked of the engine
+/// itself on every call: the answer is a property of the
+/// loaded model's template, never of a catalog or a guess.
+fn render_with_thinking(
+    model: *mut sys::LlamaModel,
+    user_text: &[u8],
+    settings: &Settings,
+    enabled: bool,
+) -> Option<Vec<u8>> {
+    let support = unsafe { sys::pa_chat_templates_support_thinking(model) };
+    if support != 1 {
+        return None;
+    }
+    let system = CString::new(settings.system_prompt.as_str()).ok()?;
+    let user = CString::new(user_text).ok()?;
+    let need = unsafe {
+        sys::pa_chat_templates_apply_thinking(
+            model,
+            system.as_ptr(),
+            user.as_ptr(),
+            i32::from(enabled),
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if need <= 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; need as usize + 1];
+    let written = unsafe {
+        sys::pa_chat_templates_apply_thinking(
+            model,
+            system.as_ptr(),
+            user.as_ptr(),
+            i32::from(enabled),
+            buf.as_mut_ptr() as *mut std::ffi::c_char,
+            buf.len() as i32,
+        )
+    };
+    if written != need {
+        return None;
+    }
+    buf.truncate(need as usize);
+    Some(buf)
+}
+
+fn format_prompt_classic(
+    model: *mut sys::LlamaModel,
+    user_text: &[u8],
+    settings: &Settings,
+) -> Vec<u8> {
     let tmpl = unsafe { sys::llama_model_chat_template(model, std::ptr::null()) };
     if tmpl.is_null() {
         return Vec::new();

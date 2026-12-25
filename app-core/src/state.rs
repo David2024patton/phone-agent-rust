@@ -99,6 +99,34 @@ impl SystemPromptSlot {
     }
 }
 
+/// The per-turn local thinking instruction slot (NG10 R3b).
+/// The Java local provider sets it before every generate from
+/// the turn's resolved local ladder level, beside the system
+/// prompt override: Some(true) and Some(false) carry the
+/// resolved TOGGLE answer into the prompt render, and None
+/// means no instruction, which renders exactly as builds
+/// before this release did. It is read once per generate
+/// call, so an instruction from one thread's turn can never
+/// leak into another's.
+pub struct LocalThinkingSlot(Mutex<Option<bool>>);
+
+/// The global local thinking instruction slot: None until a
+/// local turn resolves a level.
+pub static LOCAL_THINKING: LocalThinkingSlot = LocalThinkingSlot(Mutex::new(None));
+
+impl LocalThinkingSlot {
+    /// Replace the instruction. A poisoned lock still takes
+    /// the write; a dead generate must not wedge later calls.
+    pub fn set(&self, value: Option<bool>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = value;
+    }
+
+    /// The current instruction.
+    pub fn get(&self) -> Option<bool> {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 /// The model catalog slot, beside the session slot. `None`
 /// until a fetched cache installs a catalog; the read path
 /// lazy-loads the bundled snapshot on first use, so a

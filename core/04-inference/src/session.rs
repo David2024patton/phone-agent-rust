@@ -131,6 +131,31 @@ impl Session {
         self.generate_with_grammar(user_text, max_tokens, settings, None, step, on_piece)
     }
 
+    /// `generate` with a resolved thinking instruction for
+    /// the turn (NG10 R3b): Some(true) or Some(false) asks
+    /// the prompt layer to render the model's template with
+    /// enable_thinking set, for templates that declare the
+    /// variable; None is exactly `generate`.
+    pub fn generate_thinking(
+        &mut self,
+        user_text: &[u8],
+        max_tokens: u32,
+        settings: &Settings,
+        enable_thinking: Option<bool>,
+        step: &dyn Fn(&str),
+        on_piece: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        self.generate_inner(
+            user_text,
+            max_tokens,
+            settings,
+            None,
+            enable_thinking,
+            step,
+            on_piece,
+        )
+    }
+
     /// Run one chat turn, optionally constrained by a GBNF
     /// grammar. With `grammar` set, the grammar sampler goes
     /// first in the sampler chain, ahead of top-k, top-p, and
@@ -149,7 +174,55 @@ impl Session {
         step: &dyn Fn(&str),
         on_piece: &mut dyn FnMut(&[u8]),
     ) -> bool {
-        let formatted = crate::prompt::format_prompt(self.model, user_text, settings);
+        self.generate_inner(
+            user_text,
+            max_tokens,
+            settings,
+            grammar,
+            None,
+            step,
+            on_piece,
+        )
+    }
+
+    /// `generate_with_grammar` with a resolved thinking
+    /// instruction for the turn (NG10 R3b), same contract as
+    /// `generate_thinking`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_with_grammar_thinking(
+        &mut self,
+        user_text: &[u8],
+        max_tokens: u32,
+        settings: &Settings,
+        grammar: Option<&str>,
+        enable_thinking: Option<bool>,
+        step: &dyn Fn(&str),
+        on_piece: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        self.generate_inner(
+            user_text,
+            max_tokens,
+            settings,
+            grammar,
+            enable_thinking,
+            step,
+            on_piece,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn generate_inner(
+        &mut self,
+        user_text: &[u8],
+        max_tokens: u32,
+        settings: &Settings,
+        grammar: Option<&str>,
+        enable_thinking: Option<bool>,
+        step: &dyn Fn(&str),
+        on_piece: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        let formatted =
+            crate::prompt::format_prompt_thinking(self.model, user_text, settings, enable_thinking);
         let prompt: &[u8] = if formatted.is_empty() {
             user_text
         } else {

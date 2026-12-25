@@ -80,6 +80,38 @@ public class LocalProvider implements Provider {
      */
     private String pendingSystem = "";
 
+    /**
+     * The current chat's effective NG10 stored thinking level
+     * word, synced by ChatEngine exactly as it syncs the
+     * remote provider's copy. Resolved against this entry's
+     * local TOGGLE spec at generate time (localThinkingMode),
+     * never stored clamped.
+     */
+    public volatile String thinkingStoredLevel = "";
+
+    /**
+     * The bridge thinking instruction for the next turn
+     * (NG10 R3b): the synced stored level resolved through
+     * the same core seam the picker uses, mapped to 1 (on),
+     * 0 (off), or -1 (no instruction: no stored level, or
+     * the core cannot be reached, in which case the turn
+     * renders exactly as it always has). The resolve call's
+     * Context parameter is unused by the core seam, so null
+     * is passed; the entry itself carries the facts.
+     */
+    private int localThinkingMode() {
+        String stored = thinkingStoredLevel;
+        if (stored == null || stored.isEmpty() || entry == null) {
+            return -1;
+        }
+        JSONObject resolved = ThinkingSupport.resolve(
+            null, "", entry.id, "chat", stored, entry, 0, true);
+        if (resolved == null) return -1;
+        String level = resolved.optString("level", "");
+        if (level.isEmpty()) return -1;
+        return "off".equals(level) ? 0 : 1;
+    }
+
     public LocalProvider(ModelEntry entry, String modelPath, String diagPath) {
         this.entry = entry;
         this.modelPath = modelPath;
@@ -333,6 +365,7 @@ public class LocalProvider implements Provider {
                 }
                 if (grammar == null) grammar = "";
                 b.nativeSetSystemPrompt(system);
+                b.nativeSetLocalThinking(localThinkingMode());
                 b.setTokenListener(piece -> {
                     if (l != null) l.onPiece(piece);
                 });
@@ -500,6 +533,7 @@ public class LocalProvider implements Provider {
             boolean ok = false;
             try {
                 b.nativeSetSystemPrompt(system);
+                b.nativeSetLocalThinking(localThinkingMode());
                 b.setTokenListener(piece -> {
                     if (l != null) l.onPiece(piece);
                 });
@@ -541,6 +575,7 @@ public class LocalProvider implements Provider {
             boolean ok = false;
             try {
                 b.nativeSetSystemPrompt(system);
+                b.nativeSetLocalThinking(localThinkingMode());
                 b.setTokenListener(piece -> {
                     if (l != null) l.onPiece(piece);
                 });

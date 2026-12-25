@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.36.24 (build 68) - 2026-12-25
+- Thinking on this device is real now. The
+  thinking level you pick for a model that runs
+  on the phone itself used to change only what
+  the picker showed; the engine never heard it.
+  Now the pick reaches the model's own template
+  when the template supports it: Off renders the
+  prompt with thinking turned off, and High
+  renders it with thinking on, exactly the way
+  the model's maker wrote the template to
+  behave. A model whose template has no
+  thinking switch behaves just as it did
+  before, and the picker says thinking on this
+  device follows the model's own template.
 ## 0.36.23 (build 67) - 2026-12-25
 - Gemini models get their own wire. A provider can
   now be typed with the request format it speaks:
