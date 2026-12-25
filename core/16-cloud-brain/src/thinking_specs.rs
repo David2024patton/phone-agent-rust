@@ -245,6 +245,10 @@ pub enum ProviderKind {
     Compat,
     Anthropic,
     Responses,
+    /// The Gemini wire (NG10 R3): the spec is the gemini()
+    /// family function's, with no wire degradation, because
+    /// the wire speaks the family's own vocabulary.
+    Gemini,
 }
 
 /// Everything one resolution needs to know about the
@@ -874,6 +878,10 @@ fn native_provider_spec(query: &ThinkingQuery, settings: &ThinkingSettings) -> S
             }
             spec
         }
+        // The original's ThinkingSpecs.kt Gemini arm,
+        // verbatim in shape: the family function IS the
+        // spec on its own wire (R3).
+        ProviderKind::Gemini => gemini(&model, entry, settings),
         ProviderKind::Compat => {
             if table::is_local_host(&query.base_url) {
                 return automatic(settings, None);

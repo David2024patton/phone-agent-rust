@@ -48,8 +48,9 @@ fn streams() -> std::sync::MutexGuard<'static, HashMap<jlong, StreamSession>> {
 
 /// `nativeProviderPresetsJson()`: the shipped preset
 /// catalog as `{"presets":[{id,name,baseUrl,altBaseUrl,
-/// keyPolicy,defaultModel,rateLine,freeShelf,
-/// defaultModelWindow}]}`.
+/// keyPolicy,wire,defaultModel,rateLine,freeShelf,
+/// defaultModelWindow}]}`. The `wire` word is the pin
+/// name of the wire the preset's door speaks (NG10 R3).
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'local>(
     mut env: JNIEnv<'local>,
@@ -64,6 +65,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
                 "baseUrl": p.base_url,
                 "altBaseUrl": p.alt_base_url,
                 "keyPolicy": p.key_policy.as_str(),
+                "wire": p.wire,
                 "defaultModel": p.default_model,
                 "rateLine": p.rate_line,
                 "freeShelf": p.free_shelf,
@@ -697,9 +699,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderReportedModel
 
 /// The models.dev entry for one door and model, as the
 /// thinking resolver reads it: the catalog lookup keyed by
-/// the provider key the base URL maps to (the catalog's
-/// own any-provider fallback covers an unmapped host).
-/// `None` when the catalog does not carry the model.
+/// the provider key the base URL maps to. The window and
+/// price facts keep the lookup's any-provider fallback;
+/// the reasoning facts are keyed-only since 0.36.23 (see
+/// `Catalog::reasoning_facts`: capability facts never
+/// borrow across providers). `None` when neither lookup
+/// carries the model.
 fn thinking_dev_entry(base_url: &str, model: &str) -> Option<pa_cloud_brain::DevEntry> {
     let key = pa_cloud_brain::provider_key_for_url(base_url).unwrap_or_default();
     state::with_catalog(|catalog| {
@@ -796,6 +801,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderThinkingJson<
     let kind = match pa_cloud_brain::Wire::from_token(&token_text) {
         pa_cloud_brain::Wire::AnthropicMessages => pa_cloud_brain::ProviderKind::Anthropic,
         pa_cloud_brain::Wire::OpenAiResponses => pa_cloud_brain::ProviderKind::Responses,
+        pa_cloud_brain::Wire::Gemini => pa_cloud_brain::ProviderKind::Gemini,
         pa_cloud_brain::Wire::ChatCompletions => pa_cloud_brain::ProviderKind::Compat,
     };
     let query = pa_cloud_brain::ThinkingQuery {

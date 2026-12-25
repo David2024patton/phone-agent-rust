@@ -1,4 +1,4 @@
-//! The three request wires a cloud door can speak.
+//! The four request wires a cloud door can speak.
 //!
 //! The chat completions wire is the original one every door
 //! in the preset catalog speaks. The harness pool (NG9)
@@ -6,8 +6,12 @@
 //! Anthropic messages wire and the OpenAI responses wire.
 //! Which wire a model answers is learned by probing (see
 //! `harness_pool`), and the winning wire is pinned per model
-//! under a pin name. This module owns the vocabulary: the
-//! pin names the shell stores, and the short tokens the JNI
+//! under a pin name. The Gemini wire (NG10 R3) is never
+//! probed: it is a property of the provider record, chosen
+//! by preset or in the provider form, because a Gemini door
+//! is a different API root, not a shape a chat door might
+//! also answer. This module owns the vocabulary: the pin
+//! names the shell stores, and the short tokens the JNI
 //! seam passes around.
 
 /// One request wire shape.
@@ -19,6 +23,8 @@ pub enum Wire {
     AnthropicMessages,
     /// OpenAI responses: `POST .../responses`.
     OpenAiResponses,
+    /// Gemini generate-content: `POST .../models/{model}:streamGenerateContent`.
+    Gemini,
 }
 
 impl Wire {
@@ -30,10 +36,11 @@ impl Wire {
             Wire::ChatCompletions => "CHAT_COMPLETIONS",
             Wire::AnthropicMessages => "ANTHROPIC",
             Wire::OpenAiResponses => "OPENAI_RESPONSES",
+            Wire::Gemini => "GEMINI",
         }
     }
 
-    /// Read a pin name back. Only the two non-default pin
+    /// Read a pin name back. Only the three non-default pin
     /// names are matched exactly; anything else, including
     /// "CHAT_COMPLETIONS" itself, an unknown word, or junk,
     /// falls through to the chat wire, which is the shape
@@ -42,6 +49,7 @@ impl Wire {
         match s {
             "ANTHROPIC" => Wire::AnthropicMessages,
             "OPENAI_RESPONSES" => Wire::OpenAiResponses,
+            "GEMINI" => Wire::Gemini,
             _ => Wire::ChatCompletions,
         }
     }
@@ -52,6 +60,7 @@ impl Wire {
             Wire::ChatCompletions => "chat",
             Wire::AnthropicMessages => "anthropic",
             Wire::OpenAiResponses => "responses",
+            Wire::Gemini => "gemini",
         }
     }
 
@@ -61,6 +70,7 @@ impl Wire {
         match s {
             "anthropic" => Wire::AnthropicMessages,
             "responses" => Wire::OpenAiResponses,
+            "gemini" => Wire::Gemini,
             _ => Wire::ChatCompletions,
         }
     }
@@ -70,10 +80,11 @@ impl Wire {
 mod tests {
     use super::*;
 
-    const ALL: [Wire; 3] = [
+    const ALL: [Wire; 4] = [
         Wire::ChatCompletions,
         Wire::AnthropicMessages,
         Wire::OpenAiResponses,
+        Wire::Gemini,
     ];
 
     #[test]
@@ -81,6 +92,7 @@ mod tests {
         assert_eq!(Wire::ChatCompletions.pin_name(), "CHAT_COMPLETIONS");
         assert_eq!(Wire::AnthropicMessages.pin_name(), "ANTHROPIC");
         assert_eq!(Wire::OpenAiResponses.pin_name(), "OPENAI_RESPONSES");
+        assert_eq!(Wire::Gemini.pin_name(), "GEMINI");
         for wire in ALL {
             assert_eq!(Wire::from_pin_name(wire.pin_name()), wire);
         }
@@ -91,6 +103,7 @@ mod tests {
         assert_eq!(Wire::ChatCompletions.token(), "chat");
         assert_eq!(Wire::AnthropicMessages.token(), "anthropic");
         assert_eq!(Wire::OpenAiResponses.token(), "responses");
+        assert_eq!(Wire::Gemini.token(), "gemini");
         for wire in ALL {
             assert_eq!(Wire::from_token(wire.token()), wire);
         }

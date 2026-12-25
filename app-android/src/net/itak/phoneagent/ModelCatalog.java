@@ -219,13 +219,25 @@ public final class ModelCatalog {
      */
     public static List<ModelEntry> attachReported(
             String modelsBody, List<ModelEntry> entries) {
+        return attachReported(modelsBody, entries, false);
+    }
+
+    /**
+     * attachReported for one wire: a Gemini door's /models
+     * body parses in the Gemini shape, whose rows carry the
+     * `thinking` boolean the ladder resolves against
+     * (NG10 R3).
+     */
+    public static List<ModelEntry> attachReported(
+            String modelsBody, List<ModelEntry> entries,
+            boolean geminiShape) {
         if (modelsBody == null || entries == null
                 || entries.isEmpty()) {
             return entries;
         }
         try {
             String parsed = Core.nativeProviderReportedModelsJson(
-                modelsBody, false);
+                modelsBody, geminiShape);
             if (parsed == null || parsed.trim().isEmpty()) {
                 return entries;
             }
@@ -403,7 +415,16 @@ public final class ModelCatalog {
                     while (base.endsWith("/")) {
                         base = base.substring(0, base.length() - 1);
                     }
-                    conn = (HttpURLConnection) new URL(base + "/models")
+                    // The record's wire shapes the list call
+                    // too (NG10 R3): the Anthropic wire lists
+                    // under its versioned path with its own
+                    // key header, the Gemini wire lists at
+                    // the same path with its key header, and
+                    // the chat and responses wires keep the
+                    // bearer shape they have always used.
+                    String token = RemoteProvider.wireToken(rec);
+                    conn = (HttpURLConnection) new URL(base + "/"
+                        + RemoteProvider.modelsPath(token))
                         .openConnection();
                     conn.setRequestMethod("GET");
                     conn.setConnectTimeout(ProviderPresets.configInt(
@@ -414,8 +435,20 @@ public final class ModelCatalog {
                         FALLBACK_READ_TIMEOUT_MS));
                     String key = KeyVault.get(appCtx, rec.id);
                     if (key != null && !key.isEmpty()) {
-                        conn.setRequestProperty("Authorization",
-                            "Bearer " + key);
+                        if ("anthropic".equals(token)) {
+                            conn.setRequestProperty("x-api-key", key);
+                            conn.setRequestProperty(
+                                "anthropic-version", "2023-06-01");
+                        } else if ("gemini".equals(token)) {
+                            conn.setRequestProperty(
+                                "x-goog-api-key", key);
+                        } else {
+                            conn.setRequestProperty("Authorization",
+                                "Bearer " + key);
+                        }
+                    } else if ("anthropic".equals(token)) {
+                        conn.setRequestProperty(
+                            "anthropic-version", "2023-06-01");
                     }
                     int status = conn.getResponseCode();
                     InputStream in = status >= 200 && status < 300
@@ -444,7 +477,8 @@ public final class ModelCatalog {
                     // step does not carry them.
                     List<ModelEntry> merged =
                         mergeCustomModels(appCtx, rec, out);
-                    cb.onModels(attachReported(body, merged));
+                    cb.onModels(attachReported(body, merged,
+                        "gemini".equals(token)));
                 } catch (Exception e) {
                     Core.nativeDiag("remote models fetch failed for "
                         + rec.name + ": " + e);

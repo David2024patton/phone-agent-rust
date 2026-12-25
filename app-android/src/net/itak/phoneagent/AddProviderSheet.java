@@ -23,6 +23,8 @@ import java.util.Locale;
  * Popular, and All providers. Rows that map to a core preset, and
  * the named OpenAI compatible services in FUNCTIONAL below, go
  * to step 2 (ProviderForm) with an editable default base URL.
+ * The native doors in TYPED below go to step 2 typed with
+ * their own request wire (NG10 R3).
  * Every other row opens a slot page saying plainly that its
  * connection flow is not built yet, and that an OpenAI
  * compatible endpoint can be connected today through Custom
@@ -56,6 +58,20 @@ public final class AddProviderSheet {
         {"DeepSeek", "deepseek", "https://api.deepseek.com/v1"},
         {"Together", "together", "https://api.together.xyz/v1"},
         {"Mistral", "mistral", "https://api.mistral.ai/v1"},
+    };
+
+    // Catalog rows for the native doors whose wire is not the
+    // chat wire (NG10 R3): each becomes a provider record typed
+    // with its own wire, its provider's real base URL, a
+    // required key, and the original's brand-sheet default
+    // model. Columns: catalog name, preset id, base URL, wire
+    // pin name, default model.
+    private static final String[][] TYPED = {
+        {"Anthropic", "anthropic", "https://api.anthropic.com",
+            "ANTHROPIC", "claude-sonnet-4-5"},
+        {"Gemini", "gemini",
+            "https://generativelanguage.googleapis.com/v1beta",
+            "GEMINI", "gemini-2.5-flash"},
     };
 
     // Catalog name to core preset id, for rows the catalog spells
@@ -311,8 +327,17 @@ public final class AddProviderSheet {
     // The step 2 spec for a catalog row, or null when the row has
     // no working connection flow yet. A core preset wins first,
     // matched by preset row name or by the preset's own name; the
-    // FUNCTIONAL table covers the named services with no preset.
+    // FUNCTIONAL table covers the named services with no preset;
+    // the TYPED table covers the native doors, checked before
+    // both so a typed row can never fall through to the slot
+    // page or to a chat-shaped spec.
     private static ProviderForm.Spec specFor(ProviderCatalog.Entry e) {
+        for (String[] row : TYPED) {
+            if (row[0].equals(e.name)) {
+                return new ProviderForm.Spec(row[1], e.name, row[2],
+                    "", ProviderPresets.KEY_REQUIRED, row[3], row[4]);
+            }
+        }
         for (String[] row : PRESET_ROWS) {
             if (row[0].equals(e.name)) {
                 ProviderPresets.Preset p = ProviderPresets.byId(row[1]);

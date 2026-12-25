@@ -162,10 +162,26 @@ pub fn build_body_from_json(messages_json: &str, model: &str, max_tokens: u32) -
 /// native fields of one NG10 resolution) into a built
 /// request body: each top-level key of the patch is set
 /// on the body, replacing any key the builder already
-/// set. An empty or unparseable patch, or a patch that is
-/// not an object, leaves the body exactly as built; a
-/// body that does not parse (it always does, the builders
-/// here made it) is returned untouched rather than lost.
+/// set, with ONE refinement (NG10 R3): when both the body
+/// and the patch carry an OBJECT under the same key, the
+/// two objects merge field by field, the patch winning
+/// per field, instead of the patch object replacing the
+/// body's whole. The Gemini builder opens
+/// `generationConfig` with the output cap and the Gemini
+/// patch carries `generationConfig.thinkingConfig`; the
+/// wire wants one `generationConfig` holding both, which
+/// is how the original's provider builds it. No other
+/// wire's patch keys ever collide with a builder key
+/// (Anthropic's `thinking` and `output_config`, the
+/// responses `reasoning` and `include`, and the chat
+/// roads' `reasoning` fields are never builder keys), so
+/// their merges are unchanged; the recursive merge the
+/// custom mapping layer needs is R5's separate seam, not
+/// this one. An empty or unparseable patch, or a patch
+/// that is not an object, leaves the body exactly as
+/// built; a body that does not parse (it always does,
+/// the builders here made it) is returned untouched
+/// rather than lost.
 pub fn merge_patch(body: String, patch_json: &str) -> String {
     if patch_json.trim().is_empty() {
         return body;
@@ -186,7 +202,19 @@ pub fn merge_patch(body: String, patch_json: &str) -> String {
         return body;
     };
     for (key, field) in patch {
-        object.insert(key.clone(), field.clone());
+        match (object.get_mut(key), field) {
+            (
+                Some(serde_json::Value::Object(existing)),
+                serde_json::Value::Object(patch_object),
+            ) => {
+                for (inner_key, inner_field) in patch_object {
+                    existing.insert(inner_key.clone(), inner_field.clone());
+                }
+            }
+            _ => {
+                object.insert(key.clone(), field.clone());
+            }
+        }
     }
     value.to_string()
 }
@@ -275,6 +303,33 @@ fn parse_message_row(row: &serde_json::Value) -> Option<ChatMessage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merge_patch_merges_one_object_level_and_replaces_the_rest() {
+        // The Gemini shape: the builder's generationConfig
+        // (the cap) and the patch's generationConfig (the
+        // thinking config) fold into one object.
+        let body = merge_patch(
+            "{\"generationConfig\":{\"maxOutputTokens\":100},\"contents\":[]}".to_string(),
+            "{\"generationConfig\":{\"thinkingConfig\":{\"thinkingBudget\":128}}}",
+        );
+        let v: serde_json::Value = serde_json::from_str(&body).expect("json");
+        assert_eq!(v["generationConfig"]["maxOutputTokens"], 100);
+        assert_eq!(
+            v["generationConfig"]["thinkingConfig"],
+            serde_json::json!({"thinkingBudget": 128})
+        );
+        // A scalar patch key still replaces whole, and a
+        // patch field inside a shared object wins over the
+        // builder's field of the same name.
+        let body = merge_patch(
+            "{\"reasoning\":{\"effort\":\"low\"},\"stream\":true}".to_string(),
+            "{\"reasoning\":{\"effort\":\"high\"},\"stream\":false}",
+        );
+        let v: serde_json::Value = serde_json::from_str(&body).expect("json");
+        assert_eq!(v["reasoning"], serde_json::json!({"effort": "high"}));
+        assert_eq!(v["stream"], false);
+    }
 
     fn sample() -> Vec<ChatMessage> {
         vec![

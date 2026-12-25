@@ -10,13 +10,15 @@
 //!
 //! - `presets`: the shipped provider preset catalog, as data.
 //! - `request`: building a streaming chat completions body.
-//! - `wire`: the three request wires a door can speak, and
+//! - `wire`: the four request wires a door can speak, and
 //!   the pin names and tokens that name them.
-//! - `request_anthropic` / `request_responses`: building
-//!   the same conversation in the other two wires' shapes.
+//! - `request_anthropic` / `request_responses` /
+//!   `request_gemini`: building the same conversation in
+//!   the other three wires' shapes.
 //! - `sse`: incremental parsing of the streamed reply.
-//! - `sse_anthropic` / `sse_responses`: the same parsing
-//!   for the other two wires, emitting the same facts.
+//! - `sse_anthropic` / `sse_responses` / `sse_gemini`:
+//!   the same parsing for the other three wires, emitting
+//!   the same facts.
 //! - `stream`: one reply session, SSE plus think filtering.
 //! - `harness_pool`: the pooled free provider behind the
 //!   harness preset (NG9): pool rules, sanitize and gate,
@@ -54,9 +56,11 @@ mod reasoning_defaults;
 mod redact;
 mod request;
 mod request_anthropic;
+mod request_gemini;
 mod request_responses;
 mod sse;
 mod sse_anthropic;
+mod sse_gemini;
 mod sse_responses;
 mod stream;
 mod thinking;
@@ -84,9 +88,11 @@ pub use request::{
     ChatMessage, ToolCallOut,
 };
 pub use request_anthropic::{build_body_anthropic, ANTHROPIC_DEFAULT_MAX_TOKENS};
+pub use request_gemini::build_gemini_body;
 pub use request_responses::build_body_responses;
 pub use sse::{ChunkFact, SseParser, ToolCallDelta, Usage};
 pub use sse_anthropic::AnthropicSseParser;
+pub use sse_gemini::GeminiSseParser;
 pub use sse_responses::ResponsesSseParser;
 pub use stream::{build_wire_body_from_json, StreamSession, ToolCall};
 pub use thinking::ThinkingLevel;

@@ -44,6 +44,14 @@ pub struct Preset {
     pub alt_base_url: &'static str,
     /// Whether this door needs a key.
     pub key_policy: KeyPolicy,
+    /// The request wire this door speaks, as a
+    /// [`crate::wire::Wire`] pin name (NG10 R3: the wire
+    /// is a property of the provider, chosen by preset or
+    /// in the provider form). Every shipped preset today
+    /// is a chat door; the field exists so a preset can
+    /// ship typed the day a native door joins the catalog,
+    /// and so the shell's form can carry the word through.
+    pub wire: &'static str,
     /// Model preselected for this door, or "".
     pub default_model: &'static str,
     /// Plain-words rate line for free doors, or "".
@@ -66,6 +74,7 @@ pub const PRESETS: &[Preset] = &[
         base_url: "https://ai.itak.live/v1",
         alt_base_url: "http://100.69.46.95:18090/v1",
         key_policy: KeyPolicy::Required,
+        wire: "CHAT_COMPLETIONS",
         default_model: "",
         rate_line: "",
         default_model_window: 0,
@@ -77,6 +86,7 @@ pub const PRESETS: &[Preset] = &[
         base_url: "",
         alt_base_url: "",
         key_policy: KeyPolicy::Optional,
+        wire: "CHAT_COMPLETIONS",
         default_model: "",
         rate_line: "",
         default_model_window: 0,
@@ -88,6 +98,7 @@ pub const PRESETS: &[Preset] = &[
         base_url: "http://localhost:11434/v1",
         alt_base_url: "",
         key_policy: KeyPolicy::None,
+        wire: "CHAT_COMPLETIONS",
         default_model: "",
         rate_line: "",
         default_model_window: 0,
@@ -99,6 +110,7 @@ pub const PRESETS: &[Preset] = &[
         base_url: "http://localhost:1234/v1",
         alt_base_url: "",
         key_policy: KeyPolicy::None,
+        wire: "CHAT_COMPLETIONS",
         default_model: "",
         rate_line: "",
         default_model_window: 0,
@@ -110,6 +122,7 @@ pub const PRESETS: &[Preset] = &[
         base_url: "https://opencode.ai/zen/v1",
         alt_base_url: "",
         key_policy: KeyPolicy::Optional,
+        wire: "CHAT_COMPLETIONS",
         default_model: "kilo-auto/free",
         rate_line: "",
         default_model_window: 256_000,

@@ -73,16 +73,21 @@ public final class ProviderPresets {
         public final String baseUrl;
         public final String altBaseUrl;
         public final int keyPolicy;
+        /** The wire pin name this preset's door speaks
+         *  (NG10 R3); "" reads as the chat wire. */
+        public final String wire;
         public final String defaultModel;
         public final String rateLine;
 
         Preset(String id, String name, String baseUrl, String altBaseUrl,
-               int keyPolicy, String defaultModel, String rateLine) {
+               int keyPolicy, String wire, String defaultModel,
+               String rateLine) {
             this.id = id;
             this.name = name;
             this.baseUrl = baseUrl;
             this.altBaseUrl = altBaseUrl;
             this.keyPolicy = keyPolicy;
+            this.wire = wire;
             this.defaultModel = defaultModel;
             this.rateLine = rateLine;
         }
@@ -128,6 +133,7 @@ public final class ProviderPresets {
                         row.optString("baseUrl", ""),
                         row.optString("altBaseUrl", ""),
                         policyFromWire(row.optString("keyPolicy", "")),
+                        row.optString("wire", ""),
                         row.optString("defaultModel", ""),
                         row.optString("rateLine", "")));
                 }

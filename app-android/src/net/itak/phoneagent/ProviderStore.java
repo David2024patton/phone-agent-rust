@@ -58,6 +58,11 @@ public final class ProviderStore {
     public static final String FIELD_DEFAULT_MODEL = "defaultModel";
     public static final String FIELD_HAS_KEY = "hasKey";
     public static final String FIELD_ENABLED = "enabled";
+    /** The request wire this provider speaks, as a pin name
+     *  ("CHAT_COMPLETIONS", "ANTHROPIC", "OPENAI_RESPONSES",
+     *  "GEMINI"); "" reads as the chat wire, which is what
+     *  every record stored before NG10 R3 means. */
+    public static final String FIELD_WIRE = "wire";
 
     /** Record ids are this prefix plus a random UUID. */
     public static final String ID_PREFIX = "p";
@@ -72,6 +77,9 @@ public final class ProviderStore {
         public String defaultModel;
         public boolean hasKey;
         public boolean enabled;
+        /** The wire pin name this provider speaks (NG10 R3);
+         *  "" means the chat wire. */
+        public String wire;
 
         /** A fresh record for a preset the user just picked. The
          *  id is generated here; the record starts enabled, with
@@ -84,11 +92,12 @@ public final class ProviderStore {
             this.defaultModel = "";
             this.hasKey = false;
             this.enabled = true;
+            this.wire = "";
         }
 
         private Record(String id, String presetId, String name,
                        String baseUrl, String defaultModel,
-                       boolean hasKey, boolean enabled) {
+                       boolean hasKey, boolean enabled, String wire) {
             this.id = id;
             this.presetId = presetId;
             this.name = name;
@@ -96,6 +105,15 @@ public final class ProviderStore {
             this.defaultModel = defaultModel;
             this.hasKey = hasKey;
             this.enabled = enabled;
+            this.wire = wire == null ? "" : wire;
+        }
+
+        /** The wire pin name in force: the stored word, or
+         *  the chat wire's pin name when the record predates
+         *  wire typing or never picked one. */
+        public String wirePin() {
+            return wire == null || wire.isEmpty()
+                ? "CHAT_COMPLETIONS" : wire;
         }
     }
 
@@ -118,6 +136,7 @@ public final class ProviderStore {
         o.put(FIELD_DEFAULT_MODEL, r.defaultModel);
         o.put(FIELD_HAS_KEY, r.hasKey);
         o.put(FIELD_ENABLED, r.enabled);
+        o.put(FIELD_WIRE, r.wire == null ? "" : r.wire);
         return o;
     }
 
@@ -129,7 +148,8 @@ public final class ProviderStore {
             o.optString(FIELD_BASE_URL, ""),
             o.optString(FIELD_DEFAULT_MODEL, ""),
             o.optBoolean(FIELD_HAS_KEY, false),
-            o.optBoolean(FIELD_ENABLED, true));
+            o.optBoolean(FIELD_ENABLED, true),
+            o.optString(FIELD_WIRE, ""));
     }
 
     private static boolean writeAll(Context ctx, List<Record> records) {
