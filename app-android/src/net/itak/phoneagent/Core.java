@@ -65,6 +65,13 @@ public final class Core {
      *  core named no interval and the shell falls back. */
     public static native long nativeRunHeartbeatMs();
     public static native int nativeMaxTokens();
+    /** The harness token estimate for one text: the
+     *  estimator the context budgeting code runs on
+     *  (characters divided by four, rounding up), exposed
+     *  for the Pal editor's live count lines beside each
+     *  section cap. A gauge only; the character caps stay
+     *  the enforcing limit. */
+    public static native long nativeEstimateTokens(String text);
     public static native boolean nativeLastGenerateThought();
     public static native String nativeChooserJson(long totalRamBytes);
     /** Multimodal (0.20.0, see the multimodal config and the

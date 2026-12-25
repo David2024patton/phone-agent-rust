@@ -2,13 +2,17 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -29,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -36,7 +41,20 @@ import java.util.UUID;
  * The Pal editor: one user Pal at a time, grouped the way
  * the original editor groups it. Basics holds the avatar
  * chooser, Name, Description, Instructions (the system
- * prompt), Persona, and Starters, one starter per line.
+ * prompt), Examples, Persona, Thinking habits, and
+ * Starters, one starter per line. Examples and Thinking
+ * habits are the Phase 22 addendum three sections:
+ * worked examples that show the Pal what good work in
+ * its specialty looks like, and how the Pal reasons.
+ * Every long-text section (Description, Instructions,
+ * Examples, Persona, Thinking habits, Starters) carries
+ * the addendum one affordances: a Paste button, an
+ * Upload file button reading a text file in, and a live
+ * count of characters against the section cap plus the
+ * core estimator's token estimate, labeled an estimate.
+ * A paste or upload that would pass a cap is refused in
+ * a plain popup naming the limit, and the section keeps
+ * what it held.
  * Brain holds the brain picker and the thinking chooser.
  * Knowledge holds the Pal's text file snapshots. Tools holds
  * the tool set, Strictness, the capability switches, the
@@ -104,6 +122,18 @@ public class PalEditActivity extends Activity {
     public static final String EXTRA_PAL_JSON = "pal_json";
 
     private static final int REQ_KNOWLEDGE_DOC = 71;
+    private static final int REQ_SECTION_DOC = 72;
+
+    // The long-text section caps, mirroring the core's
+    // Pal::validate limits (core/15-pals pal.rs). The core
+    // enforces them at save; the editor mirrors them so a
+    // paste or an upload that would pass a cap can be
+    // refused plainly at fill time, the addendum one rule.
+    private static final int MAX_DESCRIPTION_CHARS = 240;
+    private static final int MAX_SYSTEM_PROMPT_CHARS = 8_000;
+    private static final int MAX_PERSONA_CHARS = 2_000;
+    private static final int MAX_EXAMPLES_CHARS = 16_000;
+    private static final int MAX_THINKING_HABITS_CHARS = 2_000;
 
     private static final int MAX_KNOWLEDGE_FILES = 8;
     private static final int MAX_KNOWLEDGE_FILE_CHARS = 32_000;
@@ -143,6 +173,29 @@ public class PalEditActivity extends Activity {
         "Web", "Images", "GitHub",
     };
 
+    /** One long-text editor section carrying the paste,
+     *  upload, and live count affordances (Phase 22
+     *  addendum one): its input, its count line, its
+     *  display name for refusal popups, and its character
+     *  cap. A cap of 0 marks the composite Starters cap
+     *  (four starters of at most 200 characters each),
+     *  which fillSection checks in its own shape and the
+     *  save path enforces. */
+    private static final class TextSection {
+        final EditText input;
+        final TextView count;
+        final String name;
+        final int cap;
+
+        TextSection(EditText input, TextView count,
+                    String name, int cap) {
+            this.input = input;
+            this.count = count;
+            this.name = name;
+            this.cap = cap;
+        }
+    }
+
     public static void open(Context ctx, String palId) {
         Intent i = new Intent(ctx, PalEditActivity.class);
         i.putExtra(EXTRA_PAL_ID, palId == null ? "" : palId);
@@ -163,7 +216,15 @@ public class PalEditActivity extends Activity {
     private EditText descriptionInput;
     private EditText promptInput;
     private EditText personaInput;
+    private EditText examplesInput;
+    private EditText habitsInput;
     private EditText startersInput;
+    /** The Paste and Upload file buttons of every long-text
+     *  section, kept so a built-in's editor can disable them
+     *  with the rest of the form. */
+    private final List<Button> sectionButtons = new ArrayList<>();
+    /** The section an in-flight upload pick will fill. */
+    private TextSection pendingUpload;
     private TextView brainValue;
     private Button avatarButton;
     private Button thinkingButton;
@@ -299,6 +360,8 @@ public class PalEditActivity extends Activity {
             descriptionInput.setText(existing.description);
         }
         root.addView(withGap(descriptionInput));
+        addSectionTools(root, descriptionInput, "The description",
+            MAX_DESCRIPTION_CHARS);
 
         root.addView(fieldLabel("Instructions"));
         promptInput = field("What this Pro should be and do");
@@ -311,6 +374,23 @@ public class PalEditActivity extends Activity {
             promptInput.setText(existing.systemPrompt);
         }
         root.addView(withGap(promptInput));
+        addSectionTools(root, promptInput, "The instructions",
+            MAX_SYSTEM_PROMPT_CHARS);
+
+        root.addView(fieldLabel("Examples"));
+        examplesInput = field("Worked examples of good work "
+            + "in this Pal's specialty");
+        examplesInput.setSingleLine(false);
+        examplesInput.setInputType(InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        examplesInput.setMinLines(4);
+        examplesInput.setGravity(android.view.Gravity.TOP);
+        if (existing != null) {
+            examplesInput.setText(existing.examples);
+        }
+        root.addView(withGap(examplesInput));
+        addSectionTools(root, examplesInput, "The examples",
+            MAX_EXAMPLES_CHARS);
 
         root.addView(fieldLabel("Persona"));
         personaInput = field("How this Pro talks and comes across");
@@ -321,6 +401,23 @@ public class PalEditActivity extends Activity {
         personaInput.setGravity(android.view.Gravity.TOP);
         if (existing != null) personaInput.setText(existing.persona);
         root.addView(withGap(personaInput));
+        addSectionTools(root, personaInput, "The persona",
+            MAX_PERSONA_CHARS);
+
+        root.addView(fieldLabel("Thinking habits"));
+        habitsInput = field("How this Pal reasons: what it "
+            + "checks first, when it asks instead of guessing");
+        habitsInput.setSingleLine(false);
+        habitsInput.setInputType(InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        habitsInput.setMinLines(2);
+        habitsInput.setGravity(android.view.Gravity.TOP);
+        if (existing != null) {
+            habitsInput.setText(existing.thinkingHabits);
+        }
+        root.addView(withGap(habitsInput));
+        addSectionTools(root, habitsInput, "The thinking habits",
+            MAX_THINKING_HABITS_CHARS);
 
         root.addView(fieldLabel("Starters, one per line"));
         startersInput = field("A first message a tap can send");
@@ -334,6 +431,7 @@ public class PalEditActivity extends Activity {
                 String.join("\n", existing.starters));
         }
         root.addView(withGap(startersInput));
+        addSectionTools(root, startersInput, "The starters", 0);
         TextView startersNote = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
         startersNote.setText("Up to four starters, each up to "
@@ -513,7 +611,10 @@ public class PalEditActivity extends Activity {
             descriptionInput.setEnabled(false);
             promptInput.setEnabled(false);
             personaInput.setEnabled(false);
+            examplesInput.setEnabled(false);
+            habitsInput.setEnabled(false);
             startersInput.setEnabled(false);
+            for (Button b : sectionButtons) b.setEnabled(false);
             avatarButton.setEnabled(false);
             chooseBrain.setEnabled(false);
             thinkingButton.setEnabled(false);
@@ -643,6 +744,203 @@ public class PalEditActivity extends Activity {
         return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
+    // Long-text section tools: paste, upload, live count
+    // (Phase 22 addendum one, extended to the Examples and
+    // Thinking habits sections by addendum three).
+
+    /** Add the Paste and Upload file buttons and the live
+     *  count line under one long-text section. The count
+     *  updates on every edit, typed, pasted, or uploaded.
+     *  The buttons fill the section only through
+     *  fillSection, so a fill that would pass the cap is
+     *  refused plainly and the section keeps what it held;
+     *  the editor never clamps a fill silently. */
+    private void addSectionTools(LinearLayout root, EditText input,
+                                 String name, int cap) {
+        final TextView count = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        final TextSection section =
+            new TextSection(input, count, name, cap);
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,
+                    int start, int n, int after) {}
+            @Override public void onTextChanged(CharSequence s,
+                    int start, int before, int n) {}
+            @Override public void afterTextChanged(Editable s) {
+                count.setText(countLine(
+                    s == null ? "" : s.toString(), section.cap));
+            }
+        });
+        count.setText(countLine(input.getText() == null
+            ? "" : input.getText().toString(), cap));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button paste = UiTheme.secondaryButton(this, "Paste");
+        LinearLayout.LayoutParams pasteLp =
+            new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        paste.setLayoutParams(pasteLp);
+        paste.setOnClickListener(v -> pasteInto(section));
+        row.addView(paste);
+        Button upload = UiTheme.secondaryButton(this, "Upload file");
+        LinearLayout.LayoutParams uploadLp =
+            new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        uploadLp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+        upload.setLayoutParams(uploadLp);
+        upload.setOnClickListener(v -> pickInto(section));
+        row.addView(upload);
+        sectionButtons.add(paste);
+        sectionButtons.add(upload);
+        root.addView(withGap(row));
+        root.addView(withGap(count));
+    }
+
+    /** The live count line under a long-text section:
+     *  characters against the section cap (the bare
+     *  character count for the composite Starters cap) and
+     *  the token estimate from the core estimator, labeled
+     *  an estimate in words. Characters are code points,
+     *  the count the core's caps use. The estimate seam is
+     *  the count's source; the fallback arithmetic beside
+     *  it is the same chars-over-four rule, kept only so a
+     *  native failure still shows a count instead of
+     *  crashing the editor. */
+    private String countLine(String text, int cap) {
+        int chars = charCount(text);
+        long tokens;
+        try {
+            tokens = Core.nativeEstimateTokens(text);
+        } catch (Throwable t) {
+            tokens = (chars + 3L) / 4L;
+        }
+        if (cap > 0) {
+            return String.format(Locale.US,
+                "%,d of %,d characters, about %,d tokens (estimate)",
+                chars, cap, tokens);
+        }
+        return String.format(Locale.US,
+            "%,d characters, about %,d tokens (estimate)",
+            chars, tokens);
+    }
+
+    /** Character count the way the core counts: Unicode
+     *  code points, not UTF-16 units. */
+    private static int charCount(String text) {
+        return text.codePointCount(0, text.length());
+    }
+
+    private void pasteInto(TextSection section) {
+        ClipboardManager clip = (ClipboardManager)
+            getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData data = clip == null ? null : clip.getPrimaryClip();
+        if (data == null || data.getItemCount() == 0
+                || data.getItemAt(0) == null
+                || data.getItemAt(0).getText() == null) {
+            popup("Nothing to paste",
+                "The clipboard holds no text right now, so "
+                + "nothing was filled in.");
+            return;
+        }
+        fillSection(section,
+            data.getItemAt(0).getText().toString());
+    }
+
+    private void pickInto(TextSection section) {
+        pendingUpload = section;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES,
+            new String[]{"text/*"});
+        startActivityForResult(pick, REQ_SECTION_DOC);
+    }
+
+    /** Read a picked file into one long-text section. The
+     *  read is the knowledge import's UTF-8 road
+     *  (readPickedBytes under a byte bound of four bytes
+     *  per allowed character plus slack). A file that is
+     *  not readable text, by its mime or its name, or that
+     *  decodes with a NUL byte in it, refuses in a plain
+     *  popup; a readable file still passes through
+     *  fillSection, so the cap refusal is the same one a
+     *  paste gets. */
+    private void readSectionFile(TextSection section, Uri uri) {
+        String name = displayName(uri);
+        String mime = null;
+        try {
+            mime = getContentResolver().getType(uri);
+        } catch (Throwable ignored) {}
+        String lower = name.toLowerCase(Locale.US);
+        boolean looksText = (mime != null
+                && mime.startsWith("text/"))
+            || lower.endsWith(".txt") || lower.endsWith(".md")
+            || lower.endsWith(".text")
+            || lower.endsWith(".markdown");
+        if (!looksText) {
+            popup("That file cannot be used here",
+                "This section takes a text file, and " + name
+                + " is not one. The section keeps what it held.");
+            return;
+        }
+        long byteCap = section.cap > 0
+            ? section.cap * 4L + 4096L : 8192L;
+        byte[] bytes = readPickedBytes(uri, byteCap);
+        if (bytes == null) {
+            popup("That file could not be read",
+                "The file could not be read, or it is larger "
+                + "than this section can hold. The section "
+                + "keeps what it held.");
+            return;
+        }
+        String text = new String(bytes, StandardCharsets.UTF_8);
+        if (text.startsWith("\uFEFF")) text = text.substring(1);
+        if (text.indexOf('\0') >= 0) {
+            popup("That file cannot be used here",
+                "This section takes a text file, and " + name
+                + " does not read as text. The section keeps "
+                + "what it held.");
+            return;
+        }
+        fillSection(section, text);
+    }
+
+    /** Fill one section from a paste or an upload. Text
+     *  that would put the section over its cap is refused
+     *  in a plain popup naming the limit, and the section
+     *  keeps what it held. The Starters cap is composite,
+     *  so its check is its own shape: at most four
+     *  non-empty lines of at most 200 characters each,
+     *  the same shape the save path enforces. */
+    private void fillSection(TextSection section, String text) {
+        if (section.cap == 0) {
+            int lines = 0;
+            boolean tooLong = false;
+            for (String line : text.split("\n")) {
+                String s = line.trim();
+                if (s.isEmpty()) continue;
+                lines++;
+                if (charCount(s) > 200) tooLong = true;
+            }
+            if (lines > 4 || tooLong) {
+                popup("Those starters do not fit",
+                    "Starters allow at most four starters of "
+                    + "at most 200 characters each. The "
+                    + "section keeps what it held.");
+                return;
+            }
+        } else if (charCount(text) > section.cap) {
+            popup("That text is too long",
+                section.name + " can hold at most "
+                + String.format(Locale.US, "%,d", section.cap)
+                + " characters. This text has "
+                + String.format(Locale.US, "%,d", charCount(text))
+                + ". The section keeps what it held.");
+            return;
+        }
+        section.input.setText(text);
+    }
+
     // Knowledge
 
     private void rebuildKnowledge() {
@@ -738,6 +1036,15 @@ public class PalEditActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode,
                                       Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SECTION_DOC) {
+            TextSection target = pendingUpload;
+            pendingUpload = null;
+            if (resultCode == RESULT_OK && data != null
+                    && data.getData() != null && target != null) {
+                readSectionFile(target, data.getData());
+            }
+            return;
+        }
         if (requestCode != REQ_KNOWLEDGE_DOC) return;
         if (resultCode != RESULT_OK || data == null
                 || data.getData() == null) {
@@ -1227,11 +1534,26 @@ public class PalEditActivity extends Activity {
                 "Instructions can be at most 8,000 characters.");
             return;
         }
+        String examples = examplesInput.getText() == null
+            ? "" : examplesInput.getText().toString();
+        if (examples.length() > MAX_EXAMPLES_CHARS) {
+            popup("Those examples are too long",
+                "Examples can be at most 16,000 characters.");
+            return;
+        }
         String persona = personaInput.getText() == null
             ? "" : personaInput.getText().toString();
         if (persona.length() > 2_000) {
             popup("That persona is too long",
                 "A persona can be at most 2,000 characters.");
+            return;
+        }
+        String habits = habitsInput.getText() == null
+            ? "" : habitsInput.getText().toString();
+        if (habits.length() > MAX_THINKING_HABITS_CHARS) {
+            popup("Those thinking habits are too long",
+                "Thinking habits can be at most 2,000 "
+                + "characters.");
             return;
         }
         List<String> starters = new ArrayList<>();
@@ -1262,6 +1584,8 @@ public class PalEditActivity extends Activity {
         pal.modelId = brainModelId;
         pal.systemPrompt = systemPrompt;
         pal.persona = persona;
+        pal.examples = examples;
+        pal.thinkingHabits = habits;
         pal.starters.addAll(starters);
         pal.thinking = thinking;
         pal.thinkingCustom.putAll(thinkingCustom);

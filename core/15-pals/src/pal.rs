@@ -11,7 +11,8 @@
 //! names are the wire contract with the shell: `id`, `name`,
 //! `providerId`, `modelId`, `systemPrompt`, `toolSet`,
 //! `strictness`, `avatar`, `description`, `persona`,
-//! `thinking`, `thinkingCustom`, `capabilities`, `memoryMode`,
+//! `examples`, `thinkingHabits`, `thinking`,
+//! `thinkingCustom`, `capabilities`, `memoryMode`,
 //! `sharedHistory`, `starters`, `knowledge`, `skills`, and
 //! `updatedAt`.
 //!
@@ -50,6 +51,18 @@ pub const MAX_DESCRIPTION_CHARS: usize = 240;
 pub const MAX_PERSONA_CHARS: usize = 2_000;
 /// Max chars in a Pal system prompt (the instructions field).
 pub const MAX_SYSTEM_PROMPT_CHARS: usize = 8_000;
+/// Max chars in a Pal examples section (Phase 22 addendum
+/// three): worked examples that show the Pal what good work
+/// in its specialty looks like. Examples are plural by
+/// design, several complete worked pieces, so the section
+/// gets twice the room of the instructions that only
+/// describe the work.
+pub const MAX_EXAMPLES_CHARS: usize = 16_000;
+/// Max chars in a Pal thinking habits section (Phase 22
+/// addendum three): how the Pal reasons, a compact
+/// discipline statement the same kind of text as the
+/// persona, so it carries the persona's cap.
+pub const MAX_THINKING_HABITS_CHARS: usize = 2_000;
 /// Max entries in the custom thinking map.
 pub const MAX_THINKING_CUSTOM_ENTRIES: usize = 64;
 /// Max chars in one custom thinking key.
@@ -101,6 +114,18 @@ pub struct Pal {
     pub description: String,
     /// Voice and personality text for this Pal.
     pub persona: String,
+    /// Worked examples that show this Pal what good work
+    /// in its specialty looks like: an example exchange, an
+    /// example output, an example decision, in the
+    /// specialty's real shape (Phase 22 addendum three).
+    /// Empty when the Pal carries none.
+    pub examples: String,
+    /// How this Pal reasons, in plain words: what it
+    /// checks first, how it shows its work, when it asks
+    /// instead of guessing, what it distrusts (Phase 22
+    /// addendum three). Not the NG10 ladder: the ladder
+    /// sets how much the Pal thinks, this sets how.
+    pub thinking_habits: String,
     /// Thinking level name from `THINKING_LEVELS`.
     pub thinking: String,
     /// Chosen custom level names, keyed by model or mode
@@ -136,6 +161,8 @@ impl Default for Pal {
             avatar: "spark".to_owned(),
             description: String::new(),
             persona: String::new(),
+            examples: String::new(),
+            thinking_habits: String::new(),
             thinking: "off".to_owned(),
             thinking_custom: BTreeMap::new(),
             capabilities: vec!["web".to_owned(), "images".to_owned()],
@@ -269,6 +296,8 @@ impl Pal {
             avatar: text_or("avatar", "spark"),
             description: text("description"),
             persona: text("persona"),
+            examples: text("examples"),
+            thinking_habits: text("thinkingHabits"),
             thinking: text_or("thinking", "off"),
             thinking_custom,
             capabilities,
@@ -301,6 +330,8 @@ impl Pal {
             "avatar": self.avatar,
             "description": self.description,
             "persona": self.persona,
+            "examples": self.examples,
+            "thinkingHabits": self.thinking_habits,
             "thinking": self.thinking,
             "thinkingCustom": self.thinking_custom,
             "capabilities": self.capabilities,
@@ -394,6 +425,18 @@ impl Pal {
         if char_count(&self.system_prompt) > MAX_SYSTEM_PROMPT_CHARS {
             return Some(format!(
                 "pals: the Pal {:?} has a system prompt longer than 8000 characters, so it was rejected",
+                self.name
+            ));
+        }
+        if char_count(&self.examples) > MAX_EXAMPLES_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} has examples longer than 16000 characters, so it was rejected",
+                self.name
+            ));
+        }
+        if char_count(&self.thinking_habits) > MAX_THINKING_HABITS_CHARS {
+            return Some(format!(
+                "pals: the Pal {:?} has thinking habits longer than 2000 characters, so it was rejected",
                 self.name
             ));
         }
@@ -558,6 +601,8 @@ mod tests {
         p.avatar = "study".to_owned();
         p.description = "A study helper.".to_owned();
         p.persona = "Calm and direct.".to_owned();
+        p.examples = "Question: 2 + 2? Answer: 4, with the working shown.".to_owned();
+        p.thinking_habits = "Checks the units first, then the arithmetic.".to_owned();
         p.thinking = "custom".to_owned();
         p.thinking_custom
             .insert("model.gguf".to_owned(), "high".to_owned());
@@ -591,6 +636,8 @@ mod tests {
         assert_eq!(parsed.avatar, "spark");
         assert_eq!(parsed.description, "");
         assert_eq!(parsed.persona, "");
+        assert_eq!(parsed.examples, "");
+        assert_eq!(parsed.thinking_habits, "");
         assert_eq!(parsed.thinking, "off");
         assert!(parsed.thinking_custom.is_empty());
         assert_eq!(parsed.capabilities, vec!["web", "images"]);
@@ -606,6 +653,8 @@ mod tests {
             "avatar",
             "description",
             "persona",
+            "examples",
+            "thinkingHabits",
             "thinking",
             "thinkingCustom",
             "capabilities",
@@ -695,6 +744,12 @@ mod tests {
         p.system_prompt = "s".repeat(8001);
         cases.push(("system prompt too long", p));
         let mut p = full_pal();
+        p.examples = "e".repeat(16_001);
+        cases.push(("examples too long", p));
+        let mut p = full_pal();
+        p.thinking_habits = "h".repeat(2001);
+        cases.push(("thinking habits too long", p));
+        let mut p = full_pal();
         p.thinking = "extreme".to_owned();
         cases.push(("thinking unknown", p));
         let mut p = full_pal();
@@ -782,6 +837,25 @@ mod tests {
             );
         }
         assert!(full_pal().validate(&HashSet::new()).is_none());
+    }
+
+    #[test]
+    fn new_sections_at_their_caps_pass_and_old_records_load_empty() {
+        // At the cap passes for both new sections.
+        let mut p = full_pal();
+        p.examples = "e".repeat(MAX_EXAMPLES_CHARS);
+        p.thinking_habits = "h".repeat(MAX_THINKING_HABITS_CHARS);
+        assert!(p.validate(&HashSet::new()).is_none());
+        // A record written before the sections existed has
+        // neither key and loads with both sections empty.
+        let mut stored = full_pal().to_json(None);
+        let obj = stored.as_object_mut().expect("object");
+        obj.remove("examples");
+        obj.remove("thinkingHabits");
+        let parsed = Pal::from_json(&stored).expect("object parses");
+        assert_eq!(parsed.examples, "");
+        assert_eq!(parsed.thinking_habits, "");
+        assert!(parsed.validate(&HashSet::new()).is_none());
     }
 
     #[test]
