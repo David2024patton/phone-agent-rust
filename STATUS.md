@@ -1,5 +1,29 @@
 # STATUS
 
+2026-12-24 (0.36.19): the opening logo, David's
+animated triangular 83 emblem as the cold-start
+splash. Playback is MediaPlayer into a TextureView
+(the platform VideoView captured pure black on the
+test rig; the shipped path is the one proven
+visible). Landed by the PR flow: judge verdict
+PASS with receipts on PR #9 (comment 8055650089),
+marked ready, squash merge e1f0df0, branch deleted.
+Gates on the combined tree: cargo test --workspace
+1,323 passed, 0 failed; clippy and fmt clean.
+Emulator proof on the combined build (captures
+481 to 489, each viewed): fade-up, shine crossing,
+settled frame, Welcome offered after the opening,
+tap skips to home, warm return does not replay.
+Published from the merged tree built on
+ubuntu-server with a private CARGO_TARGET_DIR:
+versionCode 63, APK 134,420,530 bytes, sha256
+af97ed2a545a0b3acb276012b6c594451056e53697fa58a5
+5767f686cdddeaea, signer SHA-256 175b1863...
+unchanged, readelf sweep clean on all six
+libraries; feed verified by HTTPS read-back of
+version.json and the full APK (bytes and sha256
+match).
+
 2026-12-24 (0.36.18): NG10 release R4, the reasoning
 CEL evaluator crate. One new module,
 core/28-reasoning-cel (package pa-reasoning-cel),
