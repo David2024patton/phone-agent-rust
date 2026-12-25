@@ -1,5 +1,36 @@
 # STATUS
 
+2026-12-25 (0.36.25 shipped): landed by the PR
+flow, every GitHub write carried by the GraphQL
+route on the stored credential, no approval card:
+judge verdict PASS with receipts on PR #16
+(comment 8065453496), marked ready through the
+GraphQL markPullRequestReadyForReview mutation,
+squash merge 9d3eed2 through mergePullRequest.
+The merged tree's first server build caught a
+semantic rebase conflict the text merge had
+passed: LocalProvider called the R3b-era
+8-argument ThinkingSupport.resolve against R5's
+widened 10-argument seam. It was fixed through
+its own PR #17 (verdict comment 8065883951,
+squash merge 41256ae) before publish: the local
+provider gained the custom levels field and its
+ChatEngine sync, and the call passes the entry's
+provider id and the custom levels. Combined
+gates: cargo test --workspace 1,382 passed, 0
+failed; clippy exit 0; fmt clean; full-tree
+javac exit 0 on the fixed tree. Published from
+the fixed merged tree built on ubuntu-server
+with a private CARGO_TARGET_DIR: versionCode
+69, APK 139,905,283 bytes, sha256 ee214f64b02b
+b31c519d13f11cae7cc9a78507b6898d653e74aa190259
+862312, signer SHA-256 175b1863... unchanged,
+readelf sweep clean on all eight libraries;
+feed verified by HTTPS read-back of version.json
+and the full APK (bytes and sha256 match).
+Parity row NG10 closed by this release; the
+ledger's open count goes 76 to 75.
+
 2026-12-25 (0.36.24 shipped): landed by the PR
 flow, every GitHub write carried by the GraphQL
 route on the stored credential, no approval card:
