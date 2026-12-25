@@ -258,3 +258,26 @@ above ran through that fix.
   175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d
   unchanged, readelf sweep clean (six libraries; every
   NEEDED is a sibling or libm/libdl/libc).
+
+## Merge-turn addendum (the finisher, on the rebase over 0.36.24)
+
+The rebase over R3 and R3b surfaced the one seam this DRIFT
+already named: with the Gemini wire now in the tree, the two
+R5 matches over ProviderKind were non-exhaustive. The merge
+turn closed them in R5's own shapes, not by widening R3's:
+`type_name` gained the Gemini arm ("GEMINI", the original's
+ProviderType vocabulary, Llm.kt line 29), `thinking_kind`
+gained the Gemini arm, and `inherited_expression` gained a
+Gemini arm (budget specs index the shared budget lookup,
+effort specs speak the level word, both carry
+includeThoughts as the negation of the disabled test),
+guarded by two new drift-guard fixtures (gemini-2.5-pro and
+gemini-2.5-flash for budget, gemini-3-flash for effort)
+asserting the evaluated expression equals `gemini_patch`
+at every offered level. The RemoteProvider send site was
+combined by hand: the wire token road from R3 with the
+mapping refusal and the mapping patch riding both body
+builders, as at the other two send sites. Combined gates:
+cargo test --workspace 1,382 passed, 0 failed; clippy exit
+0 (standing warn-only lints only); fmt clean; full-tree
+javac exit 0.
