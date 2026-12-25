@@ -239,3 +239,23 @@ app-captures/captures, numbers 540 to 549.
   section with EMBER-9027 in it. Both new sections
   ride into the run's instruction stack, on the
   wire, in the stated order.
+
+## Merge-turn addendum (the landing, 2026-12-25)
+
+Rebased twice by the finisher: first onto 41256ae
+(the 0.36.25 merge plus its LocalProvider fix),
+then onto eab94c2 (the 0.36.26 renames merge).
+Conflicts were text-level only, in VERSION
+(taken as 71 / 0.36.27) and CHANGELOG (this
+entry kept on top). PalEditActivity merged
+without conflict; the editor's new sections sit
+in regions the renames did not touch. One
+wording alignment at the merge: this release's
+CHANGELOG entry was written before the renames
+landed and named the feature "Pal"; the entry
+now reads "Pro", matching the visible name the
+app ships. Internal names stay Pal everywhere
+in code, as the renames release settled.
+Combined gates on the final tree are recorded
+with the landing in the running note and the
+release STATUS entry.
