@@ -1,5 +1,25 @@
 # STATUS
 
+2026-12-25 (0.36.26 shipped): landed by the PR
+flow, every GitHub write carried by the GraphQL
+route on the stored credential, no approval card:
+judge verdict PASS with receipts on PR #13
+(comment 8065916569), marked ready through the
+GraphQL markPullRequestReadyForReview mutation,
+squash merge eab94c2 through mergePullRequest,
+branch deleted. Combined gates on the rebased
+tree: cargo test --workspace 1,382 passed, 0
+failed; clippy 0 errors; fmt clean; full-tree
+javac exit 0. Published from the merged tree
+built on ubuntu-server with a private
+CARGO_TARGET_DIR: versionCode 70, APK
+139,905,283 bytes, sha256 12f40a70f14688235c72
+ea2a5d42232a1e118a4823a9e9ee4d56c2ad988216b7,
+signer SHA-256 175b1863... unchanged, readelf
+sweep clean on all eight libraries; feed
+verified by HTTPS read-back of version.json and
+the full APK (bytes and sha256 match).
+
 2026-12-25 (0.36.25 shipped): landed by the PR
 flow, every GitHub write carried by the GraphQL
 route on the stored credential, no approval card:
