@@ -380,12 +380,21 @@ pub fn zen_base_for_wire(zen_base: &str, wire: Wire) -> String {
 /// The path under the wire's Zen base for one probe or
 /// request: chat completions and responses hang off the
 /// `/v1` base, and the Anthropic path carries its own
-/// `v1` because its base had the segment stripped.
+/// `v1` because its base had the segment stripped. The
+/// Gemini wire has no Zen path: it is never probed (the
+/// Q4 decision in the NG10 plan) and never rides the Zen
+/// road, because its path names the model
+/// (`models/{model}:streamGenerateContent`), which this
+/// function cannot express. Its arm is the empty string,
+/// so a hand-forged GEMINI pin fails at the door instead
+/// of silently speaking a wrong wire; no code path in
+/// the app can write such a pin.
 pub fn wire_path(wire: Wire) -> &'static str {
     match wire {
         Wire::ChatCompletions => "chat/completions",
         Wire::AnthropicMessages => "v1/messages",
         Wire::OpenAiResponses => "responses",
+        Wire::Gemini => "",
     }
 }
 

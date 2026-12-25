@@ -17,15 +17,20 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A provider that serves one model from a remote OpenAI-style
- * HTTP API: the base URL and record come from ProviderStore, the
- * API key comes from KeyVault at call time and is never stored in
- * a field, never logged, and never included in a diagnostic line
- * without passing through the core redactor first. Request
- * building, stream decoding, and error classification all live in
- * the Rust core; this class only moves strings and bytes across
- * that seam and over the wire. All network work runs on a worker
- * thread owned here, so callbacks may arrive off the UI thread.
+ * A provider that serves one model from a remote HTTP API: the
+ * base URL and record come from ProviderStore, the API key
+ * comes from KeyVault at call time and is never stored in a
+ * field, never logged, and never included in a diagnostic line
+ * without passing through the core redactor first. The record
+ * carries the request wire it speaks (NG10 R3): the chat wire
+ * by default, or the Anthropic, responses, or Gemini wire for
+ * a typed record, with the body build, the URL, the key
+ * header, and the stream parser all following the record.
+ * Request building, stream decoding, and error classification
+ * all live in the Rust core; this class only moves strings
+ * and bytes across that seam and over the wire. All network
+ * work runs on a worker thread owned here, so callbacks may
+ * arrive off the UI thread.
  */
 public class RemoteProvider implements Provider {
 
@@ -174,14 +179,89 @@ public class RemoteProvider implements Provider {
         return rec == null ? "" : CatalogRows.providerKey(rec);
     }
 
+    /** The wire token of a provider record (NG10 R3): the
+     *  record's stored pin name read through the core's wire
+     *  vocabulary. "chat" for an untyped record, a record
+     *  stored before wire typing, or any core failure. */
+    static String wireToken(ProviderStore.Record record) {
+        if (record == null) return "chat";
+        try {
+            String token = Core.nativeHarnessWireToken(
+                record.wirePin());
+            return token == null || token.isEmpty() ? "chat" : token;
+        } catch (Throwable t) {
+            return "chat";
+        }
+    }
+
+    /** This provider's wire token. */
+    private String wireToken() {
+        return wireToken(rec);
+    }
+
+    /** The /models path for one wire: the Anthropic wire
+     *  versions its own path under the base; every other
+     *  wire lists at "models". */
+    static String modelsPath(String token) {
+        return "anthropic".equals(token) ? "v1/models" : "models";
+    }
+
+    /** The generate URL for one wire on this record's base:
+     *  the chat and responses wires hang their path off the
+     *  base, the Anthropic wire carries its own version
+     *  segment, and the Gemini wire names the model in the
+     *  path, the way its provider builds the URL. */
+    private String wireUrl(String token) {
+        if ("anthropic".equals(token)) {
+            return joinUrl(rec.baseUrl, "v1/messages");
+        }
+        if ("responses".equals(token)) {
+            return joinUrl(rec.baseUrl, "responses");
+        }
+        if ("gemini".equals(token)) {
+            return joinUrl(rec.baseUrl, "models/" + modelId
+                + ":streamGenerateContent?alt=sse");
+        }
+        return joinUrl(rec.baseUrl, "chat/completions");
+    }
+
+    /** Opens a connection to a full URL with the wire's own
+     *  key header: the Anthropic wire takes x-api-key plus
+     *  its version header, the Gemini wire takes
+     *  x-goog-api-key, and the chat and responses wires take
+     *  the bearer header the plain road has always sent.
+     *  A null or empty key sends no key header on any wire. */
+    static HttpURLConnection openForWire(String token, String url,
+                                         String key)
+            throws IOException {
+        HttpURLConnection conn =
+            (HttpURLConnection) new URL(url).openConnection();
+        boolean hasKey = key != null && !key.isEmpty();
+        if ("anthropic".equals(token)) {
+            if (hasKey) conn.setRequestProperty("x-api-key", key);
+            conn.setRequestProperty("anthropic-version",
+                "2023-06-01");
+        } else if ("gemini".equals(token)) {
+            if (hasKey) {
+                conn.setRequestProperty("x-goog-api-key", key);
+            }
+        } else if (hasKey) {
+            conn.setRequestProperty("Authorization", "Bearer " + key);
+        }
+        return conn;
+    }
+
     /** Caches the door-reported reasoning rows of one
      *  /models body, by model id, for later resolves. A body
-     *  with no reported facts leaves the cache as it stands. */
+     *  with no reported facts leaves the cache as it stands.
+     *  A Gemini record's body parses in the Gemini shape
+     *  (the core's reported-models parser has carried it
+     *  since R1; R3 is its first caller with the flag set). */
     private void cacheReported(String modelsBody) {
         if (modelsBody == null || modelsBody.isEmpty()) return;
         try {
             String parsed = Core.nativeProviderReportedModelsJson(
-                modelsBody, false);
+                modelsBody, "gemini".equals(wireToken()));
             if (parsed == null || parsed.trim().isEmpty()) return;
             JSONArray rows = new JSONArray(parsed.trim());
             for (int i = 0; i < rows.length(); i++) {
@@ -271,7 +351,9 @@ public class RemoteProvider implements Provider {
                     Core.nativeDiag("remote load failed: no_provider");
                 } else {
                     key = KeyVault.get(appCtx, rec.id);
-                    HttpURLConnection conn = open("models", key);
+                    String token = wireToken();
+                    HttpURLConnection conn = openForWire(token,
+                        joinUrl(rec.baseUrl, modelsPath(token)), key);
                     conn.setRequestMethod("GET");
                     conn.setConnectTimeout(ProviderPresets.configInt(
                         ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS, 15000));
@@ -400,15 +482,32 @@ public class RemoteProvider implements Provider {
                     return;
                 }
                 key = KeyVault.get(appCtx, rec.id);
+                // The record's own wire (NG10 R3): a chat
+                // record takes the exact road it has always
+                // taken; a typed record builds through the
+                // wire seam, posts to its wire's URL with
+                // its wire's key header, and streams through
+                // its wire's parser.
+                String token = wireToken();
                 JSONObject resolved = resolveThinking(
-                    rec.baseUrl, "chat", maxTokens);
-                String body = Core.nativeProviderBuildRequestJson(
-                    messagesJson, modelId,
-                    ThinkingSupport.capTokens(resolved, maxTokens),
-                    ThinkingSupport.patchJson(resolved));
-                body = applyTools(body, toolsJson);
-                HttpURLConnection conn =
-                    open("chat/completions", key);
+                    rec.baseUrl, token, maxTokens);
+                int cap = ThinkingSupport.capTokens(
+                    resolved, maxTokens);
+                String patch = ThinkingSupport.patchJson(resolved);
+                String body;
+                HttpURLConnection conn;
+                if ("chat".equals(token)) {
+                    body = Core.nativeProviderBuildRequestJson(
+                        messagesJson, modelId, cap, patch);
+                    body = applyTools(body, toolsJson);
+                    conn = open("chat/completions", key);
+                } else {
+                    body = Core.nativeProviderBuildWireRequestJson(
+                        messagesJson, modelId, cap,
+                        toolsJson == null ? "" : toolsJson, token,
+                        patch);
+                    conn = openForWire(token, wireUrl(token), key);
+                }
                 inFlight = conn;
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(ProviderPresets.configInt(
@@ -435,7 +534,12 @@ public class RemoteProvider implements Provider {
 
                 int status = conn.getResponseCode();
                 if (status >= 200 && status < 300) {
-                    streamReply(conn, l);
+                    if ("chat".equals(token)) {
+                        streamReply(conn, l);
+                    } else {
+                        streamReply(conn, l,
+                            Core.nativeProviderStreamNewWire(token));
+                    }
                     lastErrorCode = "";
                     lastErrorMessage = "";
                     Core.nativePulse("provider_request_ok");

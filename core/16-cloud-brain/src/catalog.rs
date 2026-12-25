@@ -159,7 +159,11 @@ impl Catalog {
     /// original's ModelsDev.entry rule: exact first, then
     /// the suffix rule in [`model_id_matches`], because
     /// catalog ids and door ids differ in vendor prefixing
-    /// both ways. `None` when nobody publishes it.
+    /// both ways. `None` when nobody publishes it. The
+    /// any-provider fallback here is deliberate and serves
+    /// windows and prices only, the original's findCost
+    /// road; capability facts take the keyed-only road in
+    /// [`Catalog::reasoning_facts`].
     pub fn lookup(&self, provider: &str, model: &str) -> Option<ModelFacts> {
         if let Some(provider_id) = models_dev_provider_id(provider) {
             if let Some(facts) = self.facts_at(provider_id, model) {
@@ -197,17 +201,33 @@ impl Catalog {
     }
 
     /// The reasoning vocabulary facts for one model under
-    /// one of our provider keys, with the same lookup
-    /// order as [`Catalog::lookup`]: the mapped models.dev
-    /// provider first, then any provider carrying the
-    /// model id. `None` when nobody publishes the model.
+    /// one of our provider keys: the mapped models.dev
+    /// provider only, exact id first, then the suffix rule
+    /// within that provider's own list. `None` when that
+    /// provider does not publish the model.
+    ///
+    /// Deliberately NOT the [`Catalog::lookup`] order:
+    /// capability facts never borrow across providers. The
+    /// original's ModelsDev.entry reads only the door's own
+    /// provider map, and the one cross-provider road in the
+    /// original is findCost, which borrows prices, never
+    /// capabilities. The borrowed-fact failure this guards
+    /// is proven, not theoretical: in the live feed a
+    /// reseller (302ai) lists an exact "gemini-2.5-pro"
+    /// with reasoning false for its own route, ahead of
+    /// google's true entry in provider order, and the old
+    /// any-provider fallback here imported that false into
+    /// every door whose key lacked the model, resolving
+    /// the model to the NONE spec ("This model has no
+    /// reasoning control") on doors that serve it fine
+    /// (the 0.36.20 Drive B observation, solved in
+    /// DRIFT-0.36.23). A door whose key nobody publishes
+    /// gets no catalog entry at all, and the family rules
+    /// run on the model id alone, exactly the original's
+    /// landing for an unmapped key.
     pub fn reasoning_facts(&self, provider: &str, model: &str) -> Option<ReasoningFacts> {
-        if let Some(provider_id) = models_dev_provider_id(provider) {
-            if let Some(facts) = self.reasoning_facts_at(provider_id, model) {
-                return Some(facts);
-            }
-        }
-        self.find_any(model).map(|m| m.reasoning_facts.clone())
+        let provider_id = models_dev_provider_id(provider)?;
+        self.reasoning_facts_at(provider_id, model)
     }
 
     /// Estimated cost in USD of one call at the published
@@ -493,8 +513,12 @@ mod tests {
             .expect("suffix match finds the bare-keyed entry");
         assert_eq!(facts.window, 22_016);
         assert_eq!(facts.max_output, 16_384);
+        // Capability facts resolve under the model's own
+        // provider key, the original's keyed-only rule
+        // (0.36.23): the suffix rule applies within that
+        // provider's list.
         let reasoning = catalog
-            .reasoning_facts("", "greenpt/holo2-30b-a3b")
+            .reasoning_facts("greenpt", "greenpt/holo2-30b-a3b")
             .expect("suffix match finds the reasoning facts");
         assert_eq!(reasoning.reasoning, Some(true));
         assert_eq!(
@@ -530,7 +554,7 @@ mod tests {
         )
         .expect("feed parses");
         let reasoning = catalog
-            .reasoning_facts("", "laguna-m.1")
+            .reasoning_facts("poolside", "laguna-m.1")
             .expect("suffix match finds the prefixed entry");
         assert!(reasoning.toggle);
         assert_eq!(
@@ -540,6 +564,99 @@ mod tests {
                 .window,
             262_144
         );
+    }
+
+    #[test]
+    fn reasoning_facts_never_borrow_another_providers_verdict() {
+        // The 0.36.20 Drive B defect, reproduced as data
+        // (DRIFT-0.36.23): a reseller whose own route does
+        // not expose reasoning lists the model with
+        // reasoning false; the model's home provider lists
+        // it true with a budget vocabulary. Capability facts
+        // come from the door's own provider key only.
+        let catalog = Catalog::from_models_dev_json(
+            r#"{
+            "302ai": {
+                "id": "302ai", "name": "302.AI",
+                "models": {
+                    "gemini-2.5-pro": {
+                        "id": "gemini-2.5-pro", "name": "Gemini 2.5 Pro",
+                        "reasoning": false,
+                        "limit": {"context": 1000000, "output": 65536}
+                    }
+                }
+            },
+            "google": {
+                "id": "google", "name": "Google",
+                "models": {
+                    "gemini-2.5-pro": {
+                        "id": "gemini-2.5-pro", "name": "Gemini 2.5 Pro",
+                        "reasoning": true,
+                        "reasoning_options": [
+                            {"type": "budget_tokens",
+                             "min": 128, "max": 32768}
+                        ],
+                        "limit": {"context": 1048576, "output": 65536}
+                    }
+                }
+            },
+            "opencode": {
+                "id": "opencode", "name": "OpenCode Zen",
+                "models": {
+                    "some-other-model": {
+                        "id": "some-other-model", "name": "Other",
+                        "reasoning": true,
+                        "limit": {"context": 8192, "output": 4096}
+                    }
+                }
+            }
+        }"#,
+        )
+        .expect("feed parses");
+        // The home provider's own facts resolve whole.
+        let google = catalog
+            .reasoning_facts("google", "gemini-2.5-pro")
+            .expect("google publishes the model");
+        assert_eq!(google.reasoning, Some(true));
+        assert_eq!(google.budget_min, Some(128));
+        assert_eq!(google.budget_max, Some(32_768));
+        // A door whose provider does not publish the model
+        // gets NO facts, never the reseller's false.
+        assert!(catalog
+            .reasoning_facts("opencode", "gemini-2.5-pro")
+            .is_none());
+        assert!(catalog.reasoning_facts("", "gemini-2.5-pro").is_none());
+        // Windows still resolve across providers: the
+        // lookup road is the original's findCost road and
+        // is unchanged by the capability fix.
+        assert!(catalog.lookup("", "gemini-2.5-pro").is_some());
+    }
+
+    #[test]
+    fn reasoning_facts_keep_the_keyed_providers_own_false() {
+        // A false from the door's OWN provider stays
+        // authoritative: the keyed-only rule removes
+        // borrowed verdicts, not the NONE spec itself.
+        let catalog = Catalog::from_models_dev_json(
+            r#"{
+            "google": {
+                "id": "google", "name": "Google",
+                "models": {
+                    "gemini-2.5-pro-preview-tts": {
+                        "id": "gemini-2.5-pro-preview-tts",
+                        "name": "Gemini 2.5 Pro TTS",
+                        "reasoning": false,
+                        "limit": {"context": 32768, "output": 16384}
+                    }
+                }
+            }
+        }"#,
+        )
+        .expect("feed parses");
+        let facts = catalog
+            .reasoning_facts("google", "gemini-2.5-pro-preview-tts")
+            .expect("google publishes the model");
+        assert_eq!(facts.reasoning, Some(false));
     }
 
     #[test]

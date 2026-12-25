@@ -1,5 +1,35 @@
 # CHANGELOG
 
+## 0.36.23 (build 67) - 2026-12-25
+- Gemini models get their own wire. A provider can
+  now be typed with the request format it speaks:
+  chat completions, Anthropic messages, OpenAI
+  responses, or Gemini. The Add provider list's
+  Anthropic and Gemini rows now connect for real
+  with the right address, format, and first model,
+  and the provider form has a Request format picker
+  for any provider you add or edit. A Gemini
+  provider lists its models, sends in Gemini's own
+  shape, and streams the reply back, key in the
+  header Gemini expects.
+- Thinking levels now reach Gemini in its own
+  shape. Gemini 2.5 models take a thinking budget
+  (Pro asks for at least 128 tokens of thought at
+  the lowest level and up to 32,768 at Max, and
+  offers no Off, exactly as Gemini's own rules run;
+  the flash models offer Off as a budget of zero),
+  and Gemini 3 models take a thinking level word.
+  The level picker shows the same ladder on a
+  Gemini provider as anywhere else.
+- A wrong "no reasoning control" verdict is fixed.
+  For some models the picker could say the model
+  has no reasoning control when it does: the app
+  borrowed a capability verdict from a different
+  provider's catalog entry for the same model name.
+  Capability facts now come only from the model's
+  own provider entry, the way the catalog is meant
+  to be read.
+
 ## 0.36.22 (build 66) - 2026-12-24
 - Attaching a file in chat is real now. The "Any
   file" row in the attach sheet used to open a

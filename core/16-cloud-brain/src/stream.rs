@@ -22,21 +22,24 @@ use pa_inference::ThinkFilter;
 
 use crate::request::{build_body, build_body_with_tools, parse_messages_from_json};
 use crate::request_anthropic::build_body_anthropic;
+use crate::request_gemini::build_gemini_body;
 use crate::request_responses::build_body_responses;
 use crate::sse::{ChunkFact, SseParser, Usage};
 use crate::sse_anthropic::AnthropicSseParser;
+use crate::sse_gemini::GeminiSseParser;
 use crate::sse_responses::ResponsesSseParser;
 use crate::wire::Wire;
 
 /// The SSE parser for the wire a session speaks. Every
 /// variant emits the same [`ChunkFact`]s, so the absorb
 /// path below (think filtering, tool call assembly, usage
-/// and finish recording) is shared by all three wires.
+/// and finish recording) is shared by all four wires.
 #[derive(Debug)]
 enum Parser {
     Chat(SseParser),
     Anthropic(AnthropicSseParser),
     Responses(ResponsesSseParser),
+    Gemini(GeminiSseParser),
 }
 
 impl Default for Parser {
@@ -53,6 +56,7 @@ impl Parser {
             Parser::Chat(p) => p.feed(bytes),
             Parser::Anthropic(p) => p.feed(bytes),
             Parser::Responses(p) => p.feed(bytes),
+            Parser::Gemini(p) => p.feed(bytes),
         }
     }
 
@@ -61,6 +65,7 @@ impl Parser {
             Parser::Chat(p) => p.finish(),
             Parser::Anthropic(p) => p.finish(),
             Parser::Responses(p) => p.finish(),
+            Parser::Gemini(p) => p.finish(),
         }
     }
 }
@@ -110,6 +115,7 @@ impl StreamSession {
             Wire::ChatCompletions => Parser::Chat(SseParser::new()),
             Wire::AnthropicMessages => Parser::Anthropic(AnthropicSseParser::new()),
             Wire::OpenAiResponses => Parser::Responses(ResponsesSseParser::new()),
+            Wire::Gemini => Parser::Gemini(GeminiSseParser::new()),
         };
         Self {
             parser,
@@ -262,6 +268,13 @@ pub fn build_wire_body_from_json(
             build_body_anthropic(&messages, model, max_tokens, tools.as_ref())
         }
         Wire::OpenAiResponses => build_body_responses(&messages, model, max_tokens, tools.as_ref()),
+        Wire::Gemini => {
+            // The Gemini builder takes the tools in their
+            // wire JSON text form, like the chat builder's
+            // tools path; the parsed value re-serializes.
+            let tools_text = tools.as_ref().map(|t| t.to_string());
+            build_gemini_body(&messages, max_tokens as u64, tools_text.as_deref()).to_string()
+        }
     };
     Some(crate::request::merge_patch(body, thinking_patch_json))
 }
@@ -550,6 +563,53 @@ mod tests {
         assert_eq!(s.finish_reason(), Some("stop"));
         assert_eq!(s.usage(), Some((11, 7, 18)));
         assert!(s.done());
+    }
+
+    #[test]
+    fn gemini_session_assembles_text_tool_call_and_usage() {
+        let mut s = StreamSession::with_wire(Wire::Gemini);
+        let out = s.feed(
+            b"data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Let me check. \"},{\"functionCall\":{\"name\":\"lookup_weather\",\"args\":{\"city\":\"Louisville\"}}}]}}]}\n\n\
+              data: {\"candidates\":[{\"content\":{\"parts\":[]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":11,\"candidatesTokenCount\":4,\"thoughtsTokenCount\":3,\"totalTokenCount\":18}}\n\n",
+        ) + &s.finish();
+        assert_eq!(out, "Let me check. ");
+        assert_eq!(
+            s.tool_calls(),
+            vec![ToolCall {
+                id: "gemini_lookup_weather_0".to_owned(),
+                name: "lookup_weather".to_owned(),
+                arguments: "{\"city\":\"Louisville\"}".to_owned(),
+            }]
+        );
+        assert_eq!(s.finish_reason(), Some("STOP"));
+        // Completion counts candidates plus thoughts.
+        assert_eq!(s.usage(), Some((11, 7, 18)));
+        assert!(s.done());
+        assert!(s.thought());
+    }
+
+    #[test]
+    fn gemini_wire_body_carries_the_thinking_config_patch() {
+        // The R3 drive shapes at the seam the shell calls:
+        // the builder opens generationConfig with the cap
+        // and the reasoning patch folds thinkingConfig into
+        // the same object (the one-level merge).
+        let body = build_wire_body_from_json(
+            "[{\"role\":\"user\",\"content\":\"Hi\"}]",
+            "gemini-2.5-pro",
+            36_864,
+            "",
+            Wire::Gemini,
+            "{\"generationConfig\":{\"thinkingConfig\":{\"thinkingBudget\":128,\"includeThoughts\":true}}}",
+        )
+        .expect("messages parse");
+        let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
+        assert_eq!(v["generationConfig"]["maxOutputTokens"], 36_864);
+        assert_eq!(
+            v["generationConfig"]["thinkingConfig"],
+            serde_json::json!({"thinkingBudget": 128, "includeThoughts": true})
+        );
+        assert!(v.get("model").is_none());
     }
 
     #[test]

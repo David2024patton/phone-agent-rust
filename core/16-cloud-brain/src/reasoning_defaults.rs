@@ -26,6 +26,16 @@
 //! not "none". The custom-mapping application (the
 //! original's applyReasoningMapping) is R5 and is not
 //! here.
+//!
+//! R3 adds the Gemini wire fields, built the way the
+//! original's GeminiProvider builds them: the thinking
+//! configuration rides inside `generationConfig` as
+//! `thinkingConfig` (the request builder opens that
+//! object with the output cap, and `merge_patch` folds
+//! the two together), a BUDGET spec sending
+//! `thinkingBudget` and an EFFORT spec sending
+//! `thinkingLevel`, with `includeThoughts` true unless
+//! the level is OFF.
 
 use crate::thinking::ThinkingLevel;
 use crate::thinking_spec_table as table;
@@ -41,6 +51,7 @@ pub fn native_patch(query: &ThinkingQuery, resolved: &ResolvedThinking) -> serde
     match query.kind {
         ProviderKind::Anthropic => return anthropic_patch(query, resolved),
         ProviderKind::Responses => return responses_patch(resolved),
+        ProviderKind::Gemini => return gemini_patch(resolved),
         ProviderKind::Compat => {}
     }
     if uses_router_reasoning(&query.base_url) {
@@ -156,6 +167,51 @@ fn anthropic_patch(query: &ThinkingQuery, resolved: &ResolvedThinking) -> serde_
         }
         _ => {}
     }
+    serde_json::Value::Object(patch)
+}
+
+/// The Gemini-wire fields for one resolution, exactly
+/// as the original's GeminiProvider builds them: a
+/// `thinkingConfig` inside `generationConfig`, present
+/// only for the two styles the wire expresses. A BUDGET
+/// spec sends `thinkingBudget` (0 at OFF, where the
+/// level the budget map resolves) and an EFFORT spec
+/// sends `thinkingLevel`; `includeThoughts` is true
+/// unless the level is OFF. Every other style sends
+/// nothing: AUTOMATIC and NONE leave the model's own
+/// default in force, which is what an absent
+/// thinkingConfig means on this wire.
+fn gemini_patch(resolved: &ResolvedThinking) -> serde_json::Value {
+    let mut patch = serde_json::Map::new();
+    let mut config = serde_json::Map::new();
+    match resolved.spec.style {
+        Style::Budget => {
+            config.insert(
+                "thinkingBudget".to_owned(),
+                serde_json::json!(resolved.budget.unwrap_or(0)),
+            );
+        }
+        Style::Effort => {
+            let Some(effort) = &resolved.effort else {
+                return serde_json::Value::Object(patch);
+            };
+            config.insert("thinkingLevel".to_owned(), serde_json::json!(effort));
+        }
+        _ => return serde_json::Value::Object(patch),
+    }
+    config.insert(
+        "includeThoughts".to_owned(),
+        serde_json::json!(resolved.level != ThinkingLevel::Off),
+    );
+    let mut generation = serde_json::Map::new();
+    generation.insert(
+        "thinkingConfig".to_owned(),
+        serde_json::Value::Object(config),
+    );
+    patch.insert(
+        "generationConfig".to_owned(),
+        serde_json::Value::Object(generation),
+    );
     serde_json::Value::Object(patch)
 }
 
@@ -413,6 +469,136 @@ mod tests {
             "https://api.openai.com/v1",
             "gemini-2.5-pro",
             ProviderKind::Responses,
+        );
+        let resolved = resolve(&q, ThinkingLevel::High, &settings());
+        assert_eq!(resolved.spec.style, Style::Automatic);
+        assert_eq!(native_patch(&q, &resolved), serde_json::json!({}));
+    }
+
+    #[test]
+    fn gemini_pro_budget_shapes_at_the_plan_numbers() {
+        // Drive A at unit level: gemini-2.5-pro on the
+        // Gemini wire is a BUDGET spec with the family's
+        // own numbers, and OFF is not among its levels.
+        let q = kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-2.5-pro",
+            ProviderKind::Gemini,
+        );
+        let resolved = resolve(&q, ThinkingLevel::Minimal, &settings());
+        assert_eq!(resolved.spec.style, Style::Budget);
+        assert!(!resolved.spec.levels.contains(&ThinkingLevel::Off));
+        assert_eq!(
+            native_patch(&q, &resolved),
+            serde_json::json!({
+                "generationConfig": {
+                    "thinkingConfig": {
+                        "thinkingBudget": 128,
+                        "includeThoughts": true,
+                    }
+                }
+            })
+        );
+        let resolved = resolve(&q, ThinkingLevel::Max, &settings());
+        assert_eq!(
+            native_patch(&q, &resolved)["generationConfig"]["thinkingConfig"],
+            serde_json::json!({"thinkingBudget": 32768, "includeThoughts": true})
+        );
+        // The output cap covers the budget plus the
+        // answer reserve: at least 32,768 + 4,096.
+        assert!(resolved.max_output_tokens >= 36_864);
+    }
+
+    #[test]
+    fn gemini_non_pro_off_sends_budget_zero_without_thoughts() {
+        // Drive A's second half: a non-Pro 2.5 model
+        // offers OFF, and OFF on this wire is a budget of
+        // 0 with thoughts excluded, not an absent config.
+        let q = kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-2.5-flash",
+            ProviderKind::Gemini,
+        );
+        let resolved = resolve(&q, ThinkingLevel::Off, &settings());
+        assert_eq!(resolved.spec.style, Style::Budget);
+        assert_eq!(resolved.level, ThinkingLevel::Off);
+        assert_eq!(
+            native_patch(&q, &resolved),
+            serde_json::json!({
+                "generationConfig": {
+                    "thinkingConfig": {
+                        "thinkingBudget": 0,
+                        "includeThoughts": false,
+                    }
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn gemini_three_flash_sends_the_thinking_level() {
+        // Drive B at unit level: the offered set is the
+        // flash vocabulary, the family default is High,
+        // and Low rides as thinkingLevel with thoughts
+        // included.
+        let q = kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-3-flash",
+            ProviderKind::Gemini,
+        );
+        let resolved = resolve(&q, ThinkingLevel::Low, &settings());
+        assert_eq!(resolved.spec.style, Style::Effort);
+        assert_eq!(
+            resolved.spec.levels,
+            vec![
+                ThinkingLevel::Minimal,
+                ThinkingLevel::Low,
+                ThinkingLevel::Medium,
+                ThinkingLevel::High,
+            ]
+        );
+        assert_eq!(resolved.spec.default_level, Some(ThinkingLevel::High));
+        assert_eq!(
+            native_patch(&q, &resolved),
+            serde_json::json!({
+                "generationConfig": {
+                    "thinkingConfig": {
+                        "thinkingLevel": "low",
+                        "includeThoughts": true,
+                    }
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn gemini_automatic_and_none_send_no_thinking_config() {
+        // A model the catalog reports as non-reasoning
+        // resolves NONE on the Gemini wire too (the keyed
+        // entry's own false stays authoritative), and an
+        // unknown model resolves AUTOMATIC; neither puts
+        // a thinkingConfig on the wire.
+        let mut q = kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-2.5-pro-preview-tts",
+            ProviderKind::Gemini,
+        );
+        q.dev_entry = Some(crate::thinking_specs::DevEntry {
+            reasoning: Some(false),
+            effort_values: None,
+            budget_tokens: false,
+            budget_min: None,
+            budget_max: None,
+            toggle: false,
+            output_tokens: None,
+        });
+        let resolved = resolve(&q, ThinkingLevel::High, &settings());
+        assert_eq!(resolved.spec.style, Style::None);
+        assert_eq!(native_patch(&q, &resolved), serde_json::json!({}));
+        let q = kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "some-future-model",
+            ProviderKind::Gemini,
         );
         let resolved = resolve(&q, ThinkingLevel::High, &settings());
         assert_eq!(resolved.spec.style, Style::Automatic);

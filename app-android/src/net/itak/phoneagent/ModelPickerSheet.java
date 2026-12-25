@@ -781,9 +781,11 @@ public final class ModelPickerSheet {
     }
 
     /** The wire token the picker resolves an entry against:
-     *  the pinned Zen wire for a Harness custom, the chat
-     *  wire for everything else (provider-typed wires are
-     *  R3; plain records speak chat in this build). */
+     *  the pinned Zen wire for a Harness custom; for a
+     *  plain record, the record's own typed wire (NG10
+     *  R3), the same word the request path reads, so the
+     *  picker and the wire can never disagree on a typed
+     *  door; the chat wire for an untyped record. */
     private static String thinkingWire(State st, ModelEntry entry) {
         if (entry != null && entry.isRemote()) {
             ProviderStore.Record rec =
@@ -794,6 +796,9 @@ public final class ModelPickerSheet {
                 String pin = HarnessStore.pinToken(st.act,
                     entry.remoteModelId);
                 if (pin != null && !pin.isEmpty()) return pin;
+            }
+            if (rec != null && !HarnessStore.isHarness(rec)) {
+                return RemoteProvider.wireToken(rec);
             }
         }
         return "chat";

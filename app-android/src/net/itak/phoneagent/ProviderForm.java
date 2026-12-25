@@ -44,16 +44,27 @@ public final class ProviderForm {
         public final String baseUrl;
         public final String altBaseUrl;
         public final int keyPolicy;
+        /** The wire pin name this door speaks (NG10 R3);
+         *  "" reads as the chat wire. */
+        public final String wire;
         public final String defaultModel;
 
         public Spec(String presetId, String name, String baseUrl,
                     String altBaseUrl, int keyPolicy,
+                    String defaultModel) {
+            this(presetId, name, baseUrl, altBaseUrl, keyPolicy,
+                "", defaultModel);
+        }
+
+        public Spec(String presetId, String name, String baseUrl,
+                    String altBaseUrl, int keyPolicy, String wire,
                     String defaultModel) {
             this.presetId = presetId;
             this.name = name;
             this.baseUrl = baseUrl;
             this.altBaseUrl = altBaseUrl;
             this.keyPolicy = keyPolicy;
+            this.wire = wire == null ? "" : wire;
             this.defaultModel = defaultModel;
         }
     }
@@ -61,7 +72,33 @@ public final class ProviderForm {
     /** A Spec from a core preset, fields copied one to one. */
     public static Spec fromPreset(ProviderPresets.Preset p) {
         return new Spec(p.id, p.name, p.baseUrl, p.altBaseUrl,
-            p.keyPolicy, p.defaultModel);
+            p.keyPolicy, p.wire, p.defaultModel);
+    }
+
+    /** The four request formats the form offers, pin names
+     *  and plain labels side by side (NG10 R3). The order is
+     *  the chooser's order. */
+    static final String[] WIRE_PINS = {
+        "CHAT_COMPLETIONS", "ANTHROPIC", "OPENAI_RESPONSES",
+        "GEMINI",
+    };
+    static final String[] WIRE_LABELS = {
+        "Chat completions (OpenAI style)", "Anthropic messages",
+        "OpenAI responses", "Gemini",
+    };
+
+    /** The chooser index of a wire pin name; the chat wire
+     *  for "" and for any word the form does not know. */
+    static int wireIndex(String pin) {
+        for (int i = 0; i < WIRE_PINS.length; i++) {
+            if (WIRE_PINS[i].equals(pin)) return i;
+        }
+        return 0;
+    }
+
+    /** The plain label of a wire pin name. */
+    static String wireLabel(String pin) {
+        return WIRE_LABELS[wireIndex(pin)];
     }
 
     private static final class State {
@@ -75,6 +112,8 @@ public final class ProviderForm {
         EditText urlInput;
         EditText keyInput;
         EditText modelInput;
+        TextView wireRow;
+        String wirePin = "CHAT_COMPLETIONS";
         TextView swapLine;
         TextView warningLine;
         TextView errorLine;
@@ -94,6 +133,7 @@ public final class ProviderForm {
         st.act = act;
         st.spec = spec;
         st.onDone = onDone;
+        st.wirePin = WIRE_PINS[wireIndex(spec.wire)];
         buildSheet(st);
         checkUrl(st);
     }
@@ -114,6 +154,7 @@ public final class ProviderForm {
                     : ProviderPresets.KEY_OPTIONAL,
                 rec.defaultModel);
         }
+        st.wirePin = rec.wirePin();
         buildSheet(st);
         st.nameInput.setText(rec.name);
         st.urlInput.setText(rec.baseUrl);
@@ -241,6 +282,18 @@ public final class ProviderForm {
         modelHelp.setText("Leave blank to pick from the list "
             + "after testing.");
         form.addView(modelHelp, gapTop(act));
+
+        form.addView(fieldLabel(act, "Request format"));
+        st.wireRow = choiceRow(act, wireLabel(st.wirePin));
+        st.wireRow.setOnClickListener(v -> pickWire(st));
+        form.addView(st.wireRow);
+        TextView wireHelp = UiTheme.text(act, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        wireHelp.setText("The API shape this door speaks. "
+            + "Most doors use chat completions; pick the "
+            + "provider's own format for Anthropic, OpenAI "
+            + "responses, or Gemini doors.");
+        form.addView(wireHelp, gapTop(act));
 
         st.testButton = UiTheme.secondaryButton(act, "Test connection");
         st.testButton.setOnClickListener(v -> runTest(st));
@@ -418,10 +471,12 @@ public final class ProviderForm {
             rec.baseUrl = url;
             rec.defaultModel = model;
             rec.hasKey = hasKey;
+            rec.wire = st.wirePin;
         } else {
             rec = new ProviderStore.Record(st.spec.presetId, name, url);
             rec.defaultModel = model;
             rec.hasKey = hasKey;
+            rec.wire = st.wirePin;
         }
         String id = rec.id;
         ProviderStore.save(st.act, rec);
@@ -450,6 +505,8 @@ public final class ProviderForm {
         col.addView(confirmLine(act, "Model",
             rec.defaultModel == null || rec.defaultModel.isEmpty()
                 ? "Model picked later" : rec.defaultModel));
+        col.addView(confirmLine(act, "Format",
+            wireLabel(rec.wirePin())));
         col.addView(confirmLine(act, "Key",
             rec.hasKey ? "Key saved" : "No key"));
         Button done = UiTheme.primaryButton(act, "Done");
@@ -539,6 +596,38 @@ public final class ProviderForm {
             if (st.dialog != null) st.dialog.dismiss();
         });
         row.addView(closeBox);
+        return row;
+    }
+
+    /** The request format chooser: a single choice dialog
+     *  over the four wire words, applied on tap. */
+    private static void pickWire(final State st) {
+        new AlertDialog.Builder(st.act)
+            .setTitle("Request format")
+            .setSingleChoiceItems(WIRE_LABELS, wireIndex(st.wirePin),
+                (d, which) -> {
+                    st.wirePin = WIRE_PINS[which];
+                    if (st.wireRow != null) {
+                        st.wireRow.setText(WIRE_LABELS[which]);
+                    }
+                    d.dismiss();
+                })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    /** A tappable row styled like a form field, for chooser
+     *  values that are picked from a list, not typed. */
+    private static TextView choiceRow(Activity act, String text) {
+        TextView row = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        row.setText(text);
+        row.setBackground(UiTheme.roundedEdge(act,
+            UiTheme.COLOR_SURFACE, UiTheme.COLOR_EDGE,
+            UiTheme.RADIUS_INPUT, false));
+        int h = UiTheme.dp(act, UiTheme.PAD_CARD);
+        int v = UiTheme.dp(act, UiTheme.GAP);
+        row.setPadding(h, v, h, v);
         return row;
     }
 

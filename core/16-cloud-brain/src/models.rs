@@ -3,10 +3,13 @@
 //! The OpenAI shape is an object with a `data` array, each
 //! entry carrying an `id`. A bare top-level array of the
 //! same entries is accepted too, since a few doors answer
-//! that way. Anything else, entries without an `id`, and
-//! unparseable bodies yield what could be read, or an empty
-//! list: a door with no readable models is a plain empty
-//! result, never an error the caller has to decode.
+//! that way. The Gemini shape (NG10 R3) is an object with
+//! a `models` array whose entries carry a `name` of the
+//! form `models/<id>`; the id is the part after the
+//! prefix. Anything else, entries without a usable id,
+//! and unparseable bodies yield what could be read, or an
+//! empty list: a door with no readable models is a plain
+//! empty result, never an error the caller has to decode.
 
 /// The model id strings from one `/models` response body,
 /// in the order the door listed them.
@@ -14,6 +17,20 @@ pub fn parse_models(body: &str) -> Vec<String> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
         return Vec::new();
     };
+    if let Some(entries) = v.get("models").and_then(|m| m.as_array()) {
+        return entries
+            .iter()
+            .filter_map(|entry| {
+                let name = entry.get("name")?.as_str()?;
+                let id = name.strip_prefix("models/").unwrap_or(name);
+                if id.is_empty() {
+                    None
+                } else {
+                    Some(id.to_owned())
+                }
+            })
+            .collect();
+    }
     let entries = match &v {
         serde_json::Value::Array(list) => Some(list.as_slice()),
         serde_json::Value::Object(_) => v
@@ -206,6 +223,21 @@ fn reported_efforts(value: Option<&serde_json::Value>) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gemini_list_shape_reads_model_names() {
+        let body = r#"{"models":[{"name":"models/gemini-2.5-pro",
+            "supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-2.0-flash"}, {"name":"models/"},
+            {"displayName":"no name field"}]}"#;
+        assert_eq!(
+            parse_models(body),
+            vec!["gemini-2.5-pro".to_owned(), "gemini-2.0-flash".to_owned()]
+        );
+        // The data-array shape still reads as before.
+        let body = r#"{"data":[{"id":"acme/chatty"}]}"#;
+        assert_eq!(parse_models(body), vec!["acme/chatty".to_owned()]);
+    }
 
     #[test]
     fn reported_efforts_and_default_parse() {
