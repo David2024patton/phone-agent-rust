@@ -311,10 +311,14 @@ pub fn budget_expression(spec: &Spec) -> String {
 /// `None` when the family has no inherited mapping (a
 /// local model, a toggle spec with no toggle field on
 /// the compat wire, a non-adaptive non-budget Anthropic
-/// family). There is no Gemini arm: ours has no Gemini
-/// wire yet (NG10 R3's transport), so a Gemini-shaped
-/// door follows the compat or reported rules it resolves
-/// under, exactly as it does on the native path.
+/// family, a Gemini spec that is neither budget nor
+/// effort). The Gemini arm arrived with R5's merge turn,
+/// once R3's transport had landed ahead of it: a budget
+/// spec indexes the same budget lookup the other budget
+/// families use, an effort spec speaks the level word,
+/// and both carry `includeThoughts` as the negation of
+/// the disabled test, exactly as `gemini_patch` builds
+/// them natively.
 pub fn inherited_expression(query: &ThinkingQuery, spec: &Spec) -> Option<String> {
     if query.local {
         return None;
@@ -400,6 +404,15 @@ pub fn inherited_expression(query: &ThinkingQuery, spec: &Spec) -> Option<String
             }
             Style::Budget => Some(format!(
                 "{disabled} ? {{\"thinking\": {{\"type\": \"disabled\"}}}} : {{\"thinking\": {{\"type\": \"enabled\", \"budget_tokens\": {budget}}}}}"
+            )),
+            _ => None,
+        },
+        ProviderKind::Gemini => match spec.style {
+            Style::Budget => Some(format!(
+                "{{\"generationConfig\": {{\"thinkingConfig\": {{\"thinkingBudget\": {budget}, \"includeThoughts\": !({disabled})}}}}}}"
+            )),
+            Style::Effort => Some(format!(
+                "{{\"generationConfig\": {{\"thinkingConfig\": {{\"thinkingLevel\": reasoningLevel, \"includeThoughts\": !({disabled})}}}}}}"
             )),
             _ => None,
         },
@@ -836,6 +849,29 @@ mod tests {
     fn drift_guard_router_effort_and_toggle() {
         assert_inherited_matches_native(&query("https://openrouter.ai/api/v1", "gpt-5.1"));
         assert_inherited_matches_native(&query("https://openrouter.ai/api/v1", "deepseek-v4-pro"));
+    }
+
+    #[test]
+    fn drift_guard_gemini_budget() {
+        assert_inherited_matches_native(&kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-2.5-pro",
+            ProviderKind::Gemini,
+        ));
+        assert_inherited_matches_native(&kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-2.5-flash",
+            ProviderKind::Gemini,
+        ));
+    }
+
+    #[test]
+    fn drift_guard_gemini_effort() {
+        assert_inherited_matches_native(&kind_query(
+            "https://generativelanguage.googleapis.com/v1beta",
+            "gemini-3-flash",
+            ProviderKind::Gemini,
+        ));
     }
 
     #[test]

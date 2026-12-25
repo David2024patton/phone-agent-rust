@@ -102,6 +102,7 @@ pub fn type_name(kind: crate::thinking_specs::ProviderKind) -> &'static str {
         crate::thinking_specs::ProviderKind::Compat => "OPENAI_COMPAT",
         crate::thinking_specs::ProviderKind::Anthropic => "ANTHROPIC",
         crate::thinking_specs::ProviderKind::Responses => "OPENAI_RESPONSES",
+        crate::thinking_specs::ProviderKind::Gemini => "GEMINI",
     }
 }
 
