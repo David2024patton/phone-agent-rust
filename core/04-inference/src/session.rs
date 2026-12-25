@@ -175,13 +175,7 @@ impl Session {
         on_piece: &mut dyn FnMut(&[u8]),
     ) -> bool {
         self.generate_inner(
-            user_text,
-            max_tokens,
-            settings,
-            grammar,
-            None,
-            step,
-            on_piece,
+            user_text, max_tokens, settings, grammar, None, step, on_piece,
         )
     }
 
