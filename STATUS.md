@@ -1,5 +1,21 @@
 # STATUS
 
+2026-12-25 (0.36.20 shipped): landed by the PR
+flow: judge verdict PASS with receipts on PR #10
+(comment 8056845473), marked ready, squash merge
+727f5d9, branch deleted. Combined-tree gates:
+cargo test --workspace 1,333 passed, 0 failed;
+clippy and fmt clean. Published from the merged
+tree built on ubuntu-server with a private
+CARGO_TARGET_DIR: versionCode 64, APK 134,424,626
+bytes, sha256 372d72aa785618728eef9a547366d890
+af31f237e1ba36829b2a43ebcc46dd73, signer
+SHA-256 175b1863... unchanged, readelf sweep
+clean on all six libraries; feed verified by
+HTTPS read-back of version.json and the full APK
+(bytes and sha256 match). NG10 stays open: R3,
+R3b, and R5 remain.
+
 2026-12-24 (0.36.20): NG10 release R2, the Anthropic
 and Responses thinking wire fields. The remainder
 audit found R1 had already ported the spec branches
