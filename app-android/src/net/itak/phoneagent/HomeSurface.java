@@ -46,7 +46,7 @@ public final class HomeSurface {
         void onSuggestion(String text);
         /** Composer send: the typed text starts a new chat as its first sent message. */
         void onComposerSend(String text);
-        /** The current model's short display name, or "No model". */
+        /** The current model's pill label (ModelEntry.pillLabel), or "No model". */
         String modelShortName();
         boolean hasModel();
     }
@@ -398,8 +398,12 @@ public final class HomeSurface {
         bar.addView(iconButton(act, R.drawable.ic_menu, UiTheme.COLOR_TEXT,
             v -> host.onOpenDrawer(), TOP_BAR_BTN));
 
-        // Model chip: the current model's short name plus a
-        // chevron, one tap target for the model picker.
+        // Model chip: the current model's pill label plus a
+        // chevron, one tap target for the model picker. The
+        // chip fits its label instead of stretching across the
+        // bar (David's order, 2026-12-24), capped at
+        // MODEL_PILL_MAX_W, the same shape the chat header
+        // pill carries.
         LinearLayout chip = new LinearLayout(act);
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setGravity(Gravity.CENTER_VERTICAL);
@@ -408,15 +412,18 @@ public final class HomeSurface {
         int cv = UiTheme.dp(act, 5);
         chip.setPadding(ch, cv, ch, cv);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
         chip.setLayoutParams(clp);
         TextView name = UiTheme.text(act, UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, true);
         name.setText(host.modelShortName());
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setMaxWidth(UiTheme.dp(act, UiTheme.MODEL_PILL_MAX_W));
         chip.addView(name, new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT));
         chip.addView(UiTheme.iconView(act, R.drawable.ic_chev_down,
             UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
         chip.setOnClickListener(v -> host.onOpenModelPicker());

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -21,7 +22,9 @@ import android.widget.ScrollView;
  * the screen, taken from the reference capture bounds in
  * docs/drift/07-sheets.md (entries A1, B4, D1, E1). Every shape
  * builds the chrome around the caller's content, shows the
- * dialog, and returns it. Tapping outside dismisses every shape.
+ * dialog, and returns it. Tapping outside dismisses every shape
+ * except the centered card, whose dismissal is its caller's call
+ * (the update download card must not click away mid-download).
  *
  * Every shape also caps its height and scrolls (see
  * scrollableContent): a dialog window sized WRAP_CONTENT has no
@@ -55,6 +58,9 @@ public final class SheetUi {
     // minus CARD_EDGE_MARGIN dp of breathing room at that edge.
     private static final float SHEET_MAX_FRACTION = 0.92f;
     private static final int CARD_EDGE_MARGIN = 16;
+    // The centered card's gradient border thickness: the logo
+    // gradient frame the sheet ground sits inside.
+    private static final int CARD_BORDER_DP = 2;
 
     public static Dialog bottomSheet(Activity act, View content) {
         LinearLayout wrap = new LinearLayout(act);
@@ -105,6 +111,53 @@ public final class SheetUi {
         d.show();
         // Width is only known once the window exists: match the
         // parent minus the side margins, bottom margin included.
+        Window w = d.getWindow();
+        if (w != null) {
+            int width = act.getResources().getDisplayMetrics().widthPixels
+                - 2 * margin;
+            w.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+            capWindowHeight(wrap, d, width, cap);
+        }
+        return d;
+    }
+
+    /**
+     * Centered card: the same floating card family, placed in
+     * the middle of the screen over the dialog dim, framed by a
+     * border running the logo gradient (green on the left to
+     * blue on the right) so the card stands clear of the page
+     * behind it instead of blending into it. Built for the
+     * update download card (David's order, 2026-12-24: centered,
+     * noticeable, logo colors). Dismissal is the caller's call:
+     * this shape sets neither the outside-tap nor the back
+     * behavior, so a caller that must not be clicked out of
+     * locks both on the returned dialog.
+     */
+    public static Dialog centerCard(Activity act, View content) {
+        LinearLayout wrap = new LinearLayout(act);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        float r = UiTheme.dp(act, UiTheme.RADIUS_CARD);
+        GradientDrawable frame = new GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{UiTheme.COLOR_LOGO_GREEN, UiTheme.COLOR_LOGO_BLUE});
+        frame.setCornerRadius(r);
+        GradientDrawable ground = new GradientDrawable();
+        ground.setColor(UiTheme.COLOR_SHEET_BG);
+        ground.setCornerRadius(r);
+        LayerDrawable border = new LayerDrawable(
+            new android.graphics.drawable.Drawable[]{frame, ground});
+        int bw = UiTheme.dp(act, CARD_BORDER_DP);
+        border.setLayerInset(1, bw, bw, bw, bw);
+        wrap.setBackground(border);
+        int margin = UiTheme.dp(act, UiTheme.PAD_ROOT);
+        int screenH = act.getResources().getDisplayMetrics().heightPixels;
+        int cap = (int) (screenH * SHEET_MAX_FRACTION) - margin;
+        wrap.addView(scrollableContent(act, content, cap));
+
+        Dialog d = new Dialog(act);
+        d.setContentView(wrap);
+        placeWindow(d, Gravity.CENTER, 0);
+        d.show();
         Window w = d.getWindow();
         if (w != null) {
             int width = act.getResources().getDisplayMetrics().widthPixels

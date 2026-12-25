@@ -288,6 +288,72 @@ public final class ModelEntry {
         return !providerId.isEmpty();
     }
 
+    /**
+     * The top bar pill label (David's order, 2026-12-24): the
+     * model name and, for a local model, its quant, plus where
+     * the model runs. A remote model reads "name, API" and
+     * nothing more: a remote model has no quant here. A local
+     * model reads "name quant, Local", the name and quant
+     * taken from the model file's own identity: the download
+     * address's file name for a catalog model (the on-disk name
+     * of a bundled tier is generic, model-0.8b-q4_k_m.gguf, and
+     * names no model), the file name itself for a model the
+     * user imported. The quant is the file name's final
+     * "-segment", the same segment the pairing rule in the
+     * model store cuts, and it is only shown when the segment
+     * has a GGUF quant shape, so a version suffix is never
+     * dressed up as a quant. A local file whose name carries
+     * no quant segment reads "name, Local".
+     */
+    public String pillLabel() {
+        if (isRemote()) {
+            String name = title == null || title.isEmpty()
+                ? remoteModelId : title;
+            return name + " \u00B7 API";
+        }
+        String ident = fileName == null ? "" : fileName;
+        if (url != null && !url.isEmpty()) {
+            int slash = url.lastIndexOf('/');
+            if (slash >= 0 && slash + 1 < url.length()) {
+                ident = url.substring(slash + 1);
+            }
+        }
+        String base = ident;
+        if (base.toLowerCase(java.util.Locale.US).endsWith(".gguf")) {
+            base = base.substring(0, base.length() - ".gguf".length());
+        }
+        String name = base;
+        String quant = "";
+        int dash = base.lastIndexOf('-');
+        if (dash > 0 && dash + 1 < base.length()) {
+            String seg = base.substring(dash + 1);
+            if (isQuantSegment(seg)) {
+                quant = seg.toUpperCase(java.util.Locale.US);
+                name = base.substring(0, dash);
+            }
+        }
+        if (name.isEmpty()) name = title == null ? "" : title;
+        StringBuilder sb = new StringBuilder(name);
+        if (!quant.isEmpty()) sb.append(' ').append(quant);
+        sb.append(" \u00B7 Local");
+        return sb.toString();
+    }
+
+    /** Whether a file name's final segment has the shape of a
+     *  GGUF quant name: Q or IQ followed by a digit (Q4_K_M,
+     *  Q8_0, IQ4_XS), or one of the full-precision names. */
+    private static boolean isQuantSegment(String seg) {
+        String s = seg.toUpperCase(java.util.Locale.US);
+        if (s.equals("F16") || s.equals("F32") || s.equals("BF16")) {
+            return true;
+        }
+        if (s.startsWith("IQ")) {
+            return s.length() > 2 && Character.isDigit(s.charAt(2));
+        }
+        return s.length() > 1 && s.charAt(0) == 'Q'
+            && Character.isDigit(s.charAt(1));
+    }
+
     /** Context label in the reference shape, for example "4K ctx". */
     public String contextLabel() {
         if (contextTokens <= 0) return "";

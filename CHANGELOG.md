@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 0.36.21 (build 65) - 2026-12-24
+- The update download box stands its ground. While
+  an update downloads, the box now appears in the
+  middle of the screen as a clear card framed in
+  the logo's green-to-blue gradient, with the
+  progress bar filled in the same colors. Tapping
+  outside it or pressing back no longer slips it
+  into the background: it stays until the download
+  finishes, when it hands over to the usual install
+  prompt. Its one button, Cancel, closes the box;
+  the download itself keeps running and the box
+  comes back from the Updates row in Settings.
+- The model name at the top of the page is slim
+  now. The wide bar-wide pill is gone: the pill
+  fits its words, and the words are the model name
+  and its quant, plus where the model runs, for
+  example "Qwen3.5-0.8B Q4_K_M · Local" on this
+  phone or the model's name and "API" for a
+  provider model.
+
 ## 0.36.20 (build 64) - 2026-12-24
 - Thinking levels now reach Claude and OpenAI
   Responses models in their own native shape. On a
