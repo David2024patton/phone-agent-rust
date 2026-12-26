@@ -78,6 +78,12 @@ public class AgentRunner {
          *  asks is untouched; an unanswered ask stays parked,
          *  never allowed. */
         default void onToolAsk(JSONObject action) {}
+        /** A post-answer nudge retracted the streamed
+         *  draft (NG18, 0.36.35): the shell pulls the
+         *  draft bubble back before the corrected answer
+         *  streams. Default is a no-op, so a surface that
+         *  does not stream drafts is untouched. */
+        default void onDraftDiscarded() {}
         void onRunFinished(JSONObject recordSummary);
         void onRunFailed(String className, String message);
     }
@@ -2047,6 +2053,14 @@ public class AgentRunner {
             if (preludeAppliedFor == action) return;
             preludeAppliedFor = action;
         }
+        // NG18: a retracted draft. The core flags the
+        // call_model action that follows the retraction;
+        // the streamed draft bubble comes down here,
+        // before the corrected answer streams.
+        if (action.optBoolean("draft_discarded", false)) {
+            Core.nativeDiag("agent run: draft discarded by a post-answer nudge");
+            fireDraftDiscarded();
+        }
         JSONArray pulses = action.optJSONArray("pulses");
         if (pulses != null) {
             for (int i = 0; i < pulses.length(); i++) {
@@ -2232,6 +2246,13 @@ public class AgentRunner {
         if (cb == null) return;
         ui.post(new Runnable() {
             @Override public void run() { cb.onToolAsk(action); }
+        });
+    }
+
+    void fireDraftDiscarded() {
+        if (cb == null) return;
+        ui.post(new Runnable() {
+            @Override public void run() { cb.onDraftDiscarded(); }
         });
     }
 

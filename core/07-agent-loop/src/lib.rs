@@ -25,6 +25,7 @@ pub mod compact;
 pub mod estimate;
 pub mod grouping;
 pub mod hygiene;
+pub mod nudges;
 pub mod overflow;
 pub mod plan;
 pub mod policy;

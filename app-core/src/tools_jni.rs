@@ -499,6 +499,10 @@ impl ToolRegistry for ChatToolsRegistry {
             class: class_from_word(spec.class),
         })
     }
+
+    fn search_budget_snapshot(&self) -> Option<serde_json::Value> {
+        Some(self.budget_snapshot())
+    }
 }
 
 // ----------------------------------------------------------------

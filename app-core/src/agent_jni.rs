@@ -309,6 +309,15 @@ impl ToolRegistry for MultiRegistry {
             registry.note_tool_approval(name, arguments, rung, at_unix);
         }
     }
+
+    /// The budget seam (NG18): only the chat tools
+    /// family owns a per-turn budget, so the snapshot
+    /// forwards to it when one is installed.
+    fn search_budget_snapshot(&self) -> Option<serde_json::Value> {
+        self.chat
+            .as_ref()
+            .and_then(|registry| registry.search_budget_snapshot())
+    }
 }
 
 /// Read a bool flag out of the begin JSON. Absent or not

@@ -1071,6 +1071,28 @@ pub struct Settings {
     /// per-chat resolution and by the agent loop's
     /// image checks.
     pub chat_image_frequency: String,
+    /// Nudges (NG18 part 2): how many times one turn
+    /// may be nudged for ending with thinking but no
+    /// visible answer (the ANSWER nudge cap). Core:
+    /// read by the agent loop's nudge checks.
+    pub nudge_max_answer: u64,
+    /// Nudges (NG18 part 2): how many times one turn
+    /// may be nudged for answering before its research
+    /// depth's minimum reads are met (the RESEARCH
+    /// nudge cap).
+    pub nudge_max_research: u64,
+    /// Nudges (NG18 part 2): how many times one turn
+    /// may be nudged for answering without a picture in
+    /// an always-images chat (the IMAGE nudge cap).
+    pub nudge_max_image: u64,
+    /// Nudges (NG18 part 2): how many hidden image
+    /// reminders one turn's tool results may carry.
+    pub nudge_max_image_reminders_per_turn: u64,
+    /// Nudges (NG18 part 2): the draft length, in
+    /// characters, at which the IMAGE nudge may fire
+    /// on a chat that already has an answer (a first
+    /// answer may be nudged at any length).
+    pub image_nudge_min_chars: u64,
     /// Chat tools (Phase 6): the context-budget estimate
     /// charged when the chat tool family is loaded, in
     /// tokens. This is an estimate, in line with the
@@ -2235,6 +2257,11 @@ impl Default for Settings {
             research_min_reads_deep_research: 5,
             research_min_reads_max_research: 8,
             chat_image_frequency: "sometimes".to_owned(),
+            nudge_max_answer: 1,
+            nudge_max_research: 2,
+            nudge_max_image: 1,
+            nudge_max_image_reminders_per_turn: 2,
+            image_nudge_min_chars: 400,
             chat_family_token_estimate: 1200,
             tool_calculate_enabled: true,
             tool_datetime_enabled: true,
