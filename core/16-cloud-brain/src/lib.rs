@@ -29,6 +29,10 @@
 //! - `redact`: scrubbing secrets out of text.
 //! - `urlrule`: which base URLs a door may use at all.
 //! - `models`: reading a door's `/models` answer.
+//! - `prices` / `prices_table`: the ModelPrices port
+//!   (NG15 part 2): catalog prices first, the static rate
+//!   table second, name heuristics third, local models
+//!   priced zero, with the DeepSeek off-peak halving.
 //! - `catalog`: the models.dev catalog of real windows,
 //!   prices, and flags for the whole shelf, plus the
 //!   snapshot of it bundled with the crate.
@@ -61,6 +65,8 @@ mod harness_pool;
 mod kilo_catalog;
 mod models;
 mod presets;
+mod prices;
+mod prices_table;
 mod reasoning_defaults;
 mod reasoning_store;
 mod redact;
@@ -100,6 +106,10 @@ pub use harness_pool::{
 pub use kilo_catalog::filter_kilo_free_models;
 pub use models::{parse_models, parse_reported_models, ReportedModel};
 pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
+pub use prices::{
+    cost_for, deepseek_off_peak, estimate, estimate_at, estimate_split, estimate_with,
+    is_local_model, Cost, PriceRoad, LOCAL_MODEL_PREFIX,
+};
 pub use reasoning_defaults::{inherited_expression, native_patch};
 pub use reasoning_store::ReasoningConfigStore;
 pub use redact::{redact, MASK};

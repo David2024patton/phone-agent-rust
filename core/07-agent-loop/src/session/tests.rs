@@ -247,7 +247,12 @@ fn loop_tool_calls_feed_back_and_finish_with_groups() {
             { "name": "write", "count": 1 },
         ])
     );
-    assert_eq!(d["pulses"], serde_json::json!(["agent_run_done"]));
+    // NG15 part 2: the final step's priced usage emits
+    // its telemetry pulse ahead of the done pulse.
+    assert_eq!(
+        d["pulses"],
+        serde_json::json!(["task_cost_priced", "agent_run_done"])
+    );
 }
 
 /// A fake real registry: one test tool that echoes the
@@ -4091,6 +4096,62 @@ fn task_token_budget_pauses_with_reason_and_spent_total() {
     assert_eq!(a["task_budget"]["used_tokens"], 30);
     assert_eq!(a["task_budget"]["limits"]["tokens"], 20);
     assert_eq!(a["checkpoint"]["task_budget"]["used_tokens"], 30);
+}
+
+#[test]
+fn task_cost_budget_pauses_from_priced_usage() {
+    // NG15 part 2: a cloud run on gpt-4o (static table
+    // $2.50 in, $10.00 out per 1M; the bundled catalog
+    // publishes the same list prices). Each scripted step
+    // reports 10 prompt and 5 completion tokens, priced
+    // at $0.000075 a step. A cost limit of $0.0001 lets
+    // the first step land and pauses on the second.
+    let st = settings();
+    let mut begin = serde_json::json!({
+        "mode": "act",
+        "brain_class": "cloud",
+        "window_tokens": 4096,
+        "messages": [{"role": "user", "content": "do the job"}],
+        "identity": "You are AlphaAide.",
+        "environment": "Phone, chat section.",
+        "skills_index": "",
+        "tool_families": [],
+        "plan_auto_approved": false,
+        "thread_id": "thread-budget",
+        "provider_id": "openai",
+        "model": "gpt-4o",
+        "task_limits": {"cost_usd": 0.0001},
+    });
+    let (mut s, first) = AgentSession::begin(&begin.to_string(), &st);
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model", "begin: {first}");
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{}")])]);
+    let a = script.report(&mut s);
+    let used1 = a["task_budget"]["used_cost_usd"].as_f64().unwrap();
+    assert!((used1 - 0.000075).abs() < 1e-9, "used cost was {used1}");
+    let mut script = Script::new(vec![text_outcome("the answer")]);
+    let a = script.report(&mut s);
+    assert_eq!(a["action"], "paused", "action: {a}");
+    assert_eq!(a["reason"], "Estimated cost limit reached");
+    let used2 = a["task_budget"]["used_cost_usd"].as_f64().unwrap();
+    assert!((used2 - 0.00015).abs() < 1e-9, "used cost was {used2}");
+    // The checkpoint carries the same priced total, so a
+    // resume seeds it and the pre-check pauses again.
+    assert_eq!(
+        a["checkpoint"]["task_budget"]["used_cost_usd"],
+        a["task_budget"]["used_cost_usd"]
+    );
+    begin["resume"] = serde_json::json!({
+        "steps_used": 2,
+        "current_step": 3,
+        "budget_used_tokens": 30,
+        "budget_used_cost_usd": used2,
+        "budget_elapsed_ms": 10,
+    });
+    let (_s2, first2) = AgentSession::begin(&begin.to_string(), &st);
+    let first2 = parse(&first2);
+    assert_eq!(first2["action"], "paused", "begin: {first2}");
+    assert_eq!(first2["reason"], "Estimated cost limit reached");
 }
 
 #[test]

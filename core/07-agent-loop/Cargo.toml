@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 pa-config = { path = "../01-config" }
 pa-approvals = { path = "../12-approvals" }
+pa-cloud-brain = { path = "../16-cloud-brain" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -13,6 +14,5 @@ serde_json = "1"
 # door; ureq matches the router crate's pinned major so the
 # workspace lockfile carries one copy.
 [dev-dependencies]
-pa-cloud-brain = { path = "../16-cloud-brain" }
 pa-memory = { path = "../14-memory" }
 ureq = { version = "2", features = ["tls"] }

@@ -709,6 +709,14 @@ public class ChatEngine {
             safeStepDone(l, false, "", "", "", 0);
             return;
         }
+        // The step path reports the door's usage through the
+        // same snapshot the chat path fills (see execute), so
+        // clear it at step start: a step whose door reports
+        // nothing must not inherit an earlier turn's counts.
+        lastTurnInTokens = -1;
+        lastTurnOutTokens = -1;
+        lastTurnProviderKey = "";
+        lastTurnModelId = "";
         final boolean remote = p instanceof RemoteProvider;
         final int inputChars = messagesJson == null ? 0
             : messagesJson.length();
@@ -743,6 +751,21 @@ public class ChatEngine {
                     if (ok) {
                         finishReason = calls.isEmpty()
                             ? "stop" : "tool_calls";
+                    }
+                    // Snapshot the serving remote provider's
+                    // reported usage before the done callback,
+                    // exactly as execute does for chat turns:
+                    // the agent driver's step report reads these
+                    // fields to price the step (NG15), and
+                    // without them a remote step reports no
+                    // usage at all. A local provider leaves
+                    // the snapshot empty.
+                    if (p instanceof RemoteProvider) {
+                        RemoteProvider rp = (RemoteProvider) p;
+                        lastTurnInTokens = rp.lastPromptTokens;
+                        lastTurnOutTokens = rp.lastCompletionTokens;
+                        lastTurnProviderKey = rp.providerKey();
+                        lastTurnModelId = rp.modelId();
                     }
                     recordTurn(inputChars, full.length(), durationMs);
                     Core.nativeDiag("step result ok=" + ok);

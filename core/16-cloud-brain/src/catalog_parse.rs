@@ -79,6 +79,8 @@ fn facts_of(model: &serde_json::Value, sanity_max: u64) -> ModelFacts {
             .is_some_and(|inputs| inputs.iter().any(|i| i.as_str() == Some("image"))),
         input_price: price(cost.and_then(|c| c.get("input"))),
         output_price: price(cost.and_then(|c| c.get("output"))),
+        cache_read_price: price(cost.and_then(|c| c.get("cache_read"))),
+        cache_write_price: price(cost.and_then(|c| c.get("cache_write"))),
     }
 }
 

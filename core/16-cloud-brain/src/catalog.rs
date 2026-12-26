@@ -36,6 +36,13 @@ pub struct ModelFacts {
     pub input_price: Option<f64>,
     /// Output price, USD per 1M tokens, when published.
     pub output_price: Option<f64>,
+    /// Cache-read price, USD per 1M tokens, when the feed
+    /// publishes one (NG15 part 2): the ModelPrices port
+    /// turns it into a multiplier against the input price.
+    pub cache_read_price: Option<f64>,
+    /// Cache-write price, USD per 1M tokens, when the feed
+    /// publishes one (NG15 part 2).
+    pub cache_write_price: Option<f64>,
 }
 
 /// One search result: which provider carries the model,
