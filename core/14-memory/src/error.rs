@@ -30,6 +30,10 @@ pub enum MemoryError {
     /// keyword list, or the trigger-only gate. The message
     /// is the original's own plain words, safe to surface.
     BadOrganisation(String),
+    /// A section or agent id value was refused (NG25): the
+    /// message says what to change, in plain words, and
+    /// carries no memory text.
+    BadSection(String),
 }
 
 impl fmt::Display for MemoryError {
@@ -60,6 +64,9 @@ impl fmt::Display for MemoryError {
                 write!(f, "a saved checkpoint could not be read: {why}")
             }
             MemoryError::BadOrganisation(why) => write!(f, "{why}"),
+            MemoryError::BadSection(why) => {
+                write!(f, "the memory section value was refused: {why}")
+            }
         }
     }
 }

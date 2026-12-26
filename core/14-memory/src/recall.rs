@@ -24,6 +24,7 @@ use std::collections::HashSet;
 
 use crate::error::MemoryError;
 use crate::model::{Memory, Recall};
+use crate::section::RecallScope;
 use crate::store::Store;
 
 /// Estimate the token count of `text`: its character count
@@ -68,7 +69,50 @@ pub fn select_recall(
     cap_tokens: u64,
     max_items: u32,
 ) -> Result<Recall, MemoryError> {
-    let all = store.list()?; // newest first
+    select_recall_inner(store, query, heading, cap_tokens, max_items, None)
+}
+
+/// Select the recall block for one scoped viewer (NG25):
+/// only memories the viewer's section may reach and, for
+/// private memories, only the owning Pro's own are
+/// candidates. Ranking, the newest-three fallback, and
+/// the cap behavior are the same as the flat selection,
+/// applied inside the visible set. When the viewer's own
+/// section is switched off, nothing is selected.
+pub fn select_recall_scoped(
+    store: &Store,
+    query: &str,
+    heading: &str,
+    cap_tokens: u64,
+    max_items: u32,
+    scope: &RecallScope,
+) -> Result<Recall, MemoryError> {
+    select_recall_inner(store, query, heading, cap_tokens, max_items, Some(scope))
+}
+
+fn select_recall_inner(
+    store: &Store,
+    query: &str,
+    heading: &str,
+    cap_tokens: u64,
+    max_items: u32,
+    scope: Option<&RecallScope>,
+) -> Result<Recall, MemoryError> {
+    let mut all = store.list()?; // newest first
+    if let Some(scope) = scope {
+        if !scope.access.enabled(scope.section) {
+            return Ok(Recall {
+                memories: Vec::new(),
+                block_text: String::new(),
+                token_estimate: 0,
+            });
+        }
+        all.retain(|m| scope.visible(m));
+    }
+    // Organisation eligibility (NG24) applies inside the
+    // visible set: disabled memories are never selected,
+    // and a trigger-only memory needs one of its keywords
+    // in the query.
     let eligible: Vec<&Memory> = all
         .iter()
         .filter(|m| m.org.enabled)
@@ -328,6 +372,117 @@ mod tests {
         assert_eq!(ids.first(), Some(&pinned));
         assert!(!ids.contains(&disabled));
         assert!(!ids.contains(&lore));
+    }
+
+    #[test]
+    fn scoped_recall_respects_section_and_owner() {
+        use crate::section::{MemorySection, SectionAccess};
+        let s = store();
+        s.add_sectioned(
+            "fact",
+            "chat coffee preference",
+            "c",
+            "typed",
+            100,
+            MemorySection::Chat,
+            None,
+        )
+        .unwrap();
+        s.add_sectioned(
+            "fact",
+            "code coffee preference",
+            "c",
+            "typed",
+            101,
+            MemorySection::Code,
+            None,
+        )
+        .unwrap();
+        s.add_sectioned(
+            "fact",
+            "shared coffee preference",
+            "c",
+            "typed",
+            102,
+            MemorySection::Shared,
+            None,
+        )
+        .unwrap();
+        s.add_sectioned(
+            "fact",
+            "nova private coffee preference",
+            "c",
+            "typed",
+            103,
+            MemorySection::Chat,
+            Some("nova"),
+        )
+        .unwrap();
+        // A pre-section memory (the flat add) is SHARED and
+        // reaches every viewer.
+        s.add("fact", "legacy coffee preference", "c", "typed", 104)
+            .unwrap();
+
+        let access = SectionAccess::default();
+        let chat_nova = RecallScope {
+            section: MemorySection::Chat,
+            agent_id: Some("nova".to_owned()),
+            access,
+        };
+        let r = select_recall_scoped(&s, "coffee", HEADING, 10_000, 12, &chat_nova).unwrap();
+        let texts: Vec<&str> = r.memories.iter().map(|m| m.text.as_str()).collect();
+        assert!(texts.contains(&"chat coffee preference"));
+        assert!(texts.contains(&"shared coffee preference"));
+        assert!(texts.contains(&"legacy coffee preference"));
+        assert!(texts.contains(&"nova private coffee preference"));
+        assert!(!texts.contains(&"code coffee preference"));
+
+        // Another Pro in the same section does not see the
+        // private memory, and the owner-level view does not
+        // either.
+        let chat_vex = RecallScope {
+            section: MemorySection::Chat,
+            agent_id: Some("vex".to_owned()),
+            access,
+        };
+        let r = select_recall_scoped(&s, "coffee", HEADING, 10_000, 12, &chat_vex).unwrap();
+        assert!(r
+            .memories
+            .iter()
+            .all(|m| m.text != "nova private coffee preference"));
+        let owner_view = RecallScope::shared(MemorySection::Chat, access);
+        let r = select_recall_scoped(&s, "coffee", HEADING, 10_000, 12, &owner_view).unwrap();
+        assert!(r
+            .memories
+            .iter()
+            .all(|m| m.text != "nova private coffee preference"));
+
+        // CODE with the cross switch on reaches CHAT's
+        // shared pool entries but still not nova's private
+        // memory (different owner).
+        let mut cross = SectionAccess::default();
+        cross.code_recall_chat = true;
+        let code_vex = RecallScope {
+            section: MemorySection::Code,
+            agent_id: Some("vex".to_owned()),
+            access: cross,
+        };
+        let r = select_recall_scoped(&s, "coffee", HEADING, 10_000, 12, &code_vex).unwrap();
+        let texts: Vec<&str> = r.memories.iter().map(|m| m.text.as_str()).collect();
+        assert!(texts.contains(&"chat coffee preference"));
+        assert!(texts.contains(&"code coffee preference"));
+        assert!(!texts.contains(&"nova private coffee preference"));
+
+        // A switched-off viewer section recalls nothing.
+        let mut off = SectionAccess::default();
+        off.chat_enabled = false;
+        let chat_off = RecallScope {
+            section: MemorySection::Chat,
+            agent_id: None,
+            access: off,
+        };
+        let r = select_recall_scoped(&s, "coffee", HEADING, 10_000, 12, &chat_off).unwrap();
+        assert!(r.memories.is_empty());
     }
 
     #[test]

@@ -1282,6 +1282,18 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         registry.memory = Some(MemoryRegistry {
             thread_id: thread_id.clone(),
             now_unix,
+            // NG25: the begin may name the run's memory
+            // section and Pro. Absent values keep the
+            // SHARED section and the shared pool, the
+            // behavior every existing begin gets.
+            section: begin_string(&begin_value, "memory_section")
+                .map(|word| pa_memory::MemorySection::from_stored(Some(&word)))
+                .unwrap_or(pa_memory::MemorySection::Shared),
+            agent_id: begin_string(&begin_value, "memory_agent_id").and_then(|raw| {
+                pa_memory::checked_agent_id(Some(&raw), settings.memory_agent_id_max_chars)
+                    .ok()
+                    .flatten()
+            }),
         });
         state::diag_log("agent: memory tool family installed for this run");
     } else if memory_tools {
