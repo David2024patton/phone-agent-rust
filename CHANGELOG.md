@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.43 (build 88) - 2026-12-26
+- Memory writes now refuse what the original
+  refused. Saving a fact that is already saved
+  answers "Already saved; no duplicate was
+  created." and stores nothing new. A near
+  duplicate is refused with the saved memory's
+  id and the choice to update it instead, unless
+  the two really are distinct facts.
+- Correcting a memory now needs the exact text
+  that is stored. An update based on old wording
+  is refused with "Memory changed or
+  previous_text is missing. Recall it again
+  before updating.", so a stale correction can
+  never overwrite a newer one.
+- Unused memories decay. Recall prefers memories
+  that get used; when the saved count passes the
+  cap (400 by the named setting), the lowest
+  scoring memories are switched off, never
+  deleted, and the Memory screen marks them
+  "decayed, not recalled". Recalling a memory
+  counts as using it again.
+- Every hygiene number is a named setting: the
+  switch, the near-duplicate overlap, the shared
+  word minimum, the size ratio, the decay
+  half-life in days, and the enabled cap.
+
 ## 0.36.42 (build 87) - 2026-12-26
 - Memory consolidation digests (NG26). Related
   memories now fold into one reviewed digest: the

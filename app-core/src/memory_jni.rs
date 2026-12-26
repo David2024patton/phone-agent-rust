@@ -220,6 +220,22 @@ fn section_label(settings: &pa_config::Settings, section: pa_memory::MemorySecti
     }
 }
 
+/// The NG27 hygiene settings as plain values for the
+/// memory crate, read from the live settings: every
+/// threshold is a named setting in core/01-config, never
+/// a literal at a call site.
+fn hygiene_settings() -> pa_memory::HygieneSettings {
+    let settings = state::settings_or_default();
+    pa_memory::HygieneSettings {
+        enabled: settings.memory_hygiene_enabled,
+        near_overlap_percent: settings.memory_near_duplicate_overlap_percent,
+        near_min_shared_words: settings.memory_near_duplicate_min_shared_words,
+        near_size_ratio_percent: settings.memory_near_duplicate_size_ratio_percent,
+        decay_half_life_days: settings.memory_decay_half_life_days,
+        max_enabled: settings.memory_max_enabled,
+    }
+}
+
 /// Run `f` against the open memory store. `None` when the
 /// store is not open, so every caller answers honestly
 /// instead of panicking.
@@ -353,6 +369,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
                         "source_kind": m.source_kind,
                         "created_unix": m.created_unix,
                         "updated_unix": m.updated_unix,
+                        "last_used_unix": m.last_used_unix,
+                        "use_count": m.use_count,
                         "section": m.section,
                         "agent_id": m.agent_id,
                     });
@@ -411,15 +429,28 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryAdd<'local>(
     let text = jstring_to_string(&mut env, &text);
     let source_chat = jstring_to_string(&mut env, &source_chat);
     let now = now_unix();
-    match with_store(|store| store.add("fact", &text, &source_chat, "owner_form", now)) {
-        Some(Ok(id)) => {
+    match with_store(|store| {
+        store.write_checked(
+            "fact",
+            &text,
+            &source_chat,
+            "owner_form",
+            None,
+            None,
+            false,
+            &hygiene_settings(),
+            now,
+        )
+    }) {
+        Some(Ok(outcome)) => {
             state::diag_log(&format!(
-                "memory: memory #{id} saved from the memory screen"
+                "memory_hygiene_write: memory #{} saved from the memory screen, {} decayed",
+                outcome.memory.id, outcome.decayed
             ));
-            id as jlong
+            outcome.memory.id as jlong
         }
-        Some(Err(_)) => {
-            state::diag_log("memory: add failed, the store could not save it");
+        Some(Err(e)) => {
+            state::diag_log(&format!("memory_hygiene_refused: screen add refused: {e}"));
             -1
         }
         None => {
@@ -553,6 +584,153 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemorySetSection<'loc
             JNI_FALSE
         }
     }
+}
+
+/// `nativeMemoryAddChecked(String text, String
+/// sourceChat, String section, String agentId)`: the
+/// hygiene-checked add for the memory screen, as JSON:
+/// {"ok","action","id"} on success (action is saved or
+/// unchanged; an exact duplicate is unchanged, never an
+/// error) and {"ok":false,"error"} with the plain refusal
+/// wording on a hygiene refusal, so the screen can show
+/// the owner why in a plain box. Memory text never rides
+/// the error beyond the wording the store hands back,
+/// which carries ids only.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryAddChecked<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+    source_chat: JString<'local>,
+    section: JString<'local>,
+    agent_id: JString<'local>,
+) -> JString<'local> {
+    let text = jstring_to_string(&mut env, &text);
+    let source_chat = jstring_to_string(&mut env, &source_chat);
+    let section = jstring_to_string(&mut env, &section);
+    let agent_id = jstring_to_string(&mut env, &agent_id);
+    let settings = state::settings_or_default();
+    let section = pa_memory::MemorySection::from_stored(Some(&section));
+    let agent =
+        match pa_memory::checked_agent_id(Some(&agent_id), settings.memory_agent_id_max_chars) {
+            Ok(agent) => agent,
+            Err(e) => {
+                state::diag_log(&format!(
+                    "memory_hygiene_refused: screen add refused, the agent id was not accepted"
+                ));
+                let json = serde_json::json!({ "ok": false, "error": e.to_string() }).to_string();
+                return string_to_jstring(&mut env, &json);
+            }
+        };
+    let now = now_unix();
+    let json = match with_store(|store| {
+        store.write_checked_saving(
+            "fact",
+            &text,
+            &source_chat,
+            "owner_form",
+            None,
+            None,
+            false,
+            &hygiene_settings(),
+            now,
+            &|store, kind, text, source_chat, source_kind, when| {
+                store.add_sectioned(
+                    kind,
+                    text,
+                    source_chat,
+                    source_kind,
+                    when,
+                    section,
+                    agent.as_deref(),
+                )
+            },
+        )
+    }) {
+        Some(Ok(outcome)) => {
+            let action = match outcome.action {
+                pa_memory::WriteAction::Saved => "saved",
+                pa_memory::WriteAction::Updated => "updated",
+                pa_memory::WriteAction::Unchanged => "unchanged",
+            };
+            state::diag_log(&format!(
+                "memory_hygiene_write: memory #{} from the memory screen, action {action}, {} decayed",
+                outcome.memory.id, outcome.decayed
+            ));
+            serde_json::json!({
+                "ok": true,
+                "action": action,
+                "id": outcome.memory.id,
+                "decayed": outcome.decayed,
+            })
+            .to_string()
+        }
+        Some(Err(e)) => {
+            state::diag_log(&format!("memory_hygiene_refused: screen add refused: {e}"));
+            serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()
+        }
+        None => not_open_json(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryUpdateChecked(long id, String text,
+/// String previousText)`: the hygiene-checked edit for
+/// the memory screen, as JSON like the checked add. The
+/// previous text is the text the screen rendered when
+/// the owner opened the edit, so an edit that lands
+/// after the memory changed elsewhere is refused as
+/// stale with the original's wording instead of
+/// overwriting the newer text.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryUpdateChecked<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    id: jlong,
+    text: JString<'local>,
+    previous_text: JString<'local>,
+) -> JString<'local> {
+    let text = jstring_to_string(&mut env, &text);
+    let previous_text = jstring_to_string(&mut env, &previous_text);
+    let now = now_unix();
+    let json = match with_store(|store| {
+        store.write_checked(
+            "fact",
+            &text,
+            "",
+            "owner_form",
+            Some(id as u64),
+            Some(&previous_text),
+            false,
+            &hygiene_settings(),
+            now,
+        )
+    }) {
+        Some(Ok(outcome)) => {
+            let action = match outcome.action {
+                pa_memory::WriteAction::Saved => "saved",
+                pa_memory::WriteAction::Updated => "updated",
+                pa_memory::WriteAction::Unchanged => "unchanged",
+            };
+            state::diag_log(&format!(
+                "memory_hygiene_write: memory #{} edited from the memory screen, action {action}, {} decayed",
+                outcome.memory.id, outcome.decayed
+            ));
+            serde_json::json!({
+                "ok": true,
+                "action": action,
+                "id": outcome.memory.id,
+                "decayed": outcome.decayed,
+            })
+            .to_string()
+        }
+        Some(Err(e)) => {
+            state::diag_log(&format!("memory_hygiene_refused: screen edit refused: {e}"));
+            serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()
+        }
+        None => not_open_json(),
+    };
+    string_to_jstring(&mut env, &json)
 }
 
 /// `nativeMemoryUpdate(long id, String text)`: replace one
@@ -1246,20 +1424,24 @@ fn recall_block_json_inner(
         .to_string();
     };
     match with_store(|store| match scope {
-        Some(scope) => pa_memory::select_recall_scoped(
+        Some(scope) => pa_memory::select_recall_scoped_hygiene(
             store,
             query,
             &settings.memory_recall_heading,
             caps.memory_recall,
             settings.memory_recall_max_items,
             scope,
+            &hygiene_settings(),
+            now_unix(),
         ),
-        None => pa_memory::select_recall(
+        None => pa_memory::select_recall_hygiene(
             store,
             query,
             &settings.memory_recall_heading,
             caps.memory_recall,
             settings.memory_recall_max_items,
+            &hygiene_settings(),
+            now_unix(),
         ),
     }) {
         Some(Ok(recall)) => {
@@ -1582,31 +1764,77 @@ impl MemoryRegistry {
         let caps = org_caps(&settings);
         let mut org = pa_memory::Organisation::default();
         apply_org_json(&mut org, arguments);
-        match with_store(|store| {
-            store.add_full(
+        let memory_id = arguments.get("memory_id").and_then(|v| v.as_u64());
+        let previous_text = arguments
+            .get("previous_text")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
+        let allow_similar = arguments
+            .get("allow_similar")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let outcome = with_store(|store| {
+            store.write_checked_saving(
                 kind,
                 text,
                 &thread_id,
                 source_kind,
-                org,
-                caps,
-                section,
-                agent.as_deref(),
+                memory_id,
+                previous_text.as_deref(),
+                allow_similar,
+                &hygiene_settings(),
                 now,
+                &|store, kind, text, source_chat, source_kind, when| {
+                    store.add_full(
+                        kind,
+                        text,
+                        source_chat,
+                        source_kind,
+                        org.clone(),
+                        caps,
+                        section,
+                        agent.as_deref(),
+                        when,
+                    )
+                },
             )
-        }) {
-            Some(Ok(id)) => {
+        });
+        match outcome {
+            Some(Ok(outcome)) => {
+                let id = outcome.memory.id;
                 state::diag_log(&format!(
                     "memory: memory #{id} saved by a run for thread {thread_id} in section {} (private: {})",
                     section.wire(),
                     agent.is_some()
                 ));
-                ToolOutcome::ok(format!("Saved to memory as #{id}.\n[memory:{id}]"))
+                state::diag_log(&format!(
+                    "memory_hygiene_write: memory #{id} written by a run for thread {thread_id}, {} decayed",
+                    outcome.decayed
+                ));
+                if outcome.decayed > 0 {
+                    state::diag_log(&format!(
+                        "memory_hygiene_decay: {} memories disabled by the decay trim",
+                        outcome.decayed
+                    ));
+                }
+                match outcome.action {
+                    pa_memory::WriteAction::Saved => {
+                        ToolOutcome::ok(format!("Memory saved.\n[memory_id:{id}]"))
+                    }
+                    pa_memory::WriteAction::Updated => {
+                        ToolOutcome::ok(format!("Memory updated.\n[memory_id:{id}]"))
+                    }
+                    pa_memory::WriteAction::Unchanged => ToolOutcome::ok(format!(
+                        "Already saved; no duplicate was created.\n[memory_id:{id}]"
+                    )),
+                }
             }
-            Some(Err(e)) => ToolOutcome::error(match e {
-                pa_memory::MemoryError::BadOrganisation(why) => why,
-                _ => "The memory store could not save that memory.".to_owned(),
-            }),
+            Some(Err(e)) => {
+                state::diag_log(&format!(
+                    "memory_hygiene_refused: run write refused for thread {thread_id}: {e}"
+                ));
+                ToolOutcome::error(e.to_string())
+            }
             None => ToolOutcome::error("The memory store is not open, so nothing was saved."),
         }
     }

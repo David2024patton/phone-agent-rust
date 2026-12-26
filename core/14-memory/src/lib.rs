@@ -31,6 +31,7 @@ mod error;
 mod export;
 mod forget;
 mod graph;
+mod hygiene;
 mod model;
 mod org;
 mod recall;
@@ -42,6 +43,7 @@ mod tools;
 pub use digest::consolidation_due;
 pub use error::MemoryError;
 pub use graph::build_graph;
+pub use hygiene::{HygieneSettings, WriteAction, WriteOutcome};
 pub use model::{
     Checkpoint, ConsolidationCaps, ConsolidationPlan, DigestInfo, ExportInfo, ForgetReport,
     GraphHub, GraphLink, GraphNode, ImportReport, LinkWhy, Memory, MemoryGraph, Recall,
@@ -52,7 +54,9 @@ pub use org::{
     checked_trigger_only, folder_label, folder_target, keyword_hit, normalize_keywords,
     parse_keywords, same_folder, OrgCaps, Organisation, CATEGORIES,
 };
-pub use recall::{select_recall, select_recall_scoped};
+pub use recall::{
+    select_recall, select_recall_hygiene, select_recall_scoped, select_recall_scoped_hygiene,
+};
 pub use section::{
     checked_agent_id, MemorySection, RecallScope, SectionAccess, EVENT_PRIVATE_SAVE,
     EVENT_SECTION_RECALL, EVENT_SECTION_SAVE,
