@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 0.36.34 (build 78) - 2026-12-25
+- Part 1 of the research and image parity item
+  (NG18): the substrates the nudges stand on. A
+  chat turn now carries a search depth: Instant,
+  Deep, Deep research, or Max research. Each
+  research depth names how many pages a turn must
+  read before answering (2, 5, and 8, each a named
+  setting that can be changed). Web search and
+  page reads now count against one per-turn source
+  budget: distinct result addresses claimed and
+  distinct pages read, counted once each, and the
+  counters are written to the diagnostics line
+  after every web tool runs.
+- Chats gained an image frequency pick: Never,
+  Sometimes, or Always, with App default inheriting
+  the app-wide image setting. The pick lives on
+  the chat itself, next to its thinking pick, and
+  the chat details sheet shows both new picks and
+  cycles them on tap. A run's begin now carries
+  the chat's depth and its resolved image
+  frequency, so the core and the loop read the
+  same values the sheet shows.
+- Nothing changes what a chat does with these
+  values yet: the hidden mid-turn notes and the
+  post-answer nudges that read the budget and the
+  frequency land in 0.36.35, the second half of
+  NG18.
+
 ## 0.36.27 (build 71) - 2026-12-25
 - A Pro carries two new sections. Examples holds
   worked examples that show the Pro what good work

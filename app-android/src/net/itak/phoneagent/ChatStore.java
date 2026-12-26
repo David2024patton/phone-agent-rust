@@ -80,6 +80,16 @@ public final class ChatStore {
         public String thinkingCustomLevels = "";
         public String palSnapshot = "";
         public String pins = "";
+        /** The per-thread search depth word (NG18), or ""
+         *  when this chat carries no pick of its own and
+         *  follows the global chat_search_depth setting. */
+        public String searchDepth = "";
+        /** The per-thread image frequency word (NG18):
+         *  "never", "sometimes", or "always", or "" when
+         *  this chat carries no pick of its own. An empty
+         *  pick is the DEFAULT word: it inherits the
+         *  global chat_image_frequency setting. */
+        public String imageFrequency = "";
         public String summaryOverride = "";
         public long contextAfterMs = 0;
         public final List<Msg> messages = new ArrayList<>();
@@ -203,6 +213,43 @@ public final class ChatStore {
     }
 
     /**
+     * Set one thread's search depth word (NG18), end to
+     * end like setThinking. An empty word clears the
+     * pick, so the thread follows the global
+     * chat_search_depth setting again.
+     */
+    public static boolean setSearchDepth(Context ctx, String id,
+                                         String depth) {
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag("threads: setSearchDepth found no thread " + id);
+            return false;
+        }
+        full.searchDepth = depth == null ? "" : depth;
+        save(ctx, full);
+        return true;
+    }
+
+    /**
+     * Set one thread's image frequency word (NG18), end
+     * to end like setThinking. An empty word clears the
+     * pick: the chat is back to DEFAULT, inheriting the
+     * global chat_image_frequency setting.
+     */
+    public static boolean setImageFrequency(Context ctx, String id,
+                                            String frequency) {
+        ThreadData full = load(ctx, id);
+        if (full == null) {
+            Core.nativeDiag(
+                "threads: setImageFrequency found no thread " + id);
+            return false;
+        }
+        full.imageFrequency = frequency == null ? "" : frequency;
+        save(ctx, full);
+        return true;
+    }
+
+    /**
      * Set one thread's chosen custom thinking level for one
      * config key (NG10 R5), end to end like setThinking: the
      * pick merges into the thread's thinkingCustomLevels
@@ -261,6 +308,8 @@ public final class ChatStore {
                 o.optString("thinkingCustomLevels", "");
             t.palSnapshot = o.optString("palSnapshot", "");
             t.pins = o.optString("pins", "");
+            t.searchDepth = o.optString("searchDepth", "");
+            t.imageFrequency = o.optString("imageFrequency", "");
             t.summaryOverride = o.optString("summaryOverride", "");
             t.contextAfterMs = o.optLong("contextAfterMs", 0);
             JSONArray msgs = o.optJSONArray("messages");
@@ -306,6 +355,9 @@ public final class ChatStore {
                     ? "" : t.thinkingCustomLevels);
             o.put("palSnapshot", t.palSnapshot == null ? "" : t.palSnapshot);
             o.put("pins", t.pins == null ? "" : t.pins);
+            o.put("searchDepth", t.searchDepth == null ? "" : t.searchDepth);
+            o.put("imageFrequency",
+                t.imageFrequency == null ? "" : t.imageFrequency);
             o.put("summaryOverride",
                 t.summaryOverride == null ? "" : t.summaryOverride);
             o.put("contextAfterMs", t.contextAfterMs);
@@ -387,6 +439,8 @@ public final class ChatStore {
         t.modelId = o.optString("modelId", "");
         t.lastText = o.optString("lastText", "");
         t.messageCount = o.optInt("messageCount", 0);
+        t.searchDepth = o.optString("searchDepth", "");
+        t.imageFrequency = o.optString("imageFrequency", "");
         return t;
     }
 }

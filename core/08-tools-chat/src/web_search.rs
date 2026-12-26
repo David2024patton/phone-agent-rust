@@ -33,6 +33,18 @@ pub struct SearchResult {
 
 /// Run the web_search tool.
 pub fn run(arguments: &Value, config: &ToolsConfig, net: &dyn Net) -> ChatToolOutcome {
+    run_with_budget(arguments, config, net, None)
+}
+
+/// Run the web_search tool, claiming every returned
+/// result URL on the turn's source budget when one is
+/// shared in.
+pub fn run_with_budget(
+    arguments: &Value,
+    config: &ToolsConfig,
+    net: &dyn Net,
+    budget: Option<&crate::search_budget::SharedSearchBudget>,
+) -> ChatToolOutcome {
     let Some(query) = arguments.get("query").and_then(Value::as_str) else {
         return ChatToolOutcome::error("The web_search tool needs a query to search for.");
     };
@@ -53,6 +65,13 @@ pub fn run(arguments: &Value, config: &ToolsConfig, net: &dyn Net) -> ChatToolOu
             }
             let html = String::from_utf8_lossy(&reply.body);
             let results = parse_results(&html, config.search_max_results as usize);
+            if let Some(budget) = budget {
+                if let Ok(mut budget) = budget.lock() {
+                    for result in &results {
+                        budget.claim_search_result(&result.url);
+                    }
+                }
+            }
             if results.is_empty() {
                 return ChatToolOutcome::ok(format!(
                     "No results came back for the search \"{query}\"."

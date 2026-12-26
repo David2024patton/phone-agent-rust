@@ -1210,7 +1210,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         );
     }
     if chat_tools && settings.tools_chat_enabled {
-        registry.chat = Some(ChatToolsRegistry::new(&settings));
+        registry.chat = Some(ChatToolsRegistry::new_for_depth(
+            &settings,
+            begin_string(&begin_value, "search_depth"),
+        ));
         state::diag_log("agent: chat tools family installed for this run");
     } else if chat_tools {
         state::diag_log(
@@ -1490,6 +1493,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "compaction_keep_recent_messages": settings.compaction_keep_recent_messages,
         "compaction_no_progress_limit": settings.compaction_no_progress_limit,
         "tools_chat_enabled": settings.tools_chat_enabled,
+        "chat_search_depth": settings.chat_search_depth,
+        "chat_image_frequency": settings.chat_image_frequency,
+        "research_min_reads_deep": settings.research_min_reads_deep,
+        "research_min_reads_deep_research": settings.research_min_reads_deep_research,
+        "research_min_reads_max_research": settings.research_min_reads_max_research,
         "chat_family_token_estimate": settings.chat_family_token_estimate,
         "memory_family_token_estimate": settings.memory_family_token_estimate,
         "skills_family_token_estimate": settings.skills_family_token_estimate,

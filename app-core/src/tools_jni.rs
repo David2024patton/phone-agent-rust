@@ -115,6 +115,11 @@ pub(crate) fn tools_config(settings: &Settings) -> ToolsConfig {
         max_bytes: settings.read_url_max_bytes,
         search_endpoint: settings.web_search_endpoint.clone(),
         search_max_results: settings.web_search_max_results,
+        search_depth: pa_config::chat_experience::search_depth_word(&settings.chat_search_depth)
+            .to_string(),
+        research_min_reads_deep: settings.research_min_reads_deep as u32,
+        research_min_reads_deep_research: settings.research_min_reads_deep_research as u32,
+        research_min_reads_max_research: settings.research_min_reads_max_research as u32,
         location_coarse: settings.tools_location_coarse,
     }
 }
@@ -400,15 +405,53 @@ impl IntentHost for JavaIntentHost {
 pub(crate) struct ChatToolsRegistry {
     config: ToolsConfig,
     host: Option<Arc<ToolHostRef>>,
+    /// The run's per-turn search source budget (NG18
+    /// part 1): built fresh for every run from the
+    /// turn's depth, claimed on by web_search and
+    /// read_url as they run, and read back through
+    /// `budget_snapshot` by the agent loop.
+    budget: pa_tools_chat::SharedSearchBudget,
 }
 
 impl ChatToolsRegistry {
     /// Build the registry from the current settings and
     /// the registered tool host, if any.
     pub(crate) fn new(settings: &Settings) -> Self {
+        Self::new_for_depth(settings, None)
+    }
+
+    /// Build the registry for one run whose begin named
+    /// a search depth (the chat's own pick, resolved by
+    /// the shell): a non-empty depth wins over the
+    /// global chat_search_depth setting.
+    pub(crate) fn new_for_depth(settings: &Settings, depth: Option<String>) -> Self {
+        let mut config = tools_config(settings);
+        if let Some(depth) = depth {
+            if !depth.trim().is_empty() {
+                config.search_depth =
+                    pa_config::chat_experience::search_depth_word(&depth).to_string();
+            }
+        }
+        let budget = pa_tools_chat::shared_budget(&config);
         Self {
-            config: tools_config(settings),
+            config,
             host: state::tool_host(),
+            budget,
+        }
+    }
+
+    /// The budget counters as one JSON object
+    /// ({depth, min_reads, used, pages_read}), the
+    /// shape the agent loop's nudge checks read.
+    pub(crate) fn budget_snapshot(&self) -> serde_json::Value {
+        match self.budget.lock() {
+            Ok(budget) => budget.snapshot(),
+            Err(_) => serde_json::json!({
+                "depth": self.config.search_depth,
+                "min_reads": self.config.min_reads_for_depth(),
+                "used": 0,
+                "pages_read": 0,
+            }),
         }
     }
 }
@@ -420,7 +463,24 @@ impl ToolRegistry for ChatToolsRegistry {
         }
         let net = UreqNet;
         let host = JavaIntentHost::new(self.host.clone());
-        let outcome = pa_tools_chat::run_tool(name, arguments, &self.config, &net, &host);
+        let outcome = pa_tools_chat::run_tool_with_budget(
+            name,
+            arguments,
+            &self.config,
+            &net,
+            &host,
+            Some(&self.budget),
+        );
+        if name == "web_search" || name == "read_url" {
+            let snap = self.budget_snapshot();
+            state::diag_log(&format!(
+                "search budget: depth {}, used {}, pages_read {}, min_reads {}",
+                snap["depth"].as_str().unwrap_or(""),
+                snap["used"].as_u64().unwrap_or(0),
+                snap["pages_read"].as_u64().unwrap_or(0),
+                snap["min_reads"].as_u64().unwrap_or(0),
+            ));
+        }
         let base = if outcome.is_error {
             ToolOutcome::error(outcome.text)
         } else {

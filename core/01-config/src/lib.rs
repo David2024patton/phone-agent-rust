@@ -14,6 +14,7 @@
 //! and [`Settings::save`] writes the full set back out as pretty
 //! JSON so a settings screen can show exactly what is in effect.
 
+pub mod chat_experience;
 mod settings;
 mod store;
 

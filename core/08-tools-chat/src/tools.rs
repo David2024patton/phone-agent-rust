@@ -184,6 +184,21 @@ pub fn run_tool(
     net: &dyn Net,
     host: &dyn IntentHost,
 ) -> ChatToolOutcome {
+    run_tool_with_budget(name, arguments, config, net, host, None)
+}
+
+/// Run one chat tool by name, sharing the turn's
+/// source budget with the two tools that claim on it
+/// (web_search and read_url). Every other tool runs
+/// exactly as `run_tool` runs it.
+pub fn run_tool_with_budget(
+    name: &str,
+    arguments: &Value,
+    config: &ToolsConfig,
+    net: &dyn Net,
+    host: &dyn IntentHost,
+    budget: Option<&crate::search_budget::SharedSearchBudget>,
+) -> ChatToolOutcome {
     if !config.master_enabled {
         return ChatToolOutcome::refused(
             "Chat tools are turned off, so this call was not run.".to_string(),
@@ -204,8 +219,8 @@ pub fn run_tool(
         "calculate" => crate::calculate::run(arguments),
         "datetime" => crate::datetime::run(arguments, host),
         "render_html" => crate::render_html::run(arguments),
-        "read_url" => crate::read_url::run(arguments, config, net),
-        "web_search" => crate::web_search::run(arguments, config, net),
+        "read_url" => crate::read_url::run_with_budget(arguments, config, net, budget),
+        "web_search" => crate::web_search::run_with_budget(arguments, config, net, budget),
         "draft_email" => crate::intents::draft_email(arguments, host),
         "draft_sms" => crate::intents::draft_sms(arguments, host),
         "get_time" => crate::intents::get_time(host),
@@ -328,6 +343,75 @@ mod tests {
         );
         assert_eq!(out.proof, "refused");
         assert!(host.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn budget_counts_searches_and_reads_distinctly() {
+        use crate::net::FetchReply;
+        use std::net::{IpAddr, Ipv4Addr};
+        let mut config = ToolsConfig::default();
+        config.search_depth = "deep_research".to_string();
+        config.search_endpoint = "https://search.example/html/".to_string();
+        let budget = crate::search_budget::shared_budget(&config);
+        let host = FakeHost::new();
+        let mut net = FakeNet::new();
+        net.resolve_map.insert(
+            "search.example".to_string(),
+            vec![IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8))],
+        );
+        net.resolve_map.insert(
+            "example.com".to_string(),
+            vec![IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))],
+        );
+        net.fetch_map.insert(
+            "https://search.example/html/?q=alpha".to_string(),
+            FetchReply {
+                status: 200,
+                location: None,
+                content_type: "text/html".to_string(),
+                body: br#"<html><body><div class="result"><a class="result__a" href="https://example.com/page">Page</a><div class="result__snippet">Snip.</div></div></body></html>"#
+                    .to_vec(),
+            },
+        );
+        net.fetch_map.insert(
+            "https://example.com/page".to_string(),
+            FetchReply {
+                status: 200,
+                location: None,
+                content_type: "text/html".to_string(),
+                body: b"<p>Full page text.</p>".to_vec(),
+            },
+        );
+        let out = run_tool_with_budget(
+            "web_search",
+            &json!({"query": "alpha", "source": "user_words"}),
+            &config,
+            &net,
+            &host,
+            Some(&budget),
+        );
+        assert!(!out.is_error, "{}", out.text);
+        {
+            let b = budget.lock().unwrap();
+            assert_eq!(b.used(), 1);
+            assert_eq!(b.pages_read(), 1);
+            assert_eq!(b.min_reads(), 5);
+            assert!(b.owes_reading());
+        }
+        // Reading the same page the search already
+        // claimed does not double count it.
+        let out = run_tool_with_budget(
+            "read_url",
+            &json!({"url": "https://example.com/page", "source": "context"}),
+            &config,
+            &net,
+            &host,
+            Some(&budget),
+        );
+        assert!(!out.is_error, "{}", out.text);
+        let b = budget.lock().unwrap();
+        assert_eq!(b.used(), 1);
+        assert_eq!(b.pages_read(), 1);
     }
 
     #[test]
