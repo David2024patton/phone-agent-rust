@@ -116,6 +116,15 @@
 //!   hands a state word, an event word, and the shell's
 //!   measured facts to pa-virtual-display's session
 //!   policy and hands its step back as JSON.
+//! - `privilege_jni` holds the privilege bridge
+//!   `Core` JNI exports (0.36.60): the step wire that
+//!   hands a state word, an event word, and the
+//!   shell's measured facts to pa-privilege-bridge's
+//!   start flow policy, the config read the flow
+//!   surface renders from, and the starter command
+//!   builder. The pairing code never crosses this
+//!   wire: it is not a fact and no export here takes
+//!   it.
 //! - `output_rules_jni` holds the output rules `Core`
 //!   JNI exports (Phase 17): the completed assistant text
 //!   filter wire over pa-output-rules, plus the two
@@ -178,6 +187,7 @@ mod output_rules_jni;
 mod pals_jni;
 mod perception_jni;
 mod poster;
+mod privilege_jni;
 mod pro_creation_jni;
 mod provider_jni;
 mod router_jni;

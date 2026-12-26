@@ -628,6 +628,13 @@ public class SettingsActivity extends Activity {
                     + "app settings hold the switch. Downloads "
                     + "and voice sessions run as foreground "
                     + "services with their own notifications.")));
+        device.rows.add(new RowData(R.drawable.ic_shield,
+            "Privilege bridge",
+            "Pair from inside Alpha83 and start its own "
+                + "privileged server, with the restart after "
+                + "a reboot and the honest limits",
+            () -> startActivity(new Intent(this,
+                PrivilegeActivity.class))));
         device.rows.add(new RowData(R.drawable.ic_folder,
             "Storage",
             "Shared tools, file usage and safe cleanup",
