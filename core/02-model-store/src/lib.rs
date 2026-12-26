@@ -10,10 +10,15 @@
 
 mod catalog;
 mod fit;
+mod hub;
 mod pairing;
 mod selection;
 
 pub use catalog::{catalog, library_extras, size_text, Companion, Entry};
 pub use fit::{classify, classify_entry, recommended, Fit};
+pub use hub::{
+    build_url, compact_count, device_supported, dtype_bytes, error_for_status,
+    parse_parameter_count, parse_response, too_large_error, HubFormat, HubModel, HubSort,
+};
 pub use pairing::{companion_for, is_companion};
 pub use selection::{by_file_name, resolve_selection};

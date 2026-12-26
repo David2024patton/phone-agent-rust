@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.28 (build 72) - 2026-12-25
+- Local models can now search Hugging Face. The
+  Explore tab carries Curated and Hugging Face
+  source chips for both the GGUF and Safetensors
+  formats. The Hugging Face source searches the
+  hub as you type, with Popular, Trending, Newest,
+  and Most liked sorts, a Fits my phone filter that
+  starts on, and a Load more button that pages by
+  25. Each result shows its name, its author, its
+  downloads and likes, its parameter count when the
+  hub or the name carries one, an About size for
+  safetensors weights, and a Should fit or Likely
+  too large badge from the hub fit estimate against
+  this phone. Gated and private repositories never
+  appear, because they need a login this app never
+  asks for. View files lists the repository files;
+  picking a GGUF file downloads it through the
+  normal link download flow and lands it in My
+  models. Safetensors files are listed but stop at
+  a plain note, because conversion on the phone is
+  not built yet.
 ## 0.36.27 (build 71) - 2026-12-25
 - A Pro carries two new sections. Examples holds
   worked examples that show the Pro what good work

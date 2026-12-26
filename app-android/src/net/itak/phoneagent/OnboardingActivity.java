@@ -97,6 +97,11 @@ public class OnboardingActivity extends Activity {
     private static final int BANNER_TILE_DP = 56;
 
     private boolean pickOnly = false;
+    // Hub search (NG12): the Explore source state the hub
+    // panel reads and writes across screen rebuilds.
+    private boolean hubSource = false;
+    private final HubSearchPanel.State hubState =
+        new HubSearchPanel.State();
     private int step = STEP_WELCOME;
     private int tab = TAB_MY_MODELS;
     private int formatTab = FORMAT_GGUF;
@@ -1559,6 +1564,27 @@ public class OnboardingActivity extends Activity {
         }
         page.addView(formats);
 
+        // Source chips (NG12): Curated is our list; Hugging
+        // Face is the hub search panel below. The chip row
+        // only exists while the hub switch is on.
+        if (HubSearchPanel.enabled(this)) {
+            page.addView(buildSourceChips());
+            if (hubSource) {
+                HubSearchPanel panel = new HubSearchPanel(this,
+                    hubState,
+                    formatTab == FORMAT_SAFETENSORS
+                        ? "safetensors" : "gguf",
+                    (repoUrl, formatWire) ->
+                        openHubFiles(repoUrl, formatWire));
+                page.addView(panel.view());
+                statusLine = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                    UiTheme.COLOR_MUTED, false);
+                statusLine.setPadding(0, UiTheme.dp(this, 10), 0, 0);
+                page.addView(statusLine);
+                return;
+            }
+        }
+
         if (formatTab == FORMAT_SAFETENSORS) {
             page.addView(slotCard("Safetensors",
                 "This tab is a labeled slot. Alpha83 loads GGUF models "
@@ -1595,38 +1621,6 @@ public class OnboardingActivity extends Activity {
         importRow.addView(importFile);
         page.addView(importRow);
 
-        // Source chips: our list is curated by construction, and the
-        // Hugging Face browse chip is a labeled slot.
-        LinearLayout chips = new LinearLayout(this);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams chipsLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        chipsLp.setMargins(0, UiTheme.dp(this, 12), 0, 0);
-        chips.setLayoutParams(chipsLp);
-        TextView curated = UiTheme.text(this, UiTheme.TEXT_CHIP, UiTheme.COLOR_ON_ACCENT, true);
-        curated.setText("Curated");
-        curated.setBackground(UiTheme.pill(this, UiTheme.COLOR_ACCENT));
-        int ch = UiTheme.dp(this, 14);
-        int cv = UiTheme.dp(this, 8);
-        curated.setPadding(ch, cv, ch, cv);
-        chips.addView(curated);
-        TextView hf = UiTheme.text(this, UiTheme.TEXT_CHIP, UiTheme.COLOR_MUTED, false);
-        hf.setText("Hugging Face");
-        hf.setBackground(UiTheme.roundedEdge(this, UiTheme.COLOR_SURFACE,
-            UiTheme.COLOR_EDGE, 999, false));
-        hf.setPadding(ch, cv, ch, cv);
-        LinearLayout.LayoutParams hfLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        hfLp.setMargins(UiTheme.dp(this, 8), 0, 0, 0);
-        hf.setLayoutParams(hfLp);
-        hf.setOnClickListener(v -> slotDialog("Hugging Face",
-            "Browsing Hugging Face for models is a labeled slot in this "
-                + "build. The curated list below is what really "
-                + "downloads today."));
-        chips.addView(hf);
-        page.addView(chips);
 
         // Suggested section: heading plus the device subtitle in
         // the reference's three-fact pattern: the build device
@@ -1665,6 +1659,147 @@ public class OnboardingActivity extends Activity {
         statusLine = UiTheme.text(this, UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
         statusLine.setPadding(0, UiTheme.dp(this, 10), 0, 0);
         page.addView(statusLine);
+    }
+
+    /** The Curated / Hugging Face source chips for Explore. */
+    private View buildSourceChips() {
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams chipsLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        chipsLp.setMargins(0, UiTheme.dp(this, 12), 0, 0);
+        chips.setLayoutParams(chipsLp);
+        int ch = UiTheme.dp(this, 14);
+        int cv = UiTheme.dp(this, 8);
+        TextView curated = UiTheme.text(this, UiTheme.TEXT_CHIP,
+            hubSource ? UiTheme.COLOR_MUTED : UiTheme.COLOR_ON_ACCENT,
+            !hubSource);
+        curated.setText("Curated");
+        curated.setBackground(hubSource
+            ? UiTheme.roundedEdge(this, UiTheme.COLOR_SURFACE,
+                UiTheme.COLOR_EDGE, 999, false)
+            : UiTheme.pill(this, UiTheme.COLOR_ACCENT));
+        curated.setPadding(ch, cv, ch, cv);
+        curated.setOnClickListener(v -> {
+            if (!hubSource) return;
+            hubSource = false;
+            refreshPickOnly();
+        });
+        chips.addView(curated);
+        TextView hf = UiTheme.text(this, UiTheme.TEXT_CHIP,
+            hubSource ? UiTheme.COLOR_ON_ACCENT : UiTheme.COLOR_MUTED,
+            hubSource);
+        hf.setText("Hugging Face");
+        hf.setBackground(hubSource
+            ? UiTheme.pill(this, UiTheme.COLOR_ACCENT)
+            : UiTheme.roundedEdge(this, UiTheme.COLOR_SURFACE,
+                UiTheme.COLOR_EDGE, 999, false));
+        hf.setPadding(ch, cv, ch, cv);
+        LinearLayout.LayoutParams hfLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        hfLp.setMargins(UiTheme.dp(this, 8), 0, 0, 0);
+        hf.setLayoutParams(hfLp);
+        hf.setOnClickListener(v -> {
+            if (hubSource) return;
+            hubSource = true;
+            refreshPickOnly();
+        });
+        chips.addView(hf);
+        return chips;
+    }
+
+    /**
+     * View files on a hub result (NG12): list the repository
+     * files from the hub, let the user pick one, and route
+     * the pick through the standard link download flow. A
+     * safetensors pick stops at a plain popup: conversion on
+     * the phone is not built yet (KG14), so the honest move
+     * is to name that and point at GGUF.
+     */
+    private void openHubFiles(String repoUrl, String formatWire) {
+        String repo = repoUrl == null ? ""
+            : repoUrl.replace("https://huggingface.co/", "");
+        diag("hub view files: " + repo + " format=" + formatWire);
+        slotDialog("View files", "Listing the files in " + repo + "...");
+        new Thread(() -> {
+            java.util.List<String> files = new ArrayList<>();
+            String failure = "";
+            try {
+                java.net.URL api = new java.net.URL(
+                    "https://huggingface.co/api/models/" + repo);
+                java.net.HttpURLConnection conn =
+                    (java.net.HttpURLConnection) api.openConnection();
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(20000);
+                conn.setRequestProperty("Accept", "application/json");
+                int status = conn.getResponseCode();
+                if (status < 200 || status >= 300) {
+                    failure = Core.nativeHubErrorForStatus(status);
+                } else {
+                    java.io.ByteArrayOutputStream out =
+                        new java.io.ByteArrayOutputStream();
+                    java.io.InputStream in = conn.getInputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                    in.close();
+                    org.json.JSONObject obj = new org.json.JSONObject(
+                        out.toString("UTF-8"));
+                    org.json.JSONArray siblings =
+                        obj.optJSONArray("siblings");
+                    String ext = "safetensors".equals(formatWire)
+                        ? ".safetensors" : ".gguf";
+                    if (siblings != null) {
+                        for (int i = 0; i < siblings.length(); i++) {
+                            String name = siblings.getJSONObject(i)
+                                .optString("rfilename", "");
+                            if (name.toLowerCase(java.util.Locale.US)
+                                    .endsWith(ext)) {
+                                files.add(name);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                failure = e.getMessage() == null
+                    ? e.getClass().getSimpleName() : e.getMessage();
+                diag("hub view files failed: " + e);
+            }
+            final String failText = failure;
+            final java.util.List<String> found = files;
+            runOnUiThread(() -> {
+                if (!failText.isEmpty()) {
+                    slotDialog("View files",
+                        "Could not reach Hugging Face. " + failText);
+                    return;
+                }
+                if (found.isEmpty()) {
+                    slotDialog("View files",
+                        "No matching files were listed for " + repo + ".");
+                    return;
+                }
+                String[] names = found.toArray(new String[0]);
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle(repo)
+                    .setItems(names, (d, which) -> {
+                        String file = names[which];
+                        if (file.toLowerCase(java.util.Locale.US)
+                                .endsWith(".safetensors")) {
+                            slotDialog("View files",
+                                "Safetensors files cannot be converted "
+                                    + "on this phone yet. Pick a GGUF "
+                                    + "instead.");
+                            return;
+                        }
+                        startLinkDownload(repoUrl + "/resolve/main/"
+                            + file);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            });
+        }).start();
     }
 
     private void buildPerformanceTab(LinearLayout page) {
