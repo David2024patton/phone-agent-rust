@@ -806,6 +806,97 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryOrganise<'local
     string_to_jstring(&mut env, &json)
 }
 
+// Consolidation digests and the memory graph (NG26)
+// ----------------------------------------------------------------
+
+/// The consolidation caps read from the live settings,
+/// handed to pa-memory as plain values (the crate reads
+/// no settings itself).
+fn consolidation_caps(settings: &pa_config::Settings) -> pa_memory::ConsolidationCaps {
+    pa_memory::ConsolidationCaps {
+        min_cluster: settings.memory_consolidation_min_cluster,
+        max_digest_chars: settings.memory_consolidation_max_digest_chars,
+        fact_heading: settings.memory_digest_fact_heading.clone(),
+        experience_heading: settings.memory_digest_experience_heading.clone(),
+        graph_max_links_per_node: settings.memory_graph_max_links_per_node,
+        graph_min_strength: settings.memory_graph_min_strength,
+        graph_common_word_fraction: settings.memory_graph_common_word_fraction,
+        graph_common_word_floor: settings.memory_graph_common_word_floor,
+    }
+}
+
+/// The graph JSON shape the memory surface renders:
+/// hubs with sizes, nodes with their memory ids and hub
+/// indexes, and links between node indexes with
+/// strengths. Ids and counts only in the diag line; the
+/// graph carries no memory text.
+fn graph_json(store: &Store, caps: &pa_memory::ConsolidationCaps) -> Result<String, ()> {
+    let memories = store.list().map_err(|_| ())?;
+    let graph = pa_memory::build_graph(&memories, caps);
+    let hubs: Vec<serde_json::Value> = graph
+        .hubs
+        .iter()
+        .map(|h| serde_json::json!({ "key": h.key, "size": h.size }))
+        .collect();
+    let nodes: Vec<serde_json::Value> = graph
+        .nodes
+        .iter()
+        .map(|n| serde_json::json!({ "memory_id": n.memory_id, "hub": n.hub }))
+        .collect();
+    let links: Vec<serde_json::Value> = graph
+        .links
+        .iter()
+        .map(|l| {
+            serde_json::json!({
+                "a": l.a, "b": l.b,
+                "strength": (l.strength * 1000.0).round() / 1000.0,
+                "why": l.why.wire_word(),
+            })
+        })
+        .collect();
+    state::diag_log(&format!(
+        "memory: graph built, {} hubs, {} nodes, {} links",
+        graph.hubs.len(),
+        graph.nodes.len(),
+        graph.links.len()
+    ));
+    Ok(serde_json::json!({
+        "ok": true,
+        "hubs": hubs,
+        "nodes": nodes,
+        "links": links,
+    })
+    .to_string())
+}
+
+/// `nativeMemoryGraphJson()`: the folder-hub memory
+/// graph view data (NG26) for the memory surface, as
+/// {"ok", "hubs", "nodes", "links"} JSON.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryGraphJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    let caps = consolidation_caps(&settings);
+    let json = match with_store(|store| graph_json(store, &caps)) {
+        Some(Ok(json)) => json,
+        Some(Err(())) => serde_json::json!({
+            "ok": false,
+            "error": "The memory graph could not be built from the store.",
+            "hubs": [], "nodes": [], "links": [],
+        })
+        .to_string(),
+        None => serde_json::json!({
+            "ok": false,
+            "error": "The memory store is not open.",
+            "hubs": [], "nodes": [], "links": [],
+        })
+        .to_string(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
 /// `nativeMemoryFolders(String actionJson)`: the folder
 /// actions (list, create, rename, delete, move) for the
 /// memory screen. Answers JSON with ok, plus folders for
@@ -886,6 +977,200 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryFolders<'local>
         None => not_open_json(),
     };
     string_to_jstring(&mut env, &result)
+}
+
+/// `nativeMemoryConsolidationJson()`: the consolidation
+/// surface data (NG26): whether a pass is due under the
+/// named period, the plans ready for review (original
+/// ids, built digest text, fingerprint), and the live
+/// digests with their original ids. Digest and original
+/// texts ride in this answer only because it renders
+/// the owner's own review screen; diag lines carry ids
+/// and counts only.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryConsolidationJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    let caps = consolidation_caps(&settings);
+    let now = now_unix();
+    let json = if !settings.memory_consolidation_enabled {
+        serde_json::json!({
+            "ok": true, "enabled": false, "due": false, "plans": [], "digests": [],
+        })
+        .to_string()
+    } else {
+        match with_store(|store| {
+            let plans = store.consolidation_plans(&caps)?;
+            let digests = store.digests()?;
+            Ok::<_, pa_memory::MemoryError>((plans, digests))
+        }) {
+            Some(Ok((plans, digests))) => {
+                let due = pa_memory::consolidation_due(
+                    settings.memory_last_consolidation_unix,
+                    now,
+                    settings.memory_consolidation_period_hours,
+                    !plans.is_empty(),
+                );
+                state::diag_log(&format!(
+                    "memory: consolidation surface read, {} plans, {} digests, due {due}",
+                    plans.len(),
+                    digests.len()
+                ));
+                let plan_rows: Vec<serde_json::Value> = plans
+                    .iter()
+                    .map(|p| {
+                        serde_json::json!({
+                            "original_ids": p.original_ids,
+                            "text": p.text,
+                            "fingerprint": p.fingerprint,
+                        })
+                    })
+                    .collect();
+                let digest_rows: Vec<serde_json::Value> = digests
+                    .iter()
+                    .map(|d| {
+                        serde_json::json!({
+                            "id": d.summary.id,
+                            "text": d.summary.text,
+                            "kind": d.summary.kind,
+                            "created_unix": d.summary.created_unix,
+                            "original_ids": d.originals.iter().map(|m| m.id).collect::<Vec<u64>>(),
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "ok": true, "enabled": true, "due": due,
+                    "plans": plan_rows, "digests": digest_rows,
+                })
+                .to_string()
+            }
+            Some(Err(_)) => serde_json::json!({
+                "ok": false,
+                "error": "The consolidation data could not be read from the store.",
+                "plans": [], "digests": [],
+            })
+            .to_string(),
+            None => not_open_json(),
+        }
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// Save the last-consolidation stamp into the live
+/// settings and persist it, the same save path the
+/// memory switches use. True when the settings were
+/// written.
+fn save_last_consolidation(now: i64) -> bool {
+    let saved = state::with_state(|state| {
+        state.settings.memory_last_consolidation_unix = now;
+        state
+            .settings
+            .save(&state.files_dir.join("settings.json"))
+            .is_ok()
+    });
+    matches!(saved, Some(true))
+}
+
+/// `nativeMemoryConsolidate(String idsCsv, String
+/// fingerprint, String text)`: approve one reviewed
+/// consolidation plan from the memory screen. The
+/// answer is {"ok":true, "id": summary_id} or the
+/// plain refusal shape; a stale review refuses with
+/// the plan-changed line and folds nothing. On success
+/// the last-consolidation stamp is saved for the due
+/// check.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryConsolidate<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    ids_csv: JString<'local>,
+    fingerprint: JString<'local>,
+    text: JString<'local>,
+) -> JString<'local> {
+    let ids_csv = jstring_to_string(&mut env, &ids_csv);
+    let fingerprint = jstring_to_string(&mut env, &fingerprint);
+    let text = jstring_to_string(&mut env, &text);
+    let settings = state::settings_or_default();
+    let json = if !settings.memory_consolidation_enabled {
+        serde_json::json!({
+            "ok": false,
+            "error": "Consolidation is switched off in settings.",
+        })
+        .to_string()
+    } else {
+        let ids: Vec<u64> = ids_csv
+            .split(',')
+            .filter_map(|part| part.trim().parse::<u64>().ok())
+            .collect();
+        let plan = pa_memory::ConsolidationPlan {
+            original_ids: ids,
+            text: String::new(),
+            fingerprint,
+        };
+        let caps = consolidation_caps(&settings);
+        let now = now_unix();
+        match with_store(|store| store.consolidate(&plan, &text, &caps, now)) {
+            Some(Ok(summary)) => {
+                let stamped = save_last_consolidation(now);
+                state::diag_log(&format!(
+                    "memory: consolidation approved, digest #{} folded {} originals, stamp saved {stamped}",
+                    summary.id,
+                    plan.original_ids.len()
+                ));
+                serde_json::json!({ "ok": true, "id": summary.id }).to_string()
+            }
+            Some(Err(e)) => {
+                state::diag_log("memory: consolidation refused by the store");
+                serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()
+            }
+            None => not_open_json(),
+        }
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryRestoreOriginals(long summaryId)`:
+/// restore one digest's originals from the memory
+/// screen. The answer names how many came back and
+/// whether the digest row was removed.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryRestoreOriginals<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    summary_id: jlong,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    let caps = consolidation_caps(&settings);
+    let json = if !settings.memory_consolidation_enabled {
+        serde_json::json!({
+            "ok": false,
+            "error": "Consolidation is switched off in settings.",
+        })
+        .to_string()
+    } else {
+        match with_store(|store| store.restore_originals(summary_id as u64, &caps)) {
+            Some(Ok(report)) => {
+                state::diag_log(&format!(
+                    "memory: digest #{summary_id} restored, {} originals back, digest removed {}",
+                    report.restored, report.digest_deleted
+                ));
+                serde_json::json!({
+                    "ok": true,
+                    "restored": report.restored,
+                    "digest_deleted": report.digest_deleted,
+                })
+                .to_string()
+            }
+            Some(Err(e)) => {
+                state::diag_log("memory: restore refused by the store");
+                serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()
+            }
+            None => not_open_json(),
+        }
+    };
+    string_to_jstring(&mut env, &json)
 }
 
 // ----------------------------------------------------------------
@@ -1453,6 +1738,144 @@ impl MemoryRegistry {
         }
     }
 
+    fn memory_graph(&self) -> ToolOutcome {
+        let settings = state::settings_or_default();
+        let caps = consolidation_caps(&settings);
+        match with_store(|store| {
+            let memories = store.list()?;
+            Ok::<_, pa_memory::MemoryError>(pa_memory::build_graph(&memories, &caps))
+        }) {
+            Some(Ok(graph)) => {
+                let mut lines: Vec<String> = graph
+                    .hubs
+                    .iter()
+                    .map(|h| format!("Hub {}: {} memories", h.key, h.size))
+                    .collect();
+                for link in &graph.links {
+                    let a = graph.nodes[link.a].memory_id;
+                    let b = graph.nodes[link.b].memory_id;
+                    lines.push(format!(
+                        "Memories #{a} and #{b} are linked ({}, strength {:.2}).",
+                        link.why.wire_word(),
+                        link.strength
+                    ));
+                }
+                if lines.is_empty() {
+                    lines.push("No memories are saved, so the graph is empty.".to_string());
+                }
+                ToolOutcome::ok(lines.join("\n"))
+            }
+            Some(Err(_)) => ToolOutcome::error("The memory store could not build the graph."),
+            None => ToolOutcome::error("The memory store is not open, so no graph can be read."),
+        }
+    }
+
+    fn consolidation_plans(&self) -> ToolOutcome {
+        let settings = state::settings_or_default();
+        if !settings.memory_consolidation_enabled {
+            return ToolOutcome::error(
+                "Consolidation is switched off in settings, so no plans are built.",
+            );
+        }
+        let caps = consolidation_caps(&settings);
+        match with_store(|store| store.consolidation_plans(&caps)) {
+            Some(Ok(plans)) => {
+                if plans.is_empty() {
+                    return ToolOutcome::ok(
+                        "No consolidation plans are ready. Related memories are grouped \
+                         once a cluster reaches the size set in settings.",
+                    );
+                }
+                let blocks: Vec<String> = plans
+                    .iter()
+                    .map(|p| {
+                        let ids = p
+                            .original_ids
+                            .iter()
+                            .map(u64::to_string)
+                            .collect::<Vec<String>>()
+                            .join(",");
+                        format!(
+                            "Plan over memories {ids} (fingerprint {}):\n{}",
+                            p.fingerprint, p.text
+                        )
+                    })
+                    .collect();
+                ToolOutcome::ok(blocks.join("\n\n"))
+            }
+            Some(Err(_)) => {
+                ToolOutcome::error("The memory store could not build consolidation plans.")
+            }
+            None => ToolOutcome::error("The memory store is not open, so no plans can be read."),
+        }
+    }
+
+    fn consolidate_memories(&self, arguments: &serde_json::Value) -> ToolOutcome {
+        let settings = state::settings_or_default();
+        if !settings.memory_consolidation_enabled {
+            return ToolOutcome::error("Consolidation is switched off in settings.");
+        }
+        let Some(ids) = arguments.get("original_ids").and_then(|v| v.as_array()) else {
+            return ToolOutcome::error("The consolidate call carried no original_ids array.");
+        };
+        let original_ids: Vec<u64> = ids.iter().filter_map(|v| v.as_u64()).collect();
+        let Some(fingerprint) = arguments.get("fingerprint").and_then(|v| v.as_str()) else {
+            return ToolOutcome::error("The consolidate call carried no plan fingerprint.");
+        };
+        let Some(text) = arguments.get("text").and_then(|v| v.as_str()) else {
+            return ToolOutcome::error("The consolidate call carried no reviewed digest text.");
+        };
+        let plan = pa_memory::ConsolidationPlan {
+            original_ids,
+            text: String::new(),
+            fingerprint: fingerprint.to_string(),
+        };
+        let caps = consolidation_caps(&settings);
+        let now = self.now_unix;
+        match with_store(|store| store.consolidate(&plan, text, &caps, now)) {
+            Some(Ok(summary)) => {
+                let stamped = save_last_consolidation(now);
+                state::diag_log(&format!(
+                    "memory: digest #{} folded {} originals by a run for thread {}, stamp saved {stamped}",
+                    summary.id,
+                    plan.original_ids.len(),
+                    self.thread_id
+                ));
+                ToolOutcome::ok(format!(
+                    "Consolidated into digest #{}.\n[memory:{}]",
+                    summary.id, summary.id
+                ))
+            }
+            Some(Err(e)) => ToolOutcome::error(e.to_string()),
+            None => ToolOutcome::error("The memory store is not open, so nothing was folded."),
+        }
+    }
+
+    fn restore_originals(&self, arguments: &serde_json::Value) -> ToolOutcome {
+        let settings = state::settings_or_default();
+        if !settings.memory_consolidation_enabled {
+            return ToolOutcome::error("Consolidation is switched off in settings.");
+        }
+        let Some(id) = arguments.get("summary_id").and_then(|v| v.as_u64()) else {
+            return ToolOutcome::error("The restore call carried no summary_id.");
+        };
+        let caps = consolidation_caps(&settings);
+        match with_store(|store| store.restore_originals(id, &caps)) {
+            Some(Ok(report)) => {
+                state::diag_log(&format!(
+                    "memory: digest #{id} restored by a run for thread {}, {} originals back, digest removed {}",
+                    self.thread_id, report.restored, report.digest_deleted
+                ));
+                ToolOutcome::ok(format!(
+                    "Restored {} original memories from digest #{id}.",
+                    report.restored
+                ))
+            }
+            Some(Err(e)) => ToolOutcome::error(e.to_string()),
+            None => ToolOutcome::error("The memory store is not open, so nothing was restored."),
+        }
+    }
+
     fn scratchpad_write(&self, arguments: &serde_json::Value) -> ToolOutcome {
         let Some(text) = arguments.get("text").and_then(|v| v.as_str()) else {
             return ToolOutcome::error("The scratchpad write carried no text.");
@@ -1552,6 +1975,10 @@ impl ToolRegistry for MemoryRegistry {
             "memory_organise" => self.organise(arguments),
             "forget" => self.forget(arguments),
             "memory_list" => self.memory_list(),
+            "memory_graph" => self.memory_graph(),
+            "consolidation_plans" => self.consolidation_plans(),
+            "consolidate_memories" => self.consolidate_memories(arguments),
+            "restore_originals" => self.restore_originals(arguments),
             "scratchpad_write" => self.scratchpad_write(arguments),
             "scratchpad_read" => self.scratchpad_read(),
             "todo_set" => self.todo_set(arguments),

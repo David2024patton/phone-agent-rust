@@ -209,6 +209,9 @@ public class MemoryActivity extends Activity {
             : data.optJSONObject("section_labels");
         host.addView(withGap(listCard(data)));
         host.addView(withGap(foldersCard(data)));
+        host.addView(withGap(MemoryDigestViews.mapCard(this)));
+        host.addView(withGap(MemoryDigestViews.consolidationCard(
+            this, this::rebuild)));
         host.addView(withGap(recallCard()));
         host.addView(withGap(addCard()));
         host.addView(withGap(actionsCard()));

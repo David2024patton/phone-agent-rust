@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS memories (
     source_kind TEXT NOT NULL,
     text_hash TEXT NOT NULL,
     created_unix INTEGER NOT NULL,
-    updated_unix INTEGER NOT NULL
+    updated_unix INTEGER NOT NULL,
+    is_summary INTEGER NOT NULL DEFAULT 0,
+    consolidated_into INTEGER
 );
 CREATE TABLE IF NOT EXISTS memory_folders (
     name TEXT PRIMARY KEY,
@@ -58,6 +60,147 @@ CREATE TABLE IF NOT EXISTS todos (
 );
 ";
 
+/// Add the consolidation columns (NG26) to a store
+/// written before they existed, one column at a time,
+/// skipping any already present. Additive only: a store
+/// that gains the columns reads exactly as before, with
+/// every memory standing on its own and none a digest.
+/// The same pragma-checked shape the organisation work
+/// uses for its columns, so the two migrations combine.
+fn add_consolidation_columns(conn: &Connection) -> Result<(), MemoryError> {
+    let mut stmt = conn
+        .prepare("SELECT name FROM pragma_table_info('memories')")
+        .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
+    let names = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
+    let mut present: Vec<String> = Vec::new();
+    for name in names {
+        present.push(name.map_err(|e| MemoryError::OpenFailed(e.to_string()))?);
+    }
+    for (column, ddl) in [
+        (
+            "is_summary",
+            "ALTER TABLE memories ADD COLUMN is_summary INTEGER NOT NULL DEFAULT 0",
+        ),
+        (
+            "consolidated_into",
+            "ALTER TABLE memories ADD COLUMN consolidated_into INTEGER",
+        ),
+    ] {
+        if !present.iter().any(|name| name == column) {
+            conn.execute_batch(ddl)
+                .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
+/// One memory row's plain columns, in the shared column
+/// list order: id, kind, text_cipher, source_chat,
+/// source_kind, created_unix, updated_unix, is_summary,
+/// consolidated_into, category, folder, pinned, enabled,
+/// keywords, trigger_only, section, agent_id. The one row
+/// shape every memory read uses, carrying the NG24
+/// organisation, the NG25 section and owner, and the
+/// NG26 consolidation fields together.
+#[allow(clippy::type_complexity)]
+pub(crate) type MemoryRow = (
+    i64,
+    String,
+    Vec<u8>,
+    String,
+    String,
+    i64,
+    i64,
+    i64,
+    Option<i64>,
+    String,
+    Option<String>,
+    i64,
+    i64,
+    String,
+    i64,
+    String,
+    Option<String>,
+);
+
+/// Build a [`Memory`] from one row of the shared column
+/// list. The text is opened here, so a wrong store key
+/// fails on this call, as the crate docs say.
+pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, MemoryError> {
+    let (
+        rid,
+        kind,
+        blob,
+        source_chat,
+        source_kind,
+        created,
+        updated,
+        is_summary,
+        into,
+        category,
+        folder,
+        pinned,
+        enabled,
+        keywords,
+        trigger_only,
+        section,
+        agent_id,
+    ) = row;
+    Ok(Memory {
+        id: rid as u64,
+        kind,
+        text: store.open_sealed(&blob)?,
+        source_chat,
+        source_kind,
+        created_unix: created,
+        updated_unix: updated,
+        org: Organisation {
+            category: crate::org::category_from_stored(&category),
+            folder,
+            pinned: pinned != 0,
+            enabled: enabled != 0,
+            keywords,
+            trigger_only: trigger_only != 0,
+        },
+        section: MemorySection::from_stored(Some(&section)).wire().to_owned(),
+        agent_id,
+        is_summary: is_summary != 0,
+        consolidated_into: into.map(|v| v as u64),
+    })
+}
+
+/// The shared column list every memory row read uses, in
+/// the order [`memory_from_row`] expects.
+pub(crate) const MEMORY_COLUMNS: &str = "id, kind, text_cipher, source_chat, source_kind, \
+    created_unix, updated_unix, is_summary, consolidated_into, category, folder, pinned, \
+    enabled, keywords, trigger_only, section, agent_id";
+
+/// Read one memory row's plain columns into the tuple
+/// [`memory_from_row`] consumes.
+pub(crate) fn row_tuple(r: &rusqlite::Row<'_>) -> Result<MemoryRow, rusqlite::Error> {
+    Ok((
+        r.get::<_, i64>(0)?,
+        r.get::<_, String>(1)?,
+        r.get::<_, Vec<u8>>(2)?,
+        r.get::<_, String>(3)?,
+        r.get::<_, String>(4)?,
+        r.get::<_, i64>(5)?,
+        r.get::<_, i64>(6)?,
+        r.get::<_, i64>(7)?,
+        r.get::<_, Option<i64>>(8)?,
+        r.get::<_, String>(9)?,
+        r.get::<_, Option<String>>(10)?,
+        r.get::<_, i64>(11)?,
+        r.get::<_, i64>(12)?,
+        r.get::<_, String>(13)?,
+        r.get::<_, i64>(14)?,
+        r.get::<_, String>(15)?,
+        r.get::<_, Option<String>>(16)?,
+    ))
+}
+
 /// An opened memory store. See the crate docs for the
 /// wrong-key rule: [`Store::list`] is the proving call.
 pub struct Store {
@@ -84,6 +227,7 @@ impl Store {
     fn with_conn(conn: Connection, key: &[u8; 32]) -> Result<Store, MemoryError> {
         conn.execute_batch(SCHEMA)
             .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
+        add_consolidation_columns(&conn)?;
         let store = Store {
             conn,
             key: Zeroizing::new(*key),
@@ -165,69 +309,6 @@ impl Store {
             }
         }
         Ok(())
-    }
-
-    /// Build a Memory from one row of the shared column
-    /// list: id, kind, text_cipher, source_chat,
-    /// source_kind, created_unix, updated_unix, category,
-    /// folder, pinned, enabled, keywords, trigger_only,
-    /// section, agent_id.
-    fn memory_from_row(
-        &self,
-        row: (
-            i64,
-            String,
-            Vec<u8>,
-            String,
-            String,
-            i64,
-            i64,
-            String,
-            Option<String>,
-            i64,
-            i64,
-            String,
-            i64,
-            String,
-            Option<String>,
-        ),
-    ) -> Result<Memory, MemoryError> {
-        let (
-            rid,
-            kind,
-            blob,
-            source_chat,
-            source_kind,
-            created,
-            updated,
-            category,
-            folder,
-            pinned,
-            enabled,
-            keywords,
-            trigger_only,
-            section,
-            agent_id,
-        ) = row;
-        Ok(Memory {
-            id: rid as u64,
-            kind,
-            text: self.open_sealed(&blob)?,
-            source_chat,
-            source_kind,
-            created_unix: created,
-            updated_unix: updated,
-            org: Organisation {
-                category: crate::org::category_from_stored(&category),
-                folder,
-                pinned: pinned != 0,
-                enabled: enabled != 0,
-                keywords,
-                trigger_only: trigger_only != 0,
-            },
-            section: MemorySection::from_stored(Some(&section)).wire().to_owned(),
-            agent_id,
-        })
     }
 
     /// Seal text under the store key.
@@ -312,67 +393,37 @@ impl Store {
     }
 
     /// Read one memory by id, or `None` when it is not there.
+    /// Folded originals are readable here: the digest and
+    /// restore paths need them even though lists hide them.
     pub fn get(&self, id: u64) -> Result<Option<Memory>, MemoryError> {
-        let row = self.conn.query_row(
-            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, updated_unix, category, folder, pinned, enabled, keywords, trigger_only, section, agent_id FROM memories WHERE id = ?1",
-            params![id as i64],
-            |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, Vec<u8>>(2)?,
-                    r.get::<_, String>(3)?,
-                    r.get::<_, String>(4)?,
-                    r.get::<_, i64>(5)?,
-                    r.get::<_, i64>(6)?,
-                    r.get::<_, String>(7)?,
-                    r.get::<_, Option<String>>(8)?,
-                    r.get::<_, i64>(9)?,
-                    r.get::<_, i64>(10)?,
-                    r.get::<_, String>(11)?,
-                    r.get::<_, i64>(12)?,
-                    r.get::<_, String>(13)?,
-                    r.get::<_, Option<String>>(14)?,
-                ))
-            },
-        );
+        let sql = format!("SELECT {MEMORY_COLUMNS} FROM memories WHERE id = ?1");
+        let row = self.conn.query_row(&sql, params![id as i64], row_tuple);
         match row {
-            Ok(row) => Ok(Some(self.memory_from_row(row)?)),
+            Ok(tuple) => Ok(Some(memory_from_row(self, tuple)?)),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e.into()),
         }
     }
 
-    /// Every memory, newest first. This is the proving call
-    /// for the store key: with a wrong key, the first sealed
-    /// text fails to open and this returns the wrong-key
-    /// error rather than garbage.
+    /// Every live memory, newest first: digests and the
+    /// memories that stand on their own. Originals folded
+    /// into a digest are not listed; they ride inside
+    /// their digest until restored (the original's shape).
+    /// This is the proving call for the store key: with a
+    /// wrong key, the first sealed text fails to open and
+    /// this returns the wrong-key error rather than
+    /// garbage.
     pub fn list(&self) -> Result<Vec<Memory>, MemoryError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, updated_unix, category, folder, pinned, enabled, keywords, trigger_only, section, agent_id FROM memories ORDER BY pinned DESC, created_unix DESC, id DESC",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, Vec<u8>>(2)?,
-                r.get::<_, String>(3)?,
-                r.get::<_, String>(4)?,
-                r.get::<_, i64>(5)?,
-                r.get::<_, i64>(6)?,
-                r.get::<_, String>(7)?,
-                r.get::<_, Option<String>>(8)?,
-                r.get::<_, i64>(9)?,
-                r.get::<_, i64>(10)?,
-                r.get::<_, String>(11)?,
-                r.get::<_, i64>(12)?,
-                r.get::<_, String>(13)?,
-                r.get::<_, Option<String>>(14)?,
-            ))
-        })?;
+        let sql = format!(
+            "SELECT {MEMORY_COLUMNS} FROM memories \
+             WHERE consolidated_into IS NULL \
+             ORDER BY pinned DESC, created_unix DESC, id DESC"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([], row_tuple)?;
         let mut out = Vec::new();
         for row in rows {
-            out.push(self.memory_from_row(row?)?);
+            out.push(memory_from_row(self, row?)?);
         }
         Ok(out)
     }

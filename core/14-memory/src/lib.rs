@@ -1,5 +1,10 @@
 //! Module 14-memory: the experience store, recall, session
 //! checkpoints, and the todo and scratchpad state (rusqlite).
+//! NG26 adds reviewed consolidation digests (a plan is
+//! built from related memories, the owner reviews and
+//! approves the digest text, and only then are the
+//! originals folded into it) and the folder-hub memory
+//! graph view data over the live memories.
 //!
 //! Phase 9. The harness remembers what David tells it to
 //! remember, recalls it inside the budget, and shows him
@@ -21,9 +26,11 @@
 
 mod checkpoint;
 mod crypto;
+mod digest;
 mod error;
 mod export;
 mod forget;
+mod graph;
 mod model;
 mod org;
 mod recall;
@@ -32,8 +39,14 @@ mod section;
 mod store;
 mod tools;
 
+pub use digest::consolidation_due;
 pub use error::MemoryError;
-pub use model::{Checkpoint, ExportInfo, ForgetReport, ImportReport, Memory, Recall};
+pub use graph::build_graph;
+pub use model::{
+    Checkpoint, ConsolidationCaps, ConsolidationPlan, DigestInfo, ExportInfo, ForgetReport,
+    GraphHub, GraphLink, GraphNode, ImportReport, LinkWhy, Memory, MemoryGraph, Recall,
+    RestoreReport,
+};
 pub use org::{
     built_in_category, category_from_stored, checked_folder_name, checked_keywords,
     checked_trigger_only, folder_label, folder_target, keyword_hit, normalize_keywords,

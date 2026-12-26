@@ -34,6 +34,181 @@ pub struct Memory {
     /// (NG25), or None for the shared pool. A private
     /// memory is recalled only by the Pro named here.
     pub agent_id: Option<String>,
+    /// True when this memory is a reviewed consolidation
+    /// digest (NG26): its text replaced a cluster of
+    /// originals the owner reviewed and approved.
+    pub is_summary: bool,
+    /// The digest this memory was folded into (NG26), or
+    /// `None` when it stands on its own. A folded original
+    /// stays in the store, hidden from lists and recall,
+    /// until the digest's originals are restored.
+    pub consolidated_into: Option<u64>,
+}
+
+/// The plain-value caps the consolidation planner and
+/// the graph builder run under. Every value comes from a
+/// named setting in core/01-config; the caller reads the
+/// settings and passes the values in, so this crate keeps
+/// depending on no other pa-* crate.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConsolidationCaps {
+    /// Smallest cluster of related memories a plan may
+    /// fold into one digest.
+    pub min_cluster: u32,
+    /// Longest digest text a plan may build, in
+    /// characters.
+    pub max_digest_chars: u32,
+    /// Heading over the fact bullets in a built digest.
+    pub fact_heading: String,
+    /// Heading over the experience bullets in a built
+    /// digest.
+    pub experience_heading: String,
+    /// How many links each memory may start in the
+    /// graph the planner clusters over.
+    pub graph_max_links_per_node: u32,
+    /// The weakest link strength the graph keeps.
+    pub graph_min_strength: f64,
+    /// A word used by more than this fraction of all
+    /// memories is skipped when links are scored.
+    pub graph_common_word_fraction: f64,
+    /// The floor under the common-word cap.
+    pub graph_common_word_floor: u32,
+}
+
+/// One proposed consolidation, built for review: the
+/// originals it would fold, the digest text built from
+/// them, and a fingerprint of the originals as they
+/// stood when the plan was built. Nothing is stored
+/// until the owner approves; approval re-checks the
+/// fingerprint, so a memory that changed since the
+/// review refuses the consolidation in plain words,
+/// the original's review shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConsolidationPlan {
+    /// The originals the digest would replace, oldest
+    /// first.
+    pub original_ids: Vec<u64>,
+    /// The built digest text, ready for the owner to
+    /// read and edit in the review.
+    pub text: String,
+    /// A hash over the originals' ids and text hashes
+    /// at plan time. Approval compares it against the
+    /// store as it stands then.
+    pub fingerprint: String,
+}
+
+/// The outcome of restoring one digest's originals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestoreReport {
+    /// How many originals stand on their own again.
+    pub restored: u64,
+    /// True when the digest row was deleted because its
+    /// text was never edited after the review. An edited
+    /// digest stays as a memory, disabled for later
+    /// review, so the owner's edited words are not
+    /// thrown away.
+    pub digest_deleted: bool,
+}
+
+/// One live digest and the originals folded into it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DigestInfo {
+    /// The digest memory itself.
+    pub summary: Memory,
+    /// The originals folded into it, oldest first.
+    pub originals: Vec<Memory>,
+}
+
+/// Why two memories are linked in the graph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkWhy {
+    /// They share trigger words (NG24's keywords).
+    /// A shared keyword earns the original's 0.45
+    /// strength bonus over the pair's topic strength.
+    Keyword,
+    /// They talk about the same things: shared words
+    /// scored over both texts.
+    Topic,
+}
+
+impl LinkWhy {
+    /// The wire word for this reason.
+    pub fn wire_word(&self) -> &'static str {
+        match self {
+            LinkWhy::Keyword => "keyword",
+            LinkWhy::Topic => "topic",
+        }
+    }
+}
+
+/// One hub of the memory graph: one folder, keyed the
+/// original's way, "c:CATEGORY" for a built-in folder
+/// and "f:Name" for a custom folder. The branch that
+/// first built the graph keyed hubs "c:KIND" because
+/// its store had no folders; the folder keys took over
+/// when NG24 landed ahead of this release.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GraphHub {
+    /// The hub key, for example "c:FACT" or "f:Apiary".
+    pub key: String,
+    /// How many live memories sit in this hub.
+    pub size: u64,
+}
+
+/// One node of the memory graph: a live memory and the
+/// hub it sits in, by index into the graph's hub list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GraphNode {
+    /// The memory this node stands for.
+    pub memory_id: u64,
+    /// Index into the graph's hub list.
+    pub hub: usize,
+}
+
+/// One link between two graph nodes, by index into the
+/// graph's node list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GraphLink {
+    /// First node index; always the smaller one.
+    pub a: usize,
+    /// Second node index.
+    pub b: usize,
+    /// Link strength, from 0 to 1.
+    pub strength: f64,
+    /// Why the two memories are linked.
+    pub why: LinkWhy,
+}
+
+/// The folder-hub memory graph view data (NG26): hubs,
+/// nodes, and links over the live memories, ready for
+/// the memory surface to draw or list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemoryGraph {
+    /// One hub per folder present among live memories.
+    pub hubs: Vec<GraphHub>,
+    /// One node per live memory, newest first, matching
+    /// the store list order the surface already shows.
+    pub nodes: Vec<GraphNode>,
+    /// The links, sorted by node index pair.
+    pub links: Vec<GraphLink>,
+}
+
+impl MemoryGraph {
+    /// The node indexes linked to `node`, in link order.
+    pub fn neighbours(&self, node: usize) -> Vec<usize> {
+        self.links
+            .iter()
+            .filter_map(|link| {
+                if link.a == node {
+                    Some(link.b)
+                } else if link.b == node {
+                    Some(link.a)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
 }
 
 /// One export file's record: when it was made and how many
