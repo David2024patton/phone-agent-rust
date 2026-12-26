@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.30 (build 74) - 2026-12-25
+- A run now retries a step that fails for a passing
+  reason instead of giving up on the first failure
+  (NG14). A server error, a timeout, a dropped
+  connection, or words like "overloaded" or "try
+  again" earns up to three more tries of the same
+  step, waiting about 1, 2, then 4 seconds with a
+  little random spread. A failure that already
+  produced words, thinking, or a tool call is never
+  retried, so nothing is ever shown or done twice.
+  Real refusals, a bad key, and a bad request still
+  fail at once.
+- The free models' temporary rate limit takes a
+  slower road: up to six tries on a 2, 4, 8, 12, 15,
+  20 second ladder, and when the door names a wait
+  in its answer the wait is at least that long, up
+  to 30 seconds. A used-up free allowance is not
+  retried at all. Every retry is written into the
+  run record with its step, its number, its wait,
+  and its reason, and a failure that only ran out
+  of retries says it could have been retried.
+- Local models and router-managed fallback runs
+  keep the old behavior: no step retries. A stall
+  on a self-hosted door is final too, because
+  resending would only restart the work.
+
 ## 0.36.29 (build 73) - 2026-12-25
 - The agent loop learns a model's real context
   window from the door that serves it. When a door
