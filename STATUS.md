@@ -1,5 +1,59 @@
 # STATUS
 
+2026-12-26 (0.36.31 shipped): NG15 part 1,
+task-level token and time budgets, landed
+through PR #26 on the stored credential route,
+no approval card: judge verdict PASS with
+receipts (comment 8086236847), marked ready
+through the GraphQL
+markPullRequestReadyForReview mutation (isDraft
+false confirmed on read-back), squash merge
+f5171ec through gh-pr.py, branch
+release/0.36.31 deleted local and remote,
+worktree removed. The branch was based on
+f98738f, so it was rebased onto 6c458ce
+(0.36.30) at landing; rebased head 1444ed6.
+Conflicts resolved by rule: wire.rs and
+session/tests.rs combined by hand (the NG14
+retry fields and tests and the NG15 budget
+fields and tests both kept), VERSION takes
+0.36.31 code 75, CHANGELOG keeps all entries,
+the ledger keeps the NG12, NG13, and NG14
+closures and gains the NG15 part 1 note, with
+the count line ending at 72 because this
+release closes nothing. No landing fix was
+needed. Gates re-verified on the exact rebased
+tree: cargo test --workspace 1,460 passed, 0
+failed (server run on build-0.36.31-tree synced
+to the rebased tree, CARGO_TARGET_DIR
+target-0.36.31, CARGO_BUILD_JOBS 2); clippy
+exit 0; fmt exit 0; full-tree javac exit 0, log
+read directly, 367 class files. Proof (lane,
+on harness31): a token limit of 100 paused a
+run with "Token limit reached" at 802 used;
+force-stop and relaunch read the record back
+unchanged; resume re-paused with no new stub
+POST; after the limit was raised the resumed
+run finished at 1,556 used; budgets off ran
+clean. Published from the merged tree built on
+ubuntu-server with a private CARGO_TARGET_DIR
+(build-0.36.31-merged-tree, target-app-core
+inside the tree; disk checked first, 21 GB
+free, no cleanup needed): versionCode 75, APK
+140,024,067 bytes, sha256
+d96b09ef9e0e76051b37e5695c17febdbc0075f85
+e2306daa502eb055ad2078d, signer SHA-256
+175b1863... unchanged, readelf sweep clean on
+all eight libraries, under the 146,800,640
+byte cap. Published with release.sh's exact
+steps (APK first, version.json last, chmod
+644); feed verified by HTTPS read-back of
+version.json and the full APK (versionCode 75,
+bytes and sha256 match). NG15 part 1 shipped;
+the NG15 item stays OPEN for the cost part
+(part 2, cost enforcement with the ModelPrices
+port), and the ledger open count stays 72.
+
 2026-12-26 (0.36.30 shipped): NG14 step-level
 transient retry with backoff, landed through
 PR #28 on the stored credential route, no
