@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 0.36.29 (build 73) - 2026-12-25
+- The agent loop learns a model's real context
+  window from the door that serves it. When a door
+  rejects a request as too long and names a smaller
+  window ("maximum context length is 32768 tokens"),
+  the loop parses that limit, compacts, and sends
+  again under the learned window, and the window is
+  saved per provider and model, so later runs budget
+  against it from the first request. A door's own
+  token count for a rejected request also moves the
+  compaction trigger earlier when it runs ahead of
+  the loop's estimate. Recovery is capped at two per
+  run, a named limit under 4,096 tokens is treated
+  as noise and never learned, and "too many tokens
+  per minute" is a rate limit, never an overflow:
+  it takes the limit path and learns nothing.
+
 ## 0.36.28 (build 72) - 2026-12-25
 - Local models can now search Hugging Face. The
   Explore tab carries Curated and Hugging Face
