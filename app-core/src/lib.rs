@@ -33,6 +33,11 @@
 //!   and its `Core` JNI exports.
 //! - `pals_jni` holds the Pals `Core` JNI exports; the Pal
 //!   logic and built-in data live in pa-pals.
+//! - `github_workspace_jni` holds the GitHub workspace
+//!   `Core` JNI exports (NG28): the one action entry the
+//!   workspace screen drives, the settings mapping into
+//!   pa-github-workspace's config, and the publish flow's
+//!   grant state for the life of the app.
 //! - `github_jni` holds the GitHub connector `Core` JNI
 //!   exports, the ureq `Http` transport the connector runs
 //!   over, and the tool registry that routes GitHub tool
@@ -133,6 +138,7 @@ mod documents_jni;
 mod download_jni;
 mod forgejo_jni;
 mod github_jni;
+mod github_workspace_jni;
 mod gitlab_jni;
 mod hub_jni;
 mod json_help;

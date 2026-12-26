@@ -200,6 +200,19 @@ public class GithubActivity extends Activity {
 
         content.addView(bodyText(healthLine()));
 
+        TextView workspace = UiTheme.secondaryButton(this,
+            "GitHub workspace");
+        workspace.setContentDescription("GitHub workspace");
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        wlp.topMargin = UiTheme.dp(this, UiTheme.GAP + 6);
+        workspace.setLayoutParams(wlp);
+        workspace.setOnClickListener(v -> startActivity(
+            new android.content.Intent(GithubActivity.this,
+                GithubWorkspaceActivity.class)));
+        content.addView(workspace);
+
         TextView check = UiTheme.secondaryButton(this, "Check now");
         check.setContentDescription("Check now");
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(

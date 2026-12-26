@@ -384,6 +384,17 @@ public final class Core {
     public static native String nativeGithubPoll(String deviceCode);
     public static native String nativeGithubHealth(String token);
     public static native String nativeGithubToolsJson();
+    /** GitHub workspace (NG28, see GithubWorkspaceActivity):
+     *  one action entry for the import, connect, inspect,
+     *  and publish flow. The argument is an action JSON
+     *  naming the action and its fields; the reply is a
+     *  result JSON with "ok" and either the action's data
+     *  or a plain-words "error". All git and API logic
+     *  lives in Rust (pa-github-workspace); the token
+     *  crosses this seam only into the API calls that need
+     *  it, and is never logged and never shown. */
+    public static native String nativeGithubWorkspace(String actionJson,
+        String token);
     /** GitLab connector (see GitlabActivity and
      *  GitlabSignInSheet): Device Flow sign-in against the
      *  base address in the shell preference (gitlab.com or a

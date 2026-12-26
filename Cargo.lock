@@ -1737,6 +1737,7 @@ dependencies = [
  "pa-diagnostics",
  "pa-documents",
  "pa-downloader",
+ "pa-github-workspace",
  "pa-inference",
  "pa-memory",
  "pa-model-store",
@@ -1856,6 +1857,16 @@ version = "0.1.0"
 dependencies = [
  "pa-config",
  "ureq",
+]
+
+[[package]]
+name = "pa-github-workspace"
+version = "0.1.0"
+dependencies = [
+ "pa-approvals",
+ "pa-connector-github",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

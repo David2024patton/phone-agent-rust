@@ -936,6 +936,103 @@ pub struct Settings {
     /// first write when he wants it. Core: read by the
     /// GitHub connector in app-core.
     pub github_write_tools_enabled: bool,
+    /// GitHub workspace (NG28): the master switch for the
+    /// GitHub workspace import, connect, and publish screen,
+    /// with `github_workspace_enabled = false` in the
+    /// settings file as its named opt-out. When off, the
+    /// screen refuses every workspace action. Core: read by
+    /// the GitHub workspace module in app-core.
+    pub github_workspace_enabled: bool,
+    /// GitHub workspace (NG28): switch for the publish half
+    /// of the workspace screen (commit, push, and pull
+    /// request). Ships off; the named opt-in is
+    /// `github_workspace_publish_enabled = true` in the
+    /// settings file. Import, connect, and inspect are local
+    /// or read-only and do not need this switch. Even with
+    /// the switch on, every publish and every pull request
+    /// still needs its own approval grant from the two-stage
+    /// grant flow, exactly like the GitHub write tools.
+    /// Core: read by the GitHub workspace module in app-core.
+    pub github_workspace_publish_enabled: bool,
+    /// GitHub workspace (NG28): the git program the
+    /// workspace module runs, as a name on the path or a
+    /// full path. Core: read by the GitHub workspace module
+    /// in app-core, which hands it to the git runner.
+    pub github_workspace_git_path: String,
+    /// GitHub workspace (NG28): the folder of git helper
+    /// programs (git-upload-pack and friends) handed to git
+    /// as GIT_EXEC_PATH. Empty means git uses its own
+    /// compiled-in folder. A device whose git lives outside
+    /// the system folders names its helper folder here.
+    /// Core: read by the GitHub workspace module in app-core.
+    pub github_workspace_git_exec_path: String,
+    /// GitHub workspace (NG28): the base a repository name
+    /// is cloned from: the clone address for owner/repo is
+    /// this base plus `owner/repo.git`. The shipped default
+    /// is GitHub itself. A test fixture or a mirror names
+    /// its own base here (a local folder base ends in a
+    /// path separator). Core: read by the GitHub workspace
+    /// module in app-core.
+    pub github_workspace_clone_base: String,
+    /// GitHub workspace (NG28): base URL for the GitHub API
+    /// calls the workspace flow makes (repository access
+    /// check, branch list, pull request create). Separate
+    /// from `github_api_base` so a fixture door can stand in
+    /// for GitHub in tests without moving the connector's
+    /// own calls. Core: read by the GitHub workspace module
+    /// in app-core.
+    pub github_workspace_api_base: String,
+    /// GitHub workspace (NG28): whether the workspace API
+    /// base demands a sign-in token before the publish and
+    /// pull request steps run. True for GitHub itself. A
+    /// fixture door named in `github_workspace_api_base`
+    /// by the device owner can set this false so the flow
+    /// can be proven end to end without a real account.
+    /// Core: read by the GitHub workspace module in app-core.
+    pub github_workspace_api_requires_token: bool,
+    /// GitHub workspace (NG28): the folder name, under the
+    /// app files folder, that imported repositories are
+    /// cloned into, one subfolder per import. Core: read by
+    /// the GitHub workspace module in app-core.
+    pub github_workspace_projects_folder: String,
+    /// GitHub workspace (NG28): cap on the bytes of git
+    /// output one command may return before the flow stops
+    /// and asks for a smaller change set, counted on stdout
+    /// and stderr separately. The original's value. Core:
+    /// read by the GitHub workspace module in app-core.
+    pub github_workspace_git_output_max_bytes: u32,
+    /// GitHub workspace (NG28): the most commits the pull
+    /// request comparison lists. The original's value.
+    /// Core: read by the GitHub workspace module in app-core.
+    pub github_workspace_max_pr_commits: u32,
+    /// GitHub workspace (NG28): the most files the pull
+    /// request comparison lists. The original's value.
+    /// Core: read by the GitHub workspace module in app-core.
+    pub github_workspace_max_pr_files: u32,
+    /// GitHub workspace (NG28): cap on the pull request body
+    /// text sent to GitHub, in characters. The original's
+    /// value. Core: read by the GitHub workspace module in
+    /// app-core.
+    pub github_workspace_pr_body_max_chars: u32,
+    /// GitHub workspace (NG28): how many repositories one
+    /// page of the signed-in repository list returns. The
+    /// original's value. Core: read by the GitHub workspace
+    /// module in app-core.
+    pub github_workspace_repo_list_page_size: u32,
+    /// GitHub workspace (NG28): the commit author name the
+    /// publish commit carries, passed to git for that one
+    /// commit only. Empty means the repository's own git
+    /// configuration decides, and a repository with no
+    /// identity configured fails with the plain hint the
+    /// original gives. Core: read by the GitHub workspace
+    /// module in app-core.
+    pub github_workspace_commit_name: String,
+    /// GitHub workspace (NG28): the commit author email,
+    /// the pair of `github_workspace_commit_name`. Empty
+    /// means the repository's own git configuration
+    /// decides. Core: read by the GitHub workspace module
+    /// in app-core.
+    pub github_workspace_commit_email: String,
     /// GitLab connector: the master switch for the whole
     /// GitLab connector, with `gitlab_enabled = false` in
     /// the settings file as its named opt-out. When off, no
@@ -2499,6 +2596,21 @@ impl Default for Settings {
             github_request_timeout_ms: 20_000,
             github_family_token_estimate: 1200,
             github_write_tools_enabled: false,
+            github_workspace_enabled: true,
+            github_workspace_publish_enabled: false,
+            github_workspace_git_path: "git".to_owned(),
+            github_workspace_git_exec_path: String::new(),
+            github_workspace_clone_base: "https://github.com/".to_owned(),
+            github_workspace_api_base: "https://api.github.com".to_owned(),
+            github_workspace_api_requires_token: true,
+            github_workspace_projects_folder: "github-projects".to_owned(),
+            github_workspace_git_output_max_bytes: 256_000,
+            github_workspace_max_pr_commits: 50,
+            github_workspace_max_pr_files: 300,
+            github_workspace_pr_body_max_chars: 60_000,
+            github_workspace_repo_list_page_size: 30,
+            github_workspace_commit_name: String::new(),
+            github_workspace_commit_email: String::new(),
             gitlab_enabled: true,
             gitlab_client_id:
                 "2b0ce25b8e42079dde9f9f1b099da596d5c065b827e7e2ad9853b68ab9ef0408"
@@ -3090,6 +3202,32 @@ mod tests {
         // named opt-in is github_write_tools_enabled = true
         // in the settings file.
         assert!(!s.github_write_tools_enabled);
+    }
+
+    #[test]
+    fn github_workspace_defaults_match_spec() {
+        let s = Settings::default();
+        // The workspace screen ships on; the named opt-out
+        // is github_workspace_enabled = false.
+        assert!(s.github_workspace_enabled);
+        // Publishing ships off; the named opt-in is
+        // github_workspace_publish_enabled = true, and the
+        // two-stage grant flow still fences every publish.
+        assert!(!s.github_workspace_publish_enabled);
+        assert_eq!(s.github_workspace_git_path, "git");
+        assert_eq!(s.github_workspace_git_exec_path, "");
+        assert_eq!(s.github_workspace_clone_base, "https://github.com/");
+        assert_eq!(s.github_workspace_api_base, "https://api.github.com");
+        assert!(s.github_workspace_api_requires_token);
+        assert_eq!(s.github_workspace_projects_folder, "github-projects");
+        // The original's caps, carried as named settings.
+        assert_eq!(s.github_workspace_git_output_max_bytes, 256_000);
+        assert_eq!(s.github_workspace_max_pr_commits, 50);
+        assert_eq!(s.github_workspace_max_pr_files, 300);
+        assert_eq!(s.github_workspace_pr_body_max_chars, 60_000);
+        assert_eq!(s.github_workspace_repo_list_page_size, 30);
+        assert_eq!(s.github_workspace_commit_name, "");
+        assert_eq!(s.github_workspace_commit_email, "");
     }
 
     #[test]

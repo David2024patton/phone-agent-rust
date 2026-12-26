@@ -29,6 +29,7 @@ members = [
   "core/26-output-rules",
   "core/27-documents",
   "core/28-reasoning-cel",
+  "core/29-github-workspace",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",
