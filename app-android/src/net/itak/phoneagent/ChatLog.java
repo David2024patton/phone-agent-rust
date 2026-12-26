@@ -236,6 +236,27 @@ public class ChatLog {
         if (v != null) v.setText(text);
     }
 
+    /**
+     * Removes a streaming reply bubble and the label above
+     * it (NG18, 0.36.35): a post-answer nudge retracted the
+     * draft, so its bubble comes off the screen before the
+     * corrected answer streams. A bubble that is not in
+     * the column is left alone.
+     */
+    public void removeBubble(TextView v) {
+        if (v == null) return;
+        int index = messages.indexOfChild(v);
+        if (index < 0) return;
+        messages.removeViewAt(index);
+        if (index > 0) {
+            android.view.View above = messages.getChildAt(index - 1);
+            if (above instanceof TextView
+                && ASSISTANT_LABEL.equals(((TextView) above).getText().toString())) {
+                messages.removeViewAt(index - 1);
+            }
+        }
+    }
+
     // ---- Rich reply rendering (finished replies only) -----------
 
     /**

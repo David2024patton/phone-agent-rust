@@ -127,6 +127,17 @@ pub trait ToolRegistry {
         None
     }
 
+    /// The run's search source budget counters, as one
+    /// JSON object ({depth, min_reads, used,
+    /// pages_read}), when this registry owns a per-turn
+    /// budget (the chat tools registry does, from
+    /// 0.36.34). The session's research and image
+    /// checks read it. The default is `None`: no
+    /// budget, so no research debt can be owed.
+    fn search_budget_snapshot(&self) -> Option<serde_json::Value> {
+        None
+    }
+
     /// Record an approval grant for one tool call: the
     /// user just allowed this call at an approval ask, and
     /// a connector that needs the grant on its side (the

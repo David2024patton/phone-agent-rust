@@ -467,6 +467,15 @@ public class MainActivity extends Activity {
                 chatLog.setBubbleText(currentReply, fullTextSoFar);
                 chatLog.scrollToBottom();
             }
+            @Override public void onDraftDiscarded() {
+                // NG18: a post-answer nudge retracted the
+                // streamed draft; pull its bubble back so
+                // only the corrected answer stays on screen.
+                if (currentReply != null) {
+                    chatLog.removeBubble(currentReply);
+                    currentReply = null;
+                }
+            }
             @Override public void onToolEvent(JSONObject event) {
                 JSONArray events = new JSONArray();
                 events.put(event);

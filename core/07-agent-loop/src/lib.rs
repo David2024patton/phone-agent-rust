@@ -26,6 +26,7 @@ pub mod estimate;
 pub mod grouping;
 pub mod hygiene;
 pub mod overflow;
+pub mod nudges;
 pub mod plan;
 pub mod policy;
 pub mod registry;
