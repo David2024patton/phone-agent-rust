@@ -1,14 +1,17 @@
 //! The standing jobs interface the brief reads through,
-//! and the source that fills it before Step 3 lands.
+//! and the playbook source that filled it before Step 3
+//! landed.
 //!
 //! The brief needs two facts about standing jobs: which
 //! jobs are due today, and which jobs ran since the last
-//! brief, with their outcomes. Step 3 of Phase 21 adds
-//! the schedule store that can answer both. Until it
-//! lands, the spec is plain: this line reads the playbook
-//! list and reports none scheduled. That reading lives
-//! behind this same interface, so the Step 3 store swaps
-//! in without the brief changing shape.
+//! brief, with their outcomes. Step 3 of Phase 21 added
+//! the schedule store that answers both: app-core's
+//! jobs_jni `StoreSchedule` implements this same
+//! interface over the store, and the brief reads through
+//! it whenever the store can be loaded. The playbook
+//! reading below stays as the fallback for before setup
+//! has run, behind the same interface, so the brief's
+//! shape never changed.
 
 /// What the brief asks a standing jobs source. Both
 /// answers are finished lines for the card, built by the

@@ -329,6 +329,12 @@ public class HomeActivity extends Activity {
         fgCheckHandler.removeCallbacks(fgCheckRunnable);
         fgCheckHandler.postDelayed(fgCheckRunnable,
             ForegroundUpdateChecks.shared().initialDelayMs());
+        // Standing jobs (Phase 21 step 3): a job that came
+        // due starts when the app next runs, as an ordinary
+        // run. The check is throttled to the named check
+        // interval inside StandingJobs, and a launch opens
+        // MainActivity, which leaves this resume behind.
+        StandingJobs.launchDueIfAny(this);
     }
 
     @Override
@@ -959,6 +965,12 @@ public class HomeActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.addView(HomeRows.door(this, R.drawable.ic_nodes, "Providers",
             v -> startActivity(new Intent(this, ProvidersActivity.class))));
+        LinearLayout jobs = HomeRows.door(this, R.drawable.ic_clock, "Jobs",
+            v -> startActivity(new Intent(this, JobsActivity.class)));
+        LinearLayout.LayoutParams jlp = (LinearLayout.LayoutParams) jobs.getLayoutParams();
+        jlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+        jobs.setLayoutParams(jlp);
+        row.addView(jobs);
         LinearLayout settings = HomeRows.door(this, R.drawable.ic_gear, "Settings",
             v -> startActivity(new Intent(this, SettingsActivity.class)));
         LinearLayout.LayoutParams slp = (LinearLayout.LayoutParams) settings.getLayoutParams();

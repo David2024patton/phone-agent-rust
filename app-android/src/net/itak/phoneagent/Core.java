@@ -772,6 +772,32 @@ public final class Core {
     public static native String nativeSkillsValidateUser(String text);
     public static native String nativeSkillsSlashNames();
     public static native String nativeSkillsTemplate();
+
+    // Standing jobs (Phase 21 step 3, core/29-standing-jobs
+    // through app-core's jobs_jni): the jobs list state,
+    // plain-words creation, the picker creation, pause,
+    // resume, delete, the due launch, and the brief read.
+    // Every answer is a small JSON object; a refusal
+    // carries its plain words reason.
+    public static native String nativeJobsStateJson(long nowMs,
+        long utcOffsetSecs);
+    public static native String nativeJobsParseWords(String words);
+    public static native String nativeJobsCreateWords(String words,
+        String playbookName, long nowMs);
+    public static native String nativeJobsCreateForPlaybook(String name,
+        String playbookName, String source, String kind,
+        long minuteOfDay, String daysCsv, long nowMs);
+    public static native String nativeJobsPause(String id, long nowMs);
+    public static native String nativeJobsResume(String id, long nowMs);
+    public static native String nativeJobsDelete(String id, long nowMs);
+    public static native String nativeJobsLaunchNext(long nowMs,
+        long utcOffsetSecs);
+    public static native String nativeJobsRecordLink(String jobId,
+        String threadId, String runId);
+    public static native String nativeJobsRecordOutcome(String jobId,
+        String outcome);
+    public static native String nativeJobsBriefJson(long nowMs,
+        long utcOffsetSecs);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

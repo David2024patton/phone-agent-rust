@@ -2655,6 +2655,35 @@ pub struct Settings {
     /// points, spelled
     /// `documents_write_base_font_points`.
     pub documents_write_base_font_points: f64,
+    /// Standing jobs (Phase 21 step 3): the master switch
+    /// for the standing jobs module (core/29-standing-jobs),
+    /// spelled `standing_jobs_enabled`. When off, no job
+    /// is listed as due and the jobs surface says the
+    /// feature is off. Core: read by app-core's jobs_jni.
+    pub standing_jobs_enabled: bool,
+    /// Standing jobs: how often the app checks whether a
+    /// job has come due while it runs, in milliseconds,
+    /// spelled `standing_jobs_check_interval_ms`. A job
+    /// that came due longer ago than this interval before
+    /// the check that finds it counts as late: it ran on
+    /// the next opening, and its record says so. Core:
+    /// read by app-core's jobs_jni and passed to
+    /// pa-standing-jobs.
+    pub standing_jobs_check_interval_ms: u64,
+    /// Standing jobs: cap on how many jobs the store
+    /// holds, spelled `standing_jobs_max_jobs`. Creating
+    /// past the cap is refused in plain words. Core: read
+    /// by app-core's jobs_jni.
+    pub standing_jobs_max_jobs: u32,
+    /// Standing jobs: character cap on a job name,
+    /// spelled `standing_jobs_name_max_chars`. Core: read
+    /// by app-core's jobs_jni and pa-standing-jobs.
+    pub standing_jobs_name_max_chars: u32,
+    /// Standing jobs: character cap on the task words a
+    /// plain-words creation keeps, spelled
+    /// `standing_jobs_task_max_chars`. Core: read by
+    /// app-core's jobs_jni and pa-standing-jobs.
+    pub standing_jobs_task_max_chars: u32,
 }
 
 impl Settings {
@@ -3206,6 +3235,11 @@ impl Default for Settings {
             documents_write_page_size: "A4".to_owned(),
             documents_write_margin_points: 50.0,
             documents_write_base_font_points: 11.0,
+            standing_jobs_enabled: true,
+            standing_jobs_check_interval_ms: 60_000,
+            standing_jobs_max_jobs: 50,
+            standing_jobs_name_max_chars: 80,
+            standing_jobs_task_max_chars: 500,
         }
     }
 }
