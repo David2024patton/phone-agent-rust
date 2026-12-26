@@ -179,6 +179,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".GithubWorkspaceActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".GithubActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

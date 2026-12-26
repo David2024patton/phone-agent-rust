@@ -50,5 +50,6 @@ pa-tools-workspace = { path = "../core/25-tools-workspace" }
 pa-output-rules = { path = "../core/26-output-rules" }
 pa-documents = { path = "../core/27-documents" }
 pa-reasoning-cel = { path = "../core/28-reasoning-cel" }
+pa-github-workspace = { path = "../core/29-github-workspace" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }
