@@ -1,5 +1,76 @@
 # STATUS
 
+2026-12-26 (0.36.33 shipped): NG17,
+pre-request history hygiene, landed through
+PR #30 on the stored credential route, no
+approval card: judge verdict PASS with
+receipts (comment 8087122882), marked ready
+through the GraphQL
+markPullRequestReadyForReview mutation (isDraft
+false confirmed on read-back), squash merge
+4594d05 through gh-pr.py, branch
+release/0.36.33 deleted local and remote,
+worktree removed. The branch was based on
+f98738f, so it was rebased onto 93a3900
+(0.36.32) at landing; rebased head 8e3361a.
+Conflicts resolved by rule and by hand:
+VERSION takes 0.36.33 code 77, CHANGELOG
+keeps all entries, the ledger keeps the
+NG12, NG13, NG14, and NG16 closures and the
+NG15 part 1 note (row stays OPEN) and gains
+the NG17 closure, count line ending at 70;
+settings.rs and session.rs unions keep both
+the NG13 to NG16 fields and code and the
+NG17 hygiene fields and code, and in
+session.rs the hygiene transform runs on
+the sent copy only, so the stored history
+stays whole. Three landing fixes for
+rebase-union splits, no production behavior
+changed: the overflow re-export block in
+lib.rs regained its closing brace, the NG15
+invalid-limits test in session/tests.rs
+regained its closing brace, and rustfmt
+ordering was applied to the combined
+hygiene and overflow imports. Gates
+re-verified on the exact rebased tree:
+cargo test --workspace 1,486 passed, 0
+failed (server run on build-0.36.33-tree
+synced to the rebased tree, private
+CARGO_TARGET_DIR target-0.36.33-rebase,
+CARGO_BUILD_JOBS 2); clippy exit 0; fmt
+exit 0; full-tree javac exit 0, log read
+directly, 367 class files. Proof (lane,
+artifact-verified by the pickup lane): the
+stub log shows the oldest tool results
+truncated to exactly 4,000 chars with the
+verbatim read_tool_output marker, the
+newest six verbatim, and read_tool_output
+paging footers working. Recorded proof
+limit, standing in DRIFT-0.36.33: image
+eviction is unit-proven only, because the
+shell sends history as role-and-text pairs
+today, so no image fields reach session
+messages on the real wire. Published from
+the merged tree built on ubuntu-server
+with a private CARGO_TARGET_DIR
+(build-0.36.33-merged-tree, target-app-core
+inside the tree; disk checked first, and
+the target build caches of the shipped
+0.36.28 and 0.36.29 releases were deleted
+to free space, 35 GB free at build time):
+versionCode 77, APK 140,093,699 bytes,
+sha256
+e3269f156fac0935275e968a5cb614db135cc036
+9744022b71cc23e7a5ae92e1, signer SHA-256
+175b1863... unchanged, readelf sweep clean
+on all eight libraries, under the
+146,800,640 byte cap. Published with
+release.sh's exact steps (APK first,
+version.json last, chmod 644); HTTPS
+read-back of version.json and the full APK
+matched byte count and SHA-256. NG17
+CLOSED; ledger open count 70.
+
 2026-12-26 (0.36.32 shipped): NG16,
 compaction input hygiene (chunked summaries),
 landed through PR #29 on the stored credential
