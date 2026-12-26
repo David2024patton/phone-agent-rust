@@ -380,6 +380,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
                         "text": m.text,
                         "source_chat": m.source_chat,
                         "source_kind": m.source_kind,
+                        "speaker_pro_id": m.speaker_pro_id,
                         "created_unix": m.created_unix,
                         "updated_unix": m.updated_unix,
                         "last_used_unix": m.last_used_unix,
@@ -439,6 +440,44 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
         .to_string(),
     };
     string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryAddCrew(String text, String sourceChat,
+/// String speakerProId)`: save one memory from a crew
+/// exchange (Phase 22 Step 4), recording the speaking
+/// Pro's id and the crew thread (as `sourceChat`) so the
+/// crew memory rule can scope later recall. The new id,
+/// or -1 when the store is not open or the save fails.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryAddCrew<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+    source_chat: JString<'local>,
+    speaker_pro_id: JString<'local>,
+) -> jlong {
+    let text = jstring_to_string(&mut env, &text);
+    let source_chat = jstring_to_string(&mut env, &source_chat);
+    let speaker = jstring_to_string(&mut env, &speaker_pro_id);
+    let now = now_unix();
+    match with_store(|store| {
+        store.add_with_speaker("fact", &text, &source_chat, "crew_exchange", &speaker, now)
+    }) {
+        Some(Ok(id)) => {
+            state::diag_log(&format!(
+                "memory: crew memory #{id} saved for speaker {speaker}"
+            ));
+            id as jlong
+        }
+        Some(Err(_)) => {
+            state::diag_log("memory: crew add failed, the store could not save it");
+            -1
+        }
+        None => {
+            state::diag_log("memory: crew add refused, the store is not open");
+            -1
+        }
+    }
 }
 
 /// `nativeMemoryAdd(String text, String sourceChat)`: save

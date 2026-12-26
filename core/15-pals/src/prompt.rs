@@ -74,6 +74,24 @@ pub fn prompt_block(pal: &Pal) -> String {
             out.push_str(". Load a relevant skill with skill_view before applying it. Only these saved skill instructions are available.\n");
         }
     }
+    if !crate::skill_access::skills_family_blocked(pal) {
+        match pal.skill_access_mode.as_str() {
+            "library" => {
+                out.push_str("\nSkill library: this agent may load any skill in the live skill library, resolved live at run time. A disabled skill, and a changed skill whose new text is unapproved, cannot be loaded.\n");
+            }
+            _ if !pal.skill_access_chosen.is_empty() => {
+                let names: Vec<String> = pal
+                    .skill_access_chosen
+                    .iter()
+                    .map(|r| format!("{} ({})", r.name, r.source))
+                    .collect();
+                out.push_str("\nSkill library: this agent may also load these library skills, and no others: ");
+                out.push_str(&names.join(", "));
+                out.push_str(". A disabled skill, and a changed skill whose new text is unapproved, cannot be loaded.\n");
+            }
+            _ => {}
+        }
+    }
     if pal.shared_history {
         out.push_str("History access includes this agent and ordinary Chat/Code conversations.\n");
     } else {
@@ -252,6 +270,8 @@ mod tests {
             starters: Vec::new(),
             knowledge: Vec::new(),
             skills: Vec::new(),
+            skill_access_mode: "chosen".to_owned(),
+            skill_access_chosen: Vec::new(),
             updated_at: 0,
         };
         p.knowledge.push(KnowledgeFile {
@@ -325,6 +345,34 @@ mod tests {
         let bare = prompt_block(&pal());
         assert!(!bare.contains("Thinking habits:"), "{bare}");
         assert!(!bare.contains("Examples of good work:"), "{bare}");
+    }
+
+    #[test]
+    fn prompt_block_states_skill_access_reach() {
+        // Addendum one in the prompt: the default chosen
+        // set adds no library line; a named chosen set
+        // lists its skills; whole library says so; and a
+        // tool set that leaves the skills family out
+        // silences both.
+        let bare = prompt_block(&pal());
+        assert!(!bare.contains("Skill library:"), "{bare}");
+        let mut chosen = pal();
+        chosen.skill_access_chosen = vec![crate::SkillRef {
+            name: "Beta".to_owned(),
+            source: "user".to_owned(),
+        }];
+        let block = prompt_block(&chosen);
+        assert!(block.contains("Beta (user)"), "{block}");
+        let mut whole = pal();
+        whole.skill_access_mode = "library".to_owned();
+        let block = prompt_block(&whole);
+        assert!(
+            block.contains("any skill in the live skill library"),
+            "{block}"
+        );
+        whole.tool_set = "workspace".to_owned();
+        let block = prompt_block(&whole);
+        assert!(!block.contains("Skill library:"), "{block}");
     }
 
     #[test]

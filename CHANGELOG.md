@@ -1,5 +1,52 @@
 # CHANGELOG
 
+## 0.36.55 (build 99) - 2026-12-26
+- Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
+  is a named group of two or more Pros. The crews list
+  and crew editor create a crew from the Pro list, add
+  and remove Pros, and reorder them; the listed order
+  is the table order. A Pro can sit in several crews at
+  once, and deleting a crew removes the crew record and
+  its crew threads only.
+- Crew conversations are their own thread kind. Every
+  message in a crew thread stores its speaker: David,
+  or the speaking Pro's id, and the thread reads back
+  exactly after a relaunch. One exchange driver beside
+  ChatRunner runs the exchange: each Pro speaks from
+  its own brain, system prompt, knowledge, tool set,
+  and memory mode, stamped per turn through the same
+  seams a solo chat uses, and each reply renders under
+  its Pro's name.
+- Crew talk is full mesh inside the crew and isolated
+  at the crew door: a Pro addresses another by name and
+  the addressed Pro speaks next, unaddressed turns go
+  round in listed order, and a name outside the crew
+  never resolves. David can address the whole crew or
+  one Pro, by name in the message or by the composer
+  pick, and can interject at any point. An exchange
+  stops when David stops it, at a natural close, or at
+  the named turn cap (crew_exchange_max_turns, default
+  40), which writes a plain note into the thread.
+- Per-Pro skill access (Phase 22 addendum one): a Pro
+  carries a skill access field, the whole live library
+  or a chosen set named by name plus source. The
+  default is an empty chosen set, which is snapshots
+  only, so no existing Pro gains reach. A disabled
+  skill, and a changed skill whose new text is
+  unapproved, cannot be loaded either way, and the
+  tool set ceiling still rules. The Pro editor carries
+  the new section.
+- Crew memory scoping (Step 4): memories saved from a
+  crew exchange record the speaking Pro's id and the
+  crew thread, and the recall rule reaches them only
+  for the speaker or a member seated at the time.
+- Every crew value is a named setting in core/01-config:
+  the switch, member caps, the turn cap and its note,
+  the labels, and the pull-in and Pro creation modes
+  (both defaulting to ask) that the next two releases
+  ride. Not in this release: pull-ins and the master
+  Pro list (0.36.56) and the Pro creation skill
+  (0.36.57).
 ## 0.36.54 (build 99) - 2026-12-26
 - Drafts held for a tap (Phase 21 step 4). When the
   Assistant prepares an outward action and its

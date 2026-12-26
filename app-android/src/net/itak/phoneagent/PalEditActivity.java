@@ -250,6 +250,13 @@ public class PalEditActivity extends Activity {
     private final List<Pals.KnowledgeFile> knowledge =
         new ArrayList<>();
     private final List<Pals.SkillSnap> skills = new ArrayList<>();
+    /** Skill access (Phase 22 addendum one): the mode
+     *  word and the chosen-set text field, one ref per
+     *  line as "name | source". */
+    private String skillAccessMode = Pals.SKILL_ACCESS_CHOSEN;
+    private String skillAccessChosenText = "";
+    private Button skillAccessButton;
+    private android.widget.EditText skillAccessInput;
 
     private final ModelPickerSheet.Callback pickerCallback =
         new ModelPickerSheet.Callback() {
@@ -308,6 +315,20 @@ public class PalEditActivity extends Activity {
                     skills.add(new Pals.SkillSnap(
                         orEmpty(s.name), orEmpty(s.content)));
                 }
+            }
+            if (existing.skillAccessMode != null
+                    && !existing.skillAccessMode.isEmpty()) {
+                skillAccessMode = existing.skillAccessMode;
+            }
+            if (existing.skillAccessChosen != null) {
+                StringBuilder sb = new StringBuilder();
+                for (Pals.SkillRef r : existing.skillAccessChosen) {
+                    if (r == null) continue;
+                    if (sb.length() > 0) sb.append("\n");
+                    sb.append(orEmpty(r.name)).append(" | ")
+                        .append(orEmpty(r.source));
+                }
+                skillAccessChosenText = sb.toString();
             }
         }
         Core.nativeDiag(existing == null
@@ -602,6 +623,36 @@ public class PalEditActivity extends Activity {
         addSkill.setOnClickListener(v -> chooseSkill());
         root.addView(withGap(addSkill));
 
+        // Skill access group (Phase 22 addendum one): the
+        // whole live library, or a chosen set named here.
+        // The default is a chosen set, and an empty chosen
+        // set means the snapshots above only, which is the
+        // reach every Pro had before this field existed.
+        root.addView(fieldLabel("Skill access"));
+        TextView accessNote = UiTheme.text(this, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_MUTED, false);
+        accessNote.setText("Library skills this Pro may "
+            + "load live, beyond its snapshots. A disabled "
+            + "skill, and a changed skill whose new text is "
+            + "unapproved, cannot be loaded either way.");
+        root.addView(withGap(accessNote));
+        skillAccessButton = UiTheme.secondaryButton(this, "");
+        skillAccessButton.setOnClickListener(v -> {
+            skillAccessMode = Pals.SKILL_ACCESS_LIBRARY.equals(
+                skillAccessMode)
+                ? Pals.SKILL_ACCESS_CHOSEN
+                : Pals.SKILL_ACCESS_LIBRARY;
+            refreshSkillAccessButton();
+        });
+        root.addView(withGap(skillAccessButton));
+        refreshSkillAccessButton();
+        skillAccessInput = new android.widget.EditText(this);
+        skillAccessInput.setHint("Chosen skills, one per line: "
+            + "name | source (built_in, user, or project)");
+        skillAccessInput.setMinLines(2);
+        skillAccessInput.setText(skillAccessChosenText);
+        root.addView(withGap(skillAccessInput));
+
         if (!editingBuiltin) {
             Button save = UiTheme.primaryButton(this, "Save Pro");
             save.setOnClickListener(v -> save());
@@ -621,6 +672,8 @@ public class PalEditActivity extends Activity {
             strictnessButton.setEnabled(false);
             addKnowledge.setEnabled(false);
             addSkill.setEnabled(false);
+            skillAccessButton.setEnabled(false);
+            skillAccessInput.setEnabled(false);
             for (CheckBox box : toolBoxes) box.setEnabled(false);
             for (Switch sw : capabilitySwitches) sw.setEnabled(false);
             for (int i = 0; i < memoryGroup.getChildCount(); i++) {
@@ -1600,6 +1653,8 @@ public class PalEditActivity extends Activity {
             && sharedHistorySwitch.isChecked();
         pal.knowledge.addAll(knowledge);
         pal.skills.addAll(skills);
+        pal.skillAccessMode = skillAccessMode;
+        pal.skillAccessChosen.addAll(parseSkillAccessChosen());
         pal.updatedAt = System.currentTimeMillis();
         if (Pals.saveUserPal(this, pal)) {
             Core.nativeDiag("pals: saved Pal " + pal.id);
@@ -1609,6 +1664,38 @@ public class PalEditActivity extends Activity {
                 "The core refused the save. The reason is in "
                 + "the diagnostic log.");
         }
+    }
+
+    private void refreshSkillAccessButton() {
+        if (skillAccessButton == null) return;
+        skillAccessButton.setText(Pals.SKILL_ACCESS_LIBRARY.equals(
+            skillAccessMode)
+            ? "Library access: whole library (tap for chosen set)"
+            : "Library access: chosen set (tap for whole library)");
+    }
+
+    /** The chosen set from the text field: one ref per
+     *  line, "name | source"; a line with no separator
+     *  names a built-in skill. Blank lines are skipped. */
+    private List<Pals.SkillRef> parseSkillAccessChosen() {
+        List<Pals.SkillRef> out = new ArrayList<>();
+        if (skillAccessInput == null
+                || skillAccessInput.getText() == null) {
+            return out;
+        }
+        for (String line : skillAccessInput.getText()
+                .toString().split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            String[] parts = trimmed.split("\\|", 2);
+            String name = parts[0].trim();
+            String source = parts.length > 1
+                ? parts[1].trim() : "built_in";
+            if (!name.isEmpty()) {
+                out.add(new Pals.SkillRef(name, source));
+            }
+        }
+        return out;
     }
 
     private List<String> selectedCapabilities() {

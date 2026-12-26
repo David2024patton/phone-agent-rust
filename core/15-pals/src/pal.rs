@@ -13,8 +13,8 @@
 //! `strictness`, `avatar`, `description`, `persona`,
 //! `examples`, `thinkingHabits`, `thinking`,
 //! `thinkingCustom`, `capabilities`, `memoryMode`,
-//! `sharedHistory`, `starters`, `knowledge`, `skills`, and
-//! `updatedAt`.
+//! `sharedHistory`, `starters`, `knowledge`, `skills`,
+//! `skillAccess`, and `updatedAt`.
 //!
 //! Validation never panics. A bad Pal is rejected with a plain
 //! words reason the caller logs through the diag channel.
@@ -26,6 +26,10 @@ use serde_json::{json, Value};
 use crate::knowledge::{
     KnowledgeFile, SkillSnapshot, MAX_KNOWLEDGE_FILES, MAX_KNOWLEDGE_FILE_CHARS,
     MAX_KNOWLEDGE_TOTAL_CHARS, MAX_SKILLS, MAX_SKILLS_TOTAL_CHARS, MAX_SKILL_CONTENT_CHARS,
+};
+use crate::skill_access::{
+    SkillRef, MAX_SKILL_ACCESS_CHOSEN, MAX_SKILL_ACCESS_NAME_CHARS, SKILL_ACCESS_DEFAULT_MODE,
+    SKILL_ACCESS_MODES, SKILL_SOURCES,
 };
 use crate::strictness::{effective_strictness, valid_rung};
 
@@ -144,6 +148,16 @@ pub struct Pal {
     pub knowledge: Vec<KnowledgeFile>,
     /// Skill snapshots this Pal can load.
     pub skills: Vec<SkillSnapshot>,
+    /// Skill access mode, from `SKILL_ACCESS_MODES`
+    /// (Phase 22 addendum one): "chosen" (the default)
+    /// reaches only the library skills named in
+    /// `skill_access_chosen`; "library" reaches the whole
+    /// live library.
+    pub skill_access_mode: String,
+    /// The library skills named for chosen mode, keyed by
+    /// name plus source. Empty by default, which means
+    /// snapshots only.
+    pub skill_access_chosen: Vec<SkillRef>,
     /// Last update time in milliseconds, 0 when unknown.
     pub updated_at: i64,
 }
@@ -171,6 +185,8 @@ impl Default for Pal {
             starters: Vec::new(),
             knowledge: Vec::new(),
             skills: Vec::new(),
+            skill_access_mode: SKILL_ACCESS_DEFAULT_MODE.to_owned(),
+            skill_access_chosen: Vec::new(),
             updated_at: 0,
         }
     }
@@ -285,6 +301,7 @@ impl Pal {
                     .collect()
             })
             .unwrap_or_default();
+        let skill_access = obj.get("skillAccess");
         Some(Pal {
             id: text("id"),
             name: text("name"),
@@ -309,6 +326,12 @@ impl Pal {
             starters: string_list("starters"),
             knowledge,
             skills,
+            skill_access_mode: skill_access
+                .and_then(|v| v.get("mode"))
+                .and_then(Value::as_str)
+                .unwrap_or(SKILL_ACCESS_DEFAULT_MODE)
+                .to_owned(),
+            skill_access_chosen: SkillRef::list_from_json(skill_access),
             updated_at: obj.get("updatedAt").and_then(Value::as_i64).unwrap_or(0),
         })
     }
@@ -344,6 +367,7 @@ impl Pal {
             "skills": self.skills.iter().map(|s| json!({
                 "name": s.name, "content": s.content,
             })).collect::<Vec<_>>(),
+            "skillAccess": crate::skill_access::access_json(self),
             "updatedAt": self.updated_at,
         });
         if let Some(ladder) = ladder {
@@ -538,6 +562,34 @@ impl Pal {
                 self.name
             ));
         }
+        if !SKILL_ACCESS_MODES.contains(&self.skill_access_mode.as_str()) {
+            return Some(format!(
+                "pals: the Pal {:?} has skill access mode {:?}, which is not chosen or library, so it was rejected",
+                self.name, self.skill_access_mode
+            ));
+        }
+        if self.skill_access_chosen.len() > MAX_SKILL_ACCESS_CHOSEN
+            || self.skill_access_chosen.iter().any(|r| {
+                !(1..=MAX_SKILL_ACCESS_NAME_CHARS).contains(&char_count(&r.name))
+                    || !SKILL_SOURCES.contains(&r.source.as_str())
+            })
+        {
+            return Some(format!(
+                "pals: the Pal {:?} names library skills outside the limit of 32 chosen skills with a name of at most 100 characters and a known source, so it was rejected",
+                self.name
+            ));
+        }
+        let chosen_keys: HashSet<(&str, &str)> = self
+            .skill_access_chosen
+            .iter()
+            .map(|r| (r.name.as_str(), r.source.as_str()))
+            .collect();
+        if chosen_keys.len() != self.skill_access_chosen.len() {
+            return Some(format!(
+                "pals: the Pal {:?} names the same library skill twice in its chosen set, so it was rejected",
+                self.name
+            ));
+        }
         if skills_total > MAX_SKILLS_TOTAL_CHARS {
             return Some(format!(
                 "pals: the Pal {:?} carries skill content longer than 24000 characters in total, so it was rejected",
@@ -619,6 +671,11 @@ mod tests {
             name: "Summarize".to_owned(),
             content: "Keep it short.".to_owned(),
         });
+        p.skill_access_mode = "chosen".to_owned();
+        p.skill_access_chosen = vec![SkillRef {
+            name: "Beta".to_owned(),
+            source: "user".to_owned(),
+        }];
         p.updated_at = 1_700_000_000_000;
         p
     }
@@ -646,6 +703,8 @@ mod tests {
         assert!(parsed.starters.is_empty());
         assert!(parsed.knowledge.is_empty());
         assert!(parsed.skills.is_empty());
+        assert_eq!(parsed.skill_access_mode, "chosen");
+        assert!(parsed.skill_access_chosen.is_empty());
         assert_eq!(parsed.updated_at, 0);
         assert!(parsed.validate(&HashSet::new()).is_none());
         let written = parsed.to_json(None);
@@ -663,6 +722,7 @@ mod tests {
             "starters",
             "knowledge",
             "skills",
+            "skillAccess",
             "updatedAt",
         ] {
             assert!(written.get(key).is_some(), "missing {key}");
@@ -856,6 +916,49 @@ mod tests {
         assert_eq!(parsed.examples, "");
         assert_eq!(parsed.thinking_habits, "");
         assert!(parsed.validate(&HashSet::new()).is_none());
+    }
+
+    #[test]
+    fn skill_access_validation_rejects_bad_shapes() {
+        let mut p = full_pal();
+        p.skill_access_mode = "everything".to_owned();
+        assert!(p.validate(&HashSet::new()).is_some());
+        let mut p = full_pal();
+        p.skill_access_chosen = vec![SkillRef {
+            name: "Beta".to_owned(),
+            source: "mars".to_owned(),
+        }];
+        assert!(p.validate(&HashSet::new()).is_some());
+        let mut p = full_pal();
+        p.skill_access_chosen = vec![
+            SkillRef {
+                name: "Beta".to_owned(),
+                source: "user".to_owned(),
+            },
+            SkillRef {
+                name: "Beta".to_owned(),
+                source: "user".to_owned(),
+            },
+        ];
+        assert!(p.validate(&HashSet::new()).is_some());
+        // The same name from another source is a different
+        // skill and passes.
+        let mut p = full_pal();
+        p.skill_access_chosen.push(SkillRef {
+            name: "Beta".to_owned(),
+            source: "project".to_owned(),
+        });
+        assert!(p.validate(&HashSet::new()).is_none());
+        // A record written before the field existed loads
+        // with the default: chosen mode, empty set.
+        let mut stored = full_pal().to_json(None);
+        stored
+            .as_object_mut()
+            .expect("object")
+            .remove("skillAccess");
+        let parsed = Pal::from_json(&stored).expect("object parses");
+        assert_eq!(parsed.skill_access_mode, "chosen");
+        assert!(parsed.skill_access_chosen.is_empty());
     }
 
     #[test]

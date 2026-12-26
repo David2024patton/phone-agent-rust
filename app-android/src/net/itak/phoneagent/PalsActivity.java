@@ -74,6 +74,11 @@ public class PalsActivity extends Activity {
             PalEditActivity.open(PalsActivity.this, ""));
         root.addView(withGap(newPalButton));
 
+        Button crewsButton = UiTheme.secondaryButton(this, "Crews");
+        crewsButton.setOnClickListener(v ->
+            CrewsActivity.open(PalsActivity.this));
+        root.addView(withGap(crewsButton));
+
         listHost = new LinearLayout(this);
         listHost.setOrientation(LinearLayout.VERTICAL);
         root.addView(withGap(listHost));

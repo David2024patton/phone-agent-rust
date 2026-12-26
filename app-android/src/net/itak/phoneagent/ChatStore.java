@@ -28,6 +28,14 @@ public final class ChatStore {
         public final String text;
         public final long tsMs;
         /**
+         * The speaker of this message in a crew thread
+         * (Phase 22 Step 3): "david" for David's own
+         * messages, the speaking Pro's id for a Pro's
+         * reply, or "" in a solo thread, where the field
+         * is not written at all.
+         */
+        public final String speaker;
+        /**
          * The attachments this message carried, as the thread
          * media JSON ([{"kind","name","bytes","path"}] in the
          * MediaItems shape). Empty for a plain text message.
@@ -37,14 +45,20 @@ public final class ChatStore {
         public final String mediaJson;
 
         public Msg(String role, String text, long tsMs) {
-            this(role, text, tsMs, "");
+            this(role, text, tsMs, "", "");
         }
 
         public Msg(String role, String text, long tsMs, String mediaJson) {
+            this(role, text, tsMs, mediaJson, "");
+        }
+
+        public Msg(String role, String text, long tsMs, String mediaJson,
+                   String speaker) {
             this.role = role;
             this.text = text;
             this.tsMs = tsMs;
             this.mediaJson = mediaJson == null ? "" : mediaJson;
+            this.speaker = speaker == null ? "" : speaker;
         }
 
         public boolean hasMedia() {
@@ -79,6 +93,14 @@ public final class ChatStore {
          *  custom editor; empty until R5 writes it). */
         public String thinkingCustomLevels = "";
         public String palSnapshot = "";
+        /** The thread kind (Phase 22 Step 3): "crew" for a
+         *  crew thread, anything else (including the empty
+         *  default a pre-crew thread loads with) is a plain
+         *  chat. */
+        public String kind = "";
+        /** The crew this thread belongs to when kind is
+         *  "crew"; empty otherwise. */
+        public String crewId = "";
         public String pins = "";
         /** The per-thread search depth word (NG18), or ""
          *  when this chat carries no pick of its own and
@@ -317,6 +339,8 @@ public final class ChatStore {
             t.thinkingCustomLevels =
                 o.optString("thinkingCustomLevels", "");
             t.palSnapshot = o.optString("palSnapshot", "");
+            t.kind = o.optString("kind", "");
+            t.crewId = o.optString("crewId", "");
             t.pins = o.optString("pins", "");
             t.searchDepth = o.optString("searchDepth", "");
             t.imageFrequency = o.optString("imageFrequency", "");
@@ -334,7 +358,8 @@ public final class ChatStore {
                         m.optString("role", ""),
                         m.optString("text", ""),
                         m.optLong("tsMs", 0),
-                        media == null ? "" : media.toString()));
+                        media == null ? "" : media.toString(),
+                        m.optString("speaker", "")));
                 }
             }
             t.messageCount = t.messages.size();
@@ -367,6 +392,12 @@ public final class ChatStore {
                 t.thinkingCustomLevels == null
                     ? "" : t.thinkingCustomLevels);
             o.put("palSnapshot", t.palSnapshot == null ? "" : t.palSnapshot);
+            if (t.kind != null && !t.kind.isEmpty()) {
+                o.put("kind", t.kind);
+            }
+            if (t.crewId != null && !t.crewId.isEmpty()) {
+                o.put("crewId", t.crewId);
+            }
             o.put("pins", t.pins == null ? "" : t.pins);
             o.put("searchDepth", t.searchDepth == null ? "" : t.searchDepth);
             o.put("imageFrequency",
@@ -383,6 +414,9 @@ public final class ChatStore {
                 mo.put("role", m.role == null ? "" : m.role);
                 mo.put("text", m.text == null ? "" : m.text);
                 mo.put("tsMs", m.tsMs);
+                if (m.speaker != null && !m.speaker.isEmpty()) {
+                    mo.put("speaker", m.speaker);
+                }
                 if (m.hasMedia()) {
                     mo.put("media", new JSONArray(m.mediaJson));
                 }
@@ -427,6 +461,28 @@ public final class ChatStore {
     }
 
     /**
+     * A fresh, unsaved crew thread for one crew (Phase 22
+     * Step 3): kind "crew", the crew id stamped, and the
+     * crew name as the title. The caller saves it when the
+     * first message lands.
+     */
+    public static ThreadData createCrew(String crewId, String crewName,
+                                        String modelFile) {
+        ThreadData t = create(modelFile);
+        t.kind = "crew";
+        t.crewId = crewId == null ? "" : crewId;
+        t.title = crewName == null || crewName.isEmpty()
+            ? DEFAULT_TITLE : crewName;
+        return t;
+    }
+
+    /** True when this thread is a crew thread. */
+    public static boolean isCrew(ThreadData t) {
+        return t != null && "crew".equals(t.kind)
+            && t.crewId != null && !t.crewId.isEmpty();
+    }
+
+    /**
      * A thread title from the first user text: trimmed, internal
      * whitespace collapsed to single spaces, cut at 48 chars
      * with a trailing ellipsis when longer. Empty input gives
@@ -453,6 +509,8 @@ public final class ChatStore {
         t.pinned = o.optBoolean("pinned", false);
         t.providerId = o.optString("providerId", "");
         t.modelId = o.optString("modelId", "");
+        t.kind = o.optString("kind", "");
+        t.crewId = o.optString("crewId", "");
         t.lastText = o.optString("lastText", "");
         t.messageCount = o.optInt("messageCount", 0);
         t.searchDepth = o.optString("searchDepth", "");

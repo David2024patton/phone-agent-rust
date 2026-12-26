@@ -2719,6 +2719,59 @@ pub struct Settings {
     /// `standing_jobs_task_max_chars`. Core: read by
     /// app-core's jobs_jni and pa-standing-jobs.
     pub standing_jobs_task_max_chars: u32,
+    /// Crews (Phase 22): the master switch for the crews
+    /// feature, with `crews_enabled = false` in the settings
+    /// file as its named opt-out. When off, the crews core
+    /// exports answer an empty state and refuse saves, and
+    /// the shell shows no crews. Core: read by app-core's
+    /// crews_jni. Java: read through `Core.nativeCrewsData`.
+    pub crews_enabled: bool,
+    /// Crews (Phase 22 Step 2): the fewest Pros a crew may
+    /// hold. David's words name a crew as multiple Pros, so
+    /// the shipped default is 2. A crew record below this
+    /// count is refused by the crews store.
+    pub crew_min_members: u32,
+    /// Crews (Phase 22 Step 2): the most Pros a crew may
+    /// hold. A crew record above this count is refused by
+    /// the crews store.
+    pub crew_max_members: u32,
+    /// Crews (Phase 22 Step 2): cap on a crew name, in
+    /// characters, enforced by the crews store.
+    pub crew_name_max_chars: u32,
+    /// Crews (Phase 22 Step 2): cap on the number of crew
+    /// records the store keeps.
+    pub crew_max_crews: u32,
+    /// Crews (Phase 22 Step 3): the one safety bound on a
+    /// crew exchange, a turn count and never a clock. An
+    /// exchange stops after this many Pro turns and writes
+    /// `crew_cap_note` into the thread, in plain words.
+    pub crew_exchange_max_turns: u32,
+    /// Crews (Phase 22 Step 3): the plain words note written
+    /// into a crew thread when an exchange reaches
+    /// `crew_exchange_max_turns`.
+    pub crew_cap_note: String,
+    /// Crews (Phase 22 Step 3): the label the crew surface
+    /// shows for David's own messages in a crew thread.
+    pub crew_david_label: String,
+    /// Crews (Phase 22 Step 3): the label prefix the crew
+    /// surface shows ahead of a message addressed to the
+    /// whole crew, in the composer.
+    pub crew_address_all_label: String,
+    /// Crews (Phase 22 addendum two): how a Pro pull-in
+    /// request is settled. "ask" (the shipped default)
+    /// holds the request for David's tap; "auto" seats the
+    /// named Pro at once. The pull-in machinery itself
+    /// ships in the release after the crews core; the
+    /// setting and its default land here so that release
+    /// needs no config change.
+    pub crew_pull_in_mode: String,
+    /// Pro creation (Phase 22 addendum two): how a
+    /// Pro-initiated creation proposal is settled. "ask"
+    /// (the shipped default) holds the proposal for
+    /// David's tap in the Pro editor; "auto" creates the
+    /// Pro at once. The creation skill itself ships in its
+    /// own release; the setting and its default land here.
+    pub pro_creation_mode: String,
 }
 
 impl Settings {
@@ -3281,6 +3334,17 @@ impl Default for Settings {
             standing_jobs_max_jobs: 50,
             standing_jobs_name_max_chars: 80,
             standing_jobs_task_max_chars: 500,
+            crews_enabled: true,
+            crew_min_members: 2,
+            crew_max_members: 16,
+            crew_name_max_chars: 60,
+            crew_max_crews: 32,
+            crew_exchange_max_turns: 40,
+            crew_cap_note: "The crew reached the turn cap for one exchange, so the exchange stopped there.".to_owned(),
+            crew_david_label: "You".to_owned(),
+            crew_address_all_label: "Whole crew".to_owned(),
+            crew_pull_in_mode: "ask".to_owned(),
+            pro_creation_mode: "ask".to_owned(),
         }
     }
 }
@@ -3442,6 +3506,24 @@ mod tests {
         assert_eq!(s.catalog_fetch_timeout_ms, 15_000);
         assert_eq!(s.catalog_window_sanity_max, 10_000_000);
         assert_eq!(s.catalog_snapshot_date, "2026-12-20");
+    }
+
+    #[test]
+    fn crew_defaults_match_phase22_spec() {
+        // Phase 22: crews ship on, a crew holds two or more
+        // Pros, one exchange is capped at 40 turns by count
+        // and never by a clock, and the pull-in and Pro
+        // creation modes both default to ask.
+        let s = Settings::default();
+        assert!(s.crews_enabled);
+        assert_eq!(s.crew_min_members, 2);
+        assert_eq!(s.crew_max_members, 16);
+        assert_eq!(s.crew_name_max_chars, 60);
+        assert_eq!(s.crew_max_crews, 32);
+        assert_eq!(s.crew_exchange_max_turns, 40);
+        assert!(!s.crew_cap_note.is_empty());
+        assert_eq!(s.crew_pull_in_mode, "ask");
+        assert_eq!(s.pro_creation_mode, "ask");
     }
 
     #[test]

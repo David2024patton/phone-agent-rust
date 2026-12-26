@@ -1735,6 +1735,7 @@ dependencies = [
  "pa-connector-github",
  "pa-connector-gitlab",
  "pa-connector-sourcehut",
+ "pa-crews",
  "pa-diagnostics",
  "pa-documents",
  "pa-downloader",
@@ -1847,6 +1848,13 @@ name = "pa-connector-sourcehut"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-crews"
+version = "0.1.0"
+dependencies = [
  "serde_json",
 ]
 
