@@ -610,6 +610,40 @@ pub struct Settings {
     /// until a waiting one is settled. Core: read by the
     /// pull-in module in core/29-crew-roster.
     pub crew_pull_in_pending_max_per_crew: u32,
+    /// Pro creation (Phase 22 addenda two and three): how a
+    /// Pro-initiated creation proposal is settled. "ask" (the
+    /// default) holds the proposal as a prefilled editor draft
+    /// for David's tap; "auto" creates the Pro at once and
+    /// notes the creation where the proposal arose. David's
+    /// own word is approval enough in either mode. Any other
+    /// value reads as "ask" in the creation module, never as
+    /// auto. Core: read by core/29-pro-creation.
+    pub pro_creation_mode: String,
+    /// Pro creation: character cap on the research basis note
+    /// that rides with a proposal or a creation note. The
+    /// basis is shown, not stored on the Pro.
+    pub pro_creation_basis_max_chars: u32,
+    /// Pro creation caps, mirroring the editor caps enforced
+    /// by Pal::validate in core/15-pals. They are named here
+    /// so the creation road checks the same limits from the
+    /// settings surface, and a settings change moves both
+    /// roads only when the core caps move with it (the
+    /// creation module refuses the tighter of the two).
+    pub pro_creation_name_max_chars: u32,
+    /// Pro creation cap: description characters.
+    pub pro_creation_description_max_chars: u32,
+    /// Pro creation cap: persona characters.
+    pub pro_creation_persona_max_chars: u32,
+    /// Pro creation cap: instructions characters.
+    pub pro_creation_instructions_max_chars: u32,
+    /// Pro creation cap: examples characters.
+    pub pro_creation_examples_max_chars: u32,
+    /// Pro creation cap: thinking habits characters.
+    pub pro_creation_thinking_habits_max_chars: u32,
+    /// Pro creation cap: how many starters a proposal carries.
+    pub pro_creation_starters_max: u32,
+    /// Pro creation cap: characters in one starter.
+    pub pro_creation_starter_max_chars: u32,
     /// Agent loop (Phase 5): the master switch for the Phase 5
     /// agent loop, with `agent_loop_enabled = false` in the
     /// settings file as its named opt-out. When off, chat runs
@@ -2793,13 +2827,6 @@ pub struct Settings {
     /// surface shows ahead of a message addressed to the
     /// whole crew, in the composer.
     pub crew_address_all_label: String,
-    /// Pro creation (Phase 22 addendum two): how a
-    /// Pro-initiated creation proposal is settled. "ask"
-    /// (the shipped default) holds the proposal for
-    /// David's tap in the Pro editor; "auto" creates the
-    /// Pro at once. The creation skill itself ships in its
-    /// own release; the setting and its default land here.
-    pub pro_creation_mode: String,
 }
 
 impl Settings {
@@ -2965,6 +2992,16 @@ impl Default for Settings {
             crew_roster_enabled: true,
             crew_pull_in_reason_max_chars: 500,
             crew_pull_in_pending_max_per_crew: 8,
+            pro_creation_mode: "ask".to_owned(),
+            pro_creation_basis_max_chars: 2000,
+            pro_creation_name_max_chars: 60,
+            pro_creation_description_max_chars: 240,
+            pro_creation_persona_max_chars: 2000,
+            pro_creation_instructions_max_chars: 8000,
+            pro_creation_examples_max_chars: 16000,
+            pro_creation_thinking_habits_max_chars: 2000,
+            pro_creation_starters_max: 4,
+            pro_creation_starter_max_chars: 200,
             agent_loop_enabled: true,
             plan_mode_enabled: true,
             dual_planning_enabled: true,
@@ -3375,7 +3412,6 @@ impl Default for Settings {
             crew_cap_note: "The crew reached the turn cap for one exchange, so the exchange stopped there.".to_owned(),
             crew_david_label: "You".to_owned(),
             crew_address_all_label: "Whole crew".to_owned(),
-            pro_creation_mode: "ask".to_owned(),
         }
     }
 }
@@ -3527,6 +3563,23 @@ mod tests {
         assert_eq!(s.thinking_mapping_result_max_chars, 32_768);
         assert_eq!(s.thinking_mapping_max_depth, 32);
         assert_eq!(s.thinking_mapping_error_max_chars, 500);
+    }
+
+    #[test]
+    fn pro_creation_defaults_match_phase22() {
+        let s = Settings::default();
+        // Addendum two: pro_creation_mode defaults to ask.
+        assert_eq!(s.pro_creation_mode, "ask");
+        assert_eq!(s.pro_creation_basis_max_chars, 2000);
+        // The caps mirror Pal::validate in core/15-pals.
+        assert_eq!(s.pro_creation_name_max_chars, 60);
+        assert_eq!(s.pro_creation_description_max_chars, 240);
+        assert_eq!(s.pro_creation_persona_max_chars, 2000);
+        assert_eq!(s.pro_creation_instructions_max_chars, 8000);
+        assert_eq!(s.pro_creation_examples_max_chars, 16000);
+        assert_eq!(s.pro_creation_thinking_habits_max_chars, 2000);
+        assert_eq!(s.pro_creation_starters_max, 4);
+        assert_eq!(s.pro_creation_starter_max_chars, 200);
     }
 
     #[test]

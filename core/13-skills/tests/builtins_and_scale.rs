@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use pa_skills::{builtin_skills, match_triggers, Skill, Source};
 
 #[test]
-fn all_eleven_builtins_parse_and_match_their_folders() {
+fn all_twelve_builtins_parse_and_match_their_folders() {
     // The real body cap is the skill_body_max_bytes setting
     // default, 32768.
     let catalog = builtin_skills(32768);
@@ -27,6 +27,7 @@ fn all_eleven_builtins_parse_and_match_their_folders() {
             "app-whatsapp",
             "app-youtube",
             "capability-router",
+            "pro-creation",
         ]
     );
     for skill in &catalog.skills {

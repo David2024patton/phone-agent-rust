@@ -38,6 +38,7 @@ members = [
   "core/29-drafts",
   "core/29-crews",
   "core/29-crew-roster",
+  "core/29-pro-creation",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

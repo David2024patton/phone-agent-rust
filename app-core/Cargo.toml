@@ -59,5 +59,6 @@ pa-workspace-config = { path = "../core/29-workspace-config" }
 pa-brief = { path = "../core/29-brief" }
 pa-standing-jobs = { path = "../core/29-standing-jobs" }
 pa-drafts = { path = "../core/29-drafts" }
+pa-pro-creation = { path = "../core/29-pro-creation" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }
