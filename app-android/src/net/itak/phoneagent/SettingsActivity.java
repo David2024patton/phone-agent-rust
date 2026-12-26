@@ -482,6 +482,13 @@ public class SettingsActivity extends Activity {
             "What the assistant remembers, recalls, and can forget",
             () -> startActivity(new Intent(this,
                 MemoryActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_code,
+            "Workspace config",
+            "The workspace harness.json document, its trust"
+                + " fingerprint, and what it layers over the"
+                + " app settings",
+            () -> startActivity(new Intent(this,
+                WorkspaceConfigActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_book,
             "Playbooks",
             "Short guides the assistant loads for an app or a job, only with your approval",

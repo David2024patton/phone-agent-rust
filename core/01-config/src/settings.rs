@@ -100,6 +100,45 @@ pub struct Settings {
     /// share of memory (a small phone), the smallest comfortable
     /// model is still the pick.
     pub recommend_speed_fraction: f64,
+    /// Workspace config documents (NG33): the master switch
+    /// for per-workspace harness.json / harness.jsonc
+    /// documents layering over the app settings. When off,
+    /// no workspace document is read or applied.
+    pub workspace_config_enabled: bool,
+    /// Workspace config documents: the file names looked
+    /// for at the workspace root, in precedence order. The
+    /// original checks harness.json first and warns when
+    /// both exist; harness.jsonc allows comments and
+    /// trailing commas, harness.json is strict JSON.
+    pub workspace_config_file_names: Vec<String>,
+    /// Workspace config documents: the folder, under the
+    /// app files directory, that acts as the workspace
+    /// root the document is read from.
+    pub workspace_config_dir_name: String,
+    /// Workspace config documents: the file, in the app
+    /// files directory, holding the approved trust
+    /// fingerprints, one per workspace path.
+    pub workspace_config_trust_file_name: String,
+    /// Workspace config documents: size cap on one
+    /// document, in bytes. The original refuses a
+    /// configuration over 256 KiB.
+    pub workspace_config_max_bytes: u64,
+    /// Workspace config documents: cap on nesting depth.
+    /// The original refuses past 32 levels.
+    pub workspace_config_max_depth: u32,
+    /// Workspace config documents: cap on entries in one
+    /// array. The original refuses past 1024 entries.
+    pub workspace_config_max_array_entries: u32,
+    /// Workspace config documents: the label shown for the
+    /// layer the app settings provide.
+    pub workspace_config_app_layer_label: String,
+    /// Workspace config documents: the label shown for the
+    /// layer the workspace document provides.
+    pub workspace_config_workspace_layer_label: String,
+    /// Workspace config documents: the marker that replaces
+    /// a secret-shaped value wherever config values render.
+    /// Matches the original SecretRedactor marker.
+    pub workspace_config_redaction_marker: String,
     /// Hugging Face hub search (NG12): the switch for the
     /// Hugging Face source on the Local models Explore tab.
     /// When off, the source chip is not offered and the
@@ -2523,6 +2562,19 @@ impl Default for Settings {
             fit_comfort: 0.55,
             fit_tight: 0.75,
             recommend_speed_fraction: 0.10,
+            workspace_config_enabled: true,
+            workspace_config_file_names: vec![
+                "harness.json".to_owned(),
+                "harness.jsonc".to_owned(),
+            ],
+            workspace_config_dir_name: "workspace".to_owned(),
+            workspace_config_trust_file_name: "workspace-config-trust.json".to_owned(),
+            workspace_config_max_bytes: 256 * 1024,
+            workspace_config_max_depth: 32,
+            workspace_config_max_array_entries: 1024,
+            workspace_config_app_layer_label: "App settings".to_owned(),
+            workspace_config_workspace_layer_label: "Workspace document".to_owned(),
+            workspace_config_redaction_marker: "[redacted]".to_owned(),
             hub_search_enabled: true,
             hub_search_base_url: "https://huggingface.co/api/models".to_owned(),
             hub_search_query_max_chars: 120,
