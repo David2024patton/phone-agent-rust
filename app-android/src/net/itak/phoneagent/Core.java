@@ -597,6 +597,20 @@ public final class Core {
     public static native String nativeMemoryRecallScopedJson(
         String section, String agentId, String query,
         String brainClass);
+    /** Consolidation digests and the memory graph (NG26):
+     *  the folder-hub graph view data as JSON, the
+     *  consolidation surface (due flag, plans ready for
+     *  review, live digests) as JSON, the reviewed
+     *  approval that folds a plan's originals into its
+     *  digest, and the restore that unfolds them. All
+     *  logic lives in Rust (pa-memory); a stale review
+     *  refuses in plain words and folds nothing. */
+    public static native String nativeMemoryGraphJson();
+    public static native String nativeMemoryConsolidationJson();
+    public static native String nativeMemoryConsolidate(
+        String idsCsv, String fingerprint, String text);
+    public static native String nativeMemoryRestoreOriginals(
+        long summaryId);
     public static native String nativeMemoryCheckpointJson(
         String threadId);
     public static native void nativeMemoryDiscardCheckpoint(

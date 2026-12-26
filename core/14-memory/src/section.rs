@@ -234,6 +234,8 @@ mod tests {
             org: crate::org::Organisation::default(),
             section: section.to_owned(),
             agent_id: agent_id.map(str::to_owned),
+            is_summary: false,
+            consolidated_into: None,
         }
     }
 

@@ -31,9 +31,15 @@ pub fn is_memory_tool(name: &str) -> bool {
 /// "world_acting", "phone_read", "read_only".
 pub fn memory_tool_class(name: &str) -> Option<(&'static str, &'static str)> {
     let class = match name {
-        "remember" | "forget" | "memory_organise" => "world_acting",
-        "memory_list" => "phone_read",
-        "scratchpad_write" | "scratchpad_read" | "todo_set" | "todo_list" => "read_only",
+        "remember"
+        | "forget"
+        | "memory_organise"
+        | "consolidate_memories"
+        | "restore_originals" => "world_acting",
+        "memory_list" | "consolidation_plans" => "phone_read",
+        "memory_graph" | "scratchpad_write" | "scratchpad_read" | "todo_set" | "todo_list" => {
+            "read_only"
+        }
         _ => return None,
     };
     Some((FAMILY, class))
@@ -148,6 +154,58 @@ pub fn memory_tool_schemas() -> Value {
             object_schema(json!({}), &[]),
         ),
         tool(
+            "memory_graph",
+            "Read the memory graph: one hub per kind, every live memory as a node in its \
+             hub, and links between memories that talk about the same things, with \
+             strengths. Read-only view data; nothing is changed.",
+            object_schema(json!({}), &[]),
+        ),
+        tool(
+            "consolidation_plans",
+            "List the consolidation plans ready for review: clusters of related memories \
+             and the digest text built from each. Planning changes nothing; a digest only \
+             replaces its originals when the owner reviews and approves it through \
+             consolidate_memories.",
+            object_schema(json!({}), &[]),
+        ),
+        tool(
+            "consolidate_memories",
+            "Approve one reviewed consolidation plan: save its digest with the reviewed \
+             text and fold the originals into it. The plan fingerprint must match the \
+             plan the owner reviewed; if any original changed since, the call is refused \
+             and nothing is folded. Needs approval under the ladder in force.",
+            object_schema(
+                json!({
+                    "original_ids": {
+                        "type": "array",
+                        "items": { "type": "integer" },
+                        "description": "The plan's original memory ids, from consolidation_plans."
+                    },
+                    "fingerprint": {
+                        "type": "string",
+                        "description": "The plan's fingerprint, from consolidation_plans."
+                    },
+                    "text": {
+                        "type": "string",
+                        "description": "The digest text as reviewed and approved by the owner."
+                    }
+                }),
+                &["original_ids", "fingerprint", "text"],
+            ),
+        ),
+        tool(
+            "restore_originals",
+            "Restore one digest's original memories so they stand on their own again. \
+             An unedited digest is removed; an edited digest stays as its own memory. \
+             Needs approval under the ladder in force.",
+            object_schema(
+                json!({
+                    "summary_id": { "type": "integer", "description": "The id of the digest memory to restore from." }
+                }),
+                &["summary_id"],
+            ),
+        ),
+        tool(
             "scratchpad_write",
             "Write this run's scratchpad: working notes for this chat only, never a standing fact.",
             object_schema(
@@ -205,6 +263,10 @@ mod tests {
             ("forget", "world_acting"),
             ("memory_organise", "world_acting"),
             ("memory_list", "phone_read"),
+            ("memory_graph", "read_only"),
+            ("consolidation_plans", "phone_read"),
+            ("consolidate_memories", "world_acting"),
+            ("restore_originals", "world_acting"),
             ("scratchpad_write", "read_only"),
             ("scratchpad_read", "read_only"),
             ("todo_set", "read_only"),
@@ -222,7 +284,7 @@ mod tests {
     fn schemas_cover_every_tool_with_required_fields() {
         let schemas = memory_tool_schemas();
         let arr = schemas.as_array().unwrap();
-        assert_eq!(arr.len(), 8);
+        assert_eq!(arr.len(), 12);
         let names: Vec<&str> = arr
             .iter()
             .map(|t| t["function"]["name"].as_str().unwrap())
@@ -232,6 +294,10 @@ mod tests {
             ("forget", ()),
             ("memory_organise", ()),
             ("memory_list", ()),
+            ("memory_graph", ()),
+            ("consolidation_plans", ()),
+            ("consolidate_memories", ()),
+            ("restore_originals", ()),
             ("scratchpad_write", ()),
             ("scratchpad_read", ()),
             ("todo_set", ()),
@@ -253,7 +319,14 @@ mod tests {
         let forget = &arr[1]["function"]["parameters"];
         assert_eq!(forget["required"], json!(["memory_id"]));
         assert_eq!(forget["properties"]["memory_id"]["type"], json!("integer"));
-        let todo_set = &arr[6]["function"]["parameters"];
+        let consolidate = &arr[6]["function"]["parameters"];
+        assert_eq!(
+            consolidate["required"],
+            json!(["original_ids", "fingerprint", "text"])
+        );
+        let restore = &arr[7]["function"]["parameters"];
+        assert_eq!(restore["required"], json!(["summary_id"]));
+        let todo_set = &arr[10]["function"]["parameters"];
         assert_eq!(todo_set["required"], json!(["items"]));
         assert_eq!(todo_set["properties"]["items"]["type"], json!("array"));
     }

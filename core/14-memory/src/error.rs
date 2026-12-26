@@ -34,6 +34,12 @@ pub enum MemoryError {
     /// message says what to change, in plain words, and
     /// carries no memory text.
     BadSection(String),
+    /// A consolidation or restore was refused in plain
+    /// words: the memories changed since the review, the
+    /// cluster is too small, or the digest is not there.
+    /// The message names what to do next and never carries
+    /// memory text.
+    Refused(String),
 }
 
 impl fmt::Display for MemoryError {
@@ -67,6 +73,7 @@ impl fmt::Display for MemoryError {
             MemoryError::BadSection(why) => {
                 write!(f, "the memory section value was refused: {why}")
             }
+            MemoryError::Refused(why) => write!(f, "{why}"),
         }
     }
 }

@@ -38,6 +38,18 @@ impl Store {
             });
         };
 
+        // A digest takes its originals with it, as the
+        // original's remove does (NG26): the originals
+        // only exist as the digest's backing, so leaving
+        // them folded into a deleted digest would strand
+        // them invisible forever.
+        if memory.is_summary {
+            self.conn.execute(
+                "DELETE FROM memories WHERE consolidated_into = ?1",
+                params![memory_id as i64],
+            )?;
+        }
+
         self.conn.execute(
             "DELETE FROM memories WHERE id = ?1",
             params![memory_id as i64],

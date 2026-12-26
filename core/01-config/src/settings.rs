@@ -1814,9 +1814,9 @@ pub struct Settings {
     pub memory_checkpoint_enabled: bool,
     /// Memory (Phase 9): the context-budget estimate
     /// charged when the memory tool family is loaded,
-    /// in tokens. Arithmetic: seven tools with
+    /// in tokens. Arithmetic: twelve tools with
     /// schemas, at roughly 55 tokens per tool, is
-    /// about 400 tokens. Rust-only. Core: read by the
+    /// about 660 tokens. Rust-only. Core: read by the
     /// Phase 5 context assembly in app-core.
     pub memory_family_token_estimate: u64,
     /// Memory organisation (NG24): longest custom folder
@@ -1836,6 +1836,81 @@ pub struct Settings {
     /// keyword, in characters. The original's
     /// MemoryKeywords.MAX_KEYWORD. Rust-only.
     pub memory_keyword_max_chars: u32,
+    /// Memory consolidation (NG26): the master switch
+    /// for reviewed digests, with
+    /// `memory_consolidation_enabled = false` in the
+    /// settings file as its named opt-out. When off, no
+    /// consolidation plans are built, the consolidate
+    /// and restore tools are refused, and the memory
+    /// screen shows no consolidation card. Digests
+    /// already made stay as they are. Core: read by
+    /// the consolidation step in core/14-memory
+    /// through app-core.
+    pub memory_consolidation_enabled: bool,
+    /// Memory consolidation (NG26): how often, in
+    /// hours, a consolidation pass may be due. The
+    /// memory surface checks the last consolidation
+    /// stamp against this period; a pass is due only
+    /// when the period has elapsed and a plan exists.
+    /// Core: read by the consolidation due check in
+    /// core/14-memory through app-core.
+    pub memory_consolidation_period_hours: u64,
+    /// Memory consolidation (NG26): the smallest
+    /// cluster of related memories a plan may fold
+    /// into one digest. Related means linked in the
+    /// memory graph. The original refuses a digest of
+    /// one; this floor is ours. Core: read by the
+    /// consolidation planner in core/14-memory.
+    pub memory_consolidation_min_cluster: u32,
+    /// Memory consolidation (NG26): the longest
+    /// digest text a plan may build, in characters.
+    /// A cluster is batched oldest first and stops
+    /// before the entry that would pass this cap.
+    /// The original's MAX_CHARS. Core: read by the
+    /// consolidation planner in core/14-memory.
+    pub memory_consolidation_max_digest_chars: u32,
+    /// Memory consolidation (NG26): the heading over
+    /// the fact bullets in a built digest. A label,
+    /// so it is a setting like the recall heading.
+    /// Core: read by the consolidation planner in
+    /// core/14-memory.
+    pub memory_digest_fact_heading: String,
+    /// Memory consolidation (NG26): the heading over
+    /// the experience bullets in a built digest.
+    /// Core: read by the consolidation planner in
+    /// core/14-memory.
+    pub memory_digest_experience_heading: String,
+    /// Memory consolidation (NG26): state, not a user
+    /// setting: when the last consolidation was
+    /// approved, unix seconds, or 0 when none ever
+    /// ran. Written by app-core on a successful
+    /// consolidate, read by the due check. It lives
+    /// in the settings file like the learned context
+    /// limits do, so a dashboard can read it.
+    pub memory_last_consolidation_unix: i64,
+    /// Memory graph (NG26): how many links each
+    /// memory may start in the folder-hub graph, so a
+    /// busy topic stays readable. The original's
+    /// MAX_LINKS_PER_NODE. Core: read by the graph
+    /// builder in core/14-memory.
+    pub memory_graph_max_links_per_node: u32,
+    /// Memory graph (NG26): the weakest link strength
+    /// the graph keeps, from 0 to 1. The original's
+    /// MIN_STRENGTH. Core: read by the graph builder
+    /// in core/14-memory.
+    pub memory_graph_min_strength: f64,
+    /// Memory graph (NG26): a word used by more than
+    /// this fraction of all memories says nothing
+    /// about a pair and is skipped when links are
+    /// scored. The original's size * 0.25 rule. Core:
+    /// read by the graph builder in core/14-memory.
+    pub memory_graph_common_word_fraction: f64,
+    /// Memory graph (NG26): the floor under the
+    /// common-word cap, so a small store still skips
+    /// words used by nearly everything in it. The
+    /// original's coerceAtLeast(8). Core: read by the
+    /// graph builder in core/14-memory.
+    pub memory_graph_common_word_floor: u32,
     /// Skills (Phase 10): the master switch for the
     /// whole skills module, with `skills_enabled =
     /// false` in the settings file as its named
@@ -2531,11 +2606,22 @@ impl Default for Settings {
             memory_agent_id_max_chars: 64,
             memory_export_kdf_iterations: 210_000,
             memory_checkpoint_enabled: true,
-            memory_family_token_estimate: 400,
             memory_folder_name_max_chars: 40,
             memory_folder_max_count: 50,
             memory_keywords_max_count: 12,
             memory_keyword_max_chars: 40,
+            memory_family_token_estimate: 660,
+            memory_consolidation_enabled: true,
+            memory_consolidation_period_hours: 24,
+            memory_consolidation_min_cluster: 3,
+            memory_consolidation_max_digest_chars: 20_000,
+            memory_digest_fact_heading: "Facts".to_owned(),
+            memory_digest_experience_heading: "Experiences".to_owned(),
+            memory_last_consolidation_unix: 0,
+            memory_graph_max_links_per_node: 3,
+            memory_graph_min_strength: 0.14,
+            memory_graph_common_word_fraction: 0.25,
+            memory_graph_common_word_floor: 8,
             skills_enabled: true,
             skill_body_max_bytes: 32768,
             skills_loaded_heading:
@@ -3454,11 +3540,28 @@ mod tests {
         assert_eq!(s.memory_agent_id_max_chars, 64);
         assert_eq!(s.memory_export_kdf_iterations, 210_000);
         assert!(s.memory_checkpoint_enabled);
-        assert_eq!(s.memory_family_token_estimate, 400);
+        assert_eq!(s.memory_family_token_estimate, 660);
         assert_eq!(s.memory_folder_name_max_chars, 40);
         assert_eq!(s.memory_folder_max_count, 50);
         assert_eq!(s.memory_keywords_max_count, 12);
         assert_eq!(s.memory_keyword_max_chars, 40);
+    }
+
+    #[test]
+    fn memory_consolidation_defaults_match_ng26_spec() {
+        let s = Settings::default();
+
+        assert!(s.memory_consolidation_enabled);
+        assert_eq!(s.memory_consolidation_period_hours, 24);
+        assert_eq!(s.memory_consolidation_min_cluster, 3);
+        assert_eq!(s.memory_consolidation_max_digest_chars, 20_000);
+        assert_eq!(s.memory_digest_fact_heading, "Facts");
+        assert_eq!(s.memory_digest_experience_heading, "Experiences");
+        assert_eq!(s.memory_last_consolidation_unix, 0);
+        assert_eq!(s.memory_graph_max_links_per_node, 3);
+        assert_eq!(s.memory_graph_min_strength, 0.14);
+        assert_eq!(s.memory_graph_common_word_fraction, 0.25);
+        assert_eq!(s.memory_graph_common_word_floor, 8);
     }
 
     #[test]
