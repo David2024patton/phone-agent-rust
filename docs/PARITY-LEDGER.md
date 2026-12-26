@@ -97,7 +97,7 @@ Status values: OPEN, CLOSED (with release), PHONE-PROOF.
 | KG27 | Telegram remote control absent | OPEN | Record: MAPPING-LEDGER lines 428 and 775, NOT-YET, Phase 12 |
 | KG28 | Offline OCR absent | OPEN | Record: MAPPING-LEDGER 1.2, NOT-YET |
 | KG29 | Live Mode and the floating assistant panel are slots, not code | OPEN | Record: MAPPING-LEDGER 1.1 and 1.2 SLOT rows; DRIFT-0.25.0 |
-| KG30 | Two memory systems, not one: the original's workspace notes have no equivalent in ours | OPEN | Record: MAPPING-LEDGER Part 4 row 10, NOT-YET |
+| KG30 | Two memory systems, not one: the original's workspace notes have no equivalent in ours | CLOSED | Shipped 0.36.50: notes.rs, notes_recall.rs, notes_tools.rs in core/25-tools-workspace; NoteWrite, NoteRead, NoteList, NoteSearch ride the workspace family; core notes recall into workspace-flagged runs only. DRIFT-0.36.50.md |
 | KG31 | Project-scoped memory absent | OPEN | Record: MAPPING-LEDGER, PARTIAL |
 | KG32 | Attach a skill from chat: ours loads a skill on a slash name mention only; the picker sheet and slash list are missing | OPEN | Record: MAPPING-LEDGER, PARTIAL; DRIFT-0.24.0 |
 | KG33 | Snippets as their own store (user-saved prompts invoked as slash commands) absent | OPEN | Record: MAPPING-LEDGER Part 4 row 7, NOT-YET, Phase 10 |
