@@ -35,6 +35,7 @@ mod hygiene;
 mod model;
 mod org;
 mod recall;
+pub mod scope;
 mod scrub;
 mod section;
 mod store;
@@ -55,7 +56,8 @@ pub use org::{
     parse_keywords, same_folder, OrgCaps, Organisation, CATEGORIES,
 };
 pub use recall::{
-    select_recall, select_recall_hygiene, select_recall_scoped, select_recall_scoped_hygiene,
+    select_recall, select_recall_hygiene, select_recall_project, select_recall_project_hygiene,
+    select_recall_scoped, select_recall_scoped_hygiene, select_recall_scoped_project_hygiene,
 };
 pub use section::{
     checked_agent_id, MemorySection, RecallScope, SectionAccess, EVENT_PRIVATE_SAVE,

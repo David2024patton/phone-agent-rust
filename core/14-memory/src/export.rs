@@ -70,6 +70,11 @@ struct ExportEntry {
     section: String,
     #[serde(default)]
     agent_id: Option<String>,
+    /// The project scope (KG31). Absent in exports written
+    /// before project scopes existed; those entries restore
+    /// into the shared pool.
+    #[serde(default)]
+    project: String,
 }
 
 fn default_enabled() -> bool {
@@ -114,6 +119,7 @@ impl Store {
                 trigger_only: m.org.trigger_only,
                 section: m.section.clone(),
                 agent_id: m.agent_id.clone(),
+                project: m.project.clone(),
             })
             .collect();
         let plain =
@@ -207,6 +213,7 @@ impl Store {
                     .normalized(),
                     crate::section::MemorySection::from_stored(Some(&entry.section)),
                     entry.agent_id.as_deref(),
+                    &entry.project,
                     entry.created_unix,
                     now_unix,
                 )?;

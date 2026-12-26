@@ -678,6 +678,22 @@ public final class Core {
         String idsCsv, String fingerprint, String text);
     public static native String nativeMemoryRestoreOriginals(
         long summaryId);
+    /** Project-scoped memory (KG31): save under a project
+     *  scope; a blank project saves to the shared pool. */
+    public static native long nativeMemoryAddScoped(String text,
+        String sourceChat, String project);
+    /** The memory list JSON filtered to exactly one scope:
+     *  a project name, or empty for the shared pool. */
+    public static native String nativeMemoryListProjectJson(
+        String project);
+    /** Move one memory to a scope; blank means shared. */
+    public static native boolean nativeMemorySetProject(long id,
+        String project);
+    /** Recall block for a turn in a project context: that
+     *  project plus the shared pool, never another project. */
+    public static native String nativeMemoryRecallBlockScoped(
+        String threadId, String query, String brainClass,
+        String project);
     public static native String nativeMemoryCheckpointJson(
         String threadId);
     public static native void nativeMemoryDiscardCheckpoint(

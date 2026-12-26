@@ -11,6 +11,11 @@ pub struct Memory {
     pub kind: String,
     /// The remembered text, opened.
     pub text: String,
+    /// The project this memory is scoped to (KG31). The
+    /// empty string is the shared pool, visible in every
+    /// context; a named project is visible only in that
+    /// project's context. See `crate::scope`.
+    pub project: String,
     /// The chat the memory was saved from.
     pub source_chat: String,
     /// How the memory arrived: typed by David, or the name of

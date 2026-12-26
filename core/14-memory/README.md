@@ -39,3 +39,14 @@ so the change combines with the organisation work's
 columns. Caps, headings, the period, and the graph
 thresholds are named settings in core/01-config, passed
 in as `ConsolidationCaps`.
+KG31 (0.36.51): project-scoped memory. A memory carries a
+project scope in the `project` column (src/scope.rs): the
+empty string is the shared pool, a name is that project
+only. Recall in a project context returns that project's
+memories plus the shared pool and never another project's
+(`select_recall_scoped`); plain recall sees the shared
+pool. The store filters by exact project for the memory
+surface (`list_for_project`, `projects`). Stores written
+before KG31 gain the column additively on open and their
+memories read back as shared; exports carry the scope and
+older exports restore as shared.
