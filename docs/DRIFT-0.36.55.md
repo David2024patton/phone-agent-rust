@@ -142,8 +142,104 @@ untouched.
 
 ## Gates
 
-PENDING
+Run on the byte-identical server tree (ubuntu-server,
+/mnt/alphaflux-data/lulu/build-0.36.55-tree) after the
+last code change, with the local worktree runs used as
+targeted checks during the build (the local VM runs
+many campaign lanes in parallel and its full suite
+did not finish inside this lane's window):
+
+- cargo test --workspace: PASS, 1514 passed, 0 failed
+  (final log test-0.36.55-final.log, exit 0).
+  pa-crews carries 18 tests, including the two
+  regression tests the emulator drive produced.
+- cargo clippy --workspace --all-targets: exit 0.
+  Warnings are the pre-existing set; pa-crews and the
+  new seams add none.
+- cargo fmt --check: exit 0, clean, also verified in
+  the worktree after the final amend.
+- Full-tree javac: the release build script compiles
+  the whole Java tree in one invocation; the final
+  build (build g) ran it with no errors. A standalone
+  full-tree javac earlier in the lane also passed:
+  exit 0, 378 class files, only the pre-existing
+  warnings.
+- Server release build (build g): APK 140,187,907
+  bytes, under the 140 MiB feed cap (146,800,640).
+  versionCode 99, versionName 0.36.55. All 8 native
+  libraries in the APK (libphoneagent, libllama,
+  libggml, libggml-cpu, libggml-base, libmtmd,
+  libllama-common, libpa_chat_templates); the readelf
+  sweep on this final APK is clean (every NEEDED is
+  a sibling in the APK or libm, libdl, libc). Signer
+  SHA-256 unchanged:
+  175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d.
+  APK SHA-256:
+  cc1b10260baae6cd859fa0885cbbd789393583f2425c20e6794ec5a0705a4fa6.
 
 ## Proof
 
-PENDING
+Emulator harness55 on ubuntu-server (device
+emulator-5750), driven against a stub door (an
+OpenAI-compatible stub on localhost:18255, model
+stub/crew, reached through adb reverse). dumpsys
+verified versionCode 99, versionName 0.36.55 before
+captures. Three seeded Pros with distinct prompts and
+signature words: Ada (ANVIL), Bob (BELL), Carol
+(CANDLE, with a deliberately slow 6 second turn).
+
+- Crew "Word Table" (Ada, Bob) created entirely
+  through the UI: Pros, Crews, New Crew, name typed,
+  Add Ada, Add Bob, Save Crew. David's "Crew, each of
+  you give me your word." stored with speaker "david";
+  replies stored with speaker ids user-ada (ANVIL) and
+  user-bob (BELL); the thread record carries kind
+  "crew" and the crew id; the exchange settled on its
+  own ("The exchange has settled.").
+- Addressing by name: "Bob, say your word again."
+  produced the stored order user-bob, user-ada,
+  user-bob (Bob addressed first; Ada by round order;
+  Bob again because Ada's reply addressed him), then
+  settled.
+- Addressing by the composer pick: in crew "Pick
+  Table" the Speak to pick was set to Bob; "Your word,
+  once more." produced user-bob, user-ada, user-bob,
+  then settled.
+- Interjection: in crew "Second Table" (Bob, Carol),
+  David sent "Once more." and, during Carol's slow
+  turn, sent "Bob, repeat your word." The interjection
+  was queued, stored as David's message when the
+  running turn landed, and opened its own round:
+  user-bob answered as the addressed Pro, user-carol
+  followed in round order, then settled.
+- Isolation: Second Table's thread holds no Ada
+  message and no ANVIL text, and all 8 stub requests
+  for its turns carried no Ada system prompt and no
+  ANVIL content, while Bob sits in both crews. A Pro
+  in two crews carried nothing across.
+- Captures (server, caps55): 550-home, 553-crews-empty,
+  554-crew-edit, 555-crews-list, 557-crew-exchange,
+  560-crew2-settled, 562-crew2-interjected,
+  563-pick-table.
+
+Three real bugs were found by this drive and fixed in
+this release, each with proof after the fix:
+
+1. Self-naming loop: a Pro whose reply opens with its
+   own name was read as addressing itself and looped.
+   The author is excluded from the addressing scan.
+   Unit test: self_naming_is_not_an_address.
+2. Reseat loop: after a pick, a round, and an
+   addressed reseat (Bob, Ada, Bob), the author was
+   guessed from the spoken list's last entry, which is
+   the first speaker, not the last; Bob looped to the
+   turn cap and the cap note landed (the cap itself
+   worked as designed). The author is now tracked and
+   passed through the seam explicitly. Unit test:
+   reseated_speaker_closing_reply_ends_the_round. The
+   Pick Table drive above is the after-fix proof.
+3. Crew screen crash: render iterated the live message
+   list while a turn appended to it
+   (ConcurrentModificationException), bouncing the
+   screen back to the crew list after exchanges.
+   Render now works from a copy.
