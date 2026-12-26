@@ -1722,7 +1722,12 @@ public class OnboardingActivity extends Activity {
         String repo = repoUrl == null ? ""
             : repoUrl.replace("https://huggingface.co/", "");
         diag("hub view files: " + repo + " format=" + formatWire);
-        slotDialog("View files", "Listing the files in " + repo + "...");
+        final android.app.AlertDialog listing =
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("View files")
+                .setMessage("Listing the files in " + repo + "...")
+                .setNegativeButton("Cancel", null)
+                .show();
         new Thread(() -> {
             java.util.List<String> files = new ArrayList<>();
             String failure = "";
@@ -1770,6 +1775,7 @@ public class OnboardingActivity extends Activity {
             final String failText = failure;
             final java.util.List<String> found = files;
             runOnUiThread(() -> {
+                listing.dismiss();
                 if (!failText.isEmpty()) {
                     slotDialog("View files",
                         "Could not reach Hugging Face. " + failText);
