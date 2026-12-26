@@ -109,8 +109,76 @@ proof surface, and `budget_snapshot()` is the seam the
 
 ## Gates
 
-To fill at build end.
+All run on the server build tree (build-0.36.34-tree),
+logs read directly:
+
+- cargo test --workspace: exit 0. 1,396 tests passed,
+  0 failed, 100 suites.
+- cargo clippy --workspace --all-targets: exit 0.
+- cargo fmt --all -- --check: exit 0.
+- javac full tree (aapt2 compile and link, then javac
+  over every app source plus the generated R.java):
+  exit 0, 363 classes, standing warnings only.
+- APK built on the server: 139,938,051 bytes,
+  sha256 78453d41685b94f9f79e8421aceb38c63e2412279dd9294d372e23f2844fa88b.
+  Signer certificate SHA-256 begins 175b1863, the
+  standing key. readelf sweep of every .so in the APK:
+  every NEEDED entry is a system library (libm, libdl,
+  libc) or another library shipped in the APK,
+  including libpa_chat_templates.so and
+  libllama-common.so, which the lane's first server
+  build script omitted; the script was corrected to
+  the repo build.sh's copy list and the APK rebuilt
+  before any install.
 
 ## Proof
 
-To fill at build end.
+Emulator instance harness34 (AVD clone under
+/mnt/alphaflux-data/lulu/emu34, adb port 5660),
+server-built APK installed; dumpsys verifies
+versionCode 78, versionName 0.36.34 before any drive.
+
+Counter proof, against a stub door
+(scratch/stub_03634.py, request log
+~/stub-03634-log.jsonl on the server) with the chat
+tools family live in the run:
+
+- The chat details sheet shows the two new rows,
+  Search depth and Images, and cycles them on tap:
+  captures show App default, then Deep, then Deep
+  research on the depth row, and Always on the Images
+  row (app-captures/captures/
+  563-ng18-details-deep-research.png and
+  579-ng18-code-details-always.png).
+- The run begin diag line names the resolution the
+  core received: "agent run: chat picks
+  depth=deep_research images=always" (diag.log on the
+  device, 03:49:59 and again 03:52:49).
+- The budget diag lines after the web tools are the
+  counters themselves. With the search endpoint
+  pointed at the stub, fetches to localhost are
+  refused by the tools' own public-address guard and
+  the counters stay at "depth deep_research, used 0,
+  pages_read 0, min_reads 5" (04:00:06). With the real
+  search endpoint, one web_search claims five
+  distinct result addresses and the line reads "depth
+  deep_research, used 5, pages_read 5, min_reads 5";
+  two read_url calls on an already-claimed result
+  address follow and the counters do not move (still
+  used 5, pages_read 5 at 04:04:12), which is the
+  distinct counting: a page or result is counted
+  once, however many times it is claimed or read.
+
+Reachability note, found during the proof and
+recorded here because it shapes how the substrates
+are exercised: in the current shell the agent loop
+runs on Code threads; plain Assistant chats run the
+chat runner. The budget, the depth pick, and the
+image pick are thread-level and mode-independent,
+and the drives above ran them through a Code thread
+in the App workspace with the chat tools family
+active (the family activates on the run's own
+keyword rule; the drive message carried "search").
+The per-chat pick was set and read back through the
+details sheet on both a chat thread and the Code
+thread.
