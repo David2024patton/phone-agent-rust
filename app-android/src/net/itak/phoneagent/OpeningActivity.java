@@ -38,14 +38,40 @@ import android.widget.FrameLayout;
  * with no error. The clip itself is res/raw/opening_emblem.mp4,
  * trimmed from David's supplied video (the source of record is
  * in icon-source/); it carries no sound.
+ *
+ * One logo only (0.36.39): this activity's theme is
+ * OpeningTheme, whose starting window is plain black and
+ * whose Android 12+ system splash carries a transparent
+ * icon on black, so no static logo appears before the video.
+ * The first emblem on screen is the clip fading in from its
+ * own black first frame. The clip was also re-trimmed to
+ * OPENING_CLIP_DURATION_MS and the emblem display scaled up
+ * by OPENING_EMBLEM_SCALE_PERCENT in the same release; the
+ * full story is in docs/DRIFT-0.36.39.md.
  */
 public class OpeningActivity extends Activity
         implements TextureView.SurfaceTextureListener {
 
+    // The shipped clip length (0.36.39): res/raw/
+    // opening_emblem.mp4 is trimmed to exactly this long,
+    // 4.50 seconds (108 frames at 24 fps), down from the
+    // 7.00 seconds 0.36.19 shipped. It keeps the fade-in
+    // from black and the full glow sweep, whose peak sits
+    // near 4.0 seconds, plus a short settle beat.
+    private static final long OPENING_CLIP_DURATION_MS = 4500;
+
+    // How much larger than the clip's natural size the
+    // emblem shows on the opening (0.36.39): 120 percent,
+    // a fifth larger than 0.36.19's natural size. A screen
+    // too small for the scaled size still shrinks the clip
+    // to fit, keeping the aspect.
+    private static final int OPENING_EMBLEM_SCALE_PERCENT = 120;
+
     // Longest the opening may hold the screen when playback
-    // neither finishes nor errors: the clip runs 7 seconds, so
-    // this leaves it room and still guarantees the handoff.
-    private static final long FALLBACK_HANDOFF_MS = 9000;
+    // neither finishes nor errors: the clip length plus
+    // room, and still a guaranteed handoff.
+    private static final long FALLBACK_HANDOFF_MS =
+        OPENING_CLIP_DURATION_MS + 2500;
 
     private final Handler handler =
         new Handler(Looper.getMainLooper());
@@ -103,8 +129,11 @@ public class OpeningActivity extends Activity
             clip.close();
             player.setSurface(new Surface(surface));
             player.setOnPreparedListener(mp -> {
-                fitNaturalSize(mp.getVideoWidth(),
+                fitDisplaySize(mp.getVideoWidth(),
                     mp.getVideoHeight());
+                diag("opening: playing the emblem clip at "
+                    + texture.getLayoutParams().width + "x"
+                    + texture.getLayoutParams().height);
                 mp.start();
             });
             player.setOnCompletionListener(mp -> handoff());
@@ -122,14 +151,17 @@ public class OpeningActivity extends Activity
         }
     }
 
-    // The clip shows at its own size, centered; only a screen
-    // smaller than the clip shrinks it, keeping the aspect.
-    private void fitNaturalSize(int videoW, int videoH) {
+    // The clip shows centered at its natural size scaled by
+    // OPENING_EMBLEM_SCALE_PERCENT; a screen too small for
+    // the scaled size shrinks it to fit, keeping the aspect.
+    private void fitDisplaySize(int videoW, int videoH) {
         if (videoW <= 0 || videoH <= 0) return;
         int availW = root.getWidth();
         int availH = root.getHeight();
-        int w = videoW;
-        int h = videoH;
+        int w = Math.round(videoW
+            * OPENING_EMBLEM_SCALE_PERCENT / 100f);
+        int h = Math.round(videoH
+            * OPENING_EMBLEM_SCALE_PERCENT / 100f);
         if (availW > 0 && availH > 0
                 && (w > availW || h > availH)) {
             float scale = Math.min((float) availW / w,

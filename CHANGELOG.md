@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.36.39 (build 84) - 2026-12-25
+- The cold start shows one logo now. Before this
+  release the phone first showed the still launcher
+  icon on the system splash screen, then the animated
+  emblem, then the app. The opening activity now
+  carries a theme whose splash is plain black with no
+  icon, so the first thing on screen is the animated
+  emblem fading in from black, and then the app.
+- The opening animation is shorter. The emblem clip
+  runs 4.50 seconds, down from 7.00, keeping the
+  fade-in and the full edge glow sweep.
+- The animated emblem shows a fifth larger on the
+  opening, at 120 percent of its natural size.
+
 ## 0.36.38 (build 83) - 2026-12-25
 - The update check runs on a foreground cadence
   now, the way the original does. Every time the
