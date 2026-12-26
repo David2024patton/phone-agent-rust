@@ -70,6 +70,16 @@ public class RemoteProvider implements Provider {
     private volatile boolean cancelled = false;
     private volatile String lastErrorCode = "";
     private volatile String lastErrorMessage = "";
+    /** NG14: HTTP status of the last step failure, or -1
+     *  when no status was reported (transport failure). */
+    private volatile int lastErrorStatus = -1;
+    /** NG14: the last failure's Retry-After in seconds,
+     *  or -1 when the door did not ask for a wait. */
+    private volatile long lastRetryAfterSeconds = -1;
+    /** NG14: the last failure's own retryable flag, or
+     *  null when it took no position. Some(false) is the
+     *  free-quota veto. */
+    private volatile Boolean lastRetryable = null;
     private volatile boolean lastThought = false;
     private volatile String lastUsageJson = "";
 
@@ -161,6 +171,21 @@ public class RemoteProvider implements Provider {
     /** The plain-words message of the last failure, or "". */
     public String lastErrorMessage() {
         return lastErrorMessage;
+    }
+
+    /** NG14: the last failure's HTTP status, or -1. */
+    public int lastErrorStatus() {
+        return lastErrorStatus;
+    }
+
+    /** NG14: the last failure's Retry-After seconds, or -1. */
+    public long lastRetryAfterSeconds() {
+        return lastRetryAfterSeconds;
+    }
+
+    /** NG14: the last failure's retryable flag, or null. */
+    public Boolean lastRetryable() {
+        return lastRetryable;
     }
 
     /** True when the last successful reply carried hidden
@@ -585,7 +610,8 @@ public class RemoteProvider implements Provider {
                 } else {
                     String errBody = readUpTo(conn.getErrorStream(),
                         ERROR_BODY_CAP);
-                    storeClassify(status, errBody);
+                    storeClassify(status, errBody,
+                        conn.getHeaderField("Retry-After"));
                     diagRedacted("remote generate failed: "
                         + lastErrorCode + ": " + lastErrorMessage, key);
                     Core.nativePulse("provider_request_error");
@@ -733,7 +759,8 @@ public class RemoteProvider implements Provider {
             } else {
                 String errBody = readUpTo(conn.getErrorStream(),
                     ERROR_BODY_CAP);
-                storeClassify(status, errBody);
+                storeClassify(status, errBody,
+                        conn.getHeaderField("Retry-After"));
                 diagRedacted("harness generate failed: "
                     + lastErrorCode + ": " + lastErrorMessage, key);
                 Core.nativePulse("provider_request_error");
@@ -826,7 +853,8 @@ public class RemoteProvider implements Provider {
         } else {
             String errBody = readUpTo(conn.getErrorStream(),
                 ERROR_BODY_CAP);
-            storeClassify(status, errBody);
+            storeClassify(status, errBody,
+                        conn.getHeaderField("Retry-After"));
             diagRedacted("harness generate failed: "
                 + lastErrorCode + ": " + lastErrorMessage, null);
             Core.nativePulse("provider_request_error");
@@ -1098,6 +1126,16 @@ public class RemoteProvider implements Provider {
     }
 
     private void storeClassify(int status, String body) {
+        storeClassify(status, body, "");
+    }
+
+    /** storeClassify with the response's Retry-After
+     *  header: the NG14 retry facts ride along (status,
+     *  Retry-After, retryable flag, and the free-limit
+     *  normalization, which rewrites the code and message
+     *  when it applies). */
+    private void storeClassify(int status, String body,
+                               String retryAfterHeader) {
         try {
             JSONObject o = new JSONObject(
                 Core.nativeProviderClassifyJson(status,
@@ -1113,14 +1151,62 @@ public class RemoteProvider implements Provider {
             lastErrorMessage = "The service returned an error (HTTP "
                 + status + ").";
         }
+        lastErrorStatus = status;
+        lastRetryAfterSeconds = -1;
+        lastRetryable = null;
+        try {
+            JSONObject r = new JSONObject(
+                Core.nativeProviderRetryJson(status,
+                    body == null ? "" : body,
+                    retryAfterHeader == null ? "" : retryAfterHeader,
+                    System.currentTimeMillis()));
+            if (r.has("retry_after_seconds")
+                    && !r.isNull("retry_after_seconds")) {
+                lastRetryAfterSeconds = r.optLong(
+                    "retry_after_seconds", -1);
+            }
+            if (r.has("retryable") && !r.isNull("retryable")) {
+                lastRetryable = r.optBoolean("retryable");
+            }
+            // Guarded by isNull, not by the string: on
+            // Android, optString coerces a JSON null to
+            // the literal text "null", which would
+            // overwrite the classified code and message
+            // with that word (seen live in the 0.36.30
+            // proof drive, diag "remote generate failed:
+            // null: null").
+            String freeCode = "";
+            if (r.has("free_code") && !r.isNull("free_code")) {
+                freeCode = r.optString("free_code", "");
+            }
+            if (!freeCode.isEmpty()) {
+                lastErrorCode = freeCode;
+                String freeMessage = "";
+                if (r.has("free_message")
+                        && !r.isNull("free_message")) {
+                    freeMessage = r.optString("free_message", "");
+                }
+                if (!freeMessage.isEmpty()) {
+                    lastErrorMessage = freeMessage;
+                }
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("remote retry facts failed: " + e);
+        }
     }
 
     private void storeCancelled() {
         lastErrorCode = "cancelled";
         lastErrorMessage = "The request was stopped.";
+        lastErrorStatus = -1;
+        lastRetryAfterSeconds = -1;
+        lastRetryable = null;
     }
 
     private void storeUnreachable() {
+        lastErrorStatus = -1;
+        lastRetryAfterSeconds = -1;
+        lastRetryable = null;
         lastErrorCode = "unreachable";
         lastErrorMessage = "Could not reach " + hostOf(rec.baseUrl)
             + ". Check the address and the network.";

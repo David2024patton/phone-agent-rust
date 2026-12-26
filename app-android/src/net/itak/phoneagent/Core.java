@@ -290,6 +290,12 @@ public final class Core {
     public static native String nativeProviderModelsJson(String body);
     public static native String nativeProviderClassifyJson(int status,
         String body);
+    /** NG14 retry facts for one HTTP failure: status,
+     *  Retry-After (header first, then body keys), the
+     *  failure's retryable flag, and the free-limit
+     *  normalization, as one JSON object. */
+    public static native String nativeProviderRetryJson(int status,
+        String body, String retryAfterHeader, long nowMs);
     public static native String nativeRedact(String text, String secret);
     public static native String nativeProviderUrlCheckJson(String baseUrl);
     /** Harness pool (NG9, see HarnessPool in the shell): the

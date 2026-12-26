@@ -110,6 +110,14 @@ pub struct BeginInput {
     /// Resume state from a session checkpoint, from the
     /// optional "resume" object. Absent means a fresh run.
     pub resume: Option<ResumeInput>,
+    /// The run is router-managed fallback (NG14): step
+    /// retries are off for such runs, the original's
+    /// call-site opt-out. Absent means false.
+    pub managed_fallback: bool,
+    /// The run's door is self-hosted (localhost or LAN,
+    /// NG14): a stall failure is final there. Absent
+    /// means false.
+    pub self_hosted: bool,
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -209,6 +217,8 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         thread_id: str_field(&v, "thread_id"),
         memory_ids,
         resume,
+        managed_fallback: bool_field(&v, "managed_fallback"),
+        self_hosted: bool_field(&v, "self_hosted"),
     })
 }
 
@@ -248,6 +258,20 @@ pub struct Outcome {
     pub usage_total: u64,
     /// Step duration in milliseconds, as reported.
     pub duration_ms: u64,
+    /// Numeric HTTP status of a failed step, when the door
+    /// reported one (NG14): the retrier's explicit-code
+    /// input. Absent means no status was reported.
+    pub status_code: Option<u32>,
+    /// The door's Retry-After for a failed step, in
+    /// seconds, from the header, the body, or the stream
+    /// failure field, in that order (NG14). Absent means
+    /// the door did not ask for a specific wait.
+    pub retry_after_seconds: Option<u64>,
+    /// The failure's own retryable flag, when it set one
+    /// (NG14): Some(false) vetoes step retry outright (the
+    /// free-quota case). Absent means the failure took no
+    /// position.
+    pub retryable: Option<bool>,
 }
 
 /// Parse one reported tool call, accepting both shapes a
@@ -313,6 +337,12 @@ pub fn parse_outcome(json: &str) -> Option<Outcome> {
         error_message: str_field(&v, "error_message"),
         usage_total: v.get("usage").map(|u| u64_field(u, "total")).unwrap_or(0),
         duration_ms: u64_field(&v, "duration_ms"),
+        status_code: v
+            .get("status_code")
+            .and_then(|s| s.as_u64())
+            .map(|s| s as u32),
+        retry_after_seconds: v.get("retry_after_seconds").and_then(|s| s.as_u64()),
+        retryable: v.get("retryable").and_then(|s| s.as_bool()),
     })
 }
 
@@ -325,6 +355,21 @@ pub struct CompactionOutcome {
     pub summary_text: String,
     /// "stop", "length", or none.
     pub finish_reason: Option<String>,
+    /// Stable machine error code of a failed summary call
+    /// (NG14), or "".
+    pub error_code: String,
+    /// The door's own error words for a failed summary
+    /// call (NG14), or "".
+    pub error_message: String,
+    /// Numeric HTTP status of a failed summary call, when
+    /// reported (NG14).
+    pub status_code: Option<u32>,
+    /// The door's Retry-After for a failed summary call,
+    /// in seconds, when reported (NG14).
+    pub retry_after_seconds: Option<u64>,
+    /// The failure's own retryable flag, when it set one
+    /// (NG14).
+    pub retryable: Option<bool>,
 }
 
 /// Parse one compaction outcome. `None` on bad JSON.
@@ -337,6 +382,14 @@ pub fn parse_compaction_outcome(json: &str) -> Option<CompactionOutcome> {
             .get("finish_reason")
             .and_then(|f| f.as_str())
             .map(str::to_owned),
+        error_code: str_field(&v, "error_code"),
+        error_message: str_field(&v, "error_message"),
+        status_code: v
+            .get("status_code")
+            .and_then(|s| s.as_u64())
+            .map(|s| s as u32),
+        retry_after_seconds: v.get("retry_after_seconds").and_then(|s| s.as_u64()),
+        retryable: v.get("retryable").and_then(|s| s.as_bool()),
     })
 }
 

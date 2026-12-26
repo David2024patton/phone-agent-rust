@@ -90,6 +90,18 @@ pub struct ClassifyInput {
     pub estimate_tokens: u64,
     /// The brain's window, in tokens; 0 means unknown.
     pub window_tokens: u64,
+    /// Numeric HTTP status of the failure, when reported
+    /// (NG14).
+    pub status_code: Option<u32>,
+    /// The door's Retry-After, in seconds, when reported
+    /// (NG14).
+    pub retry_after_seconds: Option<u64>,
+    /// The failure's own retryable flag, when it set one
+    /// (NG14).
+    pub retryable_flag: Option<bool>,
+    /// The failure arrived over the transport with no
+    /// HTTP status (NG14).
+    pub transport_failure: bool,
 }
 
 /// One sorted outcome: its class, the loop's next move, and
@@ -102,6 +114,11 @@ pub struct Classification {
     pub next_move: NextMove,
     /// Plain-words message.
     pub message: String,
+    /// NG14: the failure is transient per the retry
+    /// policy (status code, transport, or message
+    /// wordings), judged beside the class. The session's
+    /// retrier makes the final call with caps and output.
+    pub transient_retryable: bool,
 }
 
 fn contains_any(haystack: &str, needles: &[&str]) -> bool {
@@ -114,6 +131,17 @@ fn contains_any(haystack: &str, needles: &[&str]) -> bool {
 /// still overflows the window, then an empty success, then
 /// tool-worded codes, then everything else as a failure.
 pub fn classify(input: &ClassifyInput) -> Classification {
+    let mut c = classify_class(input);
+    c.transient_retryable = !input.ok
+        && crate::retry::is_retryable(
+            input.status_code,
+            input.transport_failure,
+            &input.error_message,
+        );
+    c
+}
+
+fn classify_class(input: &ClassifyInput) -> Classification {
     let code = input.error_code.to_lowercase();
     let message = input.error_message.to_lowercase();
     let detail = if input.error_message.is_empty() {
@@ -129,6 +157,7 @@ pub fn classify(input: &ClassifyInput) -> Classification {
         )
     {
         return Classification {
+            transient_retryable: false,
             class: FailureClass::Limit,
             next_move: NextMove::Reroute,
             message: format!(
@@ -147,6 +176,7 @@ pub fn classify(input: &ClassifyInput) -> Classification {
         || crate::overflow::is_overflow(Some(&input.error_code))
     {
         return Classification {
+            transient_retryable: false,
             class: FailureClass::WindowOverflow,
             next_move: NextMove::Compact,
             message: format!(
@@ -157,6 +187,7 @@ pub fn classify(input: &ClassifyInput) -> Classification {
 
     if input.ok && input.window_tokens > 0 && input.estimate_tokens > input.window_tokens {
         return Classification {
+            transient_retryable: false,
             class: FailureClass::WindowOverflow,
             next_move: NextMove::Compact,
             message: format!(
@@ -168,6 +199,7 @@ pub fn classify(input: &ClassifyInput) -> Classification {
 
     if input.ok && input.text_empty && !input.has_tool_calls {
         return Classification {
+            transient_retryable: false,
             class: FailureClass::BadOutput,
             next_move: NextMove::RetryStep,
             message: "The model answered with nothing at all, so the step runs once more."
@@ -177,6 +209,7 @@ pub fn classify(input: &ClassifyInput) -> Classification {
 
     if !input.ok && code.contains("tool") {
         return Classification {
+            transient_retryable: false,
             class: FailureClass::ToolError,
             next_move: NextMove::FeedBack,
             message: format!(
@@ -186,6 +219,7 @@ pub fn classify(input: &ClassifyInput) -> Classification {
     }
 
     Classification {
+        transient_retryable: false,
         class: FailureClass::Failure,
         next_move: NextMove::Surface,
         message: if input.error_message.is_empty() {
@@ -214,6 +248,10 @@ mod tests {
             has_tool_calls: false,
             estimate_tokens: 0,
             window_tokens: 0,
+            status_code: None,
+            retry_after_seconds: None,
+            retryable_flag: None,
+            transport_failure: false,
         }
     }
 

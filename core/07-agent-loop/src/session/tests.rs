@@ -38,7 +38,11 @@ fn settings() -> Settings {
         compaction_keep_recent_messages: 2,
         plan_mode_enabled: true,
         dual_planning_enabled: false,
-        context_caps: vec![("local".to_owned(), local_caps())],
+        context_caps: vec![
+            ("local".to_owned(), local_caps()),
+            ("cloud".to_owned(), local_caps()),
+            ("free".to_owned(), local_caps()),
+        ],
         ..Default::default()
     }
 }
@@ -3659,4 +3663,179 @@ fn plan_proof_survives_resume() {
         first4["checkpoint"]["plan_claimed"],
         serde_json::json!([true, false])
     );
+}
+
+// ---- NG14: step-level transient retry -------------------
+
+fn begin_cloud(settings: &Settings) -> (AgentSession, Value) {
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{"role": "user", "content": "do the thing"}]),
+    ))
+    .unwrap();
+    v["brain_class"] = Value::String("cloud".to_owned());
+    let (s, json) = AgentSession::begin(&v.to_string(), settings);
+    (s, parse(&json))
+}
+
+fn fail_outcome(status: u64, code: &str, message: &str) -> String {
+    serde_json::json!({
+        "ok": false,
+        "text": "",
+        "thought": false,
+        "tool_calls": [],
+        "finish_reason": "",
+        "error_code": code,
+        "error_message": message,
+        "usage": {"prompt": 0, "completion": 0, "total": 0},
+        "duration_ms": 5,
+        "status_code": status,
+    })
+    .to_string()
+}
+
+#[test]
+fn transient_500s_retry_with_backoff_then_the_reply_lands_once() {
+    let st = settings();
+    let (mut s, first) = begin_cloud(&st);
+    assert_eq!(first["action"], "call_model");
+    let mut script = Script::new(vec![
+        fail_outcome(500, "server_error", "the door had a problem"),
+        fail_outcome(500, "server_error", "the door had a problem"),
+        text_outcome("the answer"),
+    ]);
+    let a1 = script.report(&mut s);
+    assert_eq!(a1["action"], "call_model");
+    assert_eq!(a1["retry_attempt"], 1);
+    let d1 = a1["retry_delay_ms"].as_u64().unwrap();
+    assert!((700..=1300).contains(&d1), "first delay {d1}");
+    assert_eq!(a1["step"], first["step"]);
+    let a2 = script.report(&mut s);
+    assert_eq!(a2["retry_attempt"], 2);
+    let d2 = a2["retry_delay_ms"].as_u64().unwrap();
+    assert!((1400..=2600).contains(&d2), "second delay {d2}");
+    let a3 = script.report(&mut s);
+    assert_eq!(a3["action"], "finished");
+    assert_eq!(a3["text"], "the answer");
+    // Retries do not spend steps: one step was used.
+    assert_eq!(a3["steps_used"], 1);
+}
+
+#[test]
+fn a_400_fails_at_once_with_no_retry() {
+    let st = settings();
+    let (mut s, _first) = begin_cloud(&st);
+    let mut script = Script::new(vec![fail_outcome(
+        400,
+        "bad_request",
+        "the door could not accept that request",
+    )]);
+    let a = script.report(&mut s);
+    assert_eq!(a["action"], "failed");
+    assert_eq!(a["recoverable"], false);
+}
+
+#[test]
+fn output_before_the_failure_blocks_retry() {
+    let st = settings();
+    let (mut s, _first) = begin_cloud(&st);
+    let partial = serde_json::json!({
+        "ok": false,
+        "text": "partial words already shown",
+        "thought": false,
+        "tool_calls": [],
+        "finish_reason": "",
+        "error_code": "server_error",
+        "error_message": "the door had a problem",
+        "usage": {"prompt": 0, "completion": 0, "total": 0},
+        "duration_ms": 5,
+        "status_code": 500,
+    })
+    .to_string();
+    let mut script = Script::new(vec![partial]);
+    let a = script.report(&mut s);
+    assert_eq!(a["action"], "failed");
+    // Retryable ignoring the output condition.
+    assert_eq!(a["recoverable"], true);
+}
+
+#[test]
+fn three_retries_then_the_failure_surfaces_recoverable() {
+    let st = settings();
+    let (mut s, _first) = begin_cloud(&st);
+    let mut script = Script::new(vec![
+        fail_outcome(503, "server_error", "overloaded"),
+        fail_outcome(503, "server_error", "overloaded"),
+        fail_outcome(503, "server_error", "overloaded"),
+        fail_outcome(503, "server_error", "overloaded"),
+    ]);
+    for want in 1..=3 {
+        let a = script.report(&mut s);
+        assert_eq!(a["action"], "call_model");
+        assert_eq!(a["retry_attempt"], want);
+    }
+    let a = script.report(&mut s);
+    assert_eq!(a["action"], "failed");
+    assert_eq!(a["recoverable"], true);
+}
+
+#[test]
+fn local_runs_get_no_step_retries() {
+    let st = settings();
+    let (mut s, _first) = begin(
+        &st,
+        "act",
+        serde_json::json!([{"role": "user", "content": "hi"}]),
+    );
+    let mut script = Script::new(vec![fail_outcome(
+        500,
+        "server_error",
+        "the door had a problem",
+    )]);
+    let a = script.report(&mut s);
+    assert_eq!(a["action"], "failed");
+    assert_eq!(a["recoverable"], false);
+}
+
+#[test]
+fn free_rate_path_retries_past_three_on_the_ladder() {
+    let st = settings();
+    let (mut s, _first) = begin_cloud(&st);
+    let free_fail = || {
+        serde_json::json!({
+            "ok": false,
+            "text": "",
+            "thought": false,
+            "tool_calls": [],
+            "finish_reason": "",
+            "error_code": "harness_free_rate_limited",
+            "error_message": "Harness free models are temporarily rate limited.\nPlease try again shortly, or switch providers to continue.",
+            "usage": {"prompt": 0, "completion": 0, "total": 0},
+            "duration_ms": 5,
+            "status_code": 429,
+        })
+        .to_string()
+    };
+    let mut script = Script::new(vec![
+        free_fail(),
+        free_fail(),
+        free_fail(),
+        free_fail(),
+        text_outcome("through"),
+    ]);
+    let mut delays = Vec::new();
+    for want in 1..=4 {
+        let a = script.report(&mut s);
+        assert_eq!(a["action"], "call_model");
+        assert_eq!(a["retry_attempt"], want);
+        assert_eq!(a["retry_free_rate"], true);
+        assert_eq!(
+            a["retry_reason"],
+            "Harness free models are temporarily rate limited."
+        );
+        delays.push(a["retry_delay_ms"].as_u64().unwrap());
+    }
+    assert_eq!(delays, vec![2000, 4000, 8000, 12000]);
+    let a = script.report(&mut s);
+    assert_eq!(a["action"], "finished");
 }

@@ -197,6 +197,27 @@ pub struct AgentSession {
     /// before the compaction runs.
     pending_learned_update: Option<(String, u64)>,
     bad_output_retried_current_step: bool,
+    /// NG14: retries already spent on the current step.
+    step_retries_used: u32,
+    /// NG14: the retry announcement riding the next
+    /// call_model payload for the current step: (attempt,
+    /// delay_ms, reason, free_rate). The shell sleeps the
+    /// delay (a wait, never a deadline) and writes the
+    /// retry into the run record.
+    pending_retry: Option<(u32, u64, String, bool)>,
+    /// NG14: step retries allowed for this run (off for
+    /// local-model runs and router-managed fallback runs).
+    allow_step_retries: bool,
+    /// NG14: the run's door is self-hosted, so a stall
+    /// failure is final.
+    self_hosted: bool,
+    /// NG14: transient retries already spent on the
+    /// in-flight compaction call.
+    compaction_retries_used: u32,
+    /// NG14: the retry delay riding the next compact
+    /// action, with its announcement fields: (attempt,
+    /// delay_ms, reason).
+    pending_compaction_retry: Option<(u32, u64, String)>,
     pending_pause: bool,
     held: Option<HeldAction>,
     compaction_attempt: u32,
@@ -304,6 +325,12 @@ impl AgentSession {
             pending_overflow_notice: None,
             pending_learned_update: None,
             bad_output_retried_current_step: false,
+            step_retries_used: 0,
+            pending_retry: None,
+            allow_step_retries: false,
+            self_hosted: false,
+            compaction_retries_used: 0,
+            pending_compaction_retry: None,
             pending_pause: false,
             held: None,
             compaction_attempt: 0,
@@ -367,6 +394,11 @@ impl AgentSession {
         }
 
         session.brain_class = input.brain_class.clone();
+        // NG14 call-site opt-outs, the original's shape:
+        // local-model runs and router-managed fallback runs
+        // get no step retries at all.
+        session.allow_step_retries = input.brain_class != "local" && !input.managed_fallback;
+        session.self_hosted = input.self_hosted;
         session.window_tokens = input.window_tokens;
         // Overflow window learning (NG13): the run's
         // starting limit folds in any previously learned
@@ -790,6 +822,9 @@ impl AgentSession {
                     error_message: "the outcome report could not be read".to_owned(),
                     usage_total: 0,
                     duration_ms: 0,
+                    status_code: None,
+                    retry_after_seconds: None,
+                    retryable: None,
                 }
             }
         };
@@ -837,6 +872,49 @@ impl AgentSession {
         self.pulse("agent_compaction");
         let attempt = self.compaction_attempt;
 
+        // NG14: the compaction call rides the same retrier
+        // as a model step (the original's StreamRetrier.run
+        // is the shared wrapper for compaction too). Only a
+        // failed call (!ok) with a retryable verdict enters
+        // it, and only while no summary text came back; an
+        // empty or cut-off summary keeps the attempt-2 and
+        // fallback shape below, untouched.
+        if !ok {
+            if let Some(o) = &outcome {
+                let as_outcome = Outcome {
+                    ok: false,
+                    text: o.summary_text.clone(),
+                    thought: false,
+                    tool_calls: Vec::new(),
+                    finish_reason: o.finish_reason.clone(),
+                    error_code: o.error_code.clone(),
+                    error_message: o.error_message.clone(),
+                    usage_total: 0,
+                    duration_ms: 0,
+                    status_code: o.status_code,
+                    retry_after_seconds: o.retry_after_seconds,
+                    retryable: o.retryable,
+                };
+                let input = self.retry_input(&as_outcome, self.compaction_retries_used);
+                if let crate::retry::RetryVerdict::Retry {
+                    attempt: retry_attempt,
+                    delay_ms,
+                    reason,
+                    ..
+                } = crate::retry::verdict(&self.settings, &input, self.jitter_unit())
+                {
+                    self.compaction_retries_used = retry_attempt;
+                    self.pending_compaction_retry = Some((retry_attempt, delay_ms, reason));
+                    self.pulse("agent_step_retry");
+                    self.log(&format!(
+                        "compaction call transient failure, retry {retry_attempt} after {delay_ms} ms"
+                    ));
+                    let action = self.compact_action(attempt);
+                    return self.out(action);
+                }
+            }
+        }
+
         let judged = if ok {
             judge_summary(&summary_text, finish_reason.as_deref())
         } else {
@@ -869,6 +947,7 @@ impl AgentSession {
                 // The compaction the overflow recovery
                 // forced has run: settle the budget (NG13).
                 self.budget.settle();
+                self.compaction_retries_used = 0;
                 // The compaction landed: the livelock
                 // guard judges the span since the previous
                 // one, and its failure replaces the held
@@ -926,6 +1005,7 @@ impl AgentSession {
                     // running, forced or not: settle the
                     // overflow budget too (NG13).
                     self.budget.settle();
+                    self.compaction_retries_used = 0;
                     // The fallback trim is a landed
                     // compaction too: the guard judges it
                     // the same way, and its failure replaces
@@ -1908,6 +1988,48 @@ impl AgentSession {
         )
     }
 
+    /// One random draw in -1.0..=1.0 for the retry
+    /// jitter, from the system clock's nanoseconds run
+    /// through a xorshift. Entropy only: no decision in
+    /// the loop reads this as a time.
+    fn jitter_unit(&self) -> f64 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        let mut x = nanos ^ (self.steps_used as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x % 2001) as f64 / 1000.0 - 1.0
+    }
+
+    /// The NG14 retry input for one failed outcome of the
+    /// current step (or, with `retries_used` swapped, of a
+    /// compaction call).
+    fn retry_input(&self, outcome: &Outcome, retries_used: u32) -> crate::retry::RetryInput {
+        crate::retry::RetryInput {
+            allow_retries: self.allow_step_retries,
+            retryable_flag: outcome.retryable,
+            status_code: outcome.status_code,
+            // A failure with no HTTP status whose code is
+            // the shell's unreachable word, or whose words
+            // are the stall guard's, arrived over the
+            // transport, not from a door's answer.
+            transport_failure: outcome.status_code.is_none()
+                && (outcome.error_code == "unreachable"
+                    || crate::retry::is_stall_message(&outcome.error_message)),
+            error_code: outcome.error_code.clone(),
+            error_message: outcome.error_message.clone(),
+            has_output: !outcome.text.trim().is_empty()
+                || outcome.thought
+                || !outcome.tool_calls.is_empty(),
+            retries_used,
+            retry_after_seconds: outcome.retry_after_seconds,
+            self_hosted: self.self_hosted,
+        }
+    }
+
     fn advance_failure(&mut self, outcome: &Outcome) -> NextAction {
         let classification = classify(&ClassifyInput {
             ok: outcome.ok,
@@ -1918,6 +2040,10 @@ impl AgentSession {
             has_tool_calls: !outcome.tool_calls.is_empty(),
             estimate_tokens: self.last_sent_estimate + estimate_tokens(&outcome.text),
             window_tokens: self.window_tokens,
+            status_code: outcome.status_code,
+            retry_after_seconds: outcome.retry_after_seconds,
+            retryable_flag: outcome.retryable,
+            transport_failure: outcome.status_code.is_none() && outcome.error_code == "unreachable",
         });
         self.log(&format!(
             "step {} sorted as {}: {}",
@@ -1925,10 +2051,49 @@ impl AgentSession {
             classification.class.as_str(),
             classification.message
         ));
+        // NG14: before the class picks its move, a failed
+        // step outcome goes through the retrier. Window
+        // overflow keeps its own fold-and-retry shape and
+        // never enters this path. A retry is a wait, never
+        // a deadline: the same step runs again after the
+        // delay, the attempt is announced in the trail and
+        // in the call_model payload, and it does not spend
+        // a step (report already counted it; give it back).
+        let mut terminal_recoverable = false;
+        if !outcome.ok && classification.class != FailureClass::WindowOverflow {
+            let input = self.retry_input(outcome, self.step_retries_used);
+            match crate::retry::verdict(&self.settings, &input, self.jitter_unit()) {
+                crate::retry::RetryVerdict::Retry {
+                    attempt,
+                    delay_ms,
+                    reason,
+                    free_rate,
+                } => {
+                    self.step_retries_used = attempt;
+                    self.steps_used = self.steps_used.saturating_sub(1);
+                    self.pending_retry = Some((attempt, delay_ms, reason.clone(), free_rate));
+                    self.pulse("agent_step_retry");
+                    self.log(&format!(
+                        "step {} transient failure, retry {attempt} after {delay_ms} ms{}: {reason}",
+                        self.current_step,
+                        if free_rate { " on the free rate-limit path" } else { "" }
+                    ));
+                    return NextAction::CallModel {
+                        step: self.current_step,
+                        note: None,
+                    };
+                }
+                crate::retry::RetryVerdict::Terminal { recoverable } => {
+                    terminal_recoverable = recoverable;
+                }
+            }
+        }
         match classification.class {
             FailureClass::Limit => {
                 if !self.rerouted_current_step {
                     self.rerouted_current_step = true;
+                    // A fresh door gets a fresh retry budget.
+                    self.step_retries_used = 0;
                     self.log("handing this step to the router for another door, once");
                     NextAction::Static(serde_json::json!({
                         "action": "reroute",
@@ -1937,7 +2102,11 @@ impl AgentSession {
                     }))
                 } else {
                     self.log("the rerouted step hit the limit too; the run fails here");
-                    self.fail(FailureClass::Limit, &classification.message)
+                    self.fail_recoverable(
+                        FailureClass::Limit,
+                        &classification.message,
+                        terminal_recoverable,
+                    )
                 }
             }
             FailureClass::WindowOverflow => {
@@ -2047,7 +2216,11 @@ impl AgentSession {
                 self.log("a step-level tool error cannot feed back in this build (no tools are connected), so the run surfaces it as failed");
                 self.fail(FailureClass::ToolError, &classification.message)
             }
-            FailureClass::Failure => self.fail(FailureClass::Failure, &classification.message),
+            FailureClass::Failure => self.fail_recoverable(
+                FailureClass::Failure,
+                &classification.message,
+                terminal_recoverable,
+            ),
             FailureClass::CompactionNoProgress => {
                 // The classifier never sorts a step outcome
                 // into this class: it is the livelock
@@ -2162,6 +2335,26 @@ impl AgentSession {
         NextAction::Static(action)
     }
 
+    /// Build a failed action whose terminal failure was
+    /// judged by the retrier: the action carries
+    /// "recoverable" (retryable ignoring the attempt cap
+    /// and the output condition), the fact the paused
+    /// card's Continue offer reads.
+    fn fail_recoverable(
+        &mut self,
+        class: FailureClass,
+        message: &str,
+        recoverable: bool,
+    ) -> NextAction {
+        match self.fail(class, message) {
+            NextAction::Static(mut value) => {
+                value["recoverable"] = serde_json::json!(recoverable);
+                NextAction::Static(value)
+            }
+            other => other,
+        }
+    }
+
     /// Start a compaction: hold `pending` and return the
     /// compact action string (used by begin).
     fn start_compaction(&mut self, pending: NextAction) -> String {
@@ -2201,7 +2394,7 @@ impl AgentSession {
             "compaction attempt {attempt}: asking for a summary of {} earlier message(s)",
             to_summarize.len()
         ));
-        serde_json::json!({
+        let mut action = serde_json::json!({
             "action": "compact",
             "messages": summary_request_messages(&to_summarize),
             "max_tokens": self.settings.compaction_summary_max_tokens,
@@ -2212,7 +2405,15 @@ impl AgentSession {
             // this field and resolves the summary call with
             // the stored level "off".
             "thinking": "off",
-        })
+        });
+        // NG14: a transient retry of the summary call
+        // announces itself the same way a step retry does.
+        if let Some((retry_attempt, delay_ms, reason)) = self.pending_compaction_retry.take() {
+            action["retry_attempt"] = serde_json::json!(retry_attempt);
+            action["retry_delay_ms"] = serde_json::json!(delay_ms);
+            action["retry_reason"] = Value::String(reason);
+        }
+        action
     }
 
     /// Deliver a computed next action: hold it when a pause
@@ -2250,6 +2451,8 @@ impl AgentSession {
             // them: it is scoped to the whole run (NG13).
             self.rerouted_current_step = false;
             self.bad_output_retried_current_step = false;
+            self.step_retries_used = 0;
+            self.pending_retry = None;
         }
         self.current_step = step;
         self.step_in_flight = true;
@@ -2282,6 +2485,16 @@ impl AgentSession {
         });
         if let Some(note_text) = self.compaction_note.take() {
             payload["compaction_note"] = Value::String(note_text);
+        }
+        // NG14: a retry of this same step announces itself
+        // on the payload: the shell sleeps retry_delay_ms
+        // (a wait, never a deadline) and writes the retry
+        // into the run record before the step runs again.
+        if let Some((attempt, delay_ms, reason, free_rate)) = self.pending_retry.take() {
+            payload["retry_attempt"] = serde_json::json!(attempt);
+            payload["retry_delay_ms"] = serde_json::json!(delay_ms);
+            payload["retry_reason"] = Value::String(reason);
+            payload["retry_free_rate"] = serde_json::json!(free_rate);
         }
         payload
     }
