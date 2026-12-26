@@ -1,5 +1,60 @@
 # STATUS
 
+2026-12-26 (0.36.30 shipped): NG14 step-level
+transient retry with backoff, landed through
+PR #28 on the stored credential route, no
+approval card: judge verdict PASS with receipts
+(comment 8085774977), marked ready through the
+GraphQL markPullRequestReadyForReview mutation
+(isDraft false confirmed on read-back), squash
+merge e115ed1 through gh-pr.py, branch
+release/0.36.30 deleted local and remote,
+worktree removed. The branch was based on
+f98738f, so it was rebased onto 55f9b55
+(0.36.29) at landing; rebased head d486da8.
+Conflicts resolved by rule: session.rs combined
+by hand (the NG13 budget settle and the NG14
+compaction retry reset both kept at both
+compaction landing sites, the NG13 compaction
+check beside the NG14 retry helpers), VERSION
+takes 0.36.30 code 74, CHANGELOG keeps all
+entries, the ledger keeps all three closures
+(NG12, NG13, NG14) with the open count ending
+at 72, and the NG15 row is unchanged. No
+landing fix was needed. Gates re-verified on
+the exact rebased tree: cargo test --workspace
+1,448 passed, 0 failed (server run on
+build-0.36.30-tree synced to the rebased tree,
+CARGO_TARGET_DIR target-0.36.30,
+CARGO_BUILD_JOBS 2; the count is the lane 1,411
+plus the 0.36.28 and 0.36.29 additions); clippy
+exit 0; fmt exit 0; full-tree javac exit 0, log
+read directly, 367 class files. Proof (lane,
+receipts verified line by line, in
+scratch/proof-0.36.30/): flaky 500/500/OK
+completed with two retries and the answer
+landed once, a 400 made exactly one request, a
+partial stream finished once, the free-rate
+ladder delays were exact, always-503 made
+exactly four requests with three recorded
+retries. Published from the merged tree built
+on ubuntu-server with a private CARGO_TARGET_DIR
+(build-0.36.30-merged-tree, target-app-core
+inside the tree; disk checked first, 23 GB free,
+no cleanup needed): versionCode 74, APK
+140,007,683 bytes, sha256
+82cc04b10e511be2c44a4bfc6aa75e7f4f59effe
+44105ded5cb66312bf230e45, signer SHA-256
+175b1863... unchanged, readelf sweep clean on
+all eight libraries, under the 146,800,640
+byte cap. The verified server APK was published
+with release.sh's exact upload and read-back
+steps (APK first, version.json last, chmod
+644); feed verified by HTTPS read-back of
+version.json and the full APK (versionCode 74,
+bytes and sha256 match). Ledger NG14 CLOSED,
+open count 73 to 72 after the NG13 closure.
+
 2026-12-25 (0.36.29 shipped): NG13 Overflow
 window learning, landed through PR #25 on the
 stored credential route, no approval card: judge
