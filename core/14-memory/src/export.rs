@@ -47,6 +47,25 @@ struct ExportEntry {
     source_chat: String,
     source_kind: String,
     created_unix: i64,
+    /// Organisation (NG24). Defaulted on read, so an
+    /// export written before organisation existed still
+    /// opens and its entries land with the defaults.
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    folder: Option<String>,
+    #[serde(default)]
+    pinned: bool,
+    #[serde(default = "default_enabled")]
+    enabled: bool,
+    #[serde(default)]
+    keywords: String,
+    #[serde(default)]
+    trigger_only: bool,
+}
+
+fn default_enabled() -> bool {
+    true
 }
 
 impl Store {
@@ -74,6 +93,12 @@ impl Store {
                 source_chat: m.source_chat.clone(),
                 source_kind: m.source_kind.clone(),
                 created_unix: m.created_unix,
+                category: m.org.category.clone(),
+                folder: m.org.folder.clone(),
+                pinned: m.org.pinned,
+                enabled: m.org.enabled,
+                keywords: m.org.keywords.clone(),
+                trigger_only: m.org.trigger_only,
             })
             .collect();
         let plain =
@@ -147,11 +172,24 @@ impl Store {
             if self.has_hash(&crypto::text_hash(&entry.text))? {
                 report.skipped_duplicates += 1;
             } else {
-                self.add_preserving_created(
+                self.add_preserving_created_organised(
                     &entry.kind,
                     &entry.text,
                     &entry.source_chat,
                     &entry.source_kind,
+                    crate::org::Organisation {
+                        category: if entry.category.is_empty() {
+                            "FACT".to_owned()
+                        } else {
+                            entry.category.clone()
+                        },
+                        folder: entry.folder.clone(),
+                        pinned: entry.pinned,
+                        enabled: entry.enabled,
+                        keywords: entry.keywords.clone(),
+                        trigger_only: entry.trigger_only,
+                    }
+                    .normalized(),
                     entry.created_unix,
                     now_unix,
                 )?;
@@ -223,6 +261,40 @@ mod tests {
         assert_eq!(list[1].text, "David takes black coffee, no sugar");
         assert_eq!(list[1].created_unix, 100);
         assert_eq!(list[1].source_kind, "typed");
+    }
+
+    #[test]
+    fn export_restores_organisation() {
+        use crate::org::{OrgCaps, Organisation};
+        let a = store(7);
+        a.add_organised(
+            "fact",
+            "rent is due on the first",
+            "c",
+            "typed",
+            Organisation {
+                category: "PREFERENCE".into(),
+                folder: Some("Lease 2027".into()),
+                pinned: true,
+                enabled: true,
+                keywords: "rent".into(),
+                trigger_only: true,
+            },
+            OrgCaps::default(),
+            100,
+        )
+        .unwrap();
+        let path = temp_path("org.json");
+        a.export_to_file(&path, "pw", 1000, 200).unwrap();
+        let b = store(9);
+        let report = b.import_from_file(&path, "pw", 300).unwrap();
+        assert_eq!(report.added, 1);
+        let got = b.list().unwrap().remove(0);
+        assert_eq!(got.org.category, "PREFERENCE");
+        assert_eq!(got.org.folder.as_deref(), Some("Lease 2027"));
+        assert!(got.org.pinned);
+        assert_eq!(got.org.keywords, "rent");
+        assert!(got.org.trigger_only);
     }
 
     #[test]

@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 0.36.36 (build 81) - 2026-12-25
+- Memories have organisation now, the way the
+  original keeps them. Every memory carries a
+  category (Profile, Preference, Project, Decision,
+  or Fact, which is also its built-in folder), a
+  custom folder when you put it in one, a pin, an
+  on or off state, trigger words, and an Only when
+  triggered flag. Custom folders can be created,
+  renamed, and deleted from the Memory screen;
+  deleting one moves its memories back to their
+  category folders and deletes nothing. A disabled
+  memory is never loaded into a chat. A trigger-only
+  memory loads only when one of its trigger words
+  comes up, and pinned memories load first. Memories
+  saved before this release keep their text and gain
+  the plain defaults: Fact, no custom folder,
+  unpinned, on, no trigger words.
+
 ## 0.36.58 (build 79) - 2026-12-26
 - The built-in provider is now named Alpha83 everywhere
   it shows: the provider list card, the preset catalog,

@@ -26,6 +26,10 @@ pub enum MemoryError {
     /// A checkpoint payload was not valid JSON where JSON was
     /// required (the forget cascade walks JSON payloads).
     BadPayload(String),
+    /// An organisation value was refused: a folder name, a
+    /// keyword list, or the trigger-only gate. The message
+    /// is the original's own plain words, safe to surface.
+    BadOrganisation(String),
 }
 
 impl fmt::Display for MemoryError {
@@ -55,6 +59,7 @@ impl fmt::Display for MemoryError {
             MemoryError::BadPayload(why) => {
                 write!(f, "a saved checkpoint could not be read: {why}")
             }
+            MemoryError::BadOrganisation(why) => write!(f, "{why}"),
         }
     }
 }
