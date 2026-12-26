@@ -57,6 +57,22 @@ public final class ChatDetailsSheet {
             gapLp(act));
         root.addView(factRow(act, "Archived", t.archived ? "Yes" : "No"),
             gapLp(act));
+        root.addView(pickerRow(act, "Search depth",
+            depthLabel(t.searchDepth), v -> {
+                String next = nextDepth(t.searchDepth);
+                if (ChatStore.setSearchDepth(act, t.id, next)) {
+                    t.searchDepth = next;
+                }
+                ((TextView) v).setText(depthLabel(t.searchDepth));
+            }), gapLp(act));
+        root.addView(pickerRow(act, "Images",
+            frequencyLabel(t.imageFrequency), v -> {
+                String next = nextFrequency(t.imageFrequency);
+                if (ChatStore.setImageFrequency(act, t.id, next)) {
+                    t.imageFrequency = next;
+                }
+                ((TextView) v).setText(frequencyLabel(t.imageFrequency));
+            }), gapLp(act));
 
         TextView close = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_BADGE_TEXT, false);
@@ -103,6 +119,62 @@ public final class ChatDetailsSheet {
         val.setText(value == null ? "" : value);
         row.addView(val);
         return row;
+    }
+
+    /** A fact row whose value cycles on tap (NG18 picks). */
+    private static LinearLayout pickerRow(Activity act, String label,
+            String value, View.OnClickListener cycle) {
+        LinearLayout row = factRow(act, label, value);
+        TextView val = (TextView) row.getChildAt(1);
+        val.setOnClickListener(cycle);
+        return row;
+    }
+
+    /** The search depth words a chat can pick, in cycle order. */
+    private static final String[] DEPTH_WORDS = {
+        "", "instant", "deep", "deep_research", "max_research"};
+
+    /** The image frequency words a chat can pick, in cycle order. */
+    private static final String[] FREQUENCY_WORDS = {
+        "", "never", "sometimes", "always"};
+
+    private static String nextWord(String[] words, String current) {
+        String cur = current == null ? "" : current;
+        for (int i = 0; i < words.length; i++) {
+            if (words[i].equals(cur)) {
+                return words[(i + 1) % words.length];
+            }
+        }
+        return words[0];
+    }
+
+    static String nextDepth(String current) {
+        return nextWord(DEPTH_WORDS, current);
+    }
+
+    static String nextFrequency(String current) {
+        return nextWord(FREQUENCY_WORDS, current);
+    }
+
+    /** Plain label for a stored search depth word. */
+    public static String depthLabel(String word) {
+        if (word == null || word.isEmpty()) return "App default";
+        switch (word) {
+            case "deep": return "Deep";
+            case "deep_research": return "Deep research";
+            case "max_research": return "Max research";
+            default: return "Instant";
+        }
+    }
+
+    /** Plain label for a stored image frequency word. */
+    public static String frequencyLabel(String word) {
+        if (word == null || word.isEmpty()) return "App default";
+        switch (word) {
+            case "never": return "Never";
+            case "always": return "Always";
+            default: return "Sometimes";
+        }
     }
 
     /** Created date in plain form, or a plain note when unset. */
