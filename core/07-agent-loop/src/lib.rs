@@ -23,6 +23,7 @@ pub mod classify;
 pub mod compact;
 pub mod estimate;
 pub mod grouping;
+pub mod nudges;
 pub mod plan;
 pub mod policy;
 pub mod registry;

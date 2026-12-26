@@ -3435,3 +3435,265 @@ fn plan_proof_survives_resume() {
         serde_json::json!([true, false])
     );
 }
+
+// -- NG18: hidden notes and nudges ----------------------
+
+/// A fake registry that stands in for the chat tools
+/// registry: web_search claims one used source and one
+/// read page on the shared counters, read_url claims
+/// one more read page, and the budget snapshot reports
+/// the counters the way the real registry's does.
+struct BudgetRegistry {
+    counters: Arc<std::sync::Mutex<(u64, u64)>>,
+}
+
+impl BudgetRegistry {
+    fn new() -> (Self, Arc<std::sync::Mutex<(u64, u64)>>) {
+        let counters = Arc::new(std::sync::Mutex::new((0, 0)));
+        (
+            Self {
+                counters: counters.clone(),
+            },
+            counters,
+        )
+    }
+}
+
+impl ToolRegistry for BudgetRegistry {
+    fn lookup(&self, name: &str, _arguments: &Value) -> ToolOutcome {
+        let mut counters = self.counters.lock().unwrap();
+        match name {
+            "web_search" => {
+                counters.0 += 1;
+                counters.1 += 1;
+                ToolOutcome::ok("1. Example Page\nhttps://example.com/page\nThe example snippet.")
+            }
+            "read_url" => {
+                counters.1 += 1;
+                ToolOutcome::ok("The full text of the example page.")
+            }
+            _ => ToolOutcome::ok("done"),
+        }
+    }
+
+    fn search_budget_snapshot(&self) -> Option<Value> {
+        let counters = self.counters.lock().unwrap();
+        Some(serde_json::json!({
+            "depth": "deep_research",
+            "min_reads": 5,
+            "used": counters.0,
+            "pages_read": counters.1,
+        }))
+    }
+}
+
+fn chat_begin_json(messages: Value, extra: Value) -> String {
+    let mut v: Value = serde_json::from_str(&begin_json("act", messages)).unwrap();
+    let obj = v.as_object_mut().unwrap();
+    if let Value::Object(extra) = extra {
+        for (k, val) in extra {
+            obj.insert(k, val);
+        }
+    }
+    v.to_string()
+}
+
+fn thought_outcome(text: &str) -> String {
+    serde_json::json!({
+        "ok": true,
+        "text": text,
+        "thought": true,
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "error_code": "",
+        "error_message": "",
+        "usage": {"prompt": 10, "completion": 5, "total": 15},
+        "duration_ms": 5,
+    })
+    .to_string()
+}
+
+fn last_message<'a>(action: &'a Value) -> &'a Value {
+    action["messages"].as_array().unwrap().last().unwrap()
+}
+
+#[test]
+fn research_drive_nudges_twice_then_the_third_answer_commits() {
+    let st = settings();
+    let (registry, _counters) = BudgetRegistry::new();
+    let begin = chat_begin_json(
+        serde_json::json!([{ "role": "user", "content": "research this" }]),
+        serde_json::json!({ "chat_turn": true, "search_depth": "deep_research" }),
+    );
+    let (mut s, _) = AgentSession::begin(&begin, &st);
+    s.set_registry(Box::new(registry));
+    let draft = "A full draft answer written too early.";
+    let mut script = Script::new(vec![
+        tool_outcome(vec![call("c1", "web_search", "{\"query\": \"x\"}")]),
+        text_outcome(draft),
+        text_outcome(draft),
+        text_outcome(draft),
+    ]);
+    // Step 2 request: the hidden research note rides the
+    // sent copy of the newest tool result.
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let tool_msg = last_message(&d);
+    assert_eq!(tool_msg["role"], "tool");
+    let sent_text = tool_msg["content"].as_str().unwrap();
+    assert!(sent_text.contains(
+        "[Harness note for you, not the user: This turn's research level needs at least 5 pages read before the answer; 1 so far. Keep reading (passages returned by web_search count) and write the answer only after that.]"
+    ), "{sent_text}");
+    // First draft: retracted, with the verbatim research
+    // nudge as a USER message after the draft.
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["draft_discarded"], true);
+    let messages = d["messages"].as_array().unwrap();
+    let n = messages.len();
+    assert_eq!(messages[n - 2]["role"], "assistant");
+    assert_eq!(messages[n - 2]["content"], draft);
+    assert_eq!(messages[n - 1]["role"], "user");
+    assert_eq!(
+        messages[n - 1]["content"],
+        "You have read 1 page(s) with web_fetch, but this turn's deep research level asks for at least 5 sources read before answering. Open the most relevant result pages with web_fetch, use their actual content, then answer with inline citations."
+    );
+    // The stored tool result never gained the hidden
+    // note: it is byte-identical to the executed result.
+    let stored_tool = messages.iter().find(|m| m["role"] == "tool").unwrap();
+    assert_eq!(
+        stored_tool["content"],
+        "1. Example Page\nhttps://example.com/page\nThe example snippet."
+    );
+    // Second draft: the second (and last) research nudge.
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["draft_discarded"], true);
+    // Third draft: the cap is spent, so it commits.
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], draft);
+}
+
+#[test]
+fn hidden_image_reminder_rides_only_the_sent_copy() {
+    let st = settings();
+    let (registry, _counters) = BudgetRegistry::new();
+    let begin = chat_begin_json(
+        serde_json::json!([{ "role": "user", "content": "show me" }]),
+        serde_json::json!({ "chat_turn": true, "image_frequency": "always" }),
+    );
+    let (mut s, _) = AgentSession::begin(&begin, &st);
+    s.set_registry(Box::new(registry));
+    let mut script = Script::new(vec![
+        tool_outcome(vec![call(
+            "c1",
+            "read_url",
+            "{\"url\": \"https://example.com\"}",
+        )]),
+        text_outcome("Here is the picture: ![the page](https://example.com/page.png)"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let tool_msg = last_message(&d);
+    let sent_text = tool_msg["content"].as_str().unwrap();
+    assert!(sent_text.ends_with(
+        "[Harness note for you, not the user: This chat shows a picture with every answer and none has been found yet. Before writing the answer, call web_fetch or browser_read with images=true on a relevant page.]"
+    ), "{sent_text}");
+    // The answer with a Markdown image commits, and its
+    // request shows the stored tool result unmodified.
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+}
+
+#[test]
+fn image_nudge_retracts_a_long_pictureless_draft() {
+    let st = settings();
+    let begin = chat_begin_json(
+        serde_json::json!([
+            { "role": "user", "content": "first question" },
+            { "role": "assistant", "content": "first answer" },
+            { "role": "user", "content": "tell me about cats" },
+        ]),
+        serde_json::json!({ "chat_turn": true, "image_frequency": "always" }),
+    );
+    let (mut s, _) = AgentSession::begin(&begin, &st);
+    let long_draft = "Cats are small domesticated mammals. ".repeat(12);
+    assert!(long_draft.chars().count() >= 400);
+    let mut script = Script::new(vec![
+        text_outcome(&long_draft),
+        text_outcome("Cats, with a picture: ![a cat](https://example.com/cat.jpg)"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["draft_discarded"], true);
+    let nudge_msg = last_message(&d);
+    assert_eq!(nudge_msg["role"], "user");
+    assert_eq!(nudge_msg["content"], crate::nudges::IMAGE_NUDGE);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+}
+
+#[test]
+fn short_non_first_answer_commits_without_an_image_nudge() {
+    let st = settings();
+    let begin = chat_begin_json(
+        serde_json::json!([
+            { "role": "user", "content": "first question" },
+            { "role": "assistant", "content": "first answer" },
+            { "role": "user", "content": "and now?" },
+        ]),
+        serde_json::json!({ "chat_turn": true, "image_frequency": "always" }),
+    );
+    let (mut s, _) = AgentSession::begin(&begin, &st);
+    let mut script = Script::new(vec![text_outcome("A short answer, no picture.")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "A short answer, no picture.");
+}
+
+#[test]
+fn answer_nudge_carries_a_thinking_only_reply_as_a_user_message() {
+    let st = settings();
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "question" }]),
+    );
+    let mut script = Script::new(vec![thought_outcome(""), text_outcome("the real answer")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let nudge_msg = last_message(&d);
+    assert_eq!(nudge_msg["role"], "user");
+    assert_eq!(nudge_msg["content"], crate::nudges::ANSWER_NUDGE);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "the real answer");
+}
+
+#[test]
+fn code_turns_get_no_nudges_and_no_hidden_notes() {
+    let mut st = settings();
+    st.chat_image_frequency = "always".to_owned();
+    let (registry, _counters) = BudgetRegistry::new();
+    // No chat_turn in the begin: this is a Code turn.
+    let begin = chat_begin_json(
+        serde_json::json!([{ "role": "user", "content": "research this" }]),
+        serde_json::json!({ "search_depth": "deep_research" }),
+    );
+    let (mut s, _) = AgentSession::begin(&begin, &st);
+    s.set_registry(Box::new(registry));
+    let mut script = Script::new(vec![
+        tool_outcome(vec![call("c1", "web_search", "{\"query\": \"x\"}")]),
+        text_outcome("an immediate answer"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let tool_msg = last_message(&d);
+    assert_eq!(
+        tool_msg["content"],
+        "1. Example Page\nhttps://example.com/page\nThe example snippet."
+    );
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+}

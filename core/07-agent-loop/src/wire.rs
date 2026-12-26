@@ -96,6 +96,23 @@ pub struct BeginInput {
     /// "thread_id". Absent means "" (no thread, so no
     /// session checkpoint is emitted).
     pub thread_id: String,
+    /// True when this run is a Chat turn (NG18), from
+    /// "chat_turn". The hidden notes and the research
+    /// and image nudges apply to Chat turns only; Code
+    /// turns never get them. Absent means false.
+    pub chat_turn: bool,
+    /// The turn's search depth word, from
+    /// "search_depth" (the chat's own pick when it has
+    /// one). Absent means "" and the session falls back
+    /// to the global chat_search_depth setting.
+    pub search_depth: String,
+    /// The chat's resolved image frequency word, from
+    /// "image_frequency" (the shell resolves the
+    /// per-chat pick against the global setting before
+    /// the begin). Absent means "" and the session
+    /// falls back to the global chat_image_frequency
+    /// setting.
+    pub image_frequency: String,
     /// The memory ids on offer for recall, from the
     /// "memory_ids" JSON array. Absent means empty.
     pub memory_ids: Vec<u64>,
@@ -197,6 +214,9 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         plan_auto_approved: bool_field(&v, "plan_auto_approved"),
         approval_rung: u64_field(&v, "approval_rung") as u32,
         thread_id: str_field(&v, "thread_id"),
+        chat_turn: bool_field(&v, "chat_turn"),
+        search_depth: str_field(&v, "search_depth"),
+        image_frequency: str_field(&v, "image_frequency"),
         memory_ids,
         resume,
     })

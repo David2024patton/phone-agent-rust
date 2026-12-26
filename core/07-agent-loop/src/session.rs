@@ -62,6 +62,11 @@ use crate::compact::{
 };
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
+use crate::nudges::{
+    answer_has_image, has_image_candidate, hidden_research_note, research_read_nudge,
+    wrap_hidden_notes, NudgeCounters, ANSWER_NUDGE, HIDDEN_IMAGE_REMINDER, IMAGE_NUDGE,
+    IMAGE_SOURCE_TOOLS,
+};
 use crate::plan::{Plan, Proof};
 use crate::policy::{decide_call, PolicyOutcome};
 use crate::registry::{EmptyRegistry, ToolClass, ToolRegistry};
@@ -247,6 +252,42 @@ pub struct AgentSession {
     /// begin call's "thread_id" (Phase 9). Empty means
     /// no thread, so no session checkpoint is emitted.
     thread_id: String,
+    /// NG18: true when this run is a Chat turn, from
+    /// the begin call's "chat_turn". The hidden notes
+    /// and the research and image nudges apply to Chat
+    /// turns only.
+    chat_turn: bool,
+    /// NG18: the turn's search depth word from the
+    /// begin call; empty falls back to the global
+    /// chat_search_depth setting.
+    search_depth: String,
+    /// NG18: the chat's resolved image frequency word
+    /// from the begin call; empty falls back to the
+    /// global chat_image_frequency setting.
+    image_frequency: String,
+    /// NG18: the per-turn nudge counters (answer,
+    /// research, image, image reminders). A run is one
+    /// turn, so the counters reset with the run, the
+    /// way the original's reset each turn.
+    nudge_counters: NudgeCounters,
+    /// NG18: true once any tool result this turn has
+    /// carried an image candidate.
+    turn_found_image: bool,
+    /// NG18: the (name, result text) pairs resolved in
+    /// the tool batch currently being processed, reset
+    /// at each batch start. The hidden-note decision
+    /// reads the batch that just landed.
+    last_batch: Vec<(String, String)>,
+    /// NG18: a hidden note waiting to ride the next
+    /// model call, appended at render time to the SENT
+    /// copy of the newest tool message only. The
+    /// stored messages never gain it.
+    pending_hidden_note: Option<String>,
+    /// NG18: true when the next model call follows a
+    /// retracted draft: the call_model action then
+    /// carries "draft_discarded" so the shell pulls
+    /// the streamed draft back.
+    pending_draft_discarded: bool,
 }
 
 impl AgentSession {
@@ -301,6 +342,14 @@ impl AgentSession {
             pending_head_arguments: None,
             tool_circled: None,
             thread_id: String::new(),
+            chat_turn: false,
+            search_depth: String::new(),
+            image_frequency: String::new(),
+            nudge_counters: NudgeCounters::default(),
+            turn_found_image: false,
+            last_batch: Vec::new(),
+            pending_hidden_note: None,
+            pending_draft_discarded: false,
         };
         session.pulse("agent_run_started");
 
@@ -344,6 +393,19 @@ impl AgentSession {
         session.approval_rung = input.approval_rung;
         session.messages = input.messages.clone();
         session.thread_id = input.thread_id.clone();
+        session.chat_turn = input.chat_turn;
+        session.search_depth = input.search_depth.clone();
+        session.image_frequency = input.image_frequency.clone();
+        if session.chat_turn {
+            session.log(&format!(
+                "chat turn: search depth {}, image frequency {}",
+                session.depth_word(),
+                pa_config::chat_experience::effective_image_frequency(
+                    &session.image_frequency,
+                    &settings.chat_image_frequency,
+                ),
+            ));
+        }
         session.plan_auto_approved = input.plan_auto_approved;
         session.phase = if input.mode == "plan" {
             Phase::Planning
@@ -1330,6 +1392,130 @@ impl AgentSession {
 
     // -- step processing -------------------------------------------
 
+    // -- NG18 helpers ----------------------------------------------
+
+    /// The turn's search depth word: the begin's word
+    /// when one rode, else the global setting's,
+    /// normalized either way.
+    fn depth_word(&self) -> &'static str {
+        let word = if self.search_depth.trim().is_empty() {
+            &self.settings.chat_search_depth
+        } else {
+            &self.search_depth
+        };
+        pa_config::chat_experience::search_depth_word(word)
+    }
+
+    /// True when this chat shows a picture with every
+    /// answer: a Chat turn whose effective image
+    /// frequency is ALWAYS.
+    fn always_images(&self) -> bool {
+        self.chat_turn
+            && pa_config::chat_experience::effective_image_frequency(
+                &self.image_frequency,
+                &self.settings.chat_image_frequency,
+            ) == pa_config::chat_experience::IMAGE_FREQUENCY_ALWAYS
+    }
+
+    /// The turn's research debt, when one is owed:
+    /// (pages read, minimum, depth word). The counters
+    /// come from the registry's budget snapshot when
+    /// the installed registry owns a budget; with no
+    /// budget there is no claim and no debt. The
+    /// minimum is the depth's named setting, read
+    /// here, so a snapshot can never invent one.
+    fn research_debt(&self) -> Option<(u64, u64, &'static str)> {
+        let snapshot = self.registry.search_budget_snapshot()?;
+        let used = snapshot.get("used").and_then(Value::as_u64).unwrap_or(0);
+        let pages = snapshot
+            .get("pages_read")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let depth = self.depth_word();
+        let minimum = pa_config::chat_experience::research_min_reads(&self.settings, depth);
+        if minimum > 0 && used > 0 && pages < minimum {
+            Some((pages, minimum, depth))
+        } else {
+            None
+        }
+    }
+
+    /// The post-answer nudge for one draft, when one
+    /// fires: the RESEARCH nudge first, then the IMAGE
+    /// nudge, the original's order. Spending a nudge
+    /// increments its per-turn counter here, so a
+    /// caller that gets Some has already spent it.
+    fn post_answer_nudge(&mut self, draft: &str) -> Option<String> {
+        if !self.chat_turn {
+            return None;
+        }
+        if self.nudge_counters.research < self.settings.nudge_max_research {
+            if let Some((pages, minimum, depth)) = self.research_debt() {
+                self.nudge_counters.research += 1;
+                return Some(research_read_nudge(
+                    pages,
+                    &pa_config::chat_experience::search_depth_display(depth),
+                    minimum,
+                ));
+            }
+        }
+        if self.always_images() && self.nudge_counters.image < self.settings.nudge_max_image {
+            let first_answer = self
+                .messages
+                .iter()
+                .filter(|m| m.get("role").and_then(Value::as_str) == Some("user"))
+                .count()
+                <= 1;
+            let long_enough = draft.chars().count() as u64 >= self.settings.image_nudge_min_chars;
+            if (first_answer || long_enough) && !answer_has_image(draft) {
+                self.nudge_counters.image += 1;
+                return Some(IMAGE_NUDGE.to_owned());
+            }
+        }
+        None
+    }
+
+    /// Build the hidden notes for the tool batch that
+    /// just landed, when this is a Chat turn with at
+    /// least one resolved call: the research note
+    /// while the turn owes reading, and the image
+    /// reminder while an always-images chat has found
+    /// no image yet. Returns the wrapped append, and
+    /// spends the reminder counter only when the
+    /// reminder is in it.
+    fn hidden_notes_for_batch(&mut self) -> Option<String> {
+        if !self.chat_turn || self.last_batch.is_empty() {
+            return None;
+        }
+        for (_, result) in &self.last_batch {
+            if has_image_candidate(result) {
+                self.turn_found_image = true;
+            }
+        }
+        let mut notes: Vec<String> = Vec::new();
+        if let Some((pages, minimum, _)) = self.research_debt() {
+            notes.push(hidden_research_note(minimum, pages));
+        }
+        let batch_has_image_source = self
+            .last_batch
+            .iter()
+            .any(|(name, _)| IMAGE_SOURCE_TOOLS.contains(&name.as_str()));
+        if self.always_images()
+            && self.nudge_counters.image_reminders
+                < self.settings.nudge_max_image_reminders_per_turn
+            && batch_has_image_source
+            && !self.turn_found_image
+        {
+            notes.push(HIDDEN_IMAGE_REMINDER.to_owned());
+            self.nudge_counters.image_reminders += 1;
+        }
+        if notes.is_empty() {
+            None
+        } else {
+            Some(wrap_hidden_notes(&notes))
+        }
+    }
+
     /// Sort one step outcome and work out the next action.
     /// Mutates the run (stored messages, plan, state) as if
     /// the action were emitted; `deliver` handles a pending
@@ -1337,6 +1523,31 @@ impl AgentSession {
     fn advance(&mut self, outcome: &Outcome) -> NextAction {
         if !outcome.ok {
             return self.advance_failure(outcome);
+        }
+
+        // The ANSWER nudge (NG18): a reply that ended
+        // with thinking but no visible answer, under the
+        // per-turn cap, is not a failure. The nudge goes
+        // into the stored history as a USER message and
+        // the turn continues. This replaces the old
+        // system-message retry shape for the thinking
+        // case; an empty reply with no thinking still
+        // goes through the BadOutput sorting below.
+        if outcome.text.trim().is_empty()
+            && outcome.tool_calls.is_empty()
+            && outcome.thought
+            && self.nudge_counters.answer < self.settings.nudge_max_answer
+        {
+            self.nudge_counters.answer += 1;
+            self.messages.push(serde_json::json!({
+                "role": "user",
+                "content": ANSWER_NUDGE,
+            }));
+            self.log(
+                "the reply ended with thinking but no visible answer; the ANSWER nudge was added to the history as a user message and the turn continues",
+            );
+            let step = self.current_step + 1;
+            return NextAction::CallModel { step, note: None };
         }
 
         // An ok outcome with an empty reply and no tool
@@ -1396,6 +1607,32 @@ impl AgentSession {
                 }
             }
             Phase::Executing => {
+                // The post-answer nudges (NG18): a draft
+                // that answered before its research was
+                // done, or without a picture in an
+                // always-images chat, does not commit.
+                // The draft is added to the history as an
+                // assistant message, the draft-discarded
+                // flag rides the next call so the shell
+                // retracts the streamed draft, the nudge
+                // is appended as a USER message, and the
+                // turn continues.
+                if let Some(nudge) = self.post_answer_nudge(&outcome.text) {
+                    self.messages.push(serde_json::json!({
+                        "role": "assistant",
+                        "content": outcome.text,
+                    }));
+                    self.messages.push(serde_json::json!({
+                        "role": "user",
+                        "content": nudge,
+                    }));
+                    self.pending_draft_discarded = true;
+                    self.log(
+                        "the draft was retracted by a post-answer nudge; the draft and the nudge are in the history and the turn continues",
+                    );
+                    let step = self.current_step + 1;
+                    return NextAction::CallModel { step, note: None };
+                }
                 self.claim_plan_step("the final reply");
                 self.finish(String::new(), outcome.text.clone())
             }
@@ -1438,6 +1675,7 @@ impl AgentSession {
         head_arguments: Option<Value>,
         head_approval: Option<&'static str>,
     ) -> NextAction {
+        self.last_batch.clear();
         let schemas = self.registry.tool_schemas();
         let has_schemas = schemas
             .as_array()
@@ -1626,6 +1864,8 @@ impl AgentSession {
             }
         }
         let result = self.registry.lookup(&call.name, arguments);
+        self.last_batch
+            .push((call.name.clone(), result.text.clone()));
         self.pulse("agent_tool_call");
         self.tool_events.push(serde_json::json!({
             "name": call.name,
@@ -1764,6 +2004,7 @@ impl AgentSession {
             "approval": approval,
         }));
         self.tool_names.push(call.name.clone());
+        self.last_batch.push((call.name.clone(), text.to_owned()));
         self.messages.push(serde_json::json!({
             "role": "tool",
             "tool_call_id": call.id,
@@ -1816,6 +2057,30 @@ impl AgentSession {
                 "The run stopped: it reached the step ceiling of {max_steps} steps for one turn and the job was not finished. The steps taken are in the trail."
             );
             return self.finish(report, String::new());
+        }
+
+        // The hidden mid-turn notes (NG18): built from
+        // the batch that just landed, after every tool
+        // event for the batch was emitted, and held for
+        // the next model call, whose renderer appends
+        // them to the sent copy of the newest tool
+        // result only. When a compaction comes first the
+        // notes are skipped for this batch: the result
+        // they would ride is about to be folded.
+        let notes = if needs_compaction(
+            messages_tokens(&self.messages),
+            self.window_tokens,
+            &self.settings,
+        ) {
+            None
+        } else {
+            self.hidden_notes_for_batch()
+        };
+        if let Some(note) = notes {
+            self.pending_hidden_note = Some(note);
+            self.log(
+                "a hidden harness note rides the next request on the newest tool result; the stored and on-screen copies of the result are unchanged",
+            );
         }
 
         let next_step = self.current_step + 1;
@@ -2105,6 +2370,27 @@ impl AgentSession {
                 "content": note,
             }));
         }
+        // The hidden note (NG18) rides this call only,
+        // appended to the sent copy of the newest tool
+        // message. `sent` is a clone: the stored
+        // messages, and everything the UI renders from
+        // them, stay byte-identical to the executed
+        // result. With no tool message in the sent copy
+        // the note has nowhere honest to ride and is
+        // dropped.
+        if let Some(hidden) = self.pending_hidden_note.take() {
+            let newest_tool = sent
+                .iter()
+                .rposition(|m| m.get("role").and_then(Value::as_str) == Some("tool"));
+            if let Some(index) = newest_tool {
+                if let Some(content) = sent[index].get_mut("content") {
+                    if let Some(text) = content.as_str() {
+                        let merged = format!("{text}{hidden}");
+                        *content = Value::String(merged);
+                    }
+                }
+            }
+        }
         self.last_sent_estimate = messages_tokens(&sent);
         self.log(&format!(
             "calling the model for step {step} ({}, about {} tokens of messages)",
@@ -2120,6 +2406,13 @@ impl AgentSession {
         });
         if let Some(note_text) = self.compaction_note.take() {
             payload["compaction_note"] = Value::String(note_text);
+        }
+        // A retracted draft (NG18): the shell reads this
+        // flag on the call that follows the retraction
+        // and pulls the streamed draft back.
+        if self.pending_draft_discarded {
+            self.pending_draft_discarded = false;
+            payload["draft_discarded"] = Value::Bool(true);
         }
         payload
     }

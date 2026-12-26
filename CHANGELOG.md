@@ -1,5 +1,40 @@
 # CHANGELOG
 
+## 0.36.35 (build 79) - 2026-12-25
+- Part 2 of the research and image parity item
+  (NG18), which closes it: the hidden mid-turn
+  notes and the post-answer nudges, standing on
+  the 0.36.34 substrates.
+- Hidden notes: after a tool batch in a Chat turn,
+  when the turn still owes reading for its depth,
+  or an Always-images chat has found no picture
+  yet, a short bracketed harness note rides the
+  next request on the newest tool result, in the
+  copy sent to the model only. The stored thread
+  and the on-screen tool card keep the executed
+  result byte for byte.
+- Research nudge: an answer written before the
+  turn's depth minimum is read does not commit.
+  The draft is pulled back off the screen, kept
+  in the history, and a note in the history asks
+  for the remaining pages to be read first, with
+  inline citations. Up to two nudges per turn
+  (a named setting); the next answer commits.
+- Image nudge: in an Always-images chat, a first
+  answer, or any answer of 400 or more
+  characters, with no picture does the same:
+  pulled back, and the history asks for a picture
+  to be found and the full answer given again.
+  Once per turn (a named setting). Shorter later
+  answers commit as they are.
+- Answer nudge: a reply that ends with thinking
+  but no visible answer now gets the nudge as a
+  plain message in the history and the turn
+  continues, the original's carriage, replacing
+  the hidden system note retry for that case.
+  Empty replies with no thinking keep the older
+  retry shape.
+
 ## 0.36.34 (build 78) - 2026-12-25
 - Part 1 of the research and image parity item
   (NG18): the substrates the nudges stand on. A
