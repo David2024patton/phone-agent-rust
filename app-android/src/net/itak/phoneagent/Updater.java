@@ -63,6 +63,27 @@ public class Updater {
     public interface InfoCallback {
         void onInfo(boolean available, String versionName, String notes);
         void onInfoError(String error);
+        /** The full info shape (byte count and release page
+         *  URL, NG36). fetchInfo delivers through this; the
+         *  default keeps older callers on the three field
+         *  shape. */
+        default void onInfoDetail(boolean available, String versionName,
+                                  String notes, long bytes,
+                                  String releaseUrl) {
+            onInfo(available, versionName, notes);
+        }
+    }
+
+    /** One parsed feed reading, the shape fetchInfo and the
+     *  automatic foreground check both consume. */
+    static final class Info {
+        String error;
+        boolean available;
+        String versionName = "";
+        int versionCode;
+        long bytes;
+        String notes = "";
+        String releaseUrl = "";
     }
 
     // The expected fingerprint for the update in flight lives
@@ -117,6 +138,13 @@ public class Updater {
 
     private void status(String msg) { ui.post(() -> cb.onStatus(msg)); }
 
+    /** One decimal mebibytes, the original's download
+     *  progress format ("%.1f / %.1f MB", NG36). */
+    static String mbText(long bytes) {
+        return String.format(java.util.Locale.US, "%.1f",
+            bytes / 1_048_576.0);
+    }
+
     /** Shows the update-refused pop-up on the UI thread,
      *  through the currently bound owner, so the pop-up lands
      *  on a live activity when one has rebound. */
@@ -165,35 +193,104 @@ public class Updater {
      */
     public void fetchInfo(InfoCallback icb) {
         new Thread(() -> {
-            try {
-                String info = Core.nativeFetchUpdateInfo(myVersionCode());
-                JSONObject j = new JSONObject(info);
-                if (j.has("error")) {
-                    String err = j.optString("error", "");
-                    ui.post(() -> icb.onInfoError(err));
-                } else {
-                    boolean available = j.optBoolean("available", false);
-                    String name = j.optString("versionName", "");
-                    String notes = j.optString("notes", "");
-                    if (available) {
-                        // Record the offer in the persisted
-                        // state record. An active state for this
-                        // same version already standing is never
-                        // overwritten by an offer.
-                        UpdateState.writeOffering(activity, name,
-                            j.optInt("versionCode", 0),
-                            j.optLong("bytes", 0));
-                    } else {
-                        UpdateState.clear(activity);
-                        setLive(UpdateState.PHASE_IDLE, "", 0, 0, 0);
-                    }
-                    ui.post(() -> icb.onInfo(available, name, notes));
-                }
-            } catch (Exception e) {
-                String err = String.valueOf(e.getMessage());
+            Info r = fetchInfoSync();
+            if (r.error != null) {
+                String err = r.error;
                 ui.post(() -> icb.onInfoError(err));
+            } else {
+                ui.post(() -> icb.onInfoDetail(r.available, r.versionName,
+                    r.notes, r.bytes, r.releaseUrl));
             }
         }).start();
+    }
+
+    /** The feed fetch itself, blocking, shared by fetchInfo
+     *  and the automatic foreground check. The persisted
+     *  offer record is written here so both paths record the
+     *  offer the same way. */
+    Info fetchInfoSync() {
+        Info r = new Info();
+        try {
+            String info = Core.nativeFetchUpdateInfo(myVersionCode());
+            JSONObject j = new JSONObject(info);
+            if (j.has("error")) {
+                r.error = j.optString("error", "");
+                return r;
+            }
+            r.available = j.optBoolean("available", false);
+            r.versionName = j.optString("versionName", "");
+            r.versionCode = j.optInt("versionCode", 0);
+            r.bytes = j.optLong("bytes", 0);
+            r.notes = j.optString("notes", "");
+            r.releaseUrl = j.optString("releaseUrl", "");
+            if (r.available) {
+                // Record the offer in the persisted
+                // state record. An active state for this
+                // same version already standing is never
+                // overwritten by an offer.
+                UpdateState.writeOffering(activity, r.versionName,
+                    r.versionCode, r.bytes);
+            } else {
+                UpdateState.clear(activity);
+                setLive(UpdateState.PHASE_IDLE, "", 0, 0, 0);
+            }
+        } catch (Exception e) {
+            r.error = String.valueOf(e.getMessage());
+        }
+        return r;
+    }
+
+    /** The available half of an automatic check, handed to
+     *  the foreground cadence's caller (HomeActivity), which
+     *  owns the prompt. */
+    public interface AutoCallback {
+        void onAvailable(String versionName, String notes, long bytes,
+                         String releaseUrl);
+    }
+
+    /**
+     * One automatic (non-manual) check attempt, blocking, in
+     * the original's UpdateManager.check() shape (NG36):
+     * a download or verify in flight counts as success; a
+     * persisted ready or refused record for the feed's
+     * version also counts as success and is not refetched
+     * past this point by the cadence layer (the record is
+     * the state the prompt renders); a failed fetch is
+     * logged to diagnostics only, never shown, and returns
+     * false so ForegroundUpdateChecks retries it. An
+     * available update is handed to cb and counts as
+     * success; up to date counts as success.
+     */
+    public boolean checkOnceAutomatic(AutoCallback cb) {
+        if (downloadRunning
+                || livePhase.equals(UpdateState.PHASE_DOWNLOADING)
+                || livePhase.equals(UpdateState.PHASE_VERIFYING)) {
+            Core.nativeDiag("automatic update check: a download or"
+                + " verify is in flight, counting as success");
+            return true;
+        }
+        UpdateState.Snapshot rec = UpdateState.read(activity);
+        if (rec.is(UpdateState.PHASE_DOWNLOADING)
+                || rec.is(UpdateState.PHASE_VERIFYING)
+                || rec.is(UpdateState.PHASE_READY)
+                || rec.is(UpdateState.PHASE_REFUSED)) {
+            Core.nativeDiag("automatic update check: the record holds "
+                + rec.phase + " for " + rec.versionName
+                + ", counting as success");
+            return true;
+        }
+        Info r = fetchInfoSync();
+        if (r.error != null) {
+            // Automatic failures stay quiet: diagnostics
+            // only, no pop-up, no toast (the original logs
+            // Log.w("AppUpdater", ...) and resets to Idle).
+            Core.nativeDiag("Automatic update check failed: " + r.error);
+            return false;
+        }
+        if (r.available && cb != null) {
+            cb.onAvailable(r.versionName, r.notes, r.bytes, r.releaseUrl);
+        }
+        return true;
     }
 
     public void check() {
@@ -263,8 +360,8 @@ public class Updater {
                             Core.nativeDiag("update check: download of "
                                 + name + " already in flight, reattached");
                             status("Downloading update: "
-                                + (liveDoneBytes / 1_000_000) + " of "
-                                + (liveTotalBytes / 1_000_000) + " MB");
+                                + mbText(liveDoneBytes) + " of "
+                                + mbText(liveTotalBytes) + " MB");
                             return;
                         }
                         status("Update check failed: another update is"
@@ -350,8 +447,8 @@ public class Updater {
                             long now = System.currentTimeMillis();
                             if (now - last[0] > 1000) {
                                 last[0] = now;
-                                status("Downloading update: " + (done / 1_000_000)
-                                    + " of " + (t / 1_000_000) + " MB");
+                                status("Downloading update: " + mbText(done)
+                                    + " of " + mbText(t) + " MB");
                             }
                         });
                     if (err == null) err = "download failed";

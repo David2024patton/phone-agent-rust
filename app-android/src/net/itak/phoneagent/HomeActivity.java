@@ -69,7 +69,17 @@ public class HomeActivity extends Activity {
     private final List<ModelEntry> models = new ArrayList<>();
     private Updater updater;
     private File pendingUpdateApk;
-    private boolean updatePromptShown = false;
+    // The version the update pop-up was last shown for. The
+    // cadence layer never re-shows the prompt for the same
+    // available version (NG36); a different newer version
+    // shows again.
+    private String shownPromptName;
+    private long pendingPromptBytes;
+    private String pendingPromptReleaseUrl;
+    private final android.os.Handler fgCheckHandler =
+        new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable fgCheckRunnable = () ->
+        ForegroundUpdateChecks.shared().runAsync(this::runForegroundCheckOnce);
     private boolean onboardingShowing = false;
     private boolean onboardingLaunched = false;
     private boolean heartbeatStarted = false;
@@ -109,8 +119,10 @@ public class HomeActivity extends Activity {
         }
         // The notification permission ask lives in onboarding,
         // framed over the welcome step; it is not asked here.
-        diag("auto update check on start");
-        runAutoUpdateCheck();
+        // The update check is a foreground cadence, not a
+        // launch one shot (NG36): onResume schedules it after
+        // the named initial delay, on every resume.
+        diag("foreground update check runs from onResume");
         Core.nativePulse("app_start");
         startHeartbeat();
     }
@@ -205,49 +217,58 @@ public class HomeActivity extends Activity {
         updater.install(UpdateState.finalFile(this));
     }
 
-    // Info only, no download. Up to date and failures stay silent: diag only.
-    private void runAutoUpdateCheck() {
+    // One automatic check attempt for the foreground cadence
+    // (NG36). Info only, no download. Runs on the cadence's
+    // worker thread; its Boolean is the cadence's success
+    // signal. Up to date and failures stay silent: failures
+    // are logged inside checkOnceAutomatic and return false,
+    // which is what makes the cadence retry at 10 s and 30 s.
+    private boolean runForegroundCheckOnce() {
         Updater info = new Updater(this, new Updater.Callback() {
             @Override public void onStatus(String msg) { }
             @Override public void onUpdateReady(File apk, String versionName) { }
             @Override public void onUpToDate() { }
         });
-        info.fetchInfo(new Updater.InfoCallback() {
-            @Override public void onInfo(boolean available, String versionName, String notes) {
-                if (!available) {
-                    diag("update check: up to date");
-                    return;
-                }
-                diag("update available: " + versionName);
-                // Consult the persisted record before offering
-                // anything: an in-flight, ready, refused, or
-                // failed state for this version is shown as
-                // that state, never as a fresh offer. A stale
-                // record or a ready record with no file is
-                // cleared inside forFeed.
-                pendingPromptState =
-                    UpdateState.forFeed(HomeActivity.this, versionName, 0);
+        return info.checkOnceAutomatic((versionName, notes, bytes,
+                                        releaseUrl) -> {
+            diag("update available: " + versionName);
+            // Consult the persisted record before offering
+            // anything: an in-flight, ready, refused, or
+            // failed state for this version is shown as
+            // that state, never as a fresh offer. A stale
+            // record or a ready record with no file is
+            // cleared inside forFeed.
+            final UpdateState.Snapshot state =
+                UpdateState.forFeed(HomeActivity.this, versionName, 0);
+            runOnUiThread(() -> {
+                pendingPromptState = state;
                 pendingPromptName = versionName;
                 pendingPromptNotes = notes;
+                pendingPromptBytes = bytes;
+                pendingPromptReleaseUrl = releaseUrl;
                 showPendingUpdatePrompt();
-            }
-            @Override public void onInfoError(String error) {
-                diag("update check failed: " + error);
-            }
+            });
         });
     }
 
-    // Once per launch, held while onboarding is in front; retried on its return.
+    // Once per available version, held while onboarding is in
+    // front; retried on its return.
     private void showPendingUpdatePrompt() {
-        if (updatePromptShown || pendingPromptName == null) return;
+        if (pendingPromptName == null) return;
+        if (pendingPromptName.equals(shownPromptName)) return;
         if (onboardingShowing || isFinishing()) return;
-        updatePromptShown = true;
+        shownPromptName = pendingPromptName;
         final String name = pendingPromptName;
         final String notes = pendingPromptNotes == null ? "" : pendingPromptNotes;
+        final long bytes = pendingPromptBytes;
+        final String releaseUrl = pendingPromptReleaseUrl == null
+            ? "" : pendingPromptReleaseUrl;
         final UpdateState.Snapshot state = pendingPromptState;
         pendingPromptName = null;
         pendingPromptNotes = null;
         pendingPromptState = null;
+        pendingPromptBytes = 0;
+        pendingPromptReleaseUrl = null;
         if (state != null) {
             // The record holds a real state for this version:
             // show that shape. Resume and Install run through
@@ -267,7 +288,7 @@ public class HomeActivity extends Activity {
                 () -> diag("update pop-up: later for " + name));
             return;
         }
-        UpdatePrompt.show(this, name, notes,
+        UpdatePrompt.show(this, name, notes, bytes, releaseUrl,
             () -> {
                 diag("update pop-up: update now for " + name);
                 runUpdateCheck();
@@ -297,6 +318,25 @@ public class HomeActivity extends Activity {
         super.onResume();
         if (body != null) rebuildBody();
         HomeSurface.refreshLock(this);
+        // The foreground update check (NG36): every resume
+        // schedules a cadence run after the named initial
+        // delay (the original delays 2,000 ms inside
+        // repeatOnLifecycle RESUMED, then calls
+        // checkOnForeground). The cadence's own guard and
+        // success cooldown decide whether a network call
+        // actually happens, so a resume inside the cooldown
+        // costs nothing.
+        fgCheckHandler.removeCallbacks(fgCheckRunnable);
+        fgCheckHandler.postDelayed(fgCheckRunnable,
+            ForegroundUpdateChecks.shared().initialDelayMs());
+    }
+
+    @Override
+    protected void onPause() {
+        // A resume that never matured into a run leaves no
+        // delayed check behind to fire into the background.
+        fgCheckHandler.removeCallbacks(fgCheckRunnable);
+        super.onPause();
     }
 
     private LinearLayout.LayoutParams wrapLp(int topGap) {

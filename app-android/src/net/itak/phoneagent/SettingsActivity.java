@@ -1043,6 +1043,11 @@ public class SettingsActivity extends Activity {
         updater.fetchInfo(new Updater.InfoCallback() {
             @Override public void onInfo(boolean available,
                     String versionName, String notes) {
+                onInfoDetail(available, versionName, notes, 0, "");
+            }
+            @Override public void onInfoDetail(boolean available,
+                    String versionName, String notes, long bytes,
+                    String releaseUrl) {
                 if (!available) {
                     Core.nativeDiag("update check: up to date");
                     refreshUpdatesRow();
@@ -1080,7 +1085,8 @@ public class SettingsActivity extends Activity {
                     return;
                 }
                 UpdatePrompt.show(SettingsActivity.this, name,
-                    notes == null ? "" : notes,
+                    notes == null ? "" : notes, bytes,
+                    releaseUrl == null ? "" : releaseUrl,
                     () -> {
                         Core.nativeDiag("update pop-up: update now "
                             + "for " + name);

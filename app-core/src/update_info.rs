@@ -2,12 +2,15 @@
 //!
 //! The feed is the `version.json` served from David's own
 //! server door: `versionName`, `versionCode`, `apkUrl`, `bytes`,
-//! `notes`, and `sha256` (the APK's SHA-256 fingerprint, which
+//! `notes`, `releaseUrl` (the release page the update pop-up
+//! links to, added in 0.36.38 for NG36), and `sha256` (the APK's
+//! SHA-256 fingerprint, which
 //! the shell checks the downloaded file against before installing).
 //! The Java shell gets back a normalized object: `available` (the
 //! feed's version code is newer than the caller's), `versionName`,
 //! `versionCode`, `apkUrl`, `bytes`, `notes` (the release
-//! notes the launch pop-up shows), and `sha256`. Missing or
+//! notes the launch pop-up shows), `releaseUrl`, and `sha256`.
+//! Missing or
 //! mistyped fields fall back to empty or zero, matching the Java
 //! `optString` / `optLong` behavior in `Updater`.
 
@@ -33,6 +36,11 @@ pub fn update_info_json(feed_body: &str, current_version_code: i32) -> String {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
+    let release_url = feed
+        .get("releaseUrl")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let sha256 = feed
         .get("sha256")
         .and_then(Value::as_str)
@@ -45,6 +53,7 @@ pub fn update_info_json(feed_body: &str, current_version_code: i32) -> String {
         "apkUrl": apk_url,
         "bytes": bytes,
         "notes": notes,
+        "releaseUrl": release_url,
         "sha256": sha256,
     })
     .to_string()
@@ -101,6 +110,19 @@ mod tests {
             out["sha256"],
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         );
+    }
+
+    #[test]
+    fn feed_release_url_carries_through() {
+        let feed = r#"{"versionName":"0.36.38","versionCode":82,"apkUrl":"https://example.test/app.apk","bytes":999,"notes":"n","releaseUrl":"https://example.test/releases/0.36.38"}"#;
+        let out = parse(&update_info_json(feed, 81));
+        assert_eq!(out["releaseUrl"], "https://example.test/releases/0.36.38");
+    }
+
+    #[test]
+    fn feed_without_release_url_yields_empty_string() {
+        let out = parse(&update_info_json(FEED, 11));
+        assert_eq!(out["releaseUrl"], "");
     }
 
     #[test]

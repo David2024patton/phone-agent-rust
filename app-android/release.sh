@@ -77,6 +77,11 @@ feed = {
     "apkUrl": "https://pulse.itak.live/feed/phone-agent.apk",
     "bytes": size,
     "notes": notes,
+    # The release page the update pop-up links to (NG36).
+    # The feed directory itself is the release's home on
+    # the server door; the field must exist or the link
+    # cannot render.
+    "releaseUrl": "https://pulse.itak.live/feed/",
     "sha256": sha256,
 }
 with open(path, "w") as f:

@@ -127,6 +127,29 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHeartbeatMs(
     state::settings_or_default().heartbeat_ms as jlong
 }
 
+/// `nativeUpdateForegroundJson()`: the foreground update
+/// check cadence settings as one JSON object
+/// (`initialDelayMs`, `retryDelaysMs`, `successCooldownMs`,
+/// `releaseBaseUrl`), read by ForegroundUpdateChecks and
+/// UpdatePrompt. The values live in the named settings
+/// (`update_foreground_*`, `update_release_base_url`); the
+/// shell holds no literals for them.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeUpdateForegroundJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let s = state::settings_or_default();
+    let json = serde_json::json!({
+        "initialDelayMs": s.update_foreground_initial_delay_ms,
+        "retryDelaysMs": s.update_foreground_retry_delays_ms,
+        "successCooldownMs": s.update_foreground_success_cooldown_ms,
+        "releaseBaseUrl": s.update_release_base_url,
+    })
+    .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
 /// `nativeRunHeartbeatMs()`: the run heartbeat delay from
 /// settings, the cadence of the shell's run timer while a
 /// run is active.
