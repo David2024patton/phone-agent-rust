@@ -191,8 +191,79 @@ from the card.
 
 ## Gates
 
-(To be filled with the final gate results.)
+- cargo test --workspace: exit 0, 98 suites, 1,398
+  tests passed, 0 failed (server run, see below).
+  The 14 new hub tests are in that count, and the
+  pa-model-store suite reads 40 passed.
+- cargo clippy --workspace --all-targets: exit 0.
+  One warning in the new hub code (a match that
+  reads better as matches!) was fixed and the crate
+  rechecked clean; the warnings that remain are the
+  pre-existing ones in pa-inference and pa-pals.
+- cargo fmt --check: exit 0.
+- javac, full tree: exit 0, the log read directly;
+  only the usual bootstrap and annotation warnings,
+  356 class files in the top package directory.
+- Gate location, stated plainly: the local VM is
+  shared by ten parallel lanes in this campaign and
+  a local cargo check ran for an hour without
+  finishing (load average 25 on 1.5 shared CPUs), so
+  the workspace gates ran on ubuntu-server against
+  the identical tree (David's offload rule), with
+  CARGO_TARGET_DIR set to the lane's target dir on
+  that machine. The pa-model-store and pa-config
+  tests also passed locally before the move (66 and
+  40 tests). The branch code the gates judged is
+  the branch code that ships; the server tree was
+  synced file for file from the worktree.
 
 ## Proof
 
-(To be filled with the emulator drive and captures.)
+Server release build: APK 139,974,915 bytes,
+versionCode 72, versionName 0.36.28, SHA-256
+b896d6cfaf3a2768e0e26d42532d0dd97e538c0261d09aa758303fa49aa02946,
+signer SHA-256 175b1863... (the permanent key).
+Readelf sweep clean: eight .so files, NEEDED entries
+only siblings or Android system libraries, and all
+four nativeHub exports present in libphoneagent.so.
+
+Emulator proof on harness28 (own AVD clone on port
+5620, /mnt/alphaflux-data/lulu/emu28), installed from
+the branch APK, dumpsys verified versionCode 72
+before captures. The drive ran against the live
+huggingface.co, which the emulator reaches; the
+deterministic cases (gated, private, invalid, the
+429 and oversized wordings, the 120-char cap, Load
+more paging) are pinned by the unit tests and the
+fixture shape in the prep note, because the live
+hub cannot be made to return them on demand.
+Captures in scratch/0.36.28-captures:
+
+- 550: Explore tab, Curated source selected, the
+  Hugging Face chip beside it (no longer a slot).
+- 551: Hugging Face source, GGUF format: the hint
+  "Search GGUF models on Hugging Face", the four
+  sort chips with Popular selected, Fits my phone
+  on, live results with compact counts.
+- 552: Trending tapped: the list replaced with the
+  trending order.
+- 553 and 554: query "qwen" typed; results carry
+  parameter counts ("1.5B parameters") and the
+  "Should fit" badge.
+- 555: View files on Qwen/Qwen2.5-1.5B-Instruct-GGUF
+  lists the repository's nine GGUF files.
+- 556: the q2_k pick downloading through the link
+  flow; the finished file measured 752,880,160
+  bytes on disk, validated and registered.
+- 557: My models shows qwen2.5-1.5b-instruct-q2_k
+  (753 MB, GGUF, On this phone) with Use this model.
+- 558: Safetensors format, Hugging Face source: the
+  conversion note verbatim, and a result reading
+  "561.0M parameters, About 1.12 GB to download",
+  the safetensors estimate on a live card.
+- 559: after a small fix found by this drive (the
+  transient Listing dialog stayed behind the file
+  picker; it now dismisses), the rebuilt APK shows
+  the picker clean. The fix is in the branch and
+  the rebuilt APK was reinstalled and re-verified
+  at versionCode 72 before this capture.
