@@ -1,5 +1,34 @@
 # CHANGELOG
 
+## 0.36.40 (build 85) - 2026-12-26
+- Task cost budgets are enforced now (NG15 part 2,
+  closing NG15). The original's ModelPrices is
+  ported into the cloud brain core: a model's price
+  is found on the local road first (on-device models
+  cost nothing), then the model catalog's published
+  prices, then the ported static rate table, then
+  name heuristics, with the heuristic rates and the
+  cache price multipliers as named settings. Each
+  step's reported usage is priced as it lands
+  (cached and cache-write tokens at their own
+  rates, DeepSeek doors at half price off-peak),
+  the running cost rides in the task budget record
+  beside the token and time totals, and the run
+  pauses with the plain reason "Estimated cost
+  limit reached" when the cost limit is reached,
+  exactly like the token and time limits. The
+  resumed run pre-checks the persisted cost before
+  sending anything.
+- Compaction calls are priced and counted toward
+  the task budget too, matching the original.
+- Fixed: agent steps against a remote provider
+  never carried the door's reported usage into the
+  step report (the step path in ChatEngine did not
+  take the usage snapshot the chat path takes), so
+  token spend fell back to an estimate and cost
+  stayed at zero. The step path now snapshots the
+  provider's reported counts the same way, and
+  clears them at step start.
 ## 0.36.39 (build 84) - 2026-12-25
 - The cold start shows one logo now. Before this
   release the phone first showed the still launcher
