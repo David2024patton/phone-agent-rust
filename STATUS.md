@@ -1,5 +1,96 @@
 # STATUS
 
+2026-12-26 (0.36.42 shipped): NG26,
+consolidation digests and the memory
+graph, landed through PR #35 on the
+stored credential route: judge
+verdict PASS with receipts (comment
+8103669894 on PR #35), marked ready
+through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed in
+the mutation result), squash merge
+57916b1 through gh-pr.py, branch
+release/0.36.42 deleted local and
+remote, worktree removed. No
+replacement PR was needed. The
+branch was rebased onto a8e85bb
+(0.36.41 STATUS). The watched seam
+was core/14-memory again: this
+branch's digests and graph met the
+base's NG24 organisation and NG25
+sections, and the conflicts were
+resolved by combining, not
+replacing. The store carries one
+shared row shape and column list
+with the organisation, section and
+owner, and consolidation fields
+together; every migration runs on
+open; the list hides folded
+originals while keeping the
+pinned-first order. The graph's hub
+keys took over the original's folder
+shape at this landing ("c:CATEGORY"
+for built-ins, "f:Name" for custom
+folders; a default memory still keys
+"c:FACT"), shared trigger keywords
+earn the original's 0.45 bonus with
+the KEYWORD link reason, plans are
+grouped by section, owner, category,
+and folder before clustering, the
+digest stands in its originals'
+place, and an edited digest kept
+after restore is disabled for later
+review. The memory tool family is
+twelve tools now, so the family
+token estimate follows the setting's
+own arithmetic to 660. The records
+were resolved by rule: VERSION
+takes 0.36.42 with versionCode 87
+(codes assigned at landing in
+landing order; last published was
+86), CHANGELOG keeps all entries
+with the 0.36.42 entry corrected to
+build 87, and the ledger keeps the
+base whole plus the NG26 CLOSED
+flip. Full gates on the rebased
+tree (server run, tree synced to
+/mnt/alphaflux-data and verified
+file by file with sha256sum, 982
+files all OK, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test
+--workspace 1,554 passed, 0 failed
+(100 suites); clippy --workspace
+--all-targets exit 0; fmt --check
+exit 0; javac full tree exit 0 with
+384 classes, logs read directly.
+Published from the server merged
+tree (fresh private target dir):
+versionCode 87, APK 140,388,688
+bytes, sha256 45eaa9e3..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries, strings
+sweep over the unpacked APK
+returned zero hits for the old
+project names, under the 146,800,640
+byte feed cap. Published with
+release.sh's exact upload and
+verification steps using the
+verified server APK; HTTPS
+read-back of version.json and the
+full APK matched on byte count and
+SHA-256. This release closes NG26;
+the ledger open count goes 65 to
+64. Recorded honest gap
+(DRIFT-0.36.42, not a landing
+blocker): the consolidation surface
+is a card with text lines, not the
+original's drawn map view; the
+graph view data is built and
+exposed through the seam and the
+tool, and the card lists it.
+
 2026-12-26 (0.36.41 shipped): NG25,
 memory sections (CHAT, CODE, SHARED)
 and per-Pro private memory, landed
