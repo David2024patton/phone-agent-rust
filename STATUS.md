@@ -1,5 +1,110 @@
 # STATUS
 
+2026-12-26 (0.36.43 shipped): NG27,
+memory write hygiene, landed
+through PR #46 on the stored
+credential route: judge verdict
+PASS with receipts (comment
+8104587255 on PR #46), marked ready
+through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge aea0b5f through gh-pr.py,
+branch release/0.36.43 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto df65463 (0.36.42 STATUS). The
+watched seams were core/14-memory
+and the remember tool surface:
+this branch's hygiene checks met
+the base's NG24 organisation, NG25
+sections, and NG26 consolidation
+on the same memory row, and the
+conflicts were resolved by
+combining, not replacing. The
+store carries one shared row shape
+and column list with the
+organisation, section and owner,
+consolidation, and use fields
+(last_used_unix, use_count)
+together; every migration runs on
+open. The hygiene enabled flag
+folded into the organisation's
+enabled value, so the row carries
+one enabled value, and the decay
+trim flips it through the store's
+existing set_enabled. The checked
+write's insert step is supplied by
+the caller
+(Store::write_checked_saving), so
+a checked save lands with its
+organisation, section, and owner
+intact, and an update changes
+only the text. The remember tool
+keeps its organisation, section,
+and agent_id arguments beside the
+new memory_id, previous_text, and
+allow_similar. Recall runs scoped
+and hygiene together on the live
+path: scope and organisation
+eligibility first, then pinned,
+keyword, overlap, and use score
+inside a tier, with matched
+memories marked used. The trim
+never disables a pinned memory:
+NG24 landed ahead of this
+release, so the exemption the
+branch recorded as pending was
+applied at the landing and is
+proven by a new hygiene test. The
+memory tool family stays twelve
+tools, so the family token
+estimate stays 660. The records
+were resolved by rule: VERSION
+takes 0.36.43 with versionCode 88
+(codes assigned at landing in
+landing order; last published was
+87), CHANGELOG keeps all entries
+with the 0.36.43 entry corrected
+to build 88, and the ledger keeps
+the base whole plus the NG27
+CLOSED flip. Full gates on the
+rebased tree (server run, tree
+synced to /mnt/alphaflux-data and
+verified file by file with
+sha256sum, 984 files all OK,
+private CARGO_TARGET_DIR,
+CARGO_BUILD_JOBS 2, UTF-8 locale):
+cargo test --workspace 1,567
+passed, 0 failed (100 suites);
+clippy --workspace --all-targets
+exit 0; fmt --check exit 0; javac
+full tree exit 0 with 384 classes,
+logs read directly. Published
+from the server merged tree
+(fresh private target dir):
+versionCode 88, APK 140,429,648
+bytes, sha256 8525d75c..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries, strings
+sweep over the unpacked APK
+returned zero hits for the old
+project names, under the
+146,800,640 byte feed cap.
+Published with release.sh's exact
+upload and verification steps
+using the verified server APK;
+HTTPS read-back of version.json
+and the full APK matched on byte
+count and SHA-256. Recorded
+honest gap (DRIFT-0.36.43, not a
+landing blocker): the stale-update
+path is proven by crate tests, not
+driven on the emulator. Ledger:
+NG27 CLOSED, open count 63.
+
 2026-12-26 (0.36.42 shipped): NG26,
 consolidation digests and the memory
 graph, landed through PR #35 on the
