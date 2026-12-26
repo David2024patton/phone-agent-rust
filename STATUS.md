@@ -1,5 +1,62 @@
 # STATUS
 
+2026-12-26 (0.36.39 shipped): David's
+splash fix, one logo only on cold start,
+the opening animation trimmed to 4.50
+seconds and the emblem at 120 percent,
+landed through PR #22 on the stored
+credential route: judge verdict PASS with
+receipts (comment 8101081196 on PR #22),
+marked ready through the GraphQL
+markPullRequestReadyForReview mutation
+(isDraft false confirmed in the mutation
+result), squash merge 873200a through
+gh-pr.py, branch release/0.36.39 deleted
+local and remote, worktree removed. The
+branch was rebased onto add293c (0.36.38
+STATUS); the only conflicts were the
+records, resolved by rule: VERSION takes
+0.36.39 with versionCode 84 (codes
+assigned at landing in landing order;
+last published was 83), CHANGELOG keeps
+all entries with the 0.36.39 entry
+corrected to build 84, and the ledger
+keeps the base whole, unchanged. The
+manifest diff is only the OpeningActivity
+theme wiring to the new OpeningTheme;
+MainActivity is untouched by this
+release. Full gates on the rebased tree
+(server run, tree synced to
+/mnt/alphaflux-data and verified file by
+file with sha256sum, 965 files all OK,
+private CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test --workspace
+1,521 passed, 0 failed; clippy
+--workspace --all-targets exit 0; fmt
+--check exit 0; javac full tree exit 0
+with 383 classes, logs read directly.
+Emulator spot check on the rebased build
+(own AVD clone harness39r, port 5652,
+dumpsys versionCode 84): the cold start
+capture series showed pure black frames
+with no icon, then the animated emblem
+only, then the app; no static logo
+anywhere. Published from the server
+merged tree (fresh private target dir):
+versionCode 84, APK 140,200,272 bytes,
+sha256 1b1786d6..., signer 175b1863
+unchanged, readelf clean on all 8 native
+libraries, strings sweep over the
+unpacked APK returned zero hits for the
+old project names, under the 146,800,640
+byte feed cap. Published with release.sh's
+exact upload and verification steps using
+the verified server APK; HTTPS read-back
+of version.json and the full APK matched
+on byte count and SHA-256. This release
+closes no ledger item; the ledger open
+count stays 67.
+
 2026-12-26 (0.36.38 shipped): NG36, the
 foreground update check cadence and the
 changelog links, landed through PR #20 on
