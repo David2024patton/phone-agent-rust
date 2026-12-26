@@ -1,5 +1,46 @@
 # STATUS
 
+2026-12-25 (0.36.29 shipped): NG13 Overflow
+window learning, landed through PR #25 on the
+stored credential route, no approval card: judge
+verdict PASS with receipts (comment 8084910703),
+marked ready through the GraphQL
+markPullRequestReadyForReview mutation (isDraft
+false confirmed on read-back), squash merge
+f54594e through gh-pr.py, branch release/0.36.29
+deleted local and remote, worktree removed. The
+branch was based on f98738f, so it was rebased
+onto 50ae13f (0.36.28) at landing; conflicts were
+records only and resolved by rule: VERSION takes
+0.36.29 code 73, CHANGELOG keeps both entries,
+the ledger keeps both closures (NG12 and NG13)
+with the open count ending at 73. No landing fix
+was needed. Gates re-verified on the exact
+rebased tree: cargo test --workspace 1,421
+passed, 0 failed (server run on the synced tree,
+CARGO_TARGET_DIR target-0.36.29, CARGO_BUILD_JOBS
+2; the count is the lane 1,407 plus the 14 hub
+tests from 0.36.28); clippy exit 0; fmt exit 0;
+full-tree javac exit 0, log read directly, 367
+class files. Proof on harness29 (lane): the five
+stub-door drives stand (learned 6000 persisted
+and applied on the next run, model-fail recovered
+exactly twice, 429 learned nothing, below-floor
+2048 not learned). Published from the merged tree
+built on ubuntu-server with a private
+CARGO_TARGET_DIR (build-0.36.29-merged-tree):
+versionCode 73, APK 139,979,011 bytes, sha256
+6455428f363fd06383fe424f805e3bf642755db80
+fd04b4422ceef96a25be86a, signer SHA-256
+175b1863... unchanged, readelf sweep clean on
+all eight libraries. The verified server APK was
+published with release.sh's exact upload and
+read-back steps (APK first, version.json last,
+chmod 644); feed verified by HTTPS read-back of
+version.json and the full APK (versionCode 73,
+bytes and sha256 match). Ledger NG13 CLOSED,
+open count 74 to 73 after the NG12 closure.
+
 2026-12-25 (0.36.28 shipped): NG12 Hugging Face
 hub search, landed through PR #21 on the stored
 credential route, no approval card: judge verdict
