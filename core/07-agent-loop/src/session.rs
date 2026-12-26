@@ -58,8 +58,9 @@ use crate::assembly::{assemble, AssemblyInput};
 use crate::budget::TaskBudget;
 use crate::classify::{classify, ClassifyInput, FailureClass, NextMove};
 use crate::compact::{
-    fallback_trim, judge_summary, needs_compaction_scaled, split_for_summary, summary_message,
-    summary_request_messages, SummaryJudge,
+    fallback_trim, judge_summary, needs_compaction, needs_compaction_scaled, split_for_summary,
+    summary_message, summary_request_messages, CompactionLimits, CompactionPlan, CompactionStep,
+    SummaryJudge,
 };
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
@@ -224,6 +225,17 @@ pub struct AgentSession {
     compaction_attempt: u32,
     compaction_pending: Option<NextAction>,
     compaction_note: Option<String>,
+    /// The chunked compaction in flight (NG16): the plan
+    /// holding the fold set's chunks and, as they land,
+    /// the part summaries and merge rounds. One plan is
+    /// one compaction, however many part calls it takes:
+    /// the livelock guard below judges it once, when the
+    /// plan's single summary lands.
+    compaction_plan: Option<CompactionPlan>,
+    /// The bounded sizes the in-flight plan was built
+    /// with, kept for the log line and the action's
+    /// max_tokens.
+    compaction_limits: Option<CompactionLimits>,
     /// Compactions in a row that landed with no progress
     /// between them (run survival: the livelock guard).
     /// Unlike `compaction_attempt`, this count survives a
@@ -341,6 +353,8 @@ impl AgentSession {
             pending_pause: false,
             held: None,
             compaction_attempt: 0,
+            compaction_plan: None,
+            compaction_limits: None,
             compaction_pending: None,
             compaction_note: None,
             compaction_no_progress_count: 0,
@@ -920,28 +934,53 @@ impl AgentSession {
         self.deliver(next)
     }
 
-    /// Report the outcome of a compaction call and get the
-    /// next action JSON: the held action, a second attempt,
-    /// or the fallback trim followed by the held action.
+    /// Report the outcome of one compaction part call and
+    /// get the next action JSON (NG16): the next part's
+    /// compact action while the chunked plan still has
+    /// parts or merge rounds to run, the held action when
+    /// the plan's single summary lands, or a failure.
+    ///
+    /// Every part call and merge round belongs to the one
+    /// compaction the plan was built for: the parts are
+    /// sequenced here, inside the session, and
+    /// `compaction_landed` runs exactly once, when the
+    /// merged summary (or the fallback trim) lands. The
+    /// livelock guard therefore counts a chunked compaction
+    /// as one compaction, exactly as it counted the old
+    /// single call.
+    ///
+    /// A rejected part (a failed call, a tool call in the
+    /// reply, an over-long, cut-off, filtered, or empty
+    /// summary) is retried once as the same part, on the
+    /// shell's retry of the whole compaction (the original
+    /// runs its summary calls through its stream retrier);
+    /// a second rejection fails the whole compaction with
+    /// the judge's line and the fallback trim runs, as it
+    /// did before NG16. The original's own rejections (too
+    /// large, tool calls, bad finish, empty, could not be
+    /// reduced, did not shorten) are never retried and
+    /// never trimmed around: they fail the run with the
+    /// original's text.
     pub fn report_compaction(&mut self, outcome_json: &str) -> String {
         if self.state == RunState::Stopped {
             self.log("a compaction report arrived after the run was stopped; ignoring it, nothing changed");
             return self.out(serde_json::json!({ "action": "stopped" }));
         }
-        if self.compaction_pending.is_none() {
+        if self.compaction_pending.is_none() || self.compaction_plan.is_none() {
             self.log("a compaction report arrived with no compaction in flight; ignoring it");
             return self.state_action("No compaction is in flight for this run.");
         }
         let outcome = parse_compaction_outcome(outcome_json);
-        let (ok, summary_text, finish_reason) = match &outcome {
+        let (ok, summary_text, finish_reason, has_tool_calls) = match &outcome {
             Some(o) => (
                 o.ok,
                 o.summary_text.clone(),
                 o.finish_reason.as_deref().map(str::to_owned),
+                o.has_tool_calls,
             ),
             None => {
                 self.log("the compaction outcome could not be read (bad JSON); treating it as a failed summary");
-                (false, String::new(), None)
+                (false, String::new(), None, false)
             }
         };
         self.pulse("agent_compaction");
@@ -984,114 +1023,166 @@ impl AgentSession {
                     self.log(&format!(
                         "compaction call transient failure, retry {retry_attempt} after {delay_ms} ms"
                     ));
-                    let action = self.compact_action(attempt);
+                    let action = self.compact_action();
                     return self.out(action);
                 }
             }
         }
 
-        let judged = if ok {
-            judge_summary(&summary_text, finish_reason.as_deref())
-        } else {
-            SummaryJudge::Incomplete
-        };
-
-        match judged {
+        match judge_summary(
+            ok,
+            &summary_text,
+            finish_reason.as_deref(),
+            has_tool_calls,
+            &self.settings,
+        ) {
             SummaryJudge::Complete => {
-                let keep = self.settings.compaction_keep_recent_messages as usize;
-                let (to_summarize, kept_tail) = split_for_summary(&self.messages, keep);
-                let folded = to_summarize.len();
-                let mut rebuilt: Vec<Value> = Vec::new();
-                for m in &kept_tail {
-                    if is_system(m) {
-                        rebuilt.push(m.clone());
+                let summary_text = summary_text.trim().to_owned();
+                let step = self
+                    .compaction_plan
+                    .as_mut()
+                    .map(|plan| plan.advance(summary_text))
+                    .unwrap_or(CompactionStep::Done(String::new()));
+                match step {
+                    CompactionStep::Call { .. } => {
+                        let action = self.compact_action();
+                        self.out(action)
                     }
-                }
-                rebuilt.push(summary_message(&summary_text));
-                for m in &kept_tail {
-                    if !is_system(m) {
-                        rebuilt.push(m.clone());
-                    }
-                }
-                self.messages = rebuilt;
-                self.log(&format!(
-                    "compaction attempt {attempt} completed: {folded} earlier message(s) folded into a summary, the newest messages kept word for word"
-                ));
-                let next = self.compaction_pending.take().unwrap();
-                self.compaction_attempt = 0;
-                // The compaction the overflow recovery
-                // forced has run: settle the budget (NG13).
-                self.budget.settle();
-                self.compaction_retries_used = 0;
-                // The compaction landed: the livelock
-                // guard judges the span since the previous
-                // one, and its failure replaces the held
-                // action when it trips.
-                if let Some(failed) = self.compaction_landed() {
-                    self.deliver(failed)
-                } else {
-                    self.deliver(next)
+                    CompactionStep::Done(carried) => self.land_compaction(carried),
+                    CompactionStep::Failed(reason) => self.fail_compaction(reason),
                 }
             }
-            SummaryJudge::Incomplete => {
-                if attempt <= 1 {
+            SummaryJudge::Rejected(reason) => {
+                if !ok && attempt <= 1 {
+                    // A failed part call (transport or door
+                    // failure, not one of the original's
+                    // content rejections) gets the one retry
+                    // the pre-NG16 compaction had: the same
+                    // part is asked for once more.
                     self.log(&format!(
-                        "compaction attempt {attempt} did not complete ({}); trying the summary once more",
-                        if ok { "the summary was empty or cut off at the length cap" } else { "the summary call failed" }
+                        "compaction attempt {attempt}: a summary call failed; asking for the same part once more"
                     ));
                     self.compaction_attempt = 2;
-                    let action = self.compact_action(2);
+                    let action = self.compact_action();
                     self.out(action)
+                } else if !ok {
+                    self.land_fallback_trim(&reason)
                 } else {
-                    // The fallback: drop the oldest, keep
-                    // the newest, and say so plainly.
-                    let keep = self.settings.compaction_keep_recent_messages as usize;
-                    let (kept, marker) = fallback_trim(&self.messages, keep);
-                    let dropped = self.messages.len().saturating_sub(kept.len());
-                    let mut rebuilt: Vec<Value> = Vec::new();
-                    let mut marker_placed = false;
-                    for m in &kept {
-                        if !is_system(m) && !marker_placed {
-                            rebuilt.push(serde_json::json!({
-                                "role": "system",
-                                "content": marker,
-                            }));
-                            marker_placed = true;
-                        }
-                        rebuilt.push(m.clone());
-                    }
-                    if !marker_placed {
-                        rebuilt.push(serde_json::json!({
-                            "role": "system",
-                            "content": marker,
-                        }));
-                    }
-                    self.messages = rebuilt;
-                    self.log(&format!(
-                        "compaction attempt {attempt} did not complete either; the fallback dropped the {dropped} oldest message(s) and kept the newest, and a marker in the conversation says so plainly"
-                    ));
-                    self.compaction_note = Some(
-                        "Compaction failed, so the oldest messages were dropped and the newest kept."
-                            .to_owned(),
-                    );
-                    let next = self.compaction_pending.take().unwrap();
-                    self.compaction_attempt = 0;
-                    // The fallback trim is the compaction
-                    // running, forced or not: settle the
-                    // overflow budget too (NG13).
-                    self.budget.settle();
-                    self.compaction_retries_used = 0;
-                    // The fallback trim is a landed
-                    // compaction too: the guard judges it
-                    // the same way, and its failure replaces
-                    // the held action when it trips.
-                    if let Some(failed) = self.compaction_landed() {
-                        self.deliver(failed)
-                    } else {
-                        self.deliver(next)
-                    }
+                    self.fail_compaction(reason)
                 }
             }
+        }
+    }
+
+    /// The plan's single merged summary landed: fold it
+    /// into the messages in place of the fold set, judge
+    /// the span for the livelock guard exactly once, and
+    /// deliver the held action.
+    fn land_compaction(&mut self, summary_text: String) -> String {
+        let keep = self.settings.compaction_keep_recent_messages as usize;
+        let (to_summarize, kept_tail) = split_for_summary(&self.messages, keep);
+        let folded = to_summarize.len();
+        let mut rebuilt: Vec<Value> = Vec::new();
+        for m in &kept_tail {
+            if is_system(m) {
+                rebuilt.push(m.clone());
+            }
+        }
+        rebuilt.push(summary_message(&summary_text));
+        for m in &kept_tail {
+            if !is_system(m) {
+                rebuilt.push(m.clone());
+            }
+        }
+        self.messages = rebuilt;
+        self.log(&format!(
+            "compaction completed: {folded} earlier message(s) folded into one summary, the newest messages kept word for word"
+        ));
+        self.compaction_plan = None;
+        self.compaction_limits = None;
+        let next = self.compaction_pending.take().unwrap();
+        self.compaction_attempt = 0;
+        // The compaction the overflow recovery forced has
+        // run: settle the budget (NG13), and the NG14
+        // compaction retry count starts fresh.
+        self.budget.settle();
+        self.compaction_retries_used = 0;
+        // The compaction landed: the livelock guard judges
+        // the span since the previous one, once for the
+        // whole chunked compaction, and its failure
+        // replaces the held action when it trips.
+        if let Some(failed) = self.compaction_landed() {
+            self.deliver(failed)
+        } else {
+            self.deliver(next)
+        }
+    }
+
+    /// A compaction failed outright with the original's
+    /// line: no retry, no fallback trim, nothing folded.
+    /// The messages stay exactly as they were, and the run
+    /// fails so the user sees the line and can pick
+    /// another model, the original's contract.
+    fn fail_compaction(&mut self, reason: String) -> String {
+        self.log(&format!("compaction failed: {reason}"));
+        self.compaction_plan = None;
+        self.compaction_limits = None;
+        self.compaction_pending = None;
+        self.compaction_attempt = 0;
+        let failed = self.fail(FailureClass::Failure, &reason);
+        self.deliver(failed)
+    }
+
+    /// The fallback when summary calls keep failing at the
+    /// transport level: drop the oldest, keep the newest,
+    /// and say so plainly. A landed compaction for the
+    /// livelock guard, judged the same way as a summary.
+    fn land_fallback_trim(&mut self, reason: &str) -> String {
+        let keep = self.settings.compaction_keep_recent_messages as usize;
+        let (kept, marker) = fallback_trim(&self.messages, keep);
+        let dropped = self.messages.len().saturating_sub(kept.len());
+        let mut rebuilt: Vec<Value> = Vec::new();
+        let mut marker_placed = false;
+        for m in &kept {
+            if !is_system(m) && !marker_placed {
+                rebuilt.push(serde_json::json!({
+                    "role": "system",
+                    "content": marker,
+                }));
+                marker_placed = true;
+            }
+            rebuilt.push(m.clone());
+        }
+        if !marker_placed {
+            rebuilt.push(serde_json::json!({
+                "role": "system",
+                "content": marker,
+            }));
+        }
+        self.messages = rebuilt;
+        self.log(&format!(
+            "compaction summary calls did not complete ({reason}); the fallback dropped the {dropped} oldest message(s) and kept the newest, and a marker in the conversation says so plainly"
+        ));
+        self.compaction_note = Some(
+            "Compaction failed, so the oldest messages were dropped and the newest kept."
+                .to_owned(),
+        );
+        self.compaction_plan = None;
+        self.compaction_limits = None;
+        let next = self.compaction_pending.take().unwrap();
+        self.compaction_attempt = 0;
+        // The fallback trim is the compaction running,
+        // forced or not: settle the overflow budget too
+        // (NG13), and reset the NG14 compaction retry count.
+        self.budget.settle();
+        self.compaction_retries_used = 0;
+        // The fallback trim is a landed compaction too:
+        // the guard judges it the same way, and its failure
+        // replaces the held action when it trips.
+        if let Some(failed) = self.compaction_landed() {
+            self.deliver(failed)
+        } else {
+            self.deliver(next)
         }
     }
 
@@ -1300,6 +1391,8 @@ impl AgentSession {
         let was_in_flight = self.step_in_flight || self.compaction_pending.is_some();
         self.step_in_flight = false;
         self.compaction_pending = None;
+        self.compaction_plan = None;
+        self.compaction_limits = None;
         self.pending_pause = false;
         self.pending_tool_calls.clear();
         self.pending_head_arguments = None;
@@ -2097,10 +2190,10 @@ impl AgentSession {
             self.log(&format!(
                 "the conversation estimate of {conversation} tokens crosses the compaction trigger; folding before step {next_step}"
             ));
-            return NextAction::Static(self.start_compaction_value(NextAction::CallModel {
+            return self.start_compaction_value(NextAction::CallModel {
                 step: next_step,
                 note: None,
-            }));
+            });
         }
         NextAction::CallModel {
             step: next_step,
@@ -2317,10 +2410,10 @@ impl AgentSession {
                         let notice = recovery.notice();
                         self.log(&notice);
                         self.pending_overflow_notice = Some(notice);
-                        NextAction::Static(self.start_compaction_value(NextAction::CallModel {
+                        self.start_compaction_value(NextAction::CallModel {
                             step: self.current_step,
                             note: None,
-                        }))
+                        })
                     } else {
                         self.log(&overflow_diag::capped_line(
                             self.settings.overflow_max_recoveries,
@@ -2490,64 +2583,110 @@ impl AgentSession {
     }
 
     /// Start a compaction: hold `pending` and return the
-    /// compact action string (used by begin).
+    /// first action string (used by begin).
     fn start_compaction(&mut self, pending: NextAction) -> String {
-        let action = self.start_compaction_value(pending);
-        self.out(action)
+        let next = self.start_compaction_value(pending);
+        self.emit(next)
     }
 
     /// Start a compaction: hold `pending` and return the
-    /// compact action object. When this compaction is an
-    /// overflow recovery's forced compaction (NG13), the
-    /// recovery's notice and its learned limit ride the
-    /// action: the original persists the learned limit
-    /// inside compact() before compacting and emits the
-    /// notice at the same point, so the shell persists
-    /// the limit from this action before it runs the
-    /// compaction, and shows the notice from it.
-    fn start_compaction_value(&mut self, pending: NextAction) -> Value {
-        // The budget is checked inside compaction too
-        // (NG15): a reached limit pauses instead of
-        // spending a summary call.
+    /// next action. The fold set becomes a chunked plan
+    /// (NG16): when the window is too small to compact at
+    /// all, the run fails at once with the original's line
+    /// and nothing is folded. When the fold set is empty
+    /// (every non-system message is inside the kept tail)
+    /// there is nothing to fold: the held action proceeds
+    /// unchanged and no compaction is counted. The task
+    /// budget is checked first (NG15): a reached limit
+    /// pauses instead of spending a summary call. When this
+    /// compaction is an overflow recovery's forced
+    /// compaction (NG13), the recovery's notice and its
+    /// learned limit ride the first action: the original
+    /// persists the learned limit inside compact() before
+    /// compacting and emits the notice at the same point,
+    /// so the shell persists the limit from this action
+    /// before it runs the compaction, and shows the notice
+    /// from it.
+    fn start_compaction_value(&mut self, pending: NextAction) -> NextAction {
         if let Some(reason) = self.task_budget.check().map(str::to_owned) {
             self.log(&format!(
                 "the task budget paused the run inside compaction: {reason}"
             ));
             self.state = RunState::Paused;
             self.pulse("task_budget_paused");
-            return serde_json::json!({
+            return NextAction::Static(serde_json::json!({
                 "action": "paused",
                 "reason": reason,
                 "task_budget": self.task_budget.record_json(),
-            });
+            }));
         }
-        self.compaction_pending = Some(pending);
-        self.compaction_attempt = 1;
-        let mut action = self.compact_action(1);
-        if let Some(notice) = self.pending_overflow_notice.take() {
-            action["notice"] = Value::String(notice);
-        }
-        if let Some((key, tokens)) = self.pending_learned_update.take() {
-            action["learned_context_limit"] = serde_json::json!({
-                "key": key,
-                "tokens": tokens,
-            });
-        }
-        action
-    }
-
-    fn compact_action(&mut self, attempt: u32) -> Value {
         let keep = self.settings.compaction_keep_recent_messages as usize;
         let (to_summarize, _) = split_for_summary(&self.messages, keep);
-        self.log(&format!(
-            "compaction attempt {attempt}: asking for a summary of {} earlier message(s)",
-            to_summarize.len()
-        ));
+        if to_summarize.is_empty() {
+            self.log(
+                "compaction was triggered but the fold set is empty (every message is inside the kept tail); proceeding without folding",
+            );
+            return pending;
+        }
+        match CompactionPlan::start(&to_summarize, self.window_tokens, &self.settings) {
+            Ok((plan, limits)) => {
+                self.log(&format!(
+                    "compaction: {} earlier message(s) flattened and cut into {} chunk(s) of at most {} chars each; every summary call is capped at {} output tokens",
+                    to_summarize.len(),
+                    plan.phase_parts(),
+                    limits.input_limit_chars,
+                    limits.output_tokens
+                ));
+                self.compaction_pending = Some(pending);
+                self.compaction_attempt = 1;
+                self.compaction_plan = Some(plan);
+                self.compaction_limits = Some(limits);
+                let mut action = self.compact_action();
+                if let Some(notice) = self.pending_overflow_notice.take() {
+                    action["notice"] = Value::String(notice);
+                }
+                if let Some((key, tokens)) = self.pending_learned_update.take() {
+                    action["learned_context_limit"] = serde_json::json!({
+                        "key": key,
+                        "tokens": tokens,
+                    });
+                }
+                NextAction::Static(action)
+            }
+            Err(reason) => {
+                self.log(&format!("compaction cannot start: {reason}"));
+                self.fail(FailureClass::Failure, &reason)
+            }
+        }
+    }
+
+    /// The compact action for the plan's current part. The
+    /// action carries the part's progress line and the
+    /// session id as the summary call's cache key, the
+    /// original's shape.
+    fn compact_action(&mut self) -> Value {
+        let (messages, merging, progress) = match self.compaction_plan.as_ref().map(|p| p.current())
+        {
+            Some(CompactionStep::Call {
+                messages,
+                merging,
+                progress,
+            }) => (messages, merging, progress),
+            _ => (Vec::new(), false, String::new()),
+        };
+        let max_tokens = self
+            .compaction_limits
+            .map(|l| l.output_tokens)
+            .unwrap_or(self.settings.compaction_summary_max_tokens);
+        self.log(&format!("compaction: {progress}"));
         let mut action = serde_json::json!({
             "action": "compact",
-            "messages": summary_request_messages(&to_summarize),
-            "max_tokens": self.settings.compaction_summary_max_tokens,
-            "attempt": attempt,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "attempt": self.compaction_attempt,
+            "merging": merging,
+            "progress": progress,
+            "cache_key": self.thread_id,
             // Internal calls resolve thinking OFF (NG10):
             // a summary request never reasons, matching the
             // original's HistoryCompactor. The shell reads

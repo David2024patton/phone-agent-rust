@@ -35,6 +35,13 @@ fn settings() -> Settings {
         compaction_enabled: true,
         compaction_trigger_fraction: 0.8,
         compaction_summary_max_tokens: 512,
+        // The test windows are small fakes (4,096 tokens),
+        // under which the original's minimum input floor
+        // would refuse compaction outright; the named
+        // floor is lowered here so the fake windows can
+        // still compact. Production keeps the original's
+        // 1,024.
+        compaction_min_input_chars: 256,
         compaction_keep_recent_messages: 2,
         plan_mode_enabled: true,
         dual_planning_enabled: false,
@@ -477,15 +484,18 @@ fn token_budget_finishes_and_the_last_reply_still_lands() {
         .contains("per-turn budget of 10"));
 }
 
-/// A conversation big enough to cross a 0.5 trigger on a
-/// 1024 token window (the smallest window an agent run
-/// supports): five 150-token user messages.
+/// A conversation big enough to cross a 0.5 trigger on
+/// an 8192 token window: five 1000-token user messages.
+/// At that window the NG16 limit math gives a 2218-char
+/// input limit, so the fold set (the oldest three
+/// messages, about 12,000 chars flattened) cuts into
+/// several chunks.
 fn big_conversation() -> Value {
     let mut messages = vec![serde_json::json!({ "role": "system", "content": "sys" })];
     for ch in ["a", "b", "c", "d", "e"] {
         messages.push(serde_json::json!({
             "role": "user",
-            "content": ch.repeat(600),
+            "content": ch.repeat(4000),
         }));
     }
     Value::Array(messages)
@@ -500,10 +510,10 @@ fn compaction_settings() -> Settings {
 fn begin_big() -> (AgentSession, Value) {
     let st = compaction_settings();
     let mut json = begin_json("act", big_conversation());
-    // Rebuild with the smaller window the trigger math
+    // Rebuild with the window the trigger and limit math
     // above assumes.
     let mut v: Value = serde_json::from_str(&json).unwrap();
-    v["window_tokens"] = serde_json::json!(1024);
+    v["window_tokens"] = serde_json::json!(8192);
     json = v.to_string();
     let (s, out) = AgentSession::begin(&json, &st);
     (s, parse(&out))
@@ -519,36 +529,41 @@ fn compaction_fallback_drops_oldest_keeps_newest_and_says_so() {
     // compact action carries the stored level word the
     // shell resolves the summary call with.
     assert_eq!(first["thinking"], "off");
-
-    // Attempt 1 cut off at the length cap: judged
-    // incomplete, so attempt 2 goes out.
-    let d = parse(
-        &s.report_compaction(
-            &serde_json::json!({
-                "ok": true,
-                "summary_text": "partial words",
-                "finish_reason": "length",
-            })
-            .to_string(),
-        ),
+    // NG16: the first action is part 1 of the chunked
+    // plan, carrying the progress line and the flattened
+    // chunk, not the raw fold set.
+    assert_eq!(first["progress"], "Summarizing chat · part 1");
+    assert_eq!(first["merging"], false);
+    let first_messages = first["messages"].as_array().unwrap();
+    assert_eq!(first_messages.len(), 2);
+    assert!(
+        first_messages[1]["content"]
+            .as_str()
+            .unwrap()
+            .chars()
+            .count()
+            <= 2218
     );
+
+    // Attempt 1: the summary call itself failed (a
+    // transport failure, not a content rejection), so
+    // the same part is asked for once more.
+    let failed_outcome = serde_json::json!({
+        "ok": false,
+        "summary_text": "",
+        "finish_reason": null,
+    })
+    .to_string();
+    let d = parse(&s.report_compaction(&failed_outcome));
     assert_eq!(d["action"], "compact");
     assert_eq!(d["attempt"], 2);
+    assert_eq!(d["progress"], "Summarizing chat · part 1");
     assert_eq!(d["pulses"], serde_json::json!(["agent_compaction"]));
 
-    // Attempt 2 also incomplete: the fallback trims, and
-    // the held call_model carries the marker, the note,
-    // and the newest messages word for word.
-    let d = parse(
-        &s.report_compaction(
-            &serde_json::json!({
-                "ok": true,
-                "summary_text": "",
-                "finish_reason": "length",
-            })
-            .to_string(),
-        ),
-    );
+    // Attempt 2 fails the same way: the fallback trims,
+    // and the held call_model carries the marker, the
+    // note, and the newest messages word for word.
+    let d = parse(&s.report_compaction(&failed_outcome));
     assert_eq!(d["action"], "call_model");
     assert_eq!(d["step"], 1);
     assert_eq!(
@@ -568,9 +583,9 @@ fn compaction_fallback_drops_oldest_keeps_newest_and_says_so() {
     );
     // Newest two user messages survive verbatim; the
     // oldest are gone.
-    assert!(contents.iter().any(|c| c == &"d".repeat(600)));
-    assert!(contents.iter().any(|c| c == &"e".repeat(600)));
-    assert!(!contents.iter().any(|c| c == &"a".repeat(600)));
+    assert!(contents.iter().any(|c| c == &"d".repeat(4000)));
+    assert!(contents.iter().any(|c| c == &"e".repeat(4000)));
+    assert!(!contents.iter().any(|c| c == &"a".repeat(4000)));
     assert!(trail_text(&d).contains("the fallback dropped the"));
 }
 
@@ -578,16 +593,38 @@ fn compaction_fallback_drops_oldest_keeps_newest_and_says_so() {
 fn compaction_happy_path_replaces_the_fold_with_the_summary() {
     let (mut s, first) = begin_big();
     assert_eq!(first["action"], "compact");
-    let d = parse(
-        &s.report_compaction(
-            &serde_json::json!({
-                "ok": true,
-                "summary_text": "we talked about a, b, and c",
-                "finish_reason": "stop",
-            })
-            .to_string(),
-        ),
-    );
+    // NG16: the fold set goes out in capped chunks and
+    // the chunk summaries merge; the same short summary
+    // answers every part and merge call, so the carried
+    // summary is that text.
+    let mut d = first.clone();
+    let mut parts = 0;
+    let mut merges = 0;
+    while d["action"] == "compact" {
+        if d["merging"] == true {
+            merges += 1;
+            // A merge call's chunk joins summaries with
+            // the original's separator.
+            assert!(d["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .contains("--- Summary ---"));
+        } else {
+            parts += 1;
+        }
+        d = parse(
+            &s.report_compaction(
+                &serde_json::json!({
+                    "ok": true,
+                    "summary_text": "we talked about a, b, and c",
+                    "finish_reason": "stop",
+                })
+                .to_string(),
+            ),
+        );
+    }
+    assert!(parts >= 3, "the fold set must chunk, got {parts} parts");
+    assert!(merges >= 1, "the chunk summaries must merge");
     assert_eq!(d["action"], "call_model");
     let messages = d["messages"].as_array().unwrap();
     let contents: Vec<String> = messages
@@ -597,10 +634,77 @@ fn compaction_happy_path_replaces_the_fold_with_the_summary() {
     assert!(contents
         .iter()
         .any(|c| c == "[Summary of earlier conversation]\nwe talked about a, b, and c"));
-    assert!(contents.iter().any(|c| c == &"e".repeat(600)));
-    assert!(!contents.iter().any(|c| c == &"a".repeat(600)));
-    assert!(trail_text(&d).contains("folded into a summary"));
+    assert!(contents.iter().any(|c| c == &"e".repeat(4000)));
+    assert!(!contents.iter().any(|c| c == &"a".repeat(4000)));
+    assert!(trail_text(&d).contains("folded into one summary"));
     assert!(d.get("compaction_note").is_none());
+}
+
+#[test]
+fn compaction_rejection_fails_the_run_and_folds_nothing() {
+    // NG16: the original's content rejections are hard
+    // failures. A part answered with tool calls fails the
+    // run with the original's line; no fallback trim
+    // silently drops messages.
+    let (mut s, first) = begin_big();
+    assert_eq!(first["action"], "compact");
+    let d = parse(
+        &s.report_compaction(
+            &serde_json::json!({
+                "ok": true,
+                "summary_text": "",
+                "finish_reason": "tool_calls",
+                "tool_calls": [{ "id": "c1", "name": "Read", "arguments": "{}" }],
+            })
+            .to_string(),
+        ),
+    );
+    assert_eq!(d["action"], "failed");
+    assert_eq!(
+        d["message"],
+        "The model returned tool calls instead of a summary."
+    );
+    assert_eq!(s.state(), RunState::Failed);
+}
+
+#[test]
+fn chunked_compaction_counts_once_for_the_no_progress_guard() {
+    // NG16 guard accounting: a chunked compaction with
+    // several part calls and a merge round is ONE
+    // compaction for compaction_no_progress_limit. Two
+    // chunked compactions in a row with no progress
+    // between them move the count by exactly one each,
+    // never by the number of part calls.
+    let mut st = compaction_settings();
+    st.compaction_no_progress_limit = 3;
+    let mut json = begin_json("act", big_conversation());
+    let mut v: Value = serde_json::from_str(&json).unwrap();
+    v["window_tokens"] = serde_json::json!(8192);
+    v["thread_id"] = serde_json::json!("t-chunked");
+    json = v.to_string();
+    let (mut s, out) = AgentSession::begin(&json, &st);
+    let first = parse(&out);
+    assert_eq!(first["action"], "compact");
+    // Land the first chunked compaction: several parts
+    // plus a merge, one landing.
+    let mut d = first.clone();
+    let mut calls = 0;
+    while d["action"] == "compact" {
+        calls += 1;
+        d = parse(
+            &s.report_compaction(
+                &serde_json::json!({
+                    "ok": true,
+                    "summary_text": "folded notes",
+                    "finish_reason": "stop",
+                })
+                .to_string(),
+            ),
+        );
+    }
+    assert!(calls >= 3, "expected a multi-call compaction, got {calls}");
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 1);
 }
 
 #[test]
@@ -782,10 +886,17 @@ fn bad_output_retries_once_with_a_hidden_note_then_fails() {
 #[test]
 fn window_overflow_compacts_then_retries_the_step() {
     let st = settings();
+    // Four user messages, so the fold set (all but the
+    // newest two) is non-empty when the overflow lands.
     let (mut s, _) = begin(
         &st,
         "act",
-        serde_json::json!([{ "role": "user", "content": "go" }]),
+        serde_json::json!([
+            { "role": "user", "content": "first" },
+            { "role": "user", "content": "second" },
+            { "role": "user", "content": "third" },
+            { "role": "user", "content": "go" }
+        ]),
     );
     let overflow = serde_json::json!({
         "ok": false,
@@ -3324,19 +3435,29 @@ fn begin_guard(
     (s, lookups, parse(&first))
 }
 
-/// Land the compaction in flight with a complete summary
-/// and hand back the action that follows it.
+/// Land the compaction in flight with complete part
+/// summaries and hand back the action that follows it.
+/// Since NG16 a compaction is chunked: every part call
+/// and merge round is answered with the same short
+/// summary until the plan's one summary lands and the
+/// held action comes back.
 fn land_compaction(s: &mut AgentSession) -> Value {
-    parse(
-        &s.report_compaction(
-            &serde_json::json!({
-                "ok": true,
-                "summary_text": "folded notes",
-                "finish_reason": "stop",
-            })
-            .to_string(),
-        ),
-    )
+    for _ in 0..512 {
+        let d = parse(
+            &s.report_compaction(
+                &serde_json::json!({
+                    "ok": true,
+                    "summary_text": "folded notes",
+                    "finish_reason": "stop",
+                })
+                .to_string(),
+            ),
+        );
+        if d["action"] != "compact" {
+            return d;
+        }
+    }
+    panic!("the compaction never landed");
 }
 
 fn read_big_outcome() -> String {
@@ -3492,12 +3613,17 @@ fn resume_keeps_the_guard_count_the_seen_set_and_the_ledger() {
     let (registry, lookups2) = LivelockRegistry::new();
     s2.set_registry(Box::new(registry));
     let first2 = parse(&first2);
-    // The checkpoint conversation is still over the
-    // trigger, so the resumed run folds before its first
-    // step. Its checkpoint already shows the carries: the
-    // count continued at 1 and the full ledger rode in,
-    // and none of the seeded events are re-emitted as new.
-    assert_eq!(first2["action"], "compact");
+    // NG16: the checkpoint conversation is over the
+    // trigger, but its non-system messages all sit inside
+    // the kept tail, so the fold set is empty and no
+    // no-op summary call goes out (the pre-NG16 code sent
+    // one and counted its landing; a compaction with
+    // nothing to fold no longer counts). The run proceeds
+    // straight to its first step, and the checkpoint
+    // already shows the carries: the count continued at 1
+    // and the full ledger rode in, and none of the seeded
+    // events are re-emitted as new.
+    assert_eq!(first2["action"], "call_model");
     assert_eq!(first2["checkpoint"]["compaction_no_progress_count"], 1);
     assert_eq!(
         first2["checkpoint"]["tool_events"]
@@ -3507,11 +3633,6 @@ fn resume_keeps_the_guard_count_the_seen_set_and_the_ledger() {
         3
     );
     assert_eq!(first2["tool_events"].as_array().unwrap().len(), 0);
-    // That fold lands with nothing new in its span, so
-    // the count continues to 2 instead of restarting.
-    let d = land_compaction(&mut s2);
-    assert_eq!(d["action"], "call_model");
-    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 2);
 
     // The world-acting call the earlier run already
     // executed hits the once-per-request cap from the
@@ -3537,20 +3658,30 @@ fn resume_keeps_the_guard_count_the_seen_set_and_the_ledger() {
     );
     // The step still crosses the trigger, so it folds;
     // a stopped call is not progress, so the count
-    // continues to 3.
+    // continues to 2 instead of restarting.
     assert_eq!(d["action"], "compact");
     let d = land_compaction(&mut s2);
     assert_eq!(d["action"], "call_model");
-    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 3);
+    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 2);
 
     // A re-read of the same file after the resume is
-    // still a re-read: the seen set survived, so this
-    // landing is the fourth no-progress compaction in a
-    // row and the guard stops the resumed run as failed.
+    // still a re-read: the seen set survived, so the
+    // count continues to 3.
     let mut script = Script::new(vec![read_big_outcome()]);
     let d = script.report(&mut s2);
     assert_eq!(d["action"], "compact");
     assert_eq!(lookups2.load(Ordering::SeqCst), 1);
+    let d = land_compaction(&mut s2);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["checkpoint"]["compaction_no_progress_count"], 3);
+
+    // One more identical re-read: this landing is the
+    // fourth no-progress compaction in a row and the
+    // guard stops the resumed run as failed.
+    let mut script = Script::new(vec![read_big_outcome()]);
+    let d = script.report(&mut s2);
+    assert_eq!(d["action"], "compact");
+    assert_eq!(lookups2.load(Ordering::SeqCst), 2);
     let d = land_compaction(&mut s2);
     assert_eq!(d["action"], "failed");
     assert_eq!(d["class"], "compaction_no_progress");

@@ -418,6 +418,13 @@ final class AgentDriver {
             r.pendingCompactionNotice = notice;
         }
         r.compactionAttempts = Math.max(r.compactionAttempts, attempt);
+        // NG16: a chunked compaction drives one part call
+        // per compact action; the action's progress line
+        // ("Summarizing chat · part N" or "Combining
+        // summaries · part N") is the run's live text while
+        // the part runs.
+        String progress = action.optString("progress", "");
+        if (!progress.isEmpty()) r.fireLive(progress);
         JSONArray msgs = action.optJSONArray("messages");
         int maxTokens = action.has("max_tokens")
             ? action.optInt("max_tokens", 512)
@@ -470,6 +477,18 @@ final class AgentDriver {
                     rep.put("retryable", retryable);
                 }
             }
+            // NG16: the core rejects a compaction whose
+            // reply carried tool calls instead of a
+            // summary, so the calls ride the report the
+            // same way they ride a step report.
+            JSONArray calls = new JSONArray();
+            if (out.calls != null && !out.calls.trim().isEmpty()) {
+                try { calls = new JSONArray(out.calls); }
+                catch (Exception e) {
+                    Core.nativeDiag("agent run: compaction tool calls did not parse");
+                }
+            }
+            rep.put("tool_calls", calls);
             return sendReport(rep, true);
         } catch (Exception e) {
             Core.nativeDiag("agent run: compaction report build failed: " + e);
