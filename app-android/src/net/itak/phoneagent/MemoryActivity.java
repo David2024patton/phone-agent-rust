@@ -486,7 +486,7 @@ public class MemoryActivity extends Activity {
             metaText.append(" \u00B7 Pinned");
         }
         if (!m.optBoolean("enabled", true)) {
-            metaText.append(" \u00B7 Disabled");
+            metaText.append(" \u00B7 decayed, not recalled");
         }
         String agent = agentOf(m);
         if (!agent.isEmpty()) {
@@ -558,9 +558,9 @@ public class MemoryActivity extends Activity {
                 showNote("Type the memory first, then save it.");
                 return;
             }
-            long id = -1;
+            String answer = null;
             try {
-                id = Core.nativeMemoryAddSectioned(text,
+                answer = Core.nativeMemoryAddChecked(text,
                     "Memory screen", sectionWordOf(section),
                     agent.getText().toString().trim());
             } catch (Throwable t) {
@@ -568,9 +568,20 @@ public class MemoryActivity extends Activity {
                     + "screen failed: "
                     + t.getClass().getSimpleName());
             }
-            if (id < 0) {
-                showNote(SAVE_FAILED_LINE);
+            JSONObject result = null;
+            try {
+                if (answer != null) result = new JSONObject(answer);
+            } catch (Throwable ignored) {
+                result = null;
+            }
+            if (result == null || !result.optBoolean("ok", false)) {
+                String why = result == null ? ""
+                    : result.optString("error", "");
+                showNote(why.isEmpty() ? SAVE_FAILED_LINE : why);
                 return;
+            }
+            if ("unchanged".equals(result.optString("action", ""))) {
+                showNote("Already saved; no duplicate was created.");
             }
             rebuild();
         });
@@ -836,16 +847,29 @@ public class MemoryActivity extends Activity {
                         + "Forget to remove it instead.");
                     return;
                 }
-                boolean saved = false;
+                String answer = null;
                 try {
-                    saved = Core.nativeMemoryUpdate(id, text);
+                    answer = Core.nativeMemoryUpdateChecked(id,
+                        text, current);
                 } catch (Throwable t) {
                     Core.nativeDiag("memory: edit from the "
                         + "memory screen failed: "
                         + t.getClass().getSimpleName());
                 }
-                if (!saved) {
-                    showNote(SAVE_FAILED_LINE);
+                JSONObject result = null;
+                try {
+                    if (answer != null) {
+                        result = new JSONObject(answer);
+                    }
+                } catch (Throwable ignored) {
+                    result = null;
+                }
+                if (result == null
+                        || !result.optBoolean("ok", false)) {
+                    String why = result == null ? ""
+                        : result.optString("error", "");
+                    showNote(why.isEmpty() ? SAVE_FAILED_LINE
+                        : why);
                     return;
                 }
                 rebuild();

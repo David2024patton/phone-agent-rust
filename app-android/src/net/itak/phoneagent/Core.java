@@ -550,6 +550,10 @@ public final class Core {
     public static native String nativeMemoryListJson();
     public static native long nativeMemoryAdd(String text,
         String sourceChat);
+    public static native String nativeMemoryAddChecked(String text,
+        String sourceChat, String section, String agentId);
+    public static native String nativeMemoryUpdateChecked(long id,
+        String text, String previousText);
     public static native boolean nativeMemoryUpdate(long id,
         String text);
     public static native String nativeMemoryForgetPreview(long id);

@@ -236,6 +236,8 @@ mod tests {
             agent_id: agent_id.map(str::to_owned),
             is_summary: false,
             consolidated_into: None,
+            last_used_unix: 0,
+            use_count: 0,
         }
     }
 

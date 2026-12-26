@@ -74,7 +74,8 @@ pub fn memory_tool_schemas() -> Value {
         tool(
             "remember",
             "Save a fact or experience to long-term memory so later chats can recall it. \
-             Saving is a standing fact and needs approval under the ladder in force.",
+             Saving is a standing fact and needs approval under the ladder in force. \
+             To correct a saved fact, pass its memory_id and exact previous_text instead of creating a duplicate.",
             object_schema(
                 json!({
                     "text": { "type": "string", "description": "The fact or experience to save." },
@@ -112,6 +113,18 @@ pub fn memory_tool_schemas() -> Value {
                     "agent_id": {
                         "type": "string",
                         "description": "The id of the Pro this memory is private to (NG25). Only that Pro recalls it. Omit for the shared pool."
+                    },
+                    "memory_id": {
+                        "type": "integer",
+                        "description": "Existing memory id to update. Omit only for a new fact."
+                    },
+                    "previous_text": {
+                        "type": "string",
+                        "description": "Required when updating: the exact text most recently supplied or recalled for this id."
+                    },
+                    "allow_similar": {
+                        "type": "boolean",
+                        "description": "Set true only after checking the similar memory and confirming these are distinct facts."
                     }
                 }),
                 &["text"],

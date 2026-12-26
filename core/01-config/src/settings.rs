@@ -1911,6 +1911,43 @@ pub struct Settings {
     /// original's coerceAtLeast(8). Core: read by the
     /// graph builder in core/14-memory.
     pub memory_graph_common_word_floor: u32,
+    /// Memory write hygiene (NG27): the master switch
+    /// for the duplicate, stale update, and decay rules
+    /// in core/14-memory, with
+    /// `memory_hygiene_enabled = false` in the settings
+    /// file as its named opt-out. When off, writes behave
+    /// as they did before NG27. The original has no such
+    /// switch; this one exists under David's switch rule.
+    /// Core: read by the memory write and recall paths in
+    /// app-core.
+    pub memory_hygiene_enabled: bool,
+    /// Memory write hygiene (NG27): near duplicate
+    /// overlap threshold, in percent of the smaller
+    /// text's content words. The original's value: 80
+    /// (MemoryMatch.similar in MemoryPolicy.kt). Core:
+    /// read by core/14-memory through app-core.
+    pub memory_near_duplicate_overlap_percent: u32,
+    /// Memory write hygiene (NG27): near duplicate
+    /// minimum shared content words. The original's
+    /// value: 3. Core: read by core/14-memory through
+    /// app-core.
+    pub memory_near_duplicate_min_shared_words: u32,
+    /// Memory write hygiene (NG27): near duplicate size
+    /// ratio, in percent of the larger text's content
+    /// word count. The original's value: 65. Core: read
+    /// by core/14-memory through app-core.
+    pub memory_near_duplicate_size_ratio_percent: u32,
+    /// Memory write hygiene (NG27): the use score half
+    /// life for unused memories, in days. The original's
+    /// value: 30 (MemoryUse in MemoryOrganization.kt).
+    /// Core: read by core/14-memory through app-core.
+    pub memory_decay_half_life_days: u32,
+    /// Memory write hygiene (NG27): at most this many
+    /// enabled memories; past the cap the decay trim
+    /// disables the lowest scoring ones (never deletes).
+    /// The original's value: 400 (MAX_ENABLED). Core:
+    /// read by core/14-memory through app-core.
+    pub memory_max_enabled: u32,
     /// Skills (Phase 10): the master switch for the
     /// whole skills module, with `skills_enabled =
     /// false` in the settings file as its named
@@ -2622,6 +2659,12 @@ impl Default for Settings {
             memory_graph_min_strength: 0.14,
             memory_graph_common_word_fraction: 0.25,
             memory_graph_common_word_floor: 8,
+            memory_hygiene_enabled: true,
+            memory_near_duplicate_overlap_percent: 80,
+            memory_near_duplicate_min_shared_words: 3,
+            memory_near_duplicate_size_ratio_percent: 65,
+            memory_decay_half_life_days: 30,
+            memory_max_enabled: 400,
             skills_enabled: true,
             skill_body_max_bytes: 32768,
             skills_loaded_heading:
@@ -3545,6 +3588,12 @@ mod tests {
         assert_eq!(s.memory_folder_max_count, 50);
         assert_eq!(s.memory_keywords_max_count, 12);
         assert_eq!(s.memory_keyword_max_chars, 40);
+        assert!(s.memory_hygiene_enabled);
+        assert_eq!(s.memory_near_duplicate_overlap_percent, 80);
+        assert_eq!(s.memory_near_duplicate_min_shared_words, 3);
+        assert_eq!(s.memory_near_duplicate_size_ratio_percent, 65);
+        assert_eq!(s.memory_decay_half_life_days, 30);
+        assert_eq!(s.memory_max_enabled, 400);
     }
 
     #[test]

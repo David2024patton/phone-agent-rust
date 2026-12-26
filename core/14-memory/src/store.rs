@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS memories (
     text_hash TEXT NOT NULL,
     created_unix INTEGER NOT NULL,
     updated_unix INTEGER NOT NULL,
+    last_used_unix INTEGER NOT NULL DEFAULT 0,
+    use_count INTEGER NOT NULL DEFAULT 0,
     is_summary INTEGER NOT NULL DEFAULT 0,
     consolidated_into INTEGER
 );
@@ -96,14 +98,52 @@ fn add_consolidation_columns(conn: &Connection) -> Result<(), MemoryError> {
     Ok(())
 }
 
+/// Add the hygiene columns (NG27) to a store written
+/// before write hygiene existed, one column at a time,
+/// skipping any already present. Additive only: a store
+/// that gains the columns reads exactly as before, with
+/// every memory never used. The enabled column the decay
+/// trim flips is the organisation migration's (NG24), so
+/// this migration carries only the two use columns and
+/// the two migrations combine in either order.
+fn add_hygiene_columns(conn: &Connection) -> Result<(), MemoryError> {
+    let mut stmt = conn
+        .prepare("SELECT name FROM pragma_table_info('memories')")
+        .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
+    let names = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
+    let mut present: Vec<String> = Vec::new();
+    for name in names {
+        present.push(name.map_err(|e| MemoryError::OpenFailed(e.to_string()))?);
+    }
+    for (column, ddl) in [
+        (
+            "last_used_unix",
+            "ALTER TABLE memories ADD COLUMN last_used_unix INTEGER NOT NULL DEFAULT 0",
+        ),
+        (
+            "use_count",
+            "ALTER TABLE memories ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0",
+        ),
+    ] {
+        if !present.iter().any(|name| name == column) {
+            conn.execute_batch(ddl)
+                .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
 /// One memory row's plain columns, in the shared column
 /// list order: id, kind, text_cipher, source_chat,
 /// source_kind, created_unix, updated_unix, is_summary,
 /// consolidated_into, category, folder, pinned, enabled,
-/// keywords, trigger_only, section, agent_id. The one row
-/// shape every memory read uses, carrying the NG24
-/// organisation, the NG25 section and owner, and the
-/// NG26 consolidation fields together.
+/// keywords, trigger_only, section, agent_id,
+/// last_used_unix, use_count. The one row shape every
+/// memory read uses, carrying the NG24 organisation,
+/// the NG25 section and owner, the NG26 consolidation
+/// fields, and the NG27 use fields together.
 #[allow(clippy::type_complexity)]
 pub(crate) type MemoryRow = (
     i64,
@@ -123,6 +163,8 @@ pub(crate) type MemoryRow = (
     i64,
     String,
     Option<String>,
+    i64,
+    i64,
 );
 
 /// Build a [`Memory`] from one row of the shared column
@@ -147,6 +189,8 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
         trigger_only,
         section,
         agent_id,
+        last_used,
+        uses,
     ) = row;
     Ok(Memory {
         id: rid as u64,
@@ -168,6 +212,8 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
         agent_id,
         is_summary: is_summary != 0,
         consolidated_into: into.map(|v| v as u64),
+        last_used_unix: last_used,
+        use_count: uses as u64,
     })
 }
 
@@ -175,7 +221,7 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
 /// the order [`memory_from_row`] expects.
 pub(crate) const MEMORY_COLUMNS: &str = "id, kind, text_cipher, source_chat, source_kind, \
     created_unix, updated_unix, is_summary, consolidated_into, category, folder, pinned, \
-    enabled, keywords, trigger_only, section, agent_id";
+    enabled, keywords, trigger_only, section, agent_id, last_used_unix, use_count";
 
 /// Read one memory row's plain columns into the tuple
 /// [`memory_from_row`] consumes.
@@ -198,9 +244,10 @@ pub(crate) fn row_tuple(r: &rusqlite::Row<'_>) -> Result<MemoryRow, rusqlite::Er
         r.get::<_, i64>(14)?,
         r.get::<_, String>(15)?,
         r.get::<_, Option<String>>(16)?,
+        r.get::<_, i64>(17)?,
+        r.get::<_, i64>(18)?,
     ))
 }
-
 /// An opened memory store. See the crate docs for the
 /// wrong-key rule: [`Store::list`] is the proving call.
 pub struct Store {
@@ -228,6 +275,7 @@ impl Store {
         conn.execute_batch(SCHEMA)
             .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
         add_consolidation_columns(&conn)?;
+        add_hygiene_columns(&conn)?;
         let store = Store {
             conn,
             key: Zeroizing::new(*key),

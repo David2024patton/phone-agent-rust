@@ -43,6 +43,15 @@ pub struct Memory {
     /// stays in the store, hidden from lists and recall,
     /// until the digest's originals are restored.
     pub consolidated_into: Option<u64>,
+    /// When recall last marked this memory as used, unix
+    /// seconds; 0 when it was never used (NG27 decay).
+    pub last_used_unix: i64,
+    /// How many times recall marked this memory as used
+    /// (NG27 decay). The enabled flag the decay trim
+    /// flips is the organisation's, on `org.enabled`
+    /// (NG24), so hygiene composes with organisation
+    /// instead of carrying a second enabled value.
+    pub use_count: u64,
 }
 
 /// The plain-value caps the consolidation planner and

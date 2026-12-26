@@ -255,6 +255,8 @@ mod tests {
             agent_id: None,
             is_summary: false,
             consolidated_into: None,
+            last_used_unix: 0,
+            use_count: 0,
         }
     }
 

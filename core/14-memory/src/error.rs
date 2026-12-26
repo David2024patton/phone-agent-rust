@@ -40,6 +40,38 @@ pub enum MemoryError {
     /// The message names what to do next and never carries
     /// memory text.
     Refused(String),
+    /// No memory carries this id (NG27 write hygiene).
+    NotThere(u64),
+    /// The write is a near duplicate of a stored memory
+    /// (NG27). The original's refusal wording, with the
+    /// existing memory's id; the text itself never rides
+    /// an error, per this module's rule.
+    NearDuplicate {
+        /// The stored memory the write is too close to.
+        existing_id: u64,
+    },
+    /// The write exactly matches a stored memory that the
+    /// decay trim disabled (NG27, the original's wording).
+    DuplicateDisabled {
+        /// The disabled memory the write matches.
+        existing_id: u64,
+    },
+    /// An update arrived without the exact current text,
+    /// or against a text that has since changed (NG27,
+    /// the original's wording).
+    StaleUpdate,
+    /// An update targets a memory the decay trim disabled
+    /// (NG27, the original's wording).
+    UpdateDisabled {
+        /// The disabled memory the update targets.
+        existing_id: u64,
+    },
+    /// An update's replacement text already exists as a
+    /// different memory (NG27, the original's wording).
+    ReplacementExists {
+        /// The memory that already carries the text.
+        existing_id: u64,
+    },
 }
 
 impl fmt::Display for MemoryError {
@@ -74,6 +106,36 @@ impl fmt::Display for MemoryError {
                 write!(f, "the memory section value was refused: {why}")
             }
             MemoryError::Refused(why) => write!(f, "{why}"),
+            MemoryError::NotThere(id) => {
+                write!(f, "there is no memory #{id}")
+            }
+            MemoryError::NearDuplicate { existing_id } => {
+                write!(
+                    f,
+                    "Similar memory [id:{existing_id}]. Recall it and update by memory_id, \
+                     or set allow_similar only if these are distinct facts."
+                )
+            }
+            MemoryError::DuplicateDisabled { .. } => {
+                write!(
+                    f,
+                    "This fact already exists as a disabled memory. \
+                     Enable it in Settings before using it again."
+                )
+            }
+            MemoryError::StaleUpdate => {
+                write!(
+                    f,
+                    "Memory changed or previous_text is missing. \
+                     Recall it again before updating."
+                )
+            }
+            MemoryError::UpdateDisabled { .. } => {
+                write!(f, "This memory is disabled. Enable it in Settings first.")
+            }
+            MemoryError::ReplacementExists { existing_id } => {
+                write!(f, "The replacement already exists as memory {existing_id}.")
+            }
         }
     }
 }
