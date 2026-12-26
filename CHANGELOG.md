@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.36.61 (build 105) - 2026-12-26
+- The line under each reply now names the model that
+  actually produced that reply. Before this release the
+  stamp was never recorded: the live view read the
+  screen's current selection and a reopened thread read
+  the thread's recorded model, so replies served by an
+  API model could render under the on-device tier title
+  "Lightweight", and two replies in one thread could
+  carry different stamps while only one model had
+  answered. The engine now captures the stamp from the
+  provider that served each turn (the router's served
+  line when the router switched doors mid-turn), the
+  runner stores it on the message record, and every
+  render, live or restored, reads the message's own
+  stamp.
+- Local replies stamp the real model name from its file
+  identity (for example "Qwen3.5-0.8B Q4_K_M · Local"),
+  never the tier nickname "Lightweight".
+- Messages stored before stamps existed carry no stamp
+  and render no model line, instead of borrowing the
+  thread's or the screen's current model.
+
 ## 0.36.60 (build 104) - 2026-12-26
 - The built-in privilege bridge, part 2: the in-app
   start flow for Alpha83's own privileged server
