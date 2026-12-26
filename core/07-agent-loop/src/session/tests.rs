@@ -4106,6 +4106,8 @@ fn invalid_task_limits_fail_the_run_in_plain_words() {
         .as_str()
         .unwrap()
         .contains("task time limit"));
+}
+
 #[test]
 fn hygiene_shrinks_the_sent_copy_and_read_tool_output_recovers_it() {
     // NG17: eight stored tool results, the oldest two
