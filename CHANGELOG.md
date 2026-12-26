@@ -1,6 +1,32 @@
 # CHANGELOG
 
+## 0.36.57 (build 102) - 2026-12-26
+- The Pro creation skill (Phase 22 addenda two and three).
+  Pros can now be made by a skill, the way skills have been
+  made by a skill since 0.36.14: the new pro-creation skill
+  sits in the library, and a Propose a new Pro button on the
+  Pros list opens its front door in the shell.
+- Research first. The skill researches the specialty before
+  drafting, distills the findings into the draft's
+  instructions, persona, thinking habits, and examples, and
+  shows a short research basis with the proposal. A creator
+  without the Web capability cannot research, and its
+  proposal is marked unresearched in plain words.
+- Examples are required on the skill's road. A proposal
+  with an empty Examples section is refused with that
+  wording and nothing is written. Editor-made Pros may
+  still leave Examples empty.
+- The pro_creation_mode setting governs Pro-initiated
+  proposals: ask (the default) holds the proposal as a
+  prefilled editor draft for review and edit; auto creates
+  at once with the basis in the creation note. David's own
+  word creates in either mode. Creation writes only
+  through the Pro store, never edits or overwrites an
+  existing Pro, grants nothing against the approvals
+  ladder, starts the new Pro at its proposal's strictness,
+  and seats nobody in a crew.
 ## 0.36.56 (build 101) - 2026-12-26
+ (0.36.57 records: VERSION 0.36.57 code 101, CHANGELOG, DRIFT-0.36.57)
 - The master Pro list (Phase 22 addendum two, part 1).
   Every Pro can now see the roster of all the Pros on
   the phone: name, avatar, and description only. A Pro's
