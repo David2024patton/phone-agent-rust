@@ -55,6 +55,7 @@ use serde_json::Value;
 
 use crate::announce::{text_announced_unoffered, unoffered_line};
 use crate::assembly::{assemble, AssemblyInput};
+use crate::budget::TaskBudget;
 use crate::classify::{classify, ClassifyInput, FailureClass, NextMove};
 use crate::compact::{
     fallback_trim, judge_summary, needs_compaction_scaled, split_for_summary, summary_message,
@@ -292,6 +293,12 @@ pub struct AgentSession {
     /// begin call's "thread_id" (Phase 9). Empty means
     /// no thread, so no session checkpoint is emitted.
     thread_id: String,
+    /// The task-level budget for this run (NG15): the
+    /// per-task limits from the begin call, seeded with
+    /// the spent totals a resume carries. One budget for
+    /// the whole task, checked at the loop head, before a
+    /// tool batch, and inside compaction.
+    task_budget: TaskBudget,
 }
 
 impl AgentSession {
@@ -355,6 +362,7 @@ impl AgentSession {
             pending_head_arguments: None,
             tool_circled: None,
             thread_id: String::new(),
+            task_budget: TaskBudget::off(),
         };
         session.pulse("agent_run_started");
 
@@ -391,6 +399,45 @@ impl AgentSession {
             );
             let action = session.emit(next);
             return (session, action);
+        }
+
+        // Task budgets (NG15): the per-task limits ride the
+        // begin call, validated against the named cap. A
+        // fresh run zeroes the used counters; a resume
+        // seeds them from the checkpoint's budget record,
+        // so the spent totals survive. An invalid limit
+        // fails the run before it starts, in plain words.
+        if let Err(why) = input.task_limits.validate(settings.task_budget_max_minutes) {
+            session.log(&format!(
+                "the task budget limits could not be used: {why}; the run cannot start"
+            ));
+            let next = session.fail(
+                FailureClass::Failure,
+                &format!("The task budget limits could not be used: {why}"),
+            );
+            let action = session.emit(next);
+            return (session, action);
+        }
+        let (seed_tokens, seed_cost, seed_elapsed) = match &input.resume {
+            Some(resume) => (
+                resume.budget_used_tokens,
+                resume.budget_used_cost_usd,
+                resume.budget_elapsed_ms,
+            ),
+            None => (0, 0.0, 0),
+        };
+        session.task_budget =
+            TaskBudget::new(input.task_limits, seed_tokens, seed_cost, seed_elapsed);
+        if !input.task_limits.is_off() {
+            session.log(&format!(
+                "task budget in force: {} tokens, ${:.2} cost, {} minutes; already used {} tokens, ${:.4}, {} ms active",
+                input.task_limits.tokens,
+                input.task_limits.cost_usd,
+                input.task_limits.minutes,
+                seed_tokens,
+                seed_cost,
+                seed_elapsed
+            ));
         }
 
         session.brain_class = input.brain_class.clone();
@@ -772,6 +819,25 @@ impl AgentSession {
             }
         }
 
+        // Resume pre-check (NG15): a resumed run whose
+        // budget is already reached pauses again before
+        // sending anything, with the same reason. The
+        // remedy is raising the limit first, in the task
+        // controls. A fresh run never pre-checks: its
+        // counters start at zero.
+        if input.resume.is_some() {
+            if let Some(reason) = session.task_budget.check() {
+                let reason = reason.to_owned();
+                session.log(&format!(
+                    "the resumed task's budget is already reached: {reason}; the run pauses again before sending a request"
+                ));
+                session.state = RunState::Paused;
+                let next = session.budget_pause_action(&reason);
+                let action = session.emit(next);
+                return (session, action);
+            }
+        }
+
         session.state = RunState::Running;
         let next = NextAction::CallModel {
             step: first_step,
@@ -840,6 +906,15 @@ impl AgentSession {
             self.last_sent_estimate + estimate_tokens(&outcome.text)
         };
         self.spent_tokens += spend;
+        // The same spend lands on the task budget (NG15):
+        // one counter for the whole task, priced at None in
+        // part 1 (no pricing port yet), so the token total
+        // moves and the carried cost total does not.
+        self.task_budget.add(spend, 0, None);
+        let (used_tokens, used_cost, used_ms) = self.task_budget.usage();
+        self.log(&format!(
+            "task budget usage: {used_tokens} tokens, ${used_cost:.4} cost, {used_ms} ms active"
+        ));
 
         let next = self.advance(&outcome);
         self.deliver(next)
@@ -1203,6 +1278,18 @@ impl AgentSession {
                 }
             }
             None => {
+                // A budget pause holds no action: resuming
+                // in place pre-checks the budget (NG15) and
+                // re-pauses with the same reason when a limit
+                // still stands reached.
+                if let Some(reason) = self.task_budget.check().map(str::to_owned) {
+                    self.state = RunState::Paused;
+                    self.log(&format!(
+                        "resume pre-check: the task budget is still reached: {reason}; the run stays paused"
+                    ));
+                    let next = self.budget_pause_action(&reason);
+                    return self.emit(next);
+                }
                 self.state = RunState::Running;
                 self.state_action("Resumed; the run is running again.")
             }
@@ -1473,9 +1560,56 @@ impl AgentSession {
     /// Mutates the run (stored messages, plan, state) as if
     /// the action were emitted; `deliver` handles a pending
     /// pause by holding the result instead.
+    /// The budget pause action: the run lands in Paused
+    /// with the verbatim reason and the budget record, so
+    /// the record the shell stores names why it paused and
+    /// how much was spent. No held action: a resume comes
+    /// back as a fresh begin from the checkpoint, which
+    /// pre-checks the budget before sending anything. A
+    /// reply text that landed with the tripping step rides
+    /// as "text", so the in-flight reply is not lost.
+    fn budget_pause_action(&mut self, reason: &str) -> NextAction {
+        self.budget_pause_action_with_text(reason, "")
+    }
+
+    fn budget_pause_action_with_text(&mut self, reason: &str, text: &str) -> NextAction {
+        self.state = RunState::Paused;
+        self.pulse("task_budget_paused");
+        NextAction::Static(serde_json::json!({
+            "action": "paused",
+            "reason": reason,
+            "text": text,
+            "task_budget": self.task_budget.record_json(),
+        }))
+    }
+
+    /// Check the task budget and, when a limit is reached,
+    /// hand back the pause action carrying the tripping
+    /// step's reply text. `None` means the run may proceed.
+    fn budget_check_pause(&mut self, reply_text: &str) -> Option<NextAction> {
+        let reason = self.task_budget.check().map(str::to_owned)?;
+        self.log(&format!(
+            "the task budget paused the run: {reason} ({} tokens, ${:.4} cost, {} ms active used)",
+            self.task_budget.usage().0,
+            self.task_budget.usage().1,
+            self.task_budget.usage().2
+        ));
+        Some(self.budget_pause_action_with_text(&reason, reply_text))
+    }
+
     fn advance(&mut self, outcome: &Outcome) -> NextAction {
         if !outcome.ok {
             return self.advance_failure(outcome);
+        }
+
+        // Task budget, checked at the loop head before
+        // anything the reply asks for runs (NG15): a limit
+        // reached by this step's usage pauses the run here,
+        // before any tool call or next request. In-flight
+        // work may exceed a limit; the check is between
+        // actions, never mid-stream.
+        if let Some(pause) = self.budget_check_pause(&outcome.text) {
+            return pause;
         }
 
         // An ok outcome with an empty reply and no tool
@@ -2372,6 +2506,21 @@ impl AgentSession {
     /// the limit from this action before it runs the
     /// compaction, and shows the notice from it.
     fn start_compaction_value(&mut self, pending: NextAction) -> Value {
+        // The budget is checked inside compaction too
+        // (NG15): a reached limit pauses instead of
+        // spending a summary call.
+        if let Some(reason) = self.task_budget.check().map(str::to_owned) {
+            self.log(&format!(
+                "the task budget paused the run inside compaction: {reason}"
+            ));
+            self.state = RunState::Paused;
+            self.pulse("task_budget_paused");
+            return serde_json::json!({
+                "action": "paused",
+                "reason": reason,
+                "task_budget": self.task_budget.record_json(),
+            });
+        }
         self.compaction_pending = Some(pending);
         self.compaction_attempt = 1;
         let mut action = self.compact_action(1);
@@ -2544,6 +2693,14 @@ impl AgentSession {
             if let Some(update) = self.standing_update.take() {
                 obj.insert("standing_update".to_owned(), update);
             }
+            // The task budget record (NG15) rides every
+            // action when a budget is in force or anything
+            // was spent, so the shell's run record and the
+            // task controls can show live usage. Budgets off
+            // and nothing spent: no key, exactly as before.
+            if !self.task_budget.limits().is_off() {
+                obj.insert("task_budget".to_owned(), self.task_budget.record_json());
+            }
             // The session checkpoint (Phase 9): every
             // action this funnel emits carries one when
             // the switch is on and the run has a thread.
@@ -2596,6 +2753,7 @@ impl AgentSession {
                         "plan_proof": plan_proof,
                         "tool_events": self.tool_events,
                         "compaction_no_progress_count": self.compaction_no_progress_count,
+                        "task_budget": self.task_budget.record_json(),
                         "messages": self.messages,
                     })
                 };

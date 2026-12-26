@@ -311,6 +311,25 @@ public class AgentRunner {
                     + t.getClass().getSimpleName());
             }
         }
+        // NG15 fix (proof drive, 0.36.31): the Context
+        // sheet saves the task budget limits through its
+        // own ChatStore load and save, so the in-memory
+        // thread this start was handed (loaded when the
+        // chat opened) can carry stale limit fields, and
+        // the save below would clobber the sheet's values
+        // back to stale ones. Refresh the three limit
+        // fields from the stored thread before anything
+        // reads or saves them, so the begin carries the
+        // limits the user actually set.
+        try {
+            ChatStore.ThreadData stored =
+                ChatStore.load(ctx, thread.id);
+            if (stored != null) {
+                thread.taskLimitTokens = stored.taskLimitTokens;
+                thread.taskLimitCostUsd = stored.taskLimitCostUsd;
+                thread.taskLimitMinutes = stored.taskLimitMinutes;
+            }
+        } catch (Throwable ignored) {}
         if (ChatStore.DEFAULT_TITLE.equals(thread.title)) {
             thread.title = ChatStore.titleFor(userText);
         }
@@ -561,6 +580,20 @@ public class AgentRunner {
                 o.put("resume_checkpoint", true);
                 resumeThreadId = null;
                 resumeBegin = true;
+            }
+            // NG15: the chat's task budget limits ride the
+            // begin as the "task_limits" object when any of
+            // them is set; all zero is budgets off, so
+            // nothing is stamped and the core reads the run
+            // exactly as before budgets existed.
+            if (thread != null && (thread.taskLimitTokens > 0
+                    || thread.taskLimitCostUsd > 0.0
+                    || thread.taskLimitMinutes > 0)) {
+                JSONObject limits = new JSONObject();
+                limits.put("tokens", thread.taskLimitTokens);
+                limits.put("cost_usd", thread.taskLimitCostUsd);
+                limits.put("minutes", thread.taskLimitMinutes);
+                o.put("task_limits", limits);
             }
             if (thread != null && thread.pins != null
                     && !thread.pins.trim().isEmpty()) {
@@ -1937,6 +1970,14 @@ public class AgentRunner {
 
     /** Pulses, tool events, assembly, and plan carried on every
      *  action land in their homes before the action is driven. */
+    /** The checkpoint's task budget record on an action,
+     *  or null when the action carries no checkpoint budget. */
+    private static JSONObject checkpointBudget(JSONObject action) {
+        JSONObject checkpoint = action.optJSONObject("checkpoint");
+        return checkpoint == null ? null
+            : checkpoint.optJSONObject("task_budget");
+    }
+
     void onActionPrelude(JSONObject action) {
         if (action == null) return;
         // Apply each action object's prelude exactly once.
@@ -2000,6 +2041,24 @@ public class AgentRunner {
         if (plan != null && plan.length() > 0) {
             try {
                 record.put("plan", plan);
+                RunStore.update(ctx, record);
+            } catch (Exception ignored) {}
+        }
+        // NG15: an action's task budget record rides into
+        // the run record, and a budget pause's reason rides
+        // with it, so the record shows the plain reason and
+        // the spent totals after the run is gone.
+        JSONObject taskBudget = action.optJSONObject("task_budget");
+        if (taskBudget == null && checkpointBudget(action) != null) {
+            taskBudget = checkpointBudget(action);
+        }
+        if (taskBudget != null) {
+            try {
+                record.put("taskBudget", taskBudget);
+                String reason = action.optString("reason", "");
+                if (!reason.isEmpty()) {
+                    record.put("taskBudgetReason", reason);
+                }
                 RunStore.update(ctx, record);
             } catch (Exception ignored) {}
         }

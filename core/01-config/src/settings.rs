@@ -510,6 +510,20 @@ pub struct Settings {
     /// steps of one run, in tokens. Core: read by the Phase 5
     /// agent loop in app-core.
     pub agent_turn_token_budget: u64,
+    /// Task budgets (NG15): the most minutes a per-task
+    /// time limit may name, one year, matching the
+    /// original's validation cap. The limit itself is a
+    /// per-task record field, never a global setting; this
+    /// is only the validation ceiling. Core: read by the
+    /// Phase 5 agent loop in app-core.
+    pub task_budget_max_minutes: u64,
+    /// Task budgets (NG15): how often, in milliseconds, a
+    /// running task's budget usage is persisted to its
+    /// record by a tick, beside the writes on every usage
+    /// and commit event, matching the original's 2,500 ms
+    /// background save. Core: read by the shell's run
+    /// heartbeat in app-core.
+    pub task_usage_persist_interval_ms: u64,
     /// Agent loop (Phase 5): how many identical consecutive
     /// tool calls count as the loop walking in a circle and
     /// stop the run. Core: read by the Phase 5 agent loop in
@@ -1970,6 +1984,8 @@ impl Default for Settings {
             compaction_enabled: true,
             agent_max_steps: 8,
             agent_turn_token_budget: 100_000,
+            task_budget_max_minutes: 525_600,
+            task_usage_persist_interval_ms: 2_500,
             agent_circle_threshold: 3,
             compaction_trigger_fraction: 0.75,
             compaction_summary_max_tokens: 512,
@@ -2389,6 +2405,8 @@ mod tests {
         assert!(s.compaction_enabled);
         assert_eq!(s.agent_max_steps, 8);
         assert_eq!(s.agent_turn_token_budget, 100_000);
+        assert_eq!(s.task_budget_max_minutes, 525_600);
+        assert_eq!(s.task_usage_persist_interval_ms, 2_500);
         assert_eq!(s.agent_circle_threshold, 3);
         assert_eq!(s.compaction_trigger_fraction, 0.75);
         assert_eq!(s.compaction_summary_max_tokens, 512);

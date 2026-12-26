@@ -19,6 +19,7 @@
 
 pub mod announce;
 pub mod assembly;
+pub mod budget;
 pub mod classify;
 pub mod compact;
 pub mod estimate;
@@ -35,6 +36,7 @@ pub mod wire;
 
 pub use announce::{text_announced_unoffered, unoffered_line};
 pub use assembly::{assemble, AssemblyInput, AssemblyReport, Part, PartReport};
+pub use budget::{TaskBudget, TaskLimits, REASON_COST, REASON_TIME, REASON_TOKEN};
 pub use classify::{classify, Classification, ClassifyInput, FailureClass, NextMove};
 pub use compact::{
     fallback_trim, judge_summary, needs_compaction, needs_compaction_scaled, split_for_summary,
