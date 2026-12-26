@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.36.33 (build 77) - 2026-12-25
+- History hygiene before every model request. The
+  copy of the conversation sent to the model is
+  shrunk each round: the newest 6 tool results stay
+  word for word, and an older tool result longer
+  than 4,000 characters is cut to its head and tail
+  with a marker that says how much was omitted and
+  how to get it back. The conversation on screen
+  and in storage always keeps the full output.
+- A new read_tool_output tool reads an earlier tool
+  result back from this chat in pages, so text the
+  marker omitted is one call away, with the page
+  footer saying where the next page starts.
+- Old images are kept to a budget of 2 per request,
+  counted newest first. The photos in the newest
+  user message and the images from the freshest
+  tool batch always go in full and count against
+  the budget; older images past it are left out of
+  that request only, with a note in their place.
+  Saved image files are never deleted.
+- Every hygiene limit is a named setting: the
+  switch, the verbatim count, the truncation size,
+  the image budget, and the read_tool_output page
+  caps can all be changed in the settings file.
+
 ## 0.36.32 (build 76) - 2026-12-25
 - Compaction now works the way the original does.
   When older messages fold, the conversation is
