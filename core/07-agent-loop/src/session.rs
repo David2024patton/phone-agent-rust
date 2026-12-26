@@ -65,13 +65,13 @@ use crate::compact::{
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
 use crate::hygiene;
-use crate::overflow::diag as overflow_diag;
-use crate::overflow::{reported_tokens, ContextBudget};
 use crate::nudges::{
     answer_has_image, has_image_candidate, hidden_research_note, research_read_nudge,
     wrap_hidden_notes, NudgeCounters, ANSWER_NUDGE, HIDDEN_IMAGE_REMINDER, IMAGE_NUDGE,
     IMAGE_SOURCE_TOOLS,
 };
+use crate::overflow::diag as overflow_diag;
+use crate::overflow::{reported_tokens, ContextBudget};
 use crate::plan::{Plan, Proof};
 use crate::policy::{decide_call, PolicyOutcome};
 use crate::registry::{EmptyRegistry, ToolClass, ToolRegistry};
@@ -1890,6 +1890,7 @@ impl AgentSession {
         // actions, never mid-stream.
         if let Some(pause) = self.budget_check_pause(&outcome.text) {
             return pause;
+        }
         // The ANSWER nudge (NG18): a reply that ended
         // with thinking but no visible answer, under the
         // per-turn cap, is not a failure. The nudge goes
@@ -3139,6 +3140,7 @@ impl AgentSession {
             payload["retry_delay_ms"] = serde_json::json!(delay_ms);
             payload["retry_reason"] = Value::String(reason);
             payload["retry_free_rate"] = serde_json::json!(free_rate);
+        }
         // A retracted draft (NG18): the shell reads this
         // flag on the call that follows the retraction
         // and pulls the streamed draft back.

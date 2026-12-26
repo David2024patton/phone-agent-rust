@@ -4001,6 +4001,10 @@ fn budget_begin_json(limits: Value, resume: Option<Value>) -> String {
     });
     if let Some(r) = resume {
         v["resume"] = r;
+    }
+    v.to_string()
+}
+
 // -- NG18: hidden notes and nudges ----------------------
 
 /// A fake registry that stands in for the chat tools
@@ -4240,6 +4244,11 @@ fn hygiene_shrinks_the_sent_copy_and_read_tool_output_recovers_it() {
     assert!(
         page.ends_with("[showing chars 4001..8000 of 20016; next offset=8001]"),
         "{page}"
+    );
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+}
+
 fn thought_outcome(text: &str) -> String {
     serde_json::json!({
         "ok": true,
