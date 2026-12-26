@@ -1,5 +1,54 @@
 # STATUS
 
+2026-12-26 (0.36.58 shipped): the name scrub,
+Alpha83 everywhere it shows, landed through
+PR #36 on the stored credential route, no
+approval card: judge verdict PASS with
+receipts (comment 8092885248), marked ready
+through the GraphQL
+markPullRequestReadyForReview mutation
+(isDraft false confirmed on read-back),
+squash merge aedd370 through gh-pr.py,
+branch release/0.36.58 deleted local and
+remote, worktree removed. The branch was
+based on 6d89955, so it was rebased onto
+6d28368 (0.36.34) at landing; rebased head
+aa654b1. Conflicts resolved by rule: VERSION
+takes 0.36.58 code 79, CHANGELOG keeps all
+entries with the 0.36.58 entry in place, and
+no parity ledger edit belongs to this
+release (the ledger was taken whole from
+the base). Gates re-verified on the exact
+rebased tree: cargo test --workspace 1,498
+passed, 0 failed (server run, tree synced
+to /mnt/alphaflux-data and verified file by
+file with sha256sum, 908 files, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS 2, UTF-8
+locale); clippy exit 0; fmt exit 0; full-tree
+javac exit 0, log read directly, 367 class
+files. Published from the merged tree built
+on ubuntu-server with a fresh private
+CARGO_TARGET_DIR (build trees and logs on
+/mnt/alphaflux-data): versionCode 79, APK
+140,118,275 bytes, sha256
+d313610de406d63957a51bb61dab667fea9b44df
+cdce128c6652249860c12cfa, signer SHA-256
+175b1863... unchanged, readelf sweep clean
+on all eight libraries, under the
+146,800,640 byte cap. PROOF GATE on the
+published build: strings sweep over the
+merged-tree APK (unzip, strings over
+classes.dex and every .so) grepping
+AndroidHarness and Sanuu7 returned ZERO
+hits for both strings (grep -c printed 0
+for every file, plain grep exit 1 for
+both). Published with release.sh's exact
+steps (the verified server APK, APK first,
+version.json last, chmod 644); HTTPS
+read-back of version.json and the full APK
+matched byte count and SHA-256. Closes no
+ledger item; ledger open count stays 70.
+
 2026-12-26 (0.36.34 shipped): NG18 part 1,
 the research and image substrates, landed
 through PR #24 on the stored credential
