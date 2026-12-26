@@ -1,5 +1,90 @@
 # STATUS
 
+2026-12-26 (0.36.41 shipped): NG25,
+memory sections (CHAT, CODE, SHARED)
+and per-Pro private memory, landed
+through PR #41 on the stored
+credential route: judge verdict PASS
+with receipts (comment 8102818817 on
+PR #41), marked ready through the
+GraphQL markPullRequestReadyForReview
+mutation (isDraft false confirmed in
+the mutation result), squash merge
+57de96e through gh-pr.py, branch
+release/0.36.41 deleted local and
+remote, worktree removed. The branch
+was rebased onto 31f93f3 (0.36.40
+STATUS). The watched seam was
+core/14-memory: the base's NG24
+organisation and this branch's NG25
+sections both extend the same store,
+row shape, recall selection, export,
+JNI surface, and Memory screen, and
+every conflict was resolved by
+combining both sides whole. The
+store runs both additive migrations
+on open; the shared row carries the
+organisation record and the section
+and owner together; a new combined
+add_full saves organisation, section,
+and owner in one insert and the run
+remember tool calls it; recall runs
+one inner selection where the scope
+filter (section reach and owner)
+applies first and the NG24
+eligibility rules (disabled never,
+trigger-only on its keyword, pinned
+first) apply inside the visible set.
+The records were resolved by rule:
+VERSION takes 0.36.41 with
+versionCode 86 (codes assigned at
+landing in landing order; last
+published was 85), CHANGELOG keeps
+all entries with the 0.36.41 entry
+corrected to build 86, and the
+ledger keeps the base whole plus the
+NG25 CLOSED flip. One merge defect
+was found by the gates and fixed in
+the build commit: the NG24 and NG25
+migration tests shared one
+per-process temp directory name, so
+in parallel in one test binary they
+shared one database file and the
+NG25 test failed with a disk I/O
+error on the first gate run; the
+NG25 test now uses its own directory
+name. Full gates on the rebased tree
+(server run, tree synced to
+/mnt/alphaflux-data and verified
+file by file with sha256sum, 970
+files all OK, private CARGO_TARGET_DIR,
+CARGO_BUILD_JOBS 2, UTF-8 locale):
+cargo test --workspace 1,538 passed,
+0 failed; clippy --workspace
+--all-targets exit 0; fmt --check
+exit 0; javac full tree exit 0 with
+383 classes, logs read directly.
+Published from the server merged tree
+(fresh private target dir):
+versionCode 86, APK 140,257,616 bytes,
+sha256 046dfa7f..., signer 175b1863
+unchanged, readelf clean on all 8
+native libraries, strings sweep over
+the unpacked APK returned zero hits
+for the old project names, under the
+146,800,640 byte feed cap. Published
+with release.sh's exact upload and
+verification steps using the verified
+server APK; HTTPS read-back of
+version.json and the full APK matched
+on byte count and SHA-256. This
+release closes NG25; the ledger open
+count goes 66 to 65. Recorded honest
+gap (DRIFT-0.36.41, not a landing
+blocker): the run seams still call
+flat recall; no caller names a mode
+or Pro yet.
+
 2026-12-26 (0.36.40 shipped): NG15
 part 2, cost budget enforcement with
 the ModelPrices port, closing NG15,
