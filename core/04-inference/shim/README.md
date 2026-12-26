@@ -8,7 +8,7 @@ template with an `enable_thinking` input, and
 `common_chat_templates_support_enable_thinking` reports whether
 a template declares the variable. There is no C API for either,
 which is what the NG10 R1 spike recorded as Branch B. The
-original AndroidHarness reached the same functions from its own
+original design reached the same functions from its own
 C++ bridge (`local_chat.cpp`, built with `LLAMA_BUILD_COMMON`).
 This shim is the same move in our shape: two `extern "C"`
 functions, no state, bound from `core/04-inference`'s sys layer

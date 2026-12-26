@@ -46,11 +46,8 @@ public class RemoteProvider implements Provider {
     /** The stored key literal that means no key on the Harness
      *  Zen road: it counts as empty and is never sent. */
     private static final String KEYLESS_KEY = "harness-keyless";
-    /** Referer sent on anonymous Harness Zen requests. */
-    private static final String ANON_REFERER =
-        "https://github.com/Sanuu7/AndroidHarness";
     /** Title sent on anonymous Harness Zen requests. */
-    private static final String ANON_TITLE = "Harness";
+    private static final String ANON_TITLE = "Alpha83";
     /** One stable session id for the whole process, sent as the
      *  x-opencode-session header on every Harness Zen request. */
     private static final String SESSION_ID =
@@ -905,7 +902,10 @@ public class RemoteProvider implements Provider {
         if (key != null && !key.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + key);
         } else {
-            conn.setRequestProperty("HTTP-Referer", ANON_REFERER);
+            conn.setRequestProperty("HTTP-Referer",
+                ProviderPresets.configString(
+                    ProviderPresets.CONFIG_HARNESS_ANONYMOUS_REFERER,
+                    ProviderPresets.ANON_REFERER_FALLBACK));
             conn.setRequestProperty("X-Title", ANON_TITLE);
         }
     }

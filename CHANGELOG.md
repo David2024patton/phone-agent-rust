@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 0.36.58 (build 79) - 2026-12-26
+- The built-in provider is now named Alpha83 everywhere
+  it shows: the provider list card, the preset catalog,
+  and the anonymous attribution title sent to the free
+  doors. Stored provider records that still carry the
+  old default name are renamed on load, in the same
+  migration shape as the 0.36.8 feed move. Plumbing ids
+  and stored keys are unchanged.
+- The user agent the app sends on the built-in
+  provider's wire requests now reads Alpha83.
+- The anonymous referer sent to the free doors no
+  longer names a third-party project page. It is the
+  new harness_anonymous_referer named setting, default
+  https://pulse.itak.live/feed/, read by the core and
+  the shell from the one config surface.
+- Live code comments that named the original project
+  now say "the original design" instead. Historical
+  docs keep the old name; they are the project's own
+  record and do not ship in the APK.
+
 ## 0.36.34 (build 78) - 2026-12-25
 - Part 1 of the research and image parity item
   (NG18): the substrates the nudges stand on. A

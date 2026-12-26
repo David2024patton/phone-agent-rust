@@ -3,7 +3,7 @@
 //! Every limit the evaluator enforces lives here as a named
 //! constant, never as a literal buried in the parser, the
 //! evaluator, or the converter. The values are the original
-//! AndroidHarness bounds, from its `llm/ReasoningMapping.kt`
+//! bounds, from the original design's `llm/ReasoningMapping.kt`
 //! (the CelOptions block and the evaluate/convert checks).
 //! A caller that needs different limits passes a [`Bounds`]
 //! with the fields it wants changed; the defaults are these

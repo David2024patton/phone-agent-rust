@@ -33,7 +33,7 @@ public final class HarnessStore {
     public static final String PRESET_ID = "harness";
 
     /** User-Agent sent on every Harness wire request. */
-    public static final String USER_AGENT = "AndroidHarness";
+    public static final String USER_AGENT = "Alpha83";
 
     /** The key literal that means no key: it is never sent on
      *  the wire and never counts as a borrowed key. */
