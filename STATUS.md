@@ -1,5 +1,95 @@
 # STATUS
 
+2026-12-26 (0.36.44 shipped): NG28,
+GitHub workspace import, connect,
+and publish UI, landed through
+PR #32 on the stored credential
+route: judge verdict PASS with
+receipts (comment 8106512998 on
+PR #32), marked ready through the
+GraphQL markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 550ddd9 through gh-pr.py,
+branch release/0.36.44 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto 7a32854 (0.36.43 STATUS). The
+watched seams were the forge and
+workspace surfaces and the
+settings anchors: the manifest
+gains only the workspace activity,
+app-core gains only the
+github_workspace_jni module, and
+core/01-config gains the NG28
+settings block beside the existing
+GitHub connector settings, with
+the NG29 and NG30 groundwork rows
+untouched. Records resolved by
+rule: VERSION takes 0.36.44 with
+versionCode 89 (codes assigned at
+landing in landing order; last
+published was 88), CHANGELOG keeps
+all entries with the 0.36.44 entry
+corrected to build 89, and the
+ledger keeps the base whole plus
+the NG28 CLOSED flip. Full gates
+on the rebased tree (server run,
+tree synced to /mnt/alphaflux-data
+and verified file by file with
+sha256sum, 997 files all OK,
+private CARGO_TARGET_DIR,
+CARGO_BUILD_JOBS 2, UTF-8 locale):
+cargo test --workspace 1,587
+passed, 0 failed (103 suites);
+clippy --workspace --all-targets
+exit 0; fmt --check exit 0; javac
+full tree exit 0 with 386 classes,
+logs read directly. Published from
+the server merged tree (fresh
+private target dir): versionCode
+89, APK 140,593,488 bytes, sha256
+48adb46a..., signer 175b1863
+unchanged, readelf clean on all 8
+native libraries, strings sweep
+over the unpacked APK returned
+zero hits for the old project
+names, under the 146,800,640 byte
+feed cap. Published with
+release.sh's exact upload and
+verification steps using the
+verified server APK; HTTPS
+read-back of version.json and the
+full APK matched on byte count
+and SHA-256. Recorded honest gap
+(not a landing blocker): the
+on-device fixture UI drive was
+attempted at landing on a fresh
+emulator (harness44land, port
+5704, dumpsys verified versionCode
+89 before captures, fixture remote
+and settings staged, stub API
+answering) but could not be
+completed because the fixture git
+toolchain cannot finish a clone on
+the emulator: the lane's static
+glibc git is killed by the app
+seccomp policy (exit 159, bad
+system call), and a bionic NDK
+rebuild of git segfaults at the
+end of clone (exit 139) in a shell
+context as well as in the app.
+On-device git provisioning is
+NG29's neighborhood, not NG28's
+code; the flow is proven end to
+end by the host fixture
+integration test with real git,
+green in the gate run, and the
+live GitHub write stays David's
+end test. Ledger: NG28 CLOSED,
+open count 62.
+
 2026-12-26 (0.36.43 shipped): NG27,
 memory write hygiene, landed
 through PR #46 on the stored
