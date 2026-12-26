@@ -538,9 +538,52 @@ pub struct Settings {
     /// Compaction (Phase 5): the summary call's own token
     /// budget. Deliberately separate from `max_tokens`, the
     /// answer cap: thinking and the answer never share one
-    /// cap, and neither does a summary. Core: read by the
-    /// Phase 5 compaction step in app-core.
+    /// cap, and neither does a summary. Since NG16 the
+    /// effective budget is this value capped at runtime by
+    /// the window divided by
+    /// `compaction_output_window_divisor`, the original's
+    /// rule. Core: read by the Phase 5 compaction step in
+    /// app-core.
     pub compaction_summary_max_tokens: u32,
+    /// Compaction (NG16): the hard cap on one summary
+    /// call's transcript input, in characters, before the
+    /// window-derived limit is applied. The original's
+    /// MAX_INPUT_CHARS. Core: read by the compaction
+    /// chunker in core/07-agent-loop.
+    pub compaction_max_input_chars: u32,
+    /// Compaction (NG16): the output budget of one summary
+    /// call never exceeds the window divided by this. The
+    /// original's maxContextTokens / 8. Core: read by the
+    /// compaction limit math in core/07-agent-loop.
+    pub compaction_output_window_divisor: u32,
+    /// Compaction (NG16): tokens held back from the window
+    /// for the summary prompt and completion when the input
+    /// limit is derived. The original's 1,024. Core: read
+    /// by the compaction limit math in core/07-agent-loop.
+    pub compaction_context_reserve_tokens: u32,
+    /// Compaction (NG16): the chars-per-token divisor in
+    /// the input limit math, the conservative allowance
+    /// for non-English text, prompt and completion. The
+    /// original's / 3, applied unconditionally. Core: read
+    /// by the compaction limit math in core/07-agent-loop.
+    pub compaction_chars_per_token: u32,
+    /// Compaction (NG16): compaction refuses outright when
+    /// the derived input limit falls below this many
+    /// characters. The original's 1,024. Core: read by the
+    /// compaction limit math in core/07-agent-loop.
+    pub compaction_min_input_chars: u32,
+    /// Compaction (NG16): the longest summary text
+    /// accepted, in characters; a longer one is not
+    /// condensing anything and the compaction fails with
+    /// the original's too-large line. The original's
+    /// MAX_SUMMARY_CHARS. Core: read by the summary judge
+    /// in core/07-agent-loop.
+    pub compaction_max_summary_chars: u32,
+    /// Compaction (NG16): the most merge rounds a chunked
+    /// compaction may run while reducing chunk summaries
+    /// to one. The original's 8. Core: read by the
+    /// compaction planner in core/07-agent-loop.
+    pub compaction_max_reduction_rounds: u32,
     /// Compaction (Phase 5): the newest messages that are
     /// never folded or trimmed by compaction. Core: read by
     /// the Phase 5 compaction step in app-core.
@@ -1988,7 +2031,14 @@ impl Default for Settings {
             task_usage_persist_interval_ms: 2_500,
             agent_circle_threshold: 3,
             compaction_trigger_fraction: 0.75,
-            compaction_summary_max_tokens: 512,
+            compaction_summary_max_tokens: 4096,
+            compaction_max_input_chars: 24_000,
+            compaction_output_window_divisor: 8,
+            compaction_context_reserve_tokens: 1024,
+            compaction_chars_per_token: 3,
+            compaction_min_input_chars: 1024,
+            compaction_max_summary_chars: 16_000,
+            compaction_max_reduction_rounds: 8,
             compaction_keep_recent_messages: 6,
             compaction_no_progress_limit: 3,
             overflow_max_recoveries: 2,
@@ -2409,7 +2459,14 @@ mod tests {
         assert_eq!(s.task_usage_persist_interval_ms, 2_500);
         assert_eq!(s.agent_circle_threshold, 3);
         assert_eq!(s.compaction_trigger_fraction, 0.75);
-        assert_eq!(s.compaction_summary_max_tokens, 512);
+        assert_eq!(s.compaction_summary_max_tokens, 4096);
+        assert_eq!(s.compaction_max_input_chars, 24_000);
+        assert_eq!(s.compaction_output_window_divisor, 8);
+        assert_eq!(s.compaction_context_reserve_tokens, 1024);
+        assert_eq!(s.compaction_chars_per_token, 3);
+        assert_eq!(s.compaction_min_input_chars, 1024);
+        assert_eq!(s.compaction_max_summary_chars, 16_000);
+        assert_eq!(s.compaction_max_reduction_rounds, 8);
         assert_eq!(s.compaction_keep_recent_messages, 6);
         assert_eq!(s.compaction_no_progress_limit, 3);
         assert_eq!(s.overflow_max_recoveries, 2);

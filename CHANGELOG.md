@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.36.32 (build 76) - 2026-12-25
+- Compaction now works the way the original does.
+  When older messages fold, the conversation is
+  flattened to a plain transcript and cut into
+  capped chunks; each chunk is summarized by its
+  own bounded call, and the chunk summaries are
+  merged round by round until one summary remains
+  to carry forward. No single call ever sees the
+  whole fold set at once.
+- Every summary call is bounded by the model's
+  window: the input cap and the reply budget are
+  derived from the window under named settings,
+  and a window too small to compact refuses in
+  plain words instead of guessing.
+- A summary that comes back empty, too large, cut
+  off, filtered, or as tool calls instead of text
+  now fails the compaction with a plain reason
+  naming the way out, instead of silently dropping
+  the oldest messages. A summary call that fails
+  outright is still retried once, and the marked
+  fallback trim still covers repeated call
+  failures.
+- While a fold runs, the run shows its progress:
+  "Summarizing chat · part N" while chunks are
+  summarized and "Combining summaries · part N"
+  while they merge.
+
 ## 0.36.31 (build 75) - 2026-12-25
 - A task can carry its own budgets now, set per chat
   in Context & limits, on the Limits tab: a total

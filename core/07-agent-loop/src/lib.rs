@@ -39,8 +39,10 @@ pub use assembly::{assemble, AssemblyInput, AssemblyReport, Part, PartReport};
 pub use budget::{TaskBudget, TaskLimits, REASON_COST, REASON_TIME, REASON_TOKEN};
 pub use classify::{classify, Classification, ClassifyInput, FailureClass, NextMove};
 pub use compact::{
-    fallback_trim, judge_summary, needs_compaction, needs_compaction_scaled, split_for_summary,
-    summary_message, summary_request_messages, SummaryJudge,
+    compaction_limits, fallback_trim, flatten_transcript, judge_summary, needs_compaction,
+    needs_compaction_scaled, split_for_summary, summary_message, summary_request_messages,
+    transcript_chunks, CompactionLimits, CompactionPlan, CompactionStep, SummaryJudge,
+    SUMMARY_PROMPT,
 };
 pub use estimate::estimate_tokens;
 pub use grouping::{group_consecutive, Group, ToolCallRef};

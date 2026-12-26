@@ -380,7 +380,9 @@ pub struct CompactionOutcome {
     pub ok: bool,
     /// The summary text.
     pub summary_text: String,
-    /// "stop", "length", or none.
+    /// The finish reason the door reported ("stop",
+    /// "length", "tool_calls", and the rest of the
+    /// rejection set pass through untouched), or none.
     pub finish_reason: Option<String>,
     /// Stable machine error code of a failed summary call
     /// (NG14), or "".
@@ -397,11 +399,20 @@ pub struct CompactionOutcome {
     /// The failure's own retryable flag, when it set one
     /// (NG14).
     pub retryable: Option<bool>,
+    /// True when the reply carried tool calls instead of
+    /// a summary (NG16): the compaction judge rejects on
+    /// this signal, the original's rule.
+    pub has_tool_calls: bool,
 }
 
 /// Parse one compaction outcome. `None` on bad JSON.
 pub fn parse_compaction_outcome(json: &str) -> Option<CompactionOutcome> {
     let v: Value = serde_json::from_str(json).ok()?;
+    let tool_calls = v
+        .get("tool_calls")
+        .and_then(|t| t.as_array())
+        .map(|arr| !arr.is_empty())
+        .unwrap_or(false);
     Some(CompactionOutcome {
         ok: bool_field(&v, "ok"),
         summary_text: str_field(&v, "summary_text"),
@@ -417,6 +428,7 @@ pub fn parse_compaction_outcome(json: &str) -> Option<CompactionOutcome> {
             .map(|s| s as u32),
         retry_after_seconds: v.get("retry_after_seconds").and_then(|s| s.as_u64()),
         retryable: v.get("retryable").and_then(|s| s.as_bool()),
+        has_tool_calls: tool_calls || bool_field(&v, "has_tool_calls"),
     })
 }
 
@@ -531,6 +543,13 @@ mod tests {
                 .unwrap();
         assert!(c.ok);
         assert_eq!(c.summary_text, "sum");
+        assert!(!c.has_tool_calls);
+        let c = parse_compaction_outcome(
+            r#"{"ok":true,"summary_text":"","finish_reason":"tool_calls","tool_calls":[{"id":"c1","name":"read","arguments":"{}"}]}"#,
+        )
+        .unwrap();
+        assert!(c.has_tool_calls);
+        assert_eq!(c.finish_reason.as_deref(), Some("tool_calls"));
         let cmd = parse_command(r#"{"command":"stop","note":"enough"}"#).unwrap();
         assert_eq!(cmd.name, "stop");
         assert_eq!(cmd.note, "enough");
