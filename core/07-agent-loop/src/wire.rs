@@ -50,6 +50,14 @@ pub struct BeginInput {
     pub brain_class: String,
     /// The brain's window, in tokens.
     pub window_tokens: u64,
+    /// The provider serving this run, from "provider_id"
+    /// (NG13). With `model` it forms the overflow
+    /// learning key "providerId|model". Absent means ""
+    /// (no key, so nothing is learned this run).
+    pub provider_id: String,
+    /// The model this run talks to, from "model" (NG13).
+    /// Absent means "".
+    pub model: String,
     /// Stored messages, raw JSON values.
     pub messages: Vec<Value>,
     /// Identity text for the assembly.
@@ -185,6 +193,8 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
             }
         },
         window_tokens: u64_field(&v, "window_tokens"),
+        provider_id: str_field(&v, "provider_id"),
+        model: str_field(&v, "model"),
         messages,
         identity: str_field(&v, "identity"),
         environment: str_field(&v, "environment"),
@@ -445,6 +455,16 @@ mod tests {
         assert_eq!(cmd.name, "stop");
         assert_eq!(cmd.note, "enough");
         assert!(!cmd.allow);
+    }
+
+    #[test]
+    fn begin_parses_provider_and_model_for_the_learning_key() {
+        let b = parse_begin(r#"{"provider_id":"stub-door","model":"stub/model-1"}"#).unwrap();
+        assert_eq!(b.provider_id, "stub-door");
+        assert_eq!(b.model, "stub/model-1");
+        let b = parse_begin("{}").unwrap();
+        assert_eq!(b.provider_id, "");
+        assert_eq!(b.model, "");
     }
 
     #[test]

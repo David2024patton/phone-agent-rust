@@ -24,10 +24,31 @@ fn is_system(message: &Value) -> bool {
 /// conversation tokens pass the trigger fraction of the
 /// window.
 pub fn needs_compaction(conversation_tokens: u64, window_tokens: u64, settings: &Settings) -> bool {
+    needs_compaction_scaled(conversation_tokens, window_tokens, 1.0, settings)
+}
+
+/// The scaled form (NG13): the trigger threshold is the
+/// trigger fraction of the window, divided by the
+/// overflow recovery's estimate scale. When a door's own
+/// count of a rejected request ran ahead of the loop's
+/// estimate, the scale is above 1 and compaction starts
+/// earlier, matching the door's counting. A scale of
+/// 1.0 is exactly the unscaled check above.
+pub fn needs_compaction_scaled(
+    conversation_tokens: u64,
+    window_tokens: u64,
+    estimate_scale: f64,
+    settings: &Settings,
+) -> bool {
     if !settings.compaction_enabled || window_tokens == 0 {
         return false;
     }
-    (conversation_tokens as f64) > settings.compaction_trigger_fraction * (window_tokens as f64)
+    let threshold = if estimate_scale > 1.0 {
+        ((window_tokens as f64 / estimate_scale) as u64).max(1)
+    } else {
+        window_tokens
+    };
+    (conversation_tokens as f64) > settings.compaction_trigger_fraction * (threshold as f64)
 }
 
 /// Split stored messages into (to_summarize, kept_tail):
@@ -140,6 +161,22 @@ mod tests {
         };
         assert!(!needs_compaction(999, 1000, &off));
         assert!(!needs_compaction(999, 0, &settings));
+    }
+
+    #[test]
+    fn scaled_trigger_compacts_earlier_when_the_scale_grows() {
+        // NG13: with a scale of 2.0 the trigger threshold
+        // halves, so a conversation that passed unscaled
+        // compacts scaled; scale 1.0 is the plain check.
+        let settings = Settings {
+            compaction_enabled: true,
+            compaction_trigger_fraction: 0.75,
+            ..Default::default()
+        };
+        assert!(!needs_compaction(700, 1000, &settings));
+        assert!(!needs_compaction_scaled(700, 1000, 1.0, &settings));
+        assert!(needs_compaction_scaled(700, 1000, 2.0, &settings));
+        assert!(!needs_compaction_scaled(300, 1000, 2.0, &settings));
     }
 
     #[test]

@@ -57,11 +57,13 @@ use crate::announce::{text_announced_unoffered, unoffered_line};
 use crate::assembly::{assemble, AssemblyInput};
 use crate::classify::{classify, ClassifyInput, FailureClass, NextMove};
 use crate::compact::{
-    fallback_trim, judge_summary, needs_compaction, split_for_summary, summary_message,
+    fallback_trim, judge_summary, needs_compaction_scaled, split_for_summary, summary_message,
     summary_request_messages, SummaryJudge,
 };
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
+use crate::overflow::diag as overflow_diag;
+use crate::overflow::{reported_tokens, ContextBudget};
 use crate::plan::{Plan, Proof};
 use crate::policy::{decide_call, PolicyOutcome};
 use crate::registry::{EmptyRegistry, ToolClass, ToolRegistry};
@@ -171,7 +173,29 @@ pub struct AgentSession {
     last_call_count: u32,
     step_in_flight: bool,
     rerouted_current_step: bool,
-    overflow_retried_current_step: bool,
+    /// The run's context budget (NG13): the window the
+    /// run currently budgets against plus the overflow
+    /// recovery state. The recovery cap is per run, not
+    /// per step, and the budget's limit only ever moves
+    /// down, when a door names a smaller window.
+    budget: ContextBudget,
+    /// The overflow learning key for this run,
+    /// "providerId|model" from the begin call, or ""
+    /// when the begin named no provider or model (then
+    /// recoveries still compact and retry, but nothing
+    /// is persisted under a key).
+    overflow_key: String,
+    /// The overflow notice waiting to ride the compact
+    /// action that starts the recovery's compaction:
+    /// the original emits the notice at that same point,
+    /// inside compact(), after persisting the learned
+    /// limit.
+    pending_overflow_notice: Option<String>,
+    /// The learned limit waiting to ride that same
+    /// compact action as "learned_context_limit", so
+    /// app-core persists it into the settings store
+    /// before the compaction runs.
+    pending_learned_update: Option<(String, u64)>,
     bad_output_retried_current_step: bool,
     pending_pause: bool,
     held: Option<HeldAction>,
@@ -275,7 +299,10 @@ impl AgentSession {
             last_call_count: 0,
             step_in_flight: false,
             rerouted_current_step: false,
-            overflow_retried_current_step: false,
+            budget: ContextBudget::new(0),
+            overflow_key: String::new(),
+            pending_overflow_notice: None,
+            pending_learned_update: None,
             bad_output_retried_current_step: false,
             pending_pause: false,
             held: None,
@@ -341,6 +368,31 @@ impl AgentSession {
 
         session.brain_class = input.brain_class.clone();
         session.window_tokens = input.window_tokens;
+        // Overflow window learning (NG13): the run's
+        // starting limit folds in any previously learned
+        // window for this provider and model, exactly as
+        // the original builds its ContextBudget from
+        // runLimit(..., learnedContextLimits[modelKey]).
+        // The learned value can only lower the window:
+        // the budget is the minimum of the begin window
+        // and the learned one.
+        session.overflow_key = if input.provider_id.is_empty() || input.model.is_empty() {
+            String::new()
+        } else {
+            format!("{}|{}", input.provider_id, input.model)
+        };
+        if !session.overflow_key.is_empty() {
+            if let Some(learned) = settings.learned_context_limit(&session.overflow_key) {
+                if learned > 0 && (session.window_tokens == 0 || learned < session.window_tokens) {
+                    session.log(&format!(
+                        "overflow learning: a window of {learned} tokens was learned earlier for {}; this run budgets against it instead of the begin window of {} tokens",
+                        session.overflow_key, session.window_tokens
+                    ));
+                    session.window_tokens = learned;
+                }
+            }
+        }
+        session.budget = ContextBudget::new(session.window_tokens);
         session.approval_rung = input.approval_rung;
         session.messages = input.messages.clone();
         session.thread_id = input.thread_id.clone();
@@ -485,7 +537,7 @@ impl AgentSession {
         let report = assemble(
             &AssemblyInput {
                 brain_class: input.brain_class.clone(),
-                window_tokens: input.window_tokens,
+                window_tokens: session.window_tokens,
                 identity: identity.clone(),
                 environment: input.environment.clone(),
                 skills_index: input.skills_index.clone(),
@@ -693,10 +745,10 @@ impl AgentSession {
             step: first_step,
             note: None,
         };
-        if needs_compaction(conversation_tokens, input.window_tokens, settings) {
+        if session.compaction_due(conversation_tokens) {
             session.log(&format!(
                 "the conversation estimate of {conversation_tokens} tokens crosses the compaction trigger for a {} token window; folding before the first step",
-                input.window_tokens
+                session.window_tokens
             ));
             let action = session.start_compaction(next);
             (session, action)
@@ -814,6 +866,9 @@ impl AgentSession {
                 ));
                 let next = self.compaction_pending.take().unwrap();
                 self.compaction_attempt = 0;
+                // The compaction the overflow recovery
+                // forced has run: settle the budget (NG13).
+                self.budget.settle();
                 // The compaction landed: the livelock
                 // guard judges the span since the previous
                 // one, and its failure replaces the held
@@ -867,6 +922,10 @@ impl AgentSession {
                     );
                     let next = self.compaction_pending.take().unwrap();
                     self.compaction_attempt = 0;
+                    // The fallback trim is the compaction
+                    // running, forced or not: settle the
+                    // overflow budget too (NG13).
+                    self.budget.settle();
                     // The fallback trim is a landed
                     // compaction too: the guard judges it
                     // the same way, and its failure replaces
@@ -1820,7 +1879,7 @@ impl AgentSession {
 
         let next_step = self.current_step + 1;
         let conversation = messages_tokens(&self.messages);
-        if needs_compaction(conversation, self.window_tokens, &self.settings) {
+        if self.compaction_due(conversation) {
             self.log(&format!(
                 "the conversation estimate of {conversation} tokens crosses the compaction trigger; folding before step {next_step}"
             ));
@@ -1833,6 +1892,20 @@ impl AgentSession {
             step: next_step,
             note: None,
         }
+    }
+
+    /// The compaction check every trigger path shares:
+    /// the scaled form (NG13), so a door whose own count
+    /// ran ahead of the loop's estimate compacts earlier
+    /// for the rest of the run. With no recovery yet the
+    /// scale is 1.0 and this is the plain check.
+    fn compaction_due(&self, conversation_tokens: u64) -> bool {
+        needs_compaction_scaled(
+            conversation_tokens,
+            self.window_tokens,
+            self.budget.recovery.estimate_scale,
+            &self.settings,
+        )
     }
 
     fn advance_failure(&mut self, outcome: &Outcome) -> NextAction {
@@ -1868,18 +1941,89 @@ impl AgentSession {
                 }
             }
             FailureClass::WindowOverflow => {
-                if !self.overflow_retried_current_step {
-                    self.overflow_retried_current_step = true;
-                    self.log("folding the conversation, then retrying this step once");
-                    NextAction::Static(self.start_compaction_value(NextAction::CallModel {
-                        step: self.current_step,
-                        note: None,
-                    }))
-                } else {
-                    self.log(
-                        "the step overflowed the window again after folding; the run fails here",
-                    );
+                // Overflow window learning (NG13), the
+                // original's recovery shape: no recovery
+                // once response output has started, and
+                // none when there is nothing older to
+                // compact. Otherwise the run-scoped budget
+                // decides: at most overflow_max_recoveries
+                // recoveries per run, each one forcing a
+                // compaction, lowering the budget to a
+                // learned window when the door named a
+                // smaller one, and carrying the notice.
+                let output_started = !outcome.text.trim().is_empty()
+                    || !outcome.tool_calls.is_empty()
+                    || outcome.thought;
+                if output_started {
+                    self.log(&overflow_diag::output_started_line());
                     self.fail(FailureClass::WindowOverflow, &classification.message)
+                } else if self.messages.len() <= 1 {
+                    self.log(&overflow_diag::nothing_to_compact_line());
+                    self.fail(FailureClass::WindowOverflow, &classification.message)
+                } else {
+                    // The failure text the parser reads:
+                    // the door's own words, else its code,
+                    // else (the classifier's own over-window
+                    // verdict on an ok outcome) the marker
+                    // wording itself, which names no limit.
+                    let failure_text = if !outcome.error_message.is_empty() {
+                        outcome.error_message.clone()
+                    } else if !outcome.error_code.is_empty() {
+                        outcome.error_code.clone()
+                    } else {
+                        "context window".to_owned()
+                    };
+                    // The estimate fed to the scale is the
+                    // pre-request estimate of the rejected
+                    // request, as the original passes
+                    // estimate.total.
+                    let estimated = self.last_sent_estimate;
+                    let scale_before = self.budget.recovery.estimate_scale;
+                    if self.budget.recover(
+                        Some(&failure_text),
+                        estimated,
+                        &self.overflow_key.clone(),
+                        &self.settings.clone(),
+                    ) {
+                        self.window_tokens = self.budget.limit;
+                        self.pulse(overflow_diag::PULSE_OVERFLOW_RECOVERED);
+                        let recovery = self.budget.recovery.clone();
+                        match recovery.learned {
+                            Some(learned) => {
+                                self.log(&overflow_diag::learned_line(
+                                    &recovery.key,
+                                    learned,
+                                    self.budget.limit,
+                                ));
+                                if !recovery.key.is_empty() {
+                                    self.pending_learned_update =
+                                        Some((recovery.key.clone(), learned));
+                                }
+                            }
+                            None => self.log(&overflow_diag::no_learned_line(&recovery.key)),
+                        }
+                        if recovery.estimate_scale > scale_before {
+                            if let Some(counted) = reported_tokens(Some(&failure_text)) {
+                                self.log(&overflow_diag::scale_line(
+                                    counted,
+                                    estimated,
+                                    recovery.estimate_scale,
+                                ));
+                            }
+                        }
+                        let notice = recovery.notice();
+                        self.log(&notice);
+                        self.pending_overflow_notice = Some(notice);
+                        NextAction::Static(self.start_compaction_value(NextAction::CallModel {
+                            step: self.current_step,
+                            note: None,
+                        }))
+                    } else {
+                        self.log(&overflow_diag::capped_line(
+                            self.settings.overflow_max_recoveries,
+                        ));
+                        self.fail(FailureClass::WindowOverflow, &classification.message)
+                    }
                 }
             }
             FailureClass::BadOutput => {
@@ -2026,11 +2170,28 @@ impl AgentSession {
     }
 
     /// Start a compaction: hold `pending` and return the
-    /// compact action object.
+    /// compact action object. When this compaction is an
+    /// overflow recovery's forced compaction (NG13), the
+    /// recovery's notice and its learned limit ride the
+    /// action: the original persists the learned limit
+    /// inside compact() before compacting and emits the
+    /// notice at the same point, so the shell persists
+    /// the limit from this action before it runs the
+    /// compaction, and shows the notice from it.
     fn start_compaction_value(&mut self, pending: NextAction) -> Value {
         self.compaction_pending = Some(pending);
         self.compaction_attempt = 1;
-        self.compact_action(1)
+        let mut action = self.compact_action(1);
+        if let Some(notice) = self.pending_overflow_notice.take() {
+            action["notice"] = Value::String(notice);
+        }
+        if let Some((key, tokens)) = self.pending_learned_update.take() {
+            action["learned_context_limit"] = serde_json::json!({
+                "key": key,
+                "tokens": tokens,
+            });
+        }
+        action
     }
 
     fn compact_action(&mut self, attempt: u32) -> Value {
@@ -2085,8 +2246,9 @@ impl AgentSession {
     fn call_model_payload(&mut self, step: u32, note: Option<String>) -> Value {
         if step != self.current_step {
             // A fresh step resets the per-step retry flags.
+            // The overflow recovery count is NOT one of
+            // them: it is scoped to the whole run (NG13).
             self.rerouted_current_step = false;
-            self.overflow_retried_current_step = false;
             self.bad_output_retried_current_step = false;
         }
         self.current_step = step;

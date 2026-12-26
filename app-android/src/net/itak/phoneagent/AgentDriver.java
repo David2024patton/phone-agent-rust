@@ -358,6 +358,15 @@ final class AgentDriver {
 
     private JSONObject doCompact(JSONObject action) {
         int attempt = action.optInt("attempt", 1);
+        // NG13: an overflow recovery's compact action
+        // carries the user-visible notice (the provider's
+        // real window, in the original's words). Hold it
+        // for afterCompaction, which writes the run's
+        // compaction record.
+        String notice = action.optString("notice", "");
+        if (!notice.isEmpty()) {
+            r.pendingCompactionNotice = notice;
+        }
         r.compactionAttempts = Math.max(r.compactionAttempts, attempt);
         JSONArray msgs = action.optJSONArray("messages");
         int maxTokens = action.has("max_tokens")
@@ -412,6 +421,13 @@ final class AgentDriver {
             c.put("foldedCount", 0);
             c.put("attempts", Math.max(r.compactionAttempts, attempt));
             String note = next.optString("compaction_note", "");
+            // NG13: the overflow notice doCompact held
+            // from the compact action rides the record,
+            // so the run shows why it folded.
+            if (!r.pendingCompactionNotice.isEmpty()) {
+                c.put("notice", r.pendingCompactionNotice);
+                r.pendingCompactionNotice = "";
+            }
             if (!note.isEmpty()) {
                 c.put("outcome", "fallback");
                 c.put("note", note);

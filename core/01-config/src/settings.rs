@@ -514,6 +514,47 @@ pub struct Settings {
     /// file. Core: read by the Phase 5 agent loop in
     /// app-core.
     pub compaction_no_progress_limit: u32,
+    /// Overflow window learning (NG13): how many times one
+    /// run may recover from a door's "the request is too
+    /// long for this model" rejection by compacting and
+    /// sending again. The cap is per run, not per step.
+    /// Named opt-out is not offered: 0 would disable the
+    /// recovery entirely. Core: read by the Phase 5 agent
+    /// loop in core/07-agent-loop (overflow module).
+    pub overflow_max_recoveries: u32,
+    /// Overflow window learning (NG13): a limit parsed out
+    /// of an overflow error is only learned when it is at
+    /// least this many tokens. Below this a parsed number
+    /// is more likely a reply cap or noise than a window,
+    /// so nothing is learned and nothing is persisted.
+    /// Core: read by the Phase 5 agent loop in
+    /// core/07-agent-loop (overflow module).
+    pub overflow_min_limit_tokens: u64,
+    /// Overflow window learning (NG13): the cap on how far
+    /// the estimate scale may grow when a door's own count
+    /// of a rejected request runs ahead of the loop's
+    /// estimate. The compaction trigger is divided by the
+    /// scale, so a door that counts higher compacts
+    /// earlier. A larger gap than this means the count
+    /// belongs to something else, not to this estimate.
+    /// Core: read by the Phase 5 agent loop in
+    /// core/07-agent-loop (overflow module).
+    pub overflow_max_estimate_scale: f64,
+    /// Overflow window learning (NG13): the windows doors
+    /// have named for models, learned when a request was
+    /// rejected as too long. Keys are "providerId|model",
+    /// values are the window in tokens the door named.
+    /// This is state, not a user setting: it is merged on
+    /// write (one key at a time, never replaced whole),
+    /// survives restart in the settings file, and is
+    /// consulted at run start so a learned value can only
+    /// lower the window a run budgets against. A dashboard
+    /// reads it from the settings file like any other
+    /// named entry. Core: written by app-core when the
+    /// agent loop emits a learned limit, read by the
+    /// Phase 5 agent loop at begin and by the shell's
+    /// window choice.
+    pub learned_context_limits: std::collections::BTreeMap<String, u64>,
     /// Context assembly (Phase 5): the conversation
     /// reserve never exceeds this fraction of the
     /// effective window. A reserve is a budget, not a
@@ -1897,6 +1938,10 @@ impl Default for Settings {
             compaction_summary_max_tokens: 512,
             compaction_keep_recent_messages: 6,
             compaction_no_progress_limit: 3,
+            overflow_max_recoveries: 2,
+            overflow_min_limit_tokens: 4096,
+            overflow_max_estimate_scale: 4.0,
+            learned_context_limits: std::collections::BTreeMap::new(),
             reserve_conversation_window_fraction: 0.25,
             reserve_answer_window_fraction: 0.125,
             reserve_conversation_min_tokens: 256,
@@ -2312,6 +2357,10 @@ mod tests {
         assert_eq!(s.compaction_summary_max_tokens, 512);
         assert_eq!(s.compaction_keep_recent_messages, 6);
         assert_eq!(s.compaction_no_progress_limit, 3);
+        assert_eq!(s.overflow_max_recoveries, 2);
+        assert_eq!(s.overflow_min_limit_tokens, 4096);
+        assert_eq!(s.overflow_max_estimate_scale, 4.0);
+        assert!(s.learned_context_limits.is_empty());
         assert_eq!(
             s.context_caps_for("local"),
             Some(ContextCaps {

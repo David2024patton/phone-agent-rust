@@ -815,6 +815,231 @@ fn window_overflow_compacts_then_retries_the_step() {
     assert_eq!(d["text"], "recovered");
 }
 
+fn begin_json_keyed(provider_id: &str, model: &str, window: u64, messages: Value) -> String {
+    serde_json::json!({
+        "mode": "act",
+        "brain_class": "local",
+        "window_tokens": window,
+        "provider_id": provider_id,
+        "model": model,
+        "messages": messages,
+        "identity": "You are AlphaAide.",
+        "environment": "Phone, chat section.",
+        "skills_index": "skills: none listed",
+        "tool_families": [],
+        "plan_auto_approved": false,
+    })
+    .to_string()
+}
+
+fn overflow_outcome(error_message: &str) -> String {
+    serde_json::json!({
+        "ok": false,
+        "text": "",
+        "tool_calls": [],
+        "finish_reason": null,
+        "error_code": "context_length_exceeded",
+        "error_message": error_message,
+        "usage": {"prompt": 0, "completion": 0, "total": 0},
+        "duration_ms": 1,
+    })
+    .to_string()
+}
+
+fn compaction_ok(session: &mut AgentSession) -> Value {
+    parse(
+        &session.report_compaction(
+            &serde_json::json!({
+                "ok": true,
+                "summary_text": "short version",
+                "finish_reason": "stop",
+            })
+            .to_string(),
+        ),
+    )
+}
+
+#[test]
+fn overflow_learns_the_named_window_and_emits_it_for_persistence() {
+    // NG13: the door names 32768 under an assumed
+    // 131072 window. The compact action carries the
+    // original's notice and the learned limit for the
+    // shell to persist, before the compaction runs.
+    let st = settings();
+    let (mut s, _) = AgentSession::begin(
+        &begin_json_keyed(
+            "stub-door",
+            "stub/model-1",
+            131_072,
+            serde_json::json!([
+                { "role": "user", "content": "one" },
+                { "role": "assistant", "content": "two" },
+                { "role": "user", "content": "three" },
+            ]),
+        ),
+        &st,
+    );
+    let d = parse(&s.report(&overflow_outcome(
+        "maximum context length is 32768 tokens, requested 40000 tokens",
+    )));
+    assert_eq!(d["action"], "compact");
+    assert_eq!(
+        d["notice"],
+        "The provider accepts at most 32.8K tokens of context for this model. Compacting earlier messages and sending again."
+    );
+    assert_eq!(d["learned_context_limit"]["key"], "stub-door|stub/model-1");
+    assert_eq!(d["learned_context_limit"]["tokens"], 32768);
+    // The budget lowered in this run too.
+    assert_eq!(s.window_tokens, 32768);
+    let d = compaction_ok(&mut s);
+    assert_eq!(d["action"], "call_model");
+}
+
+#[test]
+fn learned_window_lowers_the_next_runs_starting_window() {
+    // NG13: a settings store carrying the learned limit
+    // makes a fresh run on the same provider and model
+    // budget against 32768 from its first request.
+    let mut st = settings();
+    st.learn_context_limit("stub-door|stub/model-1", 32768);
+    let (_, action) = AgentSession::begin(
+        &begin_json_keyed(
+            "stub-door",
+            "stub/model-1",
+            131_072,
+            serde_json::json!([{ "role": "user", "content": "go" }]),
+        ),
+        &st,
+    );
+    let d = parse(&action);
+    assert_eq!(d["action"], "call_model");
+    assert_eq!(d["assembly"]["window_tokens"], 32768);
+    // A different model on the same door is untouched.
+    let (_, action) = AgentSession::begin(
+        &begin_json_keyed(
+            "stub-door",
+            "stub/other",
+            131_072,
+            serde_json::json!([{ "role": "user", "content": "go" }]),
+        ),
+        &st,
+    );
+    let d = parse(&action);
+    assert_eq!(d["assembly"]["window_tokens"], 131_072);
+}
+
+#[test]
+fn overflow_recovers_exactly_twice_per_run_then_fails() {
+    // NG13: the recovery cap is per run (2), not per
+    // step: the third overflow in one run fails it.
+    let st = settings();
+    let (mut s, _) = AgentSession::begin(
+        &begin_json_keyed(
+            "stub-door",
+            "stub/model-1",
+            131_072,
+            serde_json::json!([
+                { "role": "user", "content": "one" },
+                { "role": "assistant", "content": "two" },
+                { "role": "user", "content": "three" },
+                { "role": "assistant", "content": "four" },
+                { "role": "user", "content": "five" },
+            ]),
+        ),
+        &st,
+    );
+    for round in 1..=2 {
+        let d = parse(&s.report(&overflow_outcome("maximum context length is 32768 tokens")));
+        assert_eq!(d["action"], "compact", "recovery {round} compacts");
+        let d = compaction_ok(&mut s);
+        assert_eq!(d["action"], "call_model", "recovery {round} retries");
+    }
+    let d = parse(&s.report(&overflow_outcome("maximum context length is 32768 tokens")));
+    assert_eq!(d["action"], "failed");
+    assert_eq!(d["class"], "window_overflow");
+}
+
+#[test]
+fn per_minute_overflow_wording_takes_the_limit_path_and_learns_nothing() {
+    // NG13: "too many tokens per minute" is a rate
+    // limit, never an overflow: the step reroutes and
+    // no compaction or learning happens.
+    let st = settings();
+    let (mut s, _) = AgentSession::begin(
+        &begin_json_keyed(
+            "stub-door",
+            "stub/model-1",
+            131_072,
+            serde_json::json!([
+                { "role": "user", "content": "one" },
+                { "role": "assistant", "content": "two" },
+            ]),
+        ),
+        &st,
+    );
+    let mut outcome = parse(&overflow_outcome(
+        "Too many tokens per minute, rate limit exceeded",
+    ));
+    outcome["error_code"] = serde_json::json!("http_error");
+    let d = parse(&s.report(&outcome.to_string()));
+    assert_eq!(d["action"], "reroute");
+    assert_eq!(d["class"], "limit");
+    assert_eq!(s.window_tokens, 131_072);
+}
+
+#[test]
+fn overflow_after_output_started_never_recovers() {
+    // NG13: a rejection carrying partial output fails
+    // at once; the user already saw part of the answer.
+    let st = settings();
+    let (mut s, _) = AgentSession::begin(
+        &begin_json_keyed(
+            "stub-door",
+            "stub/model-1",
+            131_072,
+            serde_json::json!([
+                { "role": "user", "content": "one" },
+                { "role": "assistant", "content": "two" },
+            ]),
+        ),
+        &st,
+    );
+    let mut outcome = parse(&overflow_outcome("maximum context length is 32768 tokens"));
+    outcome["text"] = serde_json::json!("a partial answer");
+    let d = parse(&s.report(&outcome.to_string()));
+    assert_eq!(d["action"], "failed");
+    assert_eq!(d["class"], "window_overflow");
+}
+
+#[test]
+fn a_named_window_below_the_floor_is_not_learned() {
+    // NG13: 2048 is below the 4096 floor, so the run
+    // still compacts and retries, but the notice is the
+    // plain one and nothing rides for persistence.
+    let st = settings();
+    let (mut s, _) = AgentSession::begin(
+        &begin_json_keyed(
+            "stub-door",
+            "stub/model-1",
+            131_072,
+            serde_json::json!([
+                { "role": "user", "content": "one" },
+                { "role": "assistant", "content": "two" },
+                { "role": "user", "content": "three" },
+            ]),
+        ),
+        &st,
+    );
+    let d = parse(&s.report(&overflow_outcome("maximum context length is 2048 tokens")));
+    assert_eq!(d["action"], "compact");
+    assert_eq!(
+        d["notice"],
+        "The provider said the conversation is too long for this model. Compacting earlier messages and sending again."
+    );
+    assert!(d.get("learned_context_limit").is_none());
+    assert_eq!(s.window_tokens, 131_072);
+}
+
 #[test]
 fn plain_failure_surfaces_as_failed() {
     let st = settings();

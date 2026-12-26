@@ -97,6 +97,11 @@ public class AgentRunner {
     String lastUserText = "";
     JSONArray lastMessages = new JSONArray();
     int compactionAttempts = 0;
+    /** The overflow notice riding the current compact
+     *  action (NG13), held between doCompact and
+     *  afterCompaction so it lands on the run's
+     *  compaction record. Empty when none rode. */
+    String pendingCompactionNotice = "";
 
     /** True when this run's user message mentions GitHub: the
      *  begin JSON then carries the GitHub family and token, and
@@ -842,6 +847,14 @@ public class AgentRunner {
             o.put("tool_families", families);
             o.put("brain_class", brainClassFor(eff));
             o.put("window_tokens", windowFor(eff));
+            // NG13: the overflow learning key rides the
+            // begin as provider_id + model, so a door's
+            // named window can be learned under
+            // "providerId|model" and folded back in here
+            // on later runs.
+            o.put("provider_id", eff == null || eff.providerId == null
+                ? "" : eff.providerId);
+            o.put("model", modelFor(eff));
             o.put("plan_auto_approved", options.planAutoApproved);
             return o.toString();
         } catch (Exception e) {
@@ -1666,7 +1679,69 @@ public class AgentRunner {
         return "cloud";
     }
 
+    /** The model string the overflow learning key names:
+     *  the remote model id for a remote entry, else the
+     *  local file name. Empty when the entry names none. */
+    private String modelFor(ModelEntry e) {
+        if (e == null) return "";
+        if (e.remoteModelId != null && !e.remoteModelId.isEmpty()) {
+            return e.remoteModelId;
+        }
+        return e.fileName == null ? "" : e.fileName;
+    }
+
+    /** The overflow learning key for this entry,
+     *  "providerId|model", or empty when either half is
+     *  missing (then nothing can be learned or folded). */
+    private String learningKeyFor(ModelEntry e) {
+        if (e == null || e.providerId == null || e.providerId.isEmpty()) {
+            return "";
+        }
+        String model = modelFor(e);
+        return model.isEmpty() ? "" : e.providerId + "|" + model;
+    }
+
+    /** The learned window for this entry from the agent
+     *  config JSON's learned_context_limits map (NG13),
+     *  or -1 when no door has named a smaller window for
+     *  this provider and model. */
+    private long learnedWindowFor(ModelEntry e) {
+        String key = learningKeyFor(e);
+        if (key.isEmpty()) return -1;
+        try {
+            String json = Core.nativeAgentConfigJson();
+            if (json == null || json.isEmpty()) return -1;
+            JSONObject cfg = new JSONObject(json);
+            JSONObject learned = cfg.optJSONObject("learned_context_limits");
+            if (learned == null || !learned.has(key)) return -1;
+            return learned.optLong(key, -1);
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: learned window read "
+                + "failed: " + t.getClass().getSimpleName());
+            return -1;
+        }
+    }
+
+    /** The window a run budgets against: the base window
+     *  below, lowered by any learned window for this
+     *  provider and model (NG13). A learned value can
+     *  only lower the window, never raise it, matching
+     *  the original's minimum of catalog, server, and
+     *  learned limits. */
     private int windowFor(ModelEntry e) {
+        int base = windowBaseFor(e);
+        long learned = learnedWindowFor(e);
+        if (learned > 0 && learned < base) {
+            Core.nativeDiag("agent run: window for "
+                + (e == null ? "No model" : e.title)
+                + " lowered by the learned window: "
+                + learned + " under the base " + base);
+            return (int) learned;
+        }
+        return base;
+    }
+
+    private int windowBaseFor(ModelEntry e) {
         if (e != null && e.contextTokens > 0) return e.contextTokens;
         if (e != null && e.isRemote()) {
             Catalog.Facts facts = CatalogRows.factsFor(ctx, e);
