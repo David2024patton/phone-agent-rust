@@ -1088,7 +1088,55 @@ fn next_action(handle: jlong, input: &str, call: fn(&mut AgentSession, &str) -> 
     };
     log_trail(&action_json);
     persist_checkpoint(handle, &action_json);
+    persist_learned_context_limit(&action_json);
     action_json
+}
+
+/// Persist an overflow learned window (NG13) the moment
+/// the session emits it. The compact action that starts
+/// an overflow recovery's compaction carries the learned
+/// limit as "learned_context_limit" {"key", "tokens"}:
+/// the original persists inside compact() before the
+/// compaction runs, so this merge into the settings
+/// store happens here, before the shell acts on the
+/// action at all. The merge is the settings store's own
+/// one-key merge; the in-state settings and the file
+/// both move, so the next run (and the shell's window
+/// choice, which reads the same settings through the
+/// agent config JSON) budgets against the learned
+/// window. A malformed update is logged in plain words
+/// and dropped; the run itself is unaffected.
+fn persist_learned_context_limit(action_json: &str) {
+    let Some(update) = serde_json::from_str::<serde_json::Value>(action_json)
+        .ok()
+        .and_then(|value| value.get("learned_context_limit").cloned())
+    else {
+        return;
+    };
+    let key = update
+        .get("key")
+        .and_then(|k| k.as_str())
+        .unwrap_or("")
+        .to_owned();
+    let tokens = update.get("tokens").and_then(|t| t.as_u64()).unwrap_or(0);
+    if key.is_empty() || tokens == 0 {
+        state::diag_log(
+            "agent: a learned context limit update carried no key or no tokens, so nothing was persisted",
+        );
+        return;
+    }
+    let saved = state::with_state(|s| {
+        s.settings.learn_context_limit(&key, tokens);
+        s.settings.save(&s.files_dir.join("settings.json")).is_ok()
+    });
+    match saved {
+        Some(true) => state::diag_log(&format!(
+            "agent: learned context limit persisted for {key}: {tokens} tokens"
+        )),
+        _ => state::diag_log(
+            "agent: learned context limit could not be written to the settings file",
+        ),
+    }
 }
 
 /// `nativeAgentBegin(String beginJson)`: open an agent
@@ -1489,6 +1537,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "compaction_summary_max_tokens": settings.compaction_summary_max_tokens,
         "compaction_keep_recent_messages": settings.compaction_keep_recent_messages,
         "compaction_no_progress_limit": settings.compaction_no_progress_limit,
+        "overflow_max_recoveries": settings.overflow_max_recoveries,
+        "overflow_min_limit_tokens": settings.overflow_min_limit_tokens,
+        "overflow_max_estimate_scale": settings.overflow_max_estimate_scale,
+        "learned_context_limits": settings.learned_context_limits,
         "tools_chat_enabled": settings.tools_chat_enabled,
         "chat_family_token_estimate": settings.chat_family_token_estimate,
         "memory_family_token_estimate": settings.memory_family_token_estimate,

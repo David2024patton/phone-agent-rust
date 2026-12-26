@@ -56,6 +56,24 @@ impl Settings {
         loaded
     }
 
+    /// The learned window for one "providerId|model" key
+    /// (NG13), or None when no door has named a smaller
+    /// window for that model yet.
+    pub fn learned_context_limit(&self, key: &str) -> Option<u64> {
+        self.learned_context_limits.get(key).copied()
+    }
+
+    /// Merge one learned window into the map (NG13): the
+    /// one key is set, every other key is left exactly as
+    /// it was, matching the original's merge on write. A
+    /// zero value is refused: it names no window.
+    pub fn learn_context_limit(&mut self, key: &str, tokens: u64) {
+        if tokens == 0 || key.is_empty() {
+            return;
+        }
+        self.learned_context_limits.insert(key.to_owned(), tokens);
+    }
+
     /// Write the full settings set to `path` as pretty JSON, so a
     /// dashboard or settings screen can read and edit it.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -247,6 +265,45 @@ mod tests {
         assert!(!loaded.output_rules_enabled);
         assert!(!loaded.output_rule_no_em_dash);
         assert_eq!(loaded, s);
+    }
+
+    #[test]
+    fn learned_context_limits_merge_and_round_trip() {
+        // NG13: learning one key merges, it never replaces
+        // the map, and the map survives a save and load.
+        let mut s = Settings::default();
+        assert_eq!(s.learned_context_limit("door-a|model-1"), None);
+        s.learn_context_limit("door-a|model-1", 32768);
+        s.learn_context_limit("door-b|model-2", 16384);
+        s.learn_context_limit("door-a|model-1", 32768);
+        assert_eq!(s.learned_context_limit("door-a|model-1"), Some(32768));
+        assert_eq!(s.learned_context_limit("door-b|model-2"), Some(16384));
+        // A zero value and an empty key name no window.
+        s.learn_context_limit("door-c|model-3", 0);
+        s.learn_context_limit("", 8192);
+        assert_eq!(s.learned_context_limit("door-c|model-3"), None);
+        assert_eq!(s.learned_context_limits.len(), 2);
+        let path = temp_path("learned-limits");
+        s.save(&path).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded, s);
+        assert_eq!(loaded.learned_context_limit("door-b|model-2"), Some(16384));
+    }
+
+    #[test]
+    fn load_without_overflow_keys_uses_defaults() {
+        // A settings file written before 0.36.29 has no
+        // overflow keys and no learned map. The container
+        // level serde default fills them from the defaults.
+        let path = temp_path("no-overflow-keys");
+        std::fs::write(&path, r#"{"max_tokens": 2048}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.overflow_max_recoveries, 2);
+        assert_eq!(loaded.overflow_min_limit_tokens, 4096);
+        assert_eq!(loaded.overflow_max_estimate_scale, 4.0);
+        assert!(loaded.learned_context_limits.is_empty());
     }
 
     #[test]

@@ -3,7 +3,11 @@
 //! rules follow the cloud brain's error codes
 //! (core/16-cloud-brain/src/errors.rs): quota and
 //! rate-limit wordings are limits, context-length wordings
-//! are window overflow.
+//! are window overflow. The overflow wording itself is
+//! judged by the overflow module's parser (NG13), the
+//! one-for-one copy of the original's ContextOverflow:
+//! its rate limit exclusions run before its markers, so
+//! "too many tokens per minute" is never an overflow.
 
 /// Which kind of failure this outcome was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,25 +137,15 @@ pub fn classify(input: &ClassifyInput) -> Classification {
         };
     }
 
-    if contains_any(
-        &code,
-        &[
-            "context_length",
-            "context-length",
-            "maximum_context",
-            "maximum-context",
-            "context_window",
-        ],
-    ) || contains_any(
-        &message,
-        &[
-            "context length",
-            "context-length",
-            "maximum context",
-            "maximum-context",
-            "context window",
-        ],
-    ) {
+    // Overflow is judged by the overflow module's parser
+    // on the door's own words first, then on the code:
+    // the parser's rate limit exclusions run before its
+    // markers, so a per-minute token message that is not
+    // already sorted as a limit above is not misread as
+    // an overflow here either.
+    if crate::overflow::is_overflow(Some(&input.error_message))
+        || crate::overflow::is_overflow(Some(&input.error_code))
+    {
         return Classification {
             class: FailureClass::WindowOverflow,
             next_move: NextMove::Compact,
@@ -244,13 +238,55 @@ mod tests {
         for (code, msg) in [
             ("context_length_exceeded", ""),
             ("", "This model's maximum context length is 4096 tokens"),
-            ("bad_request", "request exceeds the context length"),
+            (
+                "bad_request",
+                "the context length exceeded for this request",
+            ),
         ] {
             let c = classify(&input(false, code, msg));
             assert_eq!(c.class, FailureClass::WindowOverflow, "{code} {msg}");
             assert_eq!(c.next_move, NextMove::Compact);
             assert_eq!(c.class.as_str(), "window_overflow");
         }
+    }
+
+    #[test]
+    fn overflow_wordings_beyond_context_length_are_window_overflow() {
+        // The overflow parser's full marker list (NG13),
+        // not only the context length wordings.
+        for (code, msg) in [
+            ("", "prompt is too long: 210345 tokens > 200000 maximum"),
+            (
+                "",
+                "the request exceeds the available context size (32768 tokens)",
+            ),
+            ("", "please reduce the length of the messages"),
+            ("max_input_tokens", ""),
+        ] {
+            let c = classify(&input(false, code, msg));
+            assert_eq!(c.class, FailureClass::WindowOverflow, "{code} {msg}");
+            assert_eq!(c.next_move, NextMove::Compact);
+        }
+    }
+
+    #[test]
+    fn per_minute_token_wording_is_not_window_overflow() {
+        // "Too many tokens per minute" is a rate limit:
+        // the overflow parser's exclusions run first, so
+        // even an overflow-shaped sentence carrying a
+        // per-minute marker never compacts (NG13).
+        let c = classify(&input(
+            false,
+            "bad_request",
+            "maximum context length is 32768 tokens; too many tokens per minute on this key",
+        ));
+        assert_ne!(c.class, FailureClass::WindowOverflow);
+        let c = classify(&input(
+            false,
+            "http_error",
+            "Too many tokens per minute, rate limit exceeded",
+        ));
+        assert_eq!(c.class, FailureClass::Limit);
     }
 
     #[test]
