@@ -64,9 +64,9 @@ use crate::compact::{
 };
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
+use crate::hygiene;
 use crate::overflow::diag as overflow_diag;
 use crate::overflow::{reported_tokens, ContextBudget};
-use crate::hygiene;
 use crate::plan::{Plan, Proof};
 use crate::policy::{decide_call, PolicyOutcome};
 use crate::registry::{EmptyRegistry, ToolClass, ToolRegistry};
