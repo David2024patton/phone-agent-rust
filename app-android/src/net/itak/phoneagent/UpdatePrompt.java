@@ -2,18 +2,24 @@ package net.itak.phoneagent;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Intent;
+import android.graphics.Paint;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import java.util.Locale;
 
 /**
  * The update pop-up, now a state surface, not a one shot
@@ -73,10 +79,20 @@ public final class UpdatePrompt {
     public static final String BTN_RESUME = "Resume download";
     public static final String BTN_CANCEL = "Cancel";
     public static final String BODY_DOWNLOADING =
-        "Version %s\n%d%% downloaded: %d of %d MB.";
+        "Version %s\n%d%% downloaded: %.1f / %.1f MB.";
     public static final String BODY_PAUSED =
-        "Version %s\nDownload paused at %d of %d MB. "
+        "Version %s\nDownload paused at %.1f of %.1f MB. "
             + "Tap Resume download to continue from there.";
+    // The Available shape's changelog furniture (NG36, the
+    // original's UpdateDialog): the size beside the version,
+    // one decimal of mebibytes; the heading over the notes;
+    // the blank notes wording; and the release page links.
+    public static final String SIZE_FORMAT = "%.1f MB";
+    public static final String HEADING_WHATS_NEW = "What's new";
+    public static final String NO_NOTES = "No release notes provided.";
+    public static final String LINK_RELEASE_PAGE = "Release page";
+    public static final String LINK_OPEN_RELEASE = "Open release page";
+    static final double BYTES_PER_MB = 1_048_576.0;
     public static final String BODY_VERIFYING =
         "The downloaded file is being checked before it can be installed.";
     public static final String BODY_READY_INSTALL =
@@ -129,7 +145,7 @@ public final class UpdatePrompt {
      */
     public static void show(Activity activity, String versionName, String notes,
                             Runnable onUpdateNow, Runnable onLater) {
-        show(activity, versionName, notes, onUpdateNow, null, onLater);
+        show(activity, versionName, notes, 0, "", onUpdateNow, null, onLater);
     }
 
     /** The offer pop-up with an install action for the ready
@@ -137,8 +153,20 @@ public final class UpdatePrompt {
     public static void show(Activity activity, String versionName, String notes,
                             Runnable onUpdateNow, Runnable onInstall,
                             Runnable onLater) {
-        Surface s = new Surface(activity, versionName, notes,
-            onUpdateNow, onInstall, onLater);
+        show(activity, versionName, notes, 0, "", onUpdateNow, onInstall,
+            onLater);
+    }
+
+    /** The offer pop-up with the feed's byte count and
+     *  release page URL (NG36): the Available shape renders
+     *  the size and the release link, and the notes render
+     *  with tappable links. */
+    public static void show(Activity activity, String versionName, String notes,
+                            long bytes, String releaseUrl,
+                            Runnable onUpdateNow, Runnable onInstall,
+                            Runnable onLater) {
+        Surface s = new Surface(activity, versionName, notes, bytes,
+            releaseUrl, onUpdateNow, onInstall, onLater);
         s.begin(UpdateState.PHASE_OFFERING);
     }
 
@@ -159,7 +187,7 @@ public final class UpdatePrompt {
             return;
         }
         Surface s = new Surface(activity, snap.versionName, "",
-            onResume, onInstall, onLater);
+            snap.totalBytes, "", onResume, onInstall, onLater);
         s.begin(snap.phase);
     }
 
@@ -177,7 +205,7 @@ public final class UpdatePrompt {
                                        Runnable onResume,
                                        Runnable onInstall,
                                        Runnable onLater) {
-        Surface s = new Surface(activity, versionName, "",
+        Surface s = new Surface(activity, versionName, "", 0, "",
             onResume, onInstall, onLater);
         s.begin(UpdateState.PHASE_DOWNLOADING);
     }
@@ -240,6 +268,8 @@ public final class UpdatePrompt {
         private final Activity activity;
         private final String versionName;
         private final String notes;
+        private final long bytes;
+        private final String releaseUrl;
         private final Runnable onAction;
         private final Runnable onInstall;
         private final Runnable onLater;
@@ -259,14 +289,18 @@ public final class UpdatePrompt {
 
         private TextView title;
         private TextView body;
+        private TextView linkLine;
         private ProgressBar bar;
         private LinearLayout actions;
 
         Surface(Activity activity, String versionName, String notes,
+                long bytes, String releaseUrl,
                 Runnable onAction, Runnable onInstall, Runnable onLater) {
             this.activity = activity;
             this.versionName = versionName == null ? "" : versionName;
             this.notes = notes == null ? "" : notes;
+            this.bytes = bytes;
+            this.releaseUrl = releaseUrl == null ? "" : releaseUrl;
             this.onAction = onAction;
             this.onInstall = onInstall;
             this.onLater = onLater;
@@ -312,6 +346,10 @@ public final class UpdatePrompt {
 
             body = UiTheme.text(activity, UiTheme.TEXT_NOTE,
                 UiTheme.COLOR_TEXT, false);
+            // Changelog links inside the notes are tappable
+            // (NG36): the movement method is what delivers
+            // the taps to the link spans ChangelogLinks lays.
+            body.setMovementMethod(LinkMovementMethod.getInstance());
             final ScrollView scroll = new ScrollView(activity);
             scroll.addView(body);
             LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
@@ -330,6 +368,19 @@ public final class UpdatePrompt {
                     scroll.setLayoutParams(lp);
                 }
             });
+
+            linkLine = UiTheme.text(activity, UiTheme.TEXT_BODY,
+                UiTheme.COLOR_ACCENT, false);
+            linkLine.setPaintFlags(linkLine.getPaintFlags()
+                | Paint.UNDERLINE_TEXT_FLAG);
+            linkLine.setVisibility(View.GONE);
+            LinearLayout.LayoutParams linkLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            linkLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
+            linkLine.setLayoutParams(linkLp);
+            linkLine.setOnClickListener(v -> openReleasePage());
+            content.addView(linkLine);
 
             bar = new ProgressBar(activity, null,
                 android.R.attr.progressBarStyleHorizontal);
@@ -419,6 +470,34 @@ public final class UpdatePrompt {
             showState(activity, snap, resume, install, later);
         }
 
+        /** Open the release page in the browser, the
+         *  original's ACTION_VIEW on release.htmlUrl. A
+         *  relative feed URL resolves against the named
+         *  release base setting first. */
+        private void openReleasePage() {
+            String url = ChangelogLinks.resolve(releaseUrl,
+                ForegroundUpdateChecks.shared().releaseBaseUrl());
+            if (url.isEmpty()) return;
+            Core.nativeDiag("update pop-up: opening release page " + url);
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse(url)));
+            } catch (Exception e) {
+                Core.nativeDiag("update pop-up: release page open"
+                    + " failed: " + e);
+            }
+        }
+
+        private void showReleaseLink(String label) {
+            if (releaseUrl.isEmpty()) {
+                linkLine.setVisibility(View.GONE);
+                return;
+            }
+            linkLine.setText(label);
+            linkLine.setContentDescription(label);
+            linkLine.setVisibility(View.VISIBLE);
+        }
+
         private void laterOnce() {
             if (!answered[0]) {
                 answered[0] = true;
@@ -466,12 +545,21 @@ public final class UpdatePrompt {
         private void render(Eff e) {
             if (dismissed) return;
             String name = e.name.isEmpty() ? versionName : e.name;
-            long mb = 1_000_000;
             if (e.phase.equals(UpdateState.PHASE_OFFERING)) {
                 title.setText(TITLE);
-                String bodyText = String.format(BODY_READY, name);
-                if (!notes.isEmpty()) bodyText += "\n\n" + notes;
-                body.setText(bodyText);
+                long shownBytes = bytes > 0 ? bytes : e.total;
+                String head = String.format(BODY_READY, name);
+                if (shownBytes > 0) {
+                    head += " " + String.format(Locale.US, SIZE_FORMAT,
+                        shownBytes / BYTES_PER_MB);
+                }
+                String notesPart = notes.trim().isEmpty()
+                    ? NO_NOTES : notes;
+                String full = head + "\n\n" + HEADING_WHATS_NEW + "\n"
+                    + notesPart;
+                body.setText(ChangelogLinks.linkify(full,
+                    ForegroundUpdateChecks.shared().releaseBaseUrl()));
+                showReleaseLink(LINK_RELEASE_PAGE);
                 bar.setVisibility(View.GONE);
                 if (!shapeKey.equals("offering")) {
                     shapeKey = "offering";
@@ -499,12 +587,14 @@ public final class UpdatePrompt {
                 }
             } else if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
                 title.setText(TITLE_DOWNLOADING);
+                linkLine.setVisibility(View.GONE);
                 if (e.running) {
-                    body.setText(String.format(BODY_DOWNLOADING, name,
-                        e.percent(), e.done / mb, e.total / mb));
+                    body.setText(String.format(Locale.US, BODY_DOWNLOADING,
+                        name, e.percent(), e.done / BYTES_PER_MB,
+                        e.total / BYTES_PER_MB));
                 } else {
-                    body.setText(String.format(BODY_PAUSED, name,
-                        e.done / mb, e.total / mb));
+                    body.setText(String.format(Locale.US, BODY_PAUSED, name,
+                        e.done / BYTES_PER_MB, e.total / BYTES_PER_MB));
                 }
                 bar.setVisibility(View.VISIBLE);
                 bar.setIndeterminate(e.total <= 0);
@@ -539,6 +629,7 @@ public final class UpdatePrompt {
                 }
             } else if (e.phase.equals(UpdateState.PHASE_VERIFYING)) {
                 title.setText(TITLE_VERIFYING);
+                linkLine.setVisibility(View.GONE);
                 body.setText(BODY_VERIFYING);
                 bar.setVisibility(View.VISIBLE);
                 bar.setIndeterminate(true);
@@ -550,6 +641,7 @@ public final class UpdatePrompt {
                 }
             } else if (e.phase.equals(UpdateState.PHASE_READY)) {
                 title.setText(TITLE_READY);
+                linkLine.setVisibility(View.GONE);
                 body.setText(String.format(BODY_READY_INSTALL, name));
                 bar.setVisibility(View.VISIBLE);
                 bar.setIndeterminate(false);
@@ -577,6 +669,10 @@ public final class UpdatePrompt {
                 }
             } else if (e.phase.equals(UpdateState.PHASE_FAILED)) {
                 title.setText(TITLE_FAILED);
+                // The original's Error state offers the
+                // release page link when a release is
+                // attached (NG36).
+                showReleaseLink(LINK_OPEN_RELEASE);
                 body.setText(e.reason.isEmpty() ? BODY_FAILED
                     : BODY_FAILED + " " + e.reason);
                 bar.setVisibility(View.GONE);

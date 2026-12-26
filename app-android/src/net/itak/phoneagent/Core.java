@@ -222,6 +222,10 @@ public final class Core {
     public static native String nativeDownload(String url, String fileName,
         long expectedBytes, ProgressCallback cb);
     public static native String nativeFetchUpdateInfo(int currentVersionCode);
+    /** The foreground update check cadence and the release
+     *  link base, as one JSON object from the named settings
+     *  (update_foreground_*, update_release_base_url). */
+    public static native String nativeUpdateForegroundJson();
     /** The configured update feed URL (the feed_url setting),
      *  so surfaces can name the door the check actually uses. */
     public static native String nativeFeedUrl();

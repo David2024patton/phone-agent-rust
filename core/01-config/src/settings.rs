@@ -212,6 +212,27 @@ pub struct Settings {
     /// UpdateInstallPolicy MAX_APK_BYTES).
     /// Java: `UpdateInstallPolicy.MAX_APK_BYTES`.
     pub update_install_max_apk_bytes: u64,
+    /// Self-update foreground check: delay after the main
+    /// activity resumes before the automatic check fires, in
+    /// milliseconds. Original: the 2,000 ms delay in
+    /// MainActivity before `checkOnForeground()`.
+    pub update_foreground_initial_delay_ms: u64,
+    /// Self-update foreground check: the per-attempt delays of
+    /// one foreground run, in milliseconds. Original:
+    /// ForegroundUpdateChecks retryDelays `listOf(0, 10_000,
+    /// 30_000)`, so a run makes at most this many attempts.
+    pub update_foreground_retry_delays_ms: Vec<u64>,
+    /// Self-update foreground check: after a successful check,
+    /// foreground runs inside this window make no network call,
+    /// in milliseconds. Original: the 60,000 ms window in
+    /// ForegroundUpdateChecks. Failed checks earn no cooldown.
+    pub update_foreground_success_cooldown_ms: u64,
+    /// Self-update: the base that relative changelog links and
+    /// a relative release page URL resolve against. The feed
+    /// lives in this directory on David's server door, so
+    /// relative links resolve beside the feed. Original: the
+    /// hard-coded GitHub blob base in UpdateDialog.
+    pub update_release_base_url: String,
 
     /// Inference context size, in tokens.
     /// Java: `nativeLoad(path, 4096, 4)` in `MainActivity`.
@@ -2094,6 +2115,10 @@ impl Default for Settings {
             update_privileged_install_timeout_ms: 120_000,
             update_privileged_install_max_output_chars: 4000,
             update_install_max_apk_bytes: 536_870_912,
+            update_foreground_initial_delay_ms: 2000,
+            update_foreground_retry_delays_ms: vec![0, 10_000, 30_000],
+            update_foreground_success_cooldown_ms: 60_000,
+            update_release_base_url: "https://pulse.itak.live/feed/".to_owned(),
 
             n_ctx: 4096,
             n_threads: 4,
@@ -2517,6 +2542,10 @@ mod tests {
         assert_eq!(s.update_retry_sleep_ms, 4000);
         assert_eq!(s.update_connect_timeout_ms, 20_000);
         assert_eq!(s.update_read_timeout_ms, 30_000);
+        assert_eq!(s.update_foreground_initial_delay_ms, 2000);
+        assert_eq!(s.update_foreground_retry_delays_ms, vec![0, 10_000, 30_000]);
+        assert_eq!(s.update_foreground_success_cooldown_ms, 60_000);
+        assert_eq!(s.update_release_base_url, "https://pulse.itak.live/feed/");
     }
 
     #[test]
