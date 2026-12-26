@@ -15,7 +15,9 @@
 //! JSON so a settings screen can show exactly what is in effect.
 
 pub mod chat_experience;
+pub mod custom_sections;
 mod settings;
 mod store;
 
+pub use custom_sections::{CustomEntry, CustomSection};
 pub use settings::{ContextCaps, Settings};

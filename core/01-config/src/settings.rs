@@ -735,6 +735,27 @@ pub struct Settings {
     /// Phase 5 agent loop at begin and by the shell's
     /// window choice.
     pub learned_context_limits: std::collections::BTreeMap<String, u64>,
+    /// Custom settings sections (NG31): the user created
+    /// sections holding keyed values, persisted in this
+    /// settings file beside the built in sections. Core:
+    /// read and written in core/01-config custom_sections,
+    /// surfaced by app-core custom_sections_jni and the
+    /// Settings shell. Empty by default.
+    #[serde(default)]
+    pub custom_sections: Vec<crate::custom_sections::CustomSection>,
+    /// Custom sections (NG31): cap on how many sections.
+    /// The original's MAX_SECTIONS.
+    pub custom_sections_max_sections: u32,
+    /// Custom sections (NG31): cap on a section name, in
+    /// characters. The original's MAX_NAME.
+    pub custom_sections_max_name_chars: u32,
+    /// Custom sections (NG31): cap on keyed values in one
+    /// section. The original's MAX_ITEMS.
+    pub custom_sections_max_keys_per_section: u32,
+    /// Custom sections (NG31): cap on a key, in characters.
+    pub custom_sections_max_key_chars: u32,
+    /// Custom sections (NG31): cap on a value, in characters.
+    pub custom_sections_max_value_chars: u32,
     /// Pre-request history hygiene (NG17): the master
     /// switch for shrinking the sent copy of the history
     /// every round: stale tool results truncate and old
@@ -2591,6 +2612,12 @@ impl Default for Settings {
             overflow_min_limit_tokens: 4096,
             overflow_max_estimate_scale: 4.0,
             learned_context_limits: std::collections::BTreeMap::new(),
+            custom_sections: Vec::new(),
+            custom_sections_max_sections: 24,
+            custom_sections_max_name_chars: 40,
+            custom_sections_max_keys_per_section: 60,
+            custom_sections_max_key_chars: 64,
+            custom_sections_max_value_chars: 2000,
             context_hygiene_enabled: true,
             hygiene_recent_full_tool_results: 6,
             hygiene_stale_tool_max_chars: 4000,

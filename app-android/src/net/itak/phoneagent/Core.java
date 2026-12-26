@@ -476,6 +476,17 @@ public final class Core {
     public static native String nativeChatToolsJson();
     public static native String nativeToolSettingsJson();
     public static native boolean nativeSaveToolSettings(String json);
+    /** Custom settings sections (NG31): the list and caps
+     *  as JSON, a validated bulk apply, create and delete,
+     *  and the keyed get, set, and remove access the
+     *  Settings surface and the agent settings tools use. */
+    public static native String nativeCustomSectionsJson();
+    public static native boolean nativeCustomSectionsApplyJson(String json);
+    public static native String nativeCustomSectionCreate(String name, String icon);
+    public static native boolean nativeCustomSectionDelete(String id);
+    public static native String nativeCustomSettingGet(String sectionId, String key);
+    public static native boolean nativeCustomSettingSet(String sectionId, String key, String value);
+    public static native boolean nativeCustomSettingRemove(String sectionId, String key);
     public static native String nativeToolGrammar(String toolsJson);
     public static native String nativeParseToolCall(String text);
     /** Workspace tools (0.36.0, see the workspace tools
