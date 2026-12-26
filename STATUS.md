@@ -1,5 +1,63 @@
 # STATUS
 
+2026-12-26 (0.36.36 shipped): NG24, memory
+organisation, landed through PR #23 on the
+stored credential route: judge verdict
+PASS with receipts (comment 8098253153 on
+PR #23, including the gate hold
+clearance), marked ready through the
+GraphQL markPullRequestReadyForReview
+mutation (isDraft false confirmed on
+read-back), squash merge c44cf00 through
+gh-pr.py, branch release/0.36.36 deleted
+local and remote, worktree removed. The
+branch was rebased onto 513d2e9 (0.36.35
+STATUS); rebased head af4e3db includes one
+landing fix commit rewording a doc comment
+in core/14-memory/src/org.rs to the
+scrubbed naming from 0.36.58. Records
+conflicts resolved by rule: VERSION takes
+0.36.36 with versionCode 81 (codes assigned
+at landing in landing order; last published
+was 80), CHANGELOG keeps all entries with
+the 0.36.36 entry corrected to build 81,
+and the ledger keeps the base whole (NG18
+CLOSED, count 69) plus the NG24 CLOSED
+(0.36.36) flip, open count 69 to 68. GATE
+HOLD CLEARED: the lane's one full workspace
+run had shown 1 failure in the
+pa-android-core lib (test name never
+captured, log wiped by a restart) and
+reruns were blocked by a storage stall.
+The full gate set was re-run on the
+rebased tree (server run, tree synced to
+/mnt/alphaflux-data and verified file by
+file with sha256sum, 912 files all OK,
+private CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test --workspace
+1,518 passed, 0 failed, 98 suites, with the
+pa-android-core (phoneagent) lib suite
+passing in full; the earlier single failure
+was NOT reproduced. Clippy --workspace
+--all-targets exit 0, fmt --check exit 0,
+javac full tree exit 0 with 368 classes,
+logs read directly. Published from the
+server merged tree (fresh private target
+dir, trees and logs on /mnt/alphaflux-data):
+versionCode 81, APK 140,220,675 bytes,
+sha256 603096b7..., signer 175b1863
+unchanged, readelf clean on all 8 native
+libraries, strings sweep over classes.dex
+and every .so returned zero hits for the
+old project name and the old referer name,
+under the 146,800,640 byte feed cap.
+Published with release.sh's exact upload
+and verification steps using the verified
+server APK; HTTPS read-back of version.json
+and the full APK matched on byte count and
+SHA-256. Ledger: NG24 CLOSED, open count
+68.
+
 2026-12-26 (0.36.35 shipped): NG18 part 2,
 the hidden mid-turn notes and the
 post-answer nudges, closing NG18, landed
