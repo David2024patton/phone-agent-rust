@@ -1684,6 +1684,12 @@ public class AgentRunner {
             if (workspaceActive) {
                 mergeTools(all, workspaceToolsJson());
             }
+            // History hygiene (NG17): read_tool_output is
+            // offered on every agent run while its switch
+            // is on; the core returns an empty array when
+            // the switch is off. The session executes it
+            // against the stored history.
+            mergeTools(all, Core.nativeReadToolOutputToolsJson());
             return all.length() == 0 ? null : all.toString();
         } catch (Throwable t) {
             Core.nativeDiag("agent run: combined tools build "

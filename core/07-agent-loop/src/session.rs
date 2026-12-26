@@ -64,6 +64,7 @@ use crate::compact::{
 };
 use crate::estimate::estimate_tokens;
 use crate::grouping::{group_consecutive, groups_json};
+use crate::hygiene;
 use crate::overflow::diag as overflow_diag;
 use crate::overflow::{reported_tokens, ContextBudget};
 use crate::plan::{Plan, Proof};
@@ -1810,6 +1811,16 @@ impl AgentSession {
             .map(|entries| !entries.is_empty())
             .unwrap_or(false);
         for (index, call) in calls.iter().enumerate() {
+            // read_tool_output (NG17) is the session's own
+            // tool: it reads this chat's stored messages,
+            // which no registry family holds, so it runs
+            // here, before validation and the approvals
+            // fence (it is read-only, inside its own chat).
+            if hygiene::is_read_tool_output(&call.name) {
+                let arguments = effective_arguments(call);
+                self.execute_read_tool_output(call, &arguments);
+                continue;
+            }
             if index == 0 {
                 if let Some(arguments) = &head_arguments {
                     let arguments = arguments.clone();
@@ -1979,6 +1990,51 @@ impl AgentSession {
     /// offering no schemas at all, whose lookup executes
     /// nothing and answers the no-tools text, so there is
     /// no counted action for the caps to fence.
+    /// Run one read_tool_output call against the stored
+    /// messages and record it like any other tool call:
+    /// the ledger event and the tool message. A failure
+    /// string from the hygiene module becomes the call's
+    /// error result, the way the original's ToolFailure
+    /// lands as that call's result.
+    fn execute_read_tool_output(&mut self, call: &ToolCall, arguments: &Value) {
+        // A live session is its chat: the original's
+        // no-chat refusal fires only when a call arrives
+        // with no session at all, which this path cannot
+        // be reached from.
+        let in_chat = true;
+        let outcome =
+            match hygiene::read_tool_output(&self.messages, in_chat, arguments, &self.settings) {
+                Ok(text) => crate::registry::ToolOutcome::ok(text),
+                Err(text) => crate::registry::ToolOutcome::error(text),
+            };
+        self.pulse("agent_tool_call");
+        self.tool_events.push(serde_json::json!({
+            "name": call.name,
+            "arguments": arguments,
+            "result": outcome.text,
+            "is_error": outcome.is_error,
+            "proof": outcome.proof,
+            "rung": self.approval_rung,
+            "class": crate::registry::ToolClass::ReadOnly.as_str(),
+            "approval": "not_asked",
+        }));
+        self.tool_names.push(call.name.clone());
+        self.messages.push(serde_json::json!({
+            "role": "tool",
+            "tool_call_id": call.id,
+            "content": outcome.text,
+        }));
+        self.log(&format!(
+            "tool call {} resolved: {}",
+            call.name,
+            if outcome.is_error {
+                "no stored output matched, and the failure was fed back to the model as the tool message"
+            } else {
+                "the stored output page was fed back to the model as the tool message"
+            }
+        ));
+    }
+
     fn execute_tool_call(&mut self, call: &ToolCall, arguments: &Value, approval: &str) {
         let info = self.registry.tool_info(&call.name);
         let class_word = info.as_ref().map(|i| i.class.as_str());
@@ -2745,7 +2801,23 @@ impl AgentSession {
         self.current_step = step;
         self.step_in_flight = true;
         self.pulse("agent_step");
-        let mut sent = self.messages.clone();
+        // Pre-request history hygiene (NG17): the sent
+        // copy is shrunk every round, stale tool results
+        // truncated and old images evicted under the
+        // named settings. Stored messages are never
+        // mutated, so the UI keeps the full history, and
+        // the estimate below is taken from the shrunk
+        // copy so compaction and hygiene never
+        // double-count the same text.
+        let (mut sent, hygiene_report) =
+            hygiene::shrink_tool_results(&self.messages, &self.settings);
+        if hygiene_report.truncated_tools > 0 || hygiene_report.evicted_images > 0 {
+            self.pulse("agent_hygiene");
+            self.log(&format!(
+                "history hygiene shrank the sent copy for step {step}: {} stale tool result(s) truncated, {} old image(s) evicted; the stored history stays whole",
+                hygiene_report.truncated_tools, hygiene_report.evicted_images
+            ));
+        }
         if self.phase == Phase::Planning {
             sent.push(serde_json::json!({
                 "role": "system",

@@ -25,7 +25,9 @@ use std::sync::{Mutex, OnceLock};
 use jni::objects::{JClass, JString};
 use jni::sys::jlong;
 use jni::JNIEnv;
-use pa_agent_loop::{AgentSession, EmptyRegistry, ToolInfo, ToolOutcome, ToolRegistry};
+use pa_agent_loop::{
+    read_tool_output_schema, AgentSession, EmptyRegistry, ToolInfo, ToolOutcome, ToolRegistry,
+};
 use pa_config::Settings;
 
 use crate::actions_jni::ActionsRegistry;
@@ -1587,6 +1589,25 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "workspace_family_token_estimate": settings.workspace_family_token_estimate,
     })
     .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeReadToolOutputToolsJson()`: the read_tool_output
+/// tool definition (NG17) as a one-element tools array
+/// JSON, or an empty array when history hygiene is
+/// switched off. The session executes the tool itself;
+/// this export only offers its schema to the model.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReadToolOutputToolsJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    let json = if settings.context_hygiene_enabled {
+        serde_json::json!([read_tool_output_schema(&settings)]).to_string()
+    } else {
+        "[]".to_owned()
+    };
     string_to_jstring(&mut env, &json)
 }
 

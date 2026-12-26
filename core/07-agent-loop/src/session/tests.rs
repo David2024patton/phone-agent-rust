@@ -4107,3 +4107,82 @@ fn invalid_task_limits_fail_the_run_in_plain_words() {
         .unwrap()
         .contains("task time limit"));
 }
+
+#[test]
+fn hygiene_shrinks_the_sent_copy_and_read_tool_output_recovers_it() {
+    // NG17: eight stored tool results, the oldest two
+    // long. The first call_model action's sent copy
+    // truncates the oldest two and keeps the newest six
+    // verbatim; the stored history stays whole, proven by
+    // read_tool_output paging back the omitted middle.
+    let settings = settings();
+    let long = |tag: &str| format!("{tag}-HEAD-{}-TAIL-{tag}", "m".repeat(20_000));
+    let mut messages = vec![serde_json::json!({"role": "user", "content": "go"})];
+    for i in 1..=8 {
+        messages.push(serde_json::json!({
+            "role": "tool",
+            "tool_call_id": format!("old{i}"),
+            "content": if i <= 2 { long(&format!("T{i}")) } else { format!("short-{i}") },
+        }));
+    }
+    let begin = serde_json::json!({
+        "mode": "act",
+        "brain_class": "local",
+        "window_tokens": 1_000_000,
+        "messages": messages,
+        "identity": "You are AlphaAide.",
+        "environment": "Phone, chat section.",
+        "skills_index": "skills: none listed",
+        "tool_families": [],
+        "plan_auto_approved": false,
+    })
+    .to_string();
+    let (mut s, first) = AgentSession::begin(&begin, &settings);
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model", "{first}");
+    let sent = first["messages"].as_array().unwrap();
+    let tools: Vec<&Value> = sent.iter().filter(|m| m["role"] == "tool").collect();
+    assert_eq!(tools.len(), 8);
+    for (i, m) in tools.iter().enumerate() {
+        let text = m["content"].as_str().unwrap();
+        if i < 2 {
+            assert!(
+                text.contains("truncated"),
+                "tool {i} not truncated: {}",
+                &text[..80]
+            );
+            assert!(text.contains(&format!(
+                "read_tool_output with tool_call_id=\"old{}\"",
+                i + 1
+            )));
+            assert!(text.len() < 5_000);
+        } else {
+            assert!(!text.contains("truncated"));
+        }
+    }
+    // The model asks for the omitted middle of old1.
+    let mut script = Script::new(vec![
+        tool_outcome(vec![call(
+            "r1",
+            "read_tool_output",
+            "{\"tool_call_id\":\"old1\",\"offset\":4001,\"limit\":4000}",
+        )]),
+        text_outcome("recovered"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model", "{d}");
+    let page = d["tool_events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == "read_tool_output")
+        .map(|e| e["result"].as_str().unwrap().to_owned())
+        .expect("read_tool_output event");
+    assert!(page.starts_with("mmmm"), "{page}");
+    assert!(
+        page.ends_with("[showing chars 4001..8000 of 20016; next offset=8001]"),
+        "{page}"
+    );
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+}

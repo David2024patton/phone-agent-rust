@@ -24,6 +24,7 @@ pub mod classify;
 pub mod compact;
 pub mod estimate;
 pub mod grouping;
+pub mod hygiene;
 pub mod overflow;
 pub mod plan;
 pub mod policy;
@@ -46,6 +47,10 @@ pub use compact::{
 };
 pub use estimate::estimate_tokens;
 pub use grouping::{group_consecutive, Group, ToolCallRef};
+pub use hygiene::{
+    for_model as hygiene_for_model, is_read_tool_output, read_tool_output, read_tool_output_schema,
+    shrink_tool_results, truncate_tool_text, HygieneReport, READ_TOOL_OUTPUT_NAME,
+};
 pub use overflow::{
     format_token_count, is_overflow, reported_limit, reported_tokens, ContextBudget, Recovery,
 };

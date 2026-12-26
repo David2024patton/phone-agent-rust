@@ -642,6 +642,42 @@ pub struct Settings {
     /// Phase 5 agent loop at begin and by the shell's
     /// window choice.
     pub learned_context_limits: std::collections::BTreeMap<String, u64>,
+    /// Pre-request history hygiene (NG17): the master
+    /// switch for shrinking the sent copy of the history
+    /// every round: stale tool results truncate and old
+    /// images are evicted before the request is built.
+    /// Stored history is never touched. Named opt-out is
+    /// `context_hygiene_enabled = false` in the settings
+    /// file. Core: read by the Phase 5 agent loop in
+    /// core/07-agent-loop.
+    pub context_hygiene_enabled: bool,
+    /// Hygiene (NG17): the newest tool results that stay
+    /// verbatim in the sent copy. The original's
+    /// RECENT_FULL_TOOLS. Core: read by the hygiene
+    /// module in core/07-agent-loop.
+    pub hygiene_recent_full_tool_results: u32,
+    /// Hygiene (NG17): a tool result older than the
+    /// verbatim set is truncated to about this many
+    /// characters when its text is longer. The original's
+    /// STALE_TOOL_CHARS. Core: read by the hygiene
+    /// module in core/07-agent-loop.
+    pub hygiene_stale_tool_max_chars: u32,
+    /// Hygiene (NG17): the older-image budget for one
+    /// request, counted newest to oldest. The newest
+    /// user message's images and the freshest tool
+    /// batch's images are exempt, kept whole, and counted
+    /// against this budget. The original's
+    /// MAX_CONTEXT_IMAGES. Core: read by the hygiene
+    /// module in core/07-agent-loop.
+    pub hygiene_max_context_images: u32,
+    /// read_tool_output (NG17): the largest page, in
+    /// characters, one call may return. Core: read by
+    /// the hygiene module in core/07-agent-loop.
+    pub read_tool_output_max_limit: u32,
+    /// read_tool_output (NG17): the page size, in
+    /// characters, when a call names no limit. Core:
+    /// read by the hygiene module in core/07-agent-loop.
+    pub read_tool_output_default_limit: u32,
     /// Context assembly (Phase 5): the conversation
     /// reserve never exceeds this fraction of the
     /// effective window. A reserve is a budget, not a
@@ -2045,6 +2081,12 @@ impl Default for Settings {
             overflow_min_limit_tokens: 4096,
             overflow_max_estimate_scale: 4.0,
             learned_context_limits: std::collections::BTreeMap::new(),
+            context_hygiene_enabled: true,
+            hygiene_recent_full_tool_results: 6,
+            hygiene_stale_tool_max_chars: 4000,
+            hygiene_max_context_images: 2,
+            read_tool_output_max_limit: 12000,
+            read_tool_output_default_limit: 4000,
             reserve_conversation_window_fraction: 0.25,
             reserve_answer_window_fraction: 0.125,
             reserve_conversation_min_tokens: 256,
@@ -2473,6 +2515,12 @@ mod tests {
         assert_eq!(s.overflow_min_limit_tokens, 4096);
         assert_eq!(s.overflow_max_estimate_scale, 4.0);
         assert!(s.learned_context_limits.is_empty());
+        assert!(s.context_hygiene_enabled);
+        assert_eq!(s.hygiene_recent_full_tool_results, 6);
+        assert_eq!(s.hygiene_stale_tool_max_chars, 4000);
+        assert_eq!(s.hygiene_max_context_images, 2);
+        assert_eq!(s.read_tool_output_max_limit, 12000);
+        assert_eq!(s.read_tool_output_default_limit, 4000);
         assert_eq!(
             s.context_caps_for("local"),
             Some(ContextCaps {

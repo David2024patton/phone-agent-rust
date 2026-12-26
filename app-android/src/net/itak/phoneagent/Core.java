@@ -358,6 +358,10 @@ public final class Core {
      *  from it). No session handle: these are the loaded
      *  settings, not one run's state. */
     public static native String nativeAgentConfigJson();
+    /** The read_tool_output tool definition (history
+     *  hygiene) as a tools array JSON; the agent session
+     *  executes that tool itself against stored history. */
+    public static native String nativeReadToolOutputToolsJson();
     /** Model catalog (see Catalog, CatalogStore): config JSON,
      *  cache load returning the installed model count (or -1
      *  when the body does not parse, keeping the catalog that
