@@ -32,6 +32,10 @@
 //! - `prompt` holds the agent prompt block for a Pal, the
 //!   tool definitions it offers a model, and the runner that
 //!   executes those tools against the Pal's own data.
+//! - `roster` holds the master Pro list (Phase 22 addendum
+//!   two): every Pro's identity basics (id, name, avatar,
+//!   description) and nothing else, in wire and prompt block
+//!   shapes. The roster is awareness, never a channel.
 //!
 //! Strictness is a floor the run's approval rung now takes,
 //! and it can only raise the rung, never loosen past the
@@ -52,6 +56,7 @@ mod knowledge;
 mod pal;
 mod prompt;
 mod resolve;
+mod roster;
 pub mod skill_access;
 mod store;
 mod strictness;
@@ -66,6 +71,7 @@ pub use prompt::{agent_tools_json, prompt_block, run_agent_tool};
 pub use resolve::{
     known_families, resolve_tool_set, restriction_for, KnownFamily, ResolvedToolSet,
 };
+pub use roster::{entry_json, roster_json, roster_of, roster_prompt_block, RosterEntry};
 pub use skill_access::{
     access_json, can_load_library_skill, reachable_library_skills, LibrarySkill, SkillRef,
 };

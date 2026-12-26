@@ -1,0 +1,12 @@
+[package]
+name = "pa-crew-roster"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pa-config = { path = "../01-config" }
+pa-pals = { path = "../15-pals" }
+serde_json = "1"
+
+[lints]
+workspace = true

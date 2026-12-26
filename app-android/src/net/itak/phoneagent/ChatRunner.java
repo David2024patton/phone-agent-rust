@@ -270,6 +270,29 @@ public class ChatRunner {
                 "Pinned user instructions:\n" + thread.pins;
             lead = lead == null ? pinsPart : lead + "\n\n" + pinsPart;
         }
+        // The master Pro list (Phase 22 addendum two): a
+        // thread running under a Pro carries the roster of
+        // every Pro on the phone in its lead, identity
+        // basics only, so the Pro knows who exists and can
+        // ask for a pull-in by name. The block is built by
+        // the core from the Pro store (never from the
+        // snapshot, so it is always the current roster),
+        // and it rides solo chats exactly as it will ride
+        // crew turns when the crews core lands. A thread
+        // with no Pro snapshot carries no roster: there is
+        // no Pro here to see the list. The core answers ""
+        // when the roster switch is off.
+        if (!snapshot.isEmpty()) {
+            try {
+                String roster = Crews.rosterBlock(snapshotField("id"));
+                if (roster != null && !roster.isEmpty()) {
+                    lead = lead == null ? roster : lead + roster;
+                }
+            } catch (Throwable t) {
+                Core.nativeDiag("chat: roster block "
+                    + "skipped: " + t.getClass().getSimpleName());
+            }
+        }
         if (lead != null) {
             history.add(new String[]{"system", lead});
         }

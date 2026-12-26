@@ -31,6 +31,7 @@ pa-voice-in = { path = "../core/05-voice-in" }
 pa-voice-out = { path = "../core/06-voice-out" }
 pa-pals = { path = "../core/15-pals" }
 pa-crews = { path = "../core/29-crews" }
+pa-crew-roster = { path = "../core/29-crew-roster" }
 pa-cloud-brain = { path = "../core/16-cloud-brain" }
 pa-provider-router = { path = "../core/18-provider-router" }
 pa-agent-loop = { path = "../core/07-agent-loop" }
