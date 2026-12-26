@@ -172,6 +172,37 @@ public final class Core {
     /** The current no em dash rule switch, from the live
      *  settings, for the settings screen. */
     public static native boolean nativeOutputRuleNoEmDash();
+    /** Today's morning brief (Phase 21 step 2) for the
+     *  Assistant home: the shell passes one input JSON
+     *  document (now, local date and minutes of day, the
+     *  active Pro's name and starters, the run records,
+     *  the playbook names) and gets back either
+     *  {show:true, date, palName, lines, speechText,
+     *  starters, empty} or {show:false, reason}. A stored
+     *  brief for today is served as stored; a fresh one
+     *  is assembled only once the brief time is crossed. */
+    public static native String nativeBriefJson(String inputJson);
+    /** The named reassembly action for the morning
+     *  brief: assemble a fresh brief from the current
+     *  stores and save it over today's. Same answer shape
+     *  as nativeBriefJson. */
+    public static native String nativeBriefRebuildJson(String inputJson);
+    /** Set the morning brief switch (Phase 21 step 2)
+     *  and persist the settings; false when the save
+     *  failed. */
+    public static native boolean nativeSetAssistantBriefEnabled(
+        boolean enabled);
+    /** The current morning brief switch, from the live
+     *  settings, for the settings screen. */
+    public static native boolean nativeAssistantBriefEnabled();
+    /** The current morning brief time setting, as its
+     *  stored "HH:MM" text. */
+    public static native String nativeAssistantBriefTime();
+    /** Set the morning brief time and persist the
+     *  settings; a value that does not parse as "HH:MM"
+     *  is refused and false comes back. */
+    public static native boolean nativeSetAssistantBriefTime(
+        String time);
     /** Extract the text of one PDF document (documents
      *  module, core/27-documents): classify, extract,
      *  and OCR any page that needs it when a models dir

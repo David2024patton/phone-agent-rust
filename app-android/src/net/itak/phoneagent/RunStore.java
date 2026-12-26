@@ -200,6 +200,15 @@ public final class RunStore {
         }
     }
 
+    /** Every record in the store, newest first, as the
+     *  records array of the store document. The morning
+     *  brief (Phase 21 step 2) reads its run facts and its
+     *  waiting approvals from this; it is a read only, the
+     *  brief never writes a run record. */
+    public static JSONArray allRecords(Context ctx) {
+        return recordsOf(readAll(ctx));
+    }
+
     /** The record with this run id, or null. */
     public static JSONObject byId(Context ctx, String runId) {
         if (runId == null) return null;

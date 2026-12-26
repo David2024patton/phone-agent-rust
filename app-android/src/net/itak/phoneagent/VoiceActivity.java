@@ -105,6 +105,7 @@ public class VoiceActivity extends Activity {
         host.addView(withGap(masterCard(cfg)));
         host.addView(withGap(dictationCard(cfg)));
         host.addView(withGap(outputRulesCard()));
+        host.addView(withGap(briefCard()));
         host.addView(withGap(noteCard(PRIVACY_LINE)));
         host.addView(withGap(speechCard(cfg)));
         host.addView(withGap(noteCard(
@@ -246,6 +247,109 @@ public class VoiceActivity extends Activity {
                 return saved;
             }), gapLp());
         return card;
+    }
+
+    /**
+     * The morning brief card (Phase 21 step 2): the brief
+     * switch and the brief time, the two named settings
+     * the Assistant home's brief card reads. This screen
+     * is the home of the standing-behavior toggles, so the
+     * brief's settings live here with them. The switch and
+     * the time read their state from the core on every
+     * refresh and save through the native setters; a
+     * failed save shows the failure note and the row keeps
+     * the stored value.
+     */
+    private View briefCard() {
+        LinearLayout card = card();
+        card.addView(sectionHeader("Morning brief"));
+        card.addView(switchRow("Morning brief",
+            assistantBriefEnabled(), checked -> {
+                boolean saved;
+                try {
+                    saved = Core.nativeSetAssistantBriefEnabled(
+                        checked);
+                } catch (Throwable t) {
+                    Core.nativeDiag("brief: switch save failed: "
+                        + t.getClass().getSimpleName());
+                    saved = false;
+                }
+                return saved;
+            }), gapLp());
+        TextView body = mutedLine("On means the Assistant home"
+            + " opens the day with a brief assembled on this"
+            + " phone from your runs, your waiting approvals,"
+            + " and your playbooks, spoken in your active"
+            + " Pro's name.");
+        card.addView(body, gapLp());
+        TextView timeRow = mutedLine("Brief time: "
+            + assistantBriefTime() + ". Tap to change.");
+        timeRow.setOnClickListener(v -> editBriefTime());
+        card.addView(timeRow, gapLp());
+        return card;
+    }
+
+    /** Ask for a new brief time in "HH:MM" form and save
+     *  it through the core, which refuses a value that
+     *  does not parse and keeps the stored time. */
+    private void editBriefTime() {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(assistantBriefTime());
+        input.setHint("07:30");
+        new AlertDialog.Builder(this)
+            .setTitle("Brief time")
+            .setMessage("The local time the morning brief"
+                + " becomes due, as HH:MM in 24 hour time.")
+            .setView(input)
+            .setPositiveButton("Save", (d, w) -> {
+                String value = input.getText() == null
+                    ? "" : input.getText().toString().trim();
+                boolean saved;
+                try {
+                    saved = Core.nativeSetAssistantBriefTime(value);
+                } catch (Throwable t) {
+                    Core.nativeDiag("brief: time save failed: "
+                        + t.getClass().getSimpleName());
+                    saved = false;
+                }
+                if (!saved) {
+                    new AlertDialog.Builder(this)
+                        .setMessage("That time was not saved."
+                            + " Use HH:MM in 24 hour time, like"
+                            + " 07:30.")
+                        .setPositiveButton("OK", null)
+                        .show();
+                }
+                refresh();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    /** The brief switch state from the core; the settings
+     *  default (on) when the read fails. */
+    private boolean assistantBriefEnabled() {
+        try {
+            return Core.nativeAssistantBriefEnabled();
+        } catch (Throwable t) {
+            Core.nativeDiag("brief: switch read failed: "
+                + t.getClass().getSimpleName());
+            return true;
+        }
+    }
+
+    /** The brief time from the core; the settings default
+     *  when the read fails. */
+    private String assistantBriefTime() {
+        try {
+            String time = Core.nativeAssistantBriefTime();
+            return time == null || time.isEmpty() ? "07:30" : time;
+        } catch (Throwable t) {
+            Core.nativeDiag("brief: time read failed: "
+                + t.getClass().getSimpleName());
+            return "07:30";
+        }
     }
 
     /** The output rules master switch state from the core;
