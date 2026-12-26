@@ -27,6 +27,7 @@ pub mod overflow;
 pub mod plan;
 pub mod policy;
 pub mod registry;
+pub mod retry;
 pub mod session;
 pub mod state;
 pub mod validate;
@@ -51,6 +52,7 @@ pub use policy::{
     non_waivable_for_call, PolicyOutcome,
 };
 pub use registry::{EmptyRegistry, ToolClass, ToolInfo, ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
+pub use retry::{is_retryable, is_retryable_code, RetryInput, RetryVerdict};
 pub use session::AgentSession;
 pub use state::{can_move, RunState};
 pub use validate::validate_call;

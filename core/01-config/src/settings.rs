@@ -403,6 +403,36 @@ pub struct Settings {
     /// read through the router config JSON; the dashboard
     /// router surface shows it as the max switches per turn.
     pub router_max_switches_per_turn: u32,
+    /// Agent loop step retry (NG14): cap on retries of one
+    /// step after a transient failure, the original's
+    /// RetryPolicy MAX_RETRIES. A retry is a wait, never a
+    /// deadline: no clock kills the run over it.
+    pub retry_max_retries: u32,
+    /// Agent loop step retry: the first backoff delay, in
+    /// milliseconds; each later attempt doubles it (the
+    /// exponent clamps at 4), the original's BASE_DELAY_MS.
+    pub retry_base_delay_ms: u64,
+    /// Agent loop step retry: the jitter band as a fraction
+    /// of the base delay, applied both ways (0.3 is the
+    /// original's +/-30 percent).
+    pub retry_jitter_fraction: f64,
+    /// Agent loop step retry: cap on retries on the free
+    /// rate-limit path (error code
+    /// harness_free_rate_limited), the original's
+    /// FREE_RATE_RETRIES.
+    pub retry_free_rate_retries: u32,
+    /// Agent loop step retry: the free rate-limit path's
+    /// fixed delay ladder, in milliseconds, one entry per
+    /// attempt (the last entry repeats past the ladder).
+    pub retry_free_rate_delays_ms: Vec<u64>,
+    /// Agent loop step retry: cap on any one free-path
+    /// delay, in milliseconds; a door's Retry-After raises
+    /// the planned delay only up to this cap.
+    pub retry_free_rate_max_delay_ms: u64,
+    /// Agent loop step retry: character cap on the failure
+    /// reason carried in a retry announcement (the original
+    /// truncates the main call site's reason to 200).
+    pub retry_reason_max_chars: u32,
     /// Model catalog: the models.dev feed the cloud brain
     /// reads for real context windows, prices, and capability
     /// flags across providers. Java: read through the catalog
@@ -1919,6 +1949,13 @@ impl Default for Settings {
             router_rate_limit_retries: 2,
             router_rate_limit_retry_delay_ms: 3000,
             router_max_switches_per_turn: 4,
+            retry_max_retries: 3,
+            retry_base_delay_ms: 1000,
+            retry_jitter_fraction: 0.3,
+            retry_free_rate_retries: 6,
+            retry_free_rate_delays_ms: vec![2000, 4000, 8000, 12000, 15000, 20000],
+            retry_free_rate_max_delay_ms: 30_000,
+            retry_reason_max_chars: 200,
             catalog_url: "https://models.dev/api.json".to_owned(),
             catalog_refresh_interval_hours: 24,
             catalog_fetch_timeout_ms: 15_000,
@@ -3123,5 +3160,20 @@ mod tests {
         assert_eq!(s.router_rate_limit_retries, 2);
         assert_eq!(s.router_rate_limit_retry_delay_ms, 3000);
         assert_eq!(s.router_max_switches_per_turn, 4);
+    }
+
+    #[test]
+    fn retry_defaults_match_the_original_policy() {
+        let s = Settings::default();
+        assert_eq!(s.retry_max_retries, 3);
+        assert_eq!(s.retry_base_delay_ms, 1000);
+        assert_eq!(s.retry_jitter_fraction, 0.3);
+        assert_eq!(s.retry_free_rate_retries, 6);
+        assert_eq!(
+            s.retry_free_rate_delays_ms,
+            vec![2000, 4000, 8000, 12000, 15000, 20000]
+        );
+        assert_eq!(s.retry_free_rate_max_delay_ms, 30_000);
+        assert_eq!(s.retry_reason_max_chars, 200);
     }
 }

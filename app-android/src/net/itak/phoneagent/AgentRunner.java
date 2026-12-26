@@ -846,6 +846,12 @@ public class AgentRunner {
             }
             o.put("tool_families", families);
             o.put("brain_class", brainClassFor(eff));
+            // NG14 begin facts: agent runs are never
+            // router-managed fallback runs, and the door is
+            // self-hosted when its address is this device
+            // or a private LAN or tailnet address.
+            o.put("managed_fallback", false);
+            o.put("self_hosted", selfHostedFor(eff));
             o.put("window_tokens", windowFor(eff));
             // NG13: the overflow learning key rides the
             // begin as provider_id + model, so a door's
@@ -1662,6 +1668,27 @@ public class AgentRunner {
             Core.nativeDiag("agent run: tools JSON did not parse "
                 + "for merging");
         }
+    }
+
+    /** NG14: true when the entry's door address is the
+     *  device itself or a private address (LAN or
+     *  tailnet): a stall on such a door is final, because
+     *  resending only restarts prompt processing. */
+    boolean selfHostedFor(ModelEntry e) {
+        if (e == null || !e.isRemote()) return true;
+        ProviderStore.Record rec = ProviderStore.get(ctx, e.providerId);
+        String base = rec == null || rec.baseUrl == null
+            ? "" : rec.baseUrl;
+        String host = "";
+        try { host = new java.net.URL(base).getHost(); }
+        catch (Exception ignored) {}
+        if (host == null) host = "";
+        String h = host.toLowerCase(java.util.Locale.US);
+        return h.equals("localhost") || h.equals("127.0.0.1")
+            || h.equals("::1") || h.startsWith("192.168.")
+            || h.startsWith("10.")
+            || h.startsWith("100.")
+            || h.matches("172\\.(1[6-9]|2[0-9]|3[01])\\..*");
     }
 
     /** "local" for a local entry, "free" for a remote entry on a

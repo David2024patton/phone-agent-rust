@@ -641,6 +641,66 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderClassifyJson<
     string_to_jstring(&mut env, &json)
 }
 
+/// `nativeProviderRetryJson(int status, String body,
+/// String retryAfterHeader, long nowMs)`: the NG14 retry
+/// facts for one HTTP failure, as `{"status":..,
+/// "retry_after_seconds":.., "retryable":..,
+/// "free_code":.., "free_message":..}`. The Retry-After
+/// comes from the header first (seconds or an RFC 1123
+/// date, against `nowMs`), then the body's own keys. The
+/// free-limit normalization runs over the classified code
+/// and message: a quota result rewrites the code to
+/// `harness_free_quota_exhausted` with retryable false, a
+/// temporary free limit to `harness_free_rate_limited`.
+/// Absent facts are JSON null, never invented.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderRetryJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    status: jint,
+    body: JString<'local>,
+    retry_after_header: JString<'local>,
+    now_ms: jlong,
+) -> JString<'local> {
+    let body_text = jstring_to_string(&mut env, &body);
+    let header_text = jstring_to_string(&mut env, &retry_after_header);
+    let status_u16 = u16::try_from(status).unwrap_or(0);
+    let c = pa_cloud_brain::classify(status_u16, &body_text);
+    let retry_after = pa_cloud_brain::header_retry_after_seconds(&header_text, now_ms)
+        .or_else(|| pa_cloud_brain::body_retry_after_seconds(&body_text));
+    let free = pa_cloud_brain::normalize_free_limit(
+        Some(u32::from(status_u16)),
+        c.code,
+        &c.message,
+        retry_after,
+        None,
+    );
+    let (free_code, free_message, retryable) = match &free {
+        Some(f) => (
+            serde_json::json!(f.code),
+            serde_json::json!(f.message),
+            match f.retryable {
+                Some(b) => serde_json::json!(b),
+                None => serde_json::Value::Null,
+            },
+        ),
+        None => (
+            serde_json::Value::Null,
+            serde_json::Value::Null,
+            serde_json::Value::Null,
+        ),
+    };
+    let json = serde_json::json!({
+        "status": status_u16,
+        "retry_after_seconds": retry_after,
+        "retryable": retryable,
+        "free_code": free_code,
+        "free_message": free_message,
+    })
+    .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
 /// `nativeRedact(String text, String secret)`: the text
 /// with the secret value, any Bearer token, and any `sk-`
 /// style token masked out.

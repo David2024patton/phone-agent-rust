@@ -273,6 +273,17 @@ final class AgentDriver {
             rep.put("finish_reason", out.finish);
             rep.put("error_code", r.engine.lastStepErrorCode());
             rep.put("error_message", r.engine.lastStepErrorMessage());
+            // NG14 wire facts for the retrier: the numeric
+            // status, the door's Retry-After, and the
+            // failure's own retryable flag, when reported.
+            int status = r.engine.lastStepErrorStatus();
+            if (status >= 0) rep.put("status_code", status);
+            long retryAfter = r.engine.lastStepRetryAfterSeconds();
+            if (retryAfter >= 0) {
+                rep.put("retry_after_seconds", retryAfter);
+            }
+            Boolean retryable = r.engine.lastStepRetryable();
+            if (retryable != null) rep.put("retryable", retryable);
             long in = r.engine.lastTurnInTokens();
             long outTok = r.engine.lastTurnOutTokens();
             if (in >= 0 && outTok >= 0) {
@@ -306,7 +317,45 @@ final class AgentDriver {
         }
     }
 
+    /** NG14: a retry announcement on an action (retry_
+     *  delay_ms present) is written into the run record
+     *  (the retries array: kind, step, attempt, delay,
+     *  reason, when) and then waited out here, on the
+     *  driver thread. The wait is a wait only: it never
+     *  ends the run, and a stop settled during it is
+     *  honored by the drive loop right after. */
+    private void noteRetryAndWait(JSONObject action, String kind) {
+        if (!action.has("retry_delay_ms")) return;
+        long delayMs = action.optLong("retry_delay_ms", 0);
+        int attempt = action.optInt("retry_attempt", 0);
+        String reason = action.optString("retry_reason", "");
+        try {
+            JSONArray retries = r.record.optJSONArray("retries");
+            if (retries == null) retries = new JSONArray();
+            JSONObject entry = new JSONObject();
+            entry.put("kind", kind);
+            entry.put("step", r.step);
+            entry.put("attempt", attempt);
+            entry.put("delayMs", delayMs);
+            entry.put("reason", reason);
+            entry.put("atMs", System.currentTimeMillis());
+            retries.put(entry);
+            r.record.put("retries", retries);
+            RunStore.update(r.ctx, r.record);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: retry record failed: " + e);
+        }
+        Core.nativeDiag("agent run: retry " + attempt + " of "
+            + kind + " after " + delayMs + " ms: " + reason);
+        Core.nativePulse("agent_step_retry");
+        if (delayMs > 0) {
+            try { Thread.sleep(delayMs); }
+            catch (InterruptedException ignored) {}
+        }
+    }
+
     private JSONObject doCallModel(JSONObject action) {
+        noteRetryAndWait(action, "step");
         int stepNo = action.optInt("step", r.step + 1);
         r.setState(AgentRunner.STATE_RUNNING, stepNo);
         // Step heartbeat, written before the step's model call
@@ -357,6 +406,7 @@ final class AgentDriver {
     }
 
     private JSONObject doCompact(JSONObject action) {
+        noteRetryAndWait(action, "compaction");
         int attempt = action.optInt("attempt", 1);
         // NG13: an overflow recovery's compact action
         // carries the user-visible notice (the provider's
@@ -401,6 +451,25 @@ final class AgentDriver {
             rep.put("ok", out.ok);
             rep.put("summary_text", out.text);
             rep.put("finish_reason", out.finish);
+            // NG14: a failed summary call carries the same
+            // wire facts a failed step does, so the core
+            // can run it through the same retrier.
+            if (!out.ok) {
+                rep.put("error_code", r.engine.lastStepErrorCode());
+                rep.put("error_message",
+                    r.engine.lastStepErrorMessage());
+                int status = r.engine.lastStepErrorStatus();
+                if (status >= 0) rep.put("status_code", status);
+                long retryAfter =
+                    r.engine.lastStepRetryAfterSeconds();
+                if (retryAfter >= 0) {
+                    rep.put("retry_after_seconds", retryAfter);
+                }
+                Boolean retryable = r.engine.lastStepRetryable();
+                if (retryable != null) {
+                    rep.put("retryable", retryable);
+                }
+            }
             return sendReport(rep, true);
         } catch (Exception e) {
             Core.nativeDiag("agent run: compaction report build failed: " + e);

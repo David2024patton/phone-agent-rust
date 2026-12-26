@@ -56,6 +56,7 @@ mod catalog;
 mod catalog_parse;
 mod custom_reasoning;
 mod errors;
+mod free_limit;
 mod harness_pool;
 mod kilo_catalog;
 mod models;
@@ -67,6 +68,7 @@ mod request;
 mod request_anthropic;
 mod request_gemini;
 mod request_responses;
+mod retry_after;
 mod sse;
 mod sse_anthropic;
 mod sse_gemini;
@@ -85,6 +87,9 @@ pub use custom_reasoning::{
     LEVEL_HELP,
 };
 pub use errors::{classify, Classified, ErrorClass};
+pub use free_limit::{
+    normalize as normalize_free_limit, FreeLimit, FreeLimitKind, QUOTA_CODE, RATE_CODE,
+};
 pub use harness_pool::{
     effective_key, effective_pool, fallback_pool, is_opencode_branded, is_pooled, pool_from_json,
     pool_to_json, probe_accepts, probe_plan, route_for, route_rule, sanitize_model, wire_path,
@@ -105,6 +110,7 @@ pub use request::{
 pub use request_anthropic::{build_body_anthropic, ANTHROPIC_DEFAULT_MAX_TOKENS};
 pub use request_gemini::build_gemini_body;
 pub use request_responses::build_body_responses;
+pub use retry_after::{body_retry_after_seconds, header_retry_after_seconds};
 pub use sse::{ChunkFact, SseParser, ToolCallDelta, Usage};
 pub use sse_anthropic::AnthropicSseParser;
 pub use sse_gemini::GeminiSseParser;

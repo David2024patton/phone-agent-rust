@@ -618,6 +618,37 @@ public class ChatEngine {
         return "";
     }
 
+    /** NG14: the last step failure's HTTP status from a
+     *  remote provider, or -1 when none was reported. */
+    public int lastStepErrorStatus() {
+        Provider p = provider;
+        if (p instanceof RemoteProvider) {
+            return ((RemoteProvider) p).lastErrorStatus();
+        }
+        return -1;
+    }
+
+    /** NG14: the last step failure's Retry-After in
+     *  seconds from a remote provider, or -1. */
+    public long lastStepRetryAfterSeconds() {
+        Provider p = provider;
+        if (p instanceof RemoteProvider) {
+            return ((RemoteProvider) p).lastRetryAfterSeconds();
+        }
+        return -1;
+    }
+
+    /** NG14: the last step failure's own retryable flag
+     *  from a remote provider, or null when it took no
+     *  position (or the provider is not remote). */
+    public Boolean lastStepRetryable() {
+        Provider p = provider;
+        if (p instanceof RemoteProvider) {
+            return ((RemoteProvider) p).lastRetryable();
+        }
+        return null;
+    }
+
     /**
      * Runs ONE model step against the current provider, with no
      * routing: the messages JSON (which may carry tool plumbing)
