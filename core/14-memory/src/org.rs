@@ -1,6 +1,6 @@
 //! Memory organisation (NG24): category, folder, pinned,
 //! enabled, keywords, and trigger-only, matching the
-//! original AndroidHarness MemoryOrganization,
+//! original design's MemoryOrganization,
 //! MemoryFolders, and MemoryKeywords behaviour.
 //!
 //! The five categories are the built-in folders. Any other
