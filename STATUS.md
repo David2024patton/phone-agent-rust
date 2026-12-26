@@ -1,5 +1,57 @@
 # STATUS
 
+2026-12-26 (0.36.38 shipped): NG36, the
+foreground update check cadence and the
+changelog links, landed through PR #20 on
+the stored credential route: judge verdict
+PASS with receipts (comment 8100027848 on
+PR #20), marked ready through the GraphQL
+markPullRequestReadyForReview mutation
+(isDraft false confirmed in the mutation
+result), squash merge 6da5da9 through
+gh-pr.py, branch release/0.36.38 deleted
+local and remote, worktree removed. The
+branch was rebased onto 6ae3d92 (0.36.37
+STATUS). The code conflicts were the
+settings.rs additions from both lanes,
+combined whole; Updater.java auto-merged
+and was inspected line by line: 0.36.37's
+install and privilege dispatch stays
+whole, and this release's cadence behavior
+(fetchInfoSync, checkOnceAutomatic, the
+releaseUrl Info shape) lands on top, no
+behavioral conflict. The records were
+resolved by rule: VERSION takes 0.36.38
+with versionCode 83 (codes assigned at
+landing in landing order; last published
+was 82), CHANGELOG keeps all entries with
+the 0.36.38 entry corrected to build 83,
+and the ledger keeps the base whole plus
+this branch's NG36 flip. Full gates on
+the rebased tree (server run, tree synced
+to /mnt/alphaflux-data and verified file
+by file with sha256sum, 930 files all OK,
+private CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test --workspace
+1,521 passed, 0 failed, 100 suites; clippy
+--workspace --all-targets exit 0; fmt
+--check exit 0; javac full tree exit 0
+with 382 classes, logs read directly.
+Published from the server merged tree
+(fresh private target dir): versionCode
+83, APK 140,245,251 bytes, sha256
+17ef7203..., signer 175b1863 unchanged,
+readelf clean on all 8 native libraries,
+strings sweep over the unpacked APK
+returned zero hits for the old project
+names, under the 146,800,640 byte feed
+cap. Published with release.sh's exact
+upload and verification steps using the
+verified server APK; HTTPS read-back of
+version.json and the full APK matched on
+byte count and SHA-256. NG36 is CLOSED;
+the ledger open count goes 68 to 67.
+
 2026-12-26 (0.36.37 shipped): NG35 slice A,
 the install-method setting with AUTO and
 SYSTEM dispatch, plus the slice B privileged
