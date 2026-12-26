@@ -1063,12 +1063,24 @@ fn overflow_recovers_exactly_twice_per_run_then_fails() {
         ),
         &st,
     );
-    for round in 1..=2 {
-        let d = parse(&s.report(&overflow_outcome("maximum context length is 32768 tokens")));
-        assert_eq!(d["action"], "compact", "recovery {round} compacts");
-        let d = compaction_ok(&mut s);
-        assert_eq!(d["action"], "call_model", "recovery {round} retries");
-    }
+    // Recovery 1 compacts: three of the five messages
+    // fold, the newest two stay.
+    let d = parse(&s.report(&overflow_outcome("maximum context length is 32768 tokens")));
+    assert_eq!(d["action"], "compact", "recovery 1 compacts");
+    let d = compaction_ok(&mut s);
+    assert_eq!(d["action"], "call_model", "recovery 1 retries");
+    // Recovery 2 still counts against the cap, but after
+    // the first fold only the kept tail remains, so the
+    // fold set is empty: NG16 sends no no-op summary call
+    // for an empty fold set, and the held step retries at
+    // once under the learned window.
+    let d = parse(&s.report(&overflow_outcome("maximum context length is 32768 tokens")));
+    assert_eq!(
+        d["action"], "call_model",
+        "recovery 2 retries with nothing to fold"
+    );
+    // The third overflow is past the per-run cap and
+    // fails the run.
     let d = parse(&s.report(&overflow_outcome("maximum context length is 32768 tokens")));
     assert_eq!(d["action"], "failed");
     assert_eq!(d["class"], "window_overflow");
