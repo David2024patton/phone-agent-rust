@@ -1036,6 +1036,35 @@ pub struct Settings {
     /// offered to any brain. Core: read by the Phase 6
     /// chat tools in app-core.
     pub tools_chat_enabled: bool,
+    /// Chat research (NG18 part 1): the search depth a
+    /// chat turn researches at, as a word: "instant",
+    /// "deep", "deep_research", or "max_research". A
+    /// chat may carry its own pick, which wins over this
+    /// global word. The depth sets the per-turn source
+    /// budget's minimum reads through the
+    /// research_min_reads settings below. Core: read by
+    /// the chat tools budget in app-core and by the
+    /// agent loop's nudge checks.
+    pub chat_search_depth: String,
+    /// Chat research (NG18 part 1): pages a Deep turn
+    /// must read before answering. Named per depth so
+    /// the minimums are settings, never literals in the
+    /// budget. Core: read by the chat tools budget.
+    pub research_min_reads_deep: u64,
+    /// Chat research (NG18 part 1): pages a Deep
+    /// Research turn must read before answering.
+    pub research_min_reads_deep_research: u64,
+    /// Chat research (NG18 part 1): pages a Max
+    /// Research turn must read before answering.
+    pub research_min_reads_max_research: u64,
+    /// Chat images (NG18 part 1): the global image
+    /// frequency for chats, as a word: "never",
+    /// "sometimes", or "always". A chat's own pick of
+    /// "default" inherits this word; any other per-chat
+    /// pick wins over it. Core: read by the shell's
+    /// per-chat resolution and by the agent loop's
+    /// image checks.
+    pub chat_image_frequency: String,
     /// Chat tools (Phase 6): the context-budget estimate
     /// charged when the chat tool family is loaded, in
     /// tokens. This is an estimate, in line with the
@@ -2194,6 +2223,11 @@ impl Default for Settings {
             sourcehut_request_timeout_ms: 20_000,
             sourcehut_family_token_estimate: 300,
             tools_chat_enabled: true,
+            chat_search_depth: "instant".to_owned(),
+            research_min_reads_deep: 2,
+            research_min_reads_deep_research: 5,
+            research_min_reads_max_research: 8,
+            chat_image_frequency: "sometimes".to_owned(),
             chat_family_token_estimate: 1200,
             tool_calculate_enabled: true,
             tool_datetime_enabled: true,

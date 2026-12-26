@@ -127,6 +127,19 @@ pub fn reply_text(reply: &FetchReply, config: &ToolsConfig) -> (String, bool) {
 
 /// Run the read_url tool.
 pub fn run(arguments: &Value, config: &ToolsConfig, net: &dyn Net) -> ChatToolOutcome {
+    run_with_budget(arguments, config, net, None)
+}
+
+/// Run the read_url tool (ours' web_fetch
+/// equivalent), claiming the page on the turn's
+/// source budget when one is shared in and the fetch
+/// actually returned content.
+pub fn run_with_budget(
+    arguments: &Value,
+    config: &ToolsConfig,
+    net: &dyn Net,
+    budget: Option<&crate::search_budget::SharedSearchBudget>,
+) -> ChatToolOutcome {
     let Some(url) = arguments.get("url").and_then(Value::as_str) else {
         return ChatToolOutcome::error("The read_url tool needs a url to fetch.");
     };
@@ -144,6 +157,11 @@ pub fn run(arguments: &Value, config: &ToolsConfig, net: &dyn Net) -> ChatToolOu
             let (text, was_cut) = reply_text(&reply, config);
             if text.is_empty() {
                 return ChatToolOutcome::ok("The page came back with no readable text.");
+            }
+            if let Some(budget) = budget {
+                if let Ok(mut budget) = budget.lock() {
+                    budget.claim_read(url);
+                }
             }
             if was_cut {
                 ChatToolOutcome::ok(format!(

@@ -604,6 +604,35 @@ public class AgentRunner {
                 o.put("pins", thread.pins);
             }
             o.put("mode", options.mode == null ? MODE_ACT : options.mode);
+            // NG18: a run on a non-Code thread is a Chat
+            // turn. The chat's own search depth and image
+            // frequency picks ride the begin when it has
+            // them; an absent depth or frequency means the
+            // core falls back to the global settings. The
+            // image frequency rides resolved: the chat's
+            // pick, or the global word when the chat is on
+            // DEFAULT (no pick of its own).
+            o.put("chat_turn", !code);
+            if (thread != null) {
+                if (thread.searchDepth != null
+                        && !thread.searchDepth.isEmpty()) {
+                    o.put("search_depth", thread.searchDepth);
+                }
+                String globalFrequency =
+                    configString("chat_image_frequency");
+                String perChat = thread.imageFrequency == null
+                    ? "" : thread.imageFrequency;
+                o.put("image_frequency", perChat.isEmpty()
+                    ? globalFrequency : perChat);
+                Core.nativeDiag("agent run: chat picks depth="
+                    + (thread.searchDepth == null
+                        || thread.searchDepth.isEmpty()
+                        ? "global" : thread.searchDepth)
+                    + " images="
+                    + (perChat.isEmpty()
+                        ? "global(" + globalFrequency + ")"
+                        : perChat));
+            }
             // The approval rung for this run is the active
             // Pal's effective strictness when a Pal is active,
             // else the ladder rung itself. Pals.load already
@@ -1472,6 +1501,22 @@ public class AgentRunner {
             Core.nativeDiag("agent run: " + key + " read "
                 + "failed: " + t.getClass().getSimpleName());
             return -1;
+        }
+    }
+
+    /** One string value from the agent config JSON
+     *  under the given key, or "" when the config
+     *  carries no such value. */
+    private String configString(String key) {
+        try {
+            String json = Core.nativeAgentConfigJson();
+            if (json == null || json.isEmpty()) return "";
+            JSONObject cfg = new JSONObject(json);
+            return cfg.optString(key, "");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: " + key + " read "
+                + "failed: " + t.getClass().getSimpleName());
+            return "";
         }
     }
 

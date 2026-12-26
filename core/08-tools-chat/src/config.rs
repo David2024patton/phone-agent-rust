@@ -31,12 +31,42 @@ pub struct ToolsConfig {
     pub search_endpoint: String,
     /// Cap on search results returned to the model.
     pub search_max_results: u32,
+    /// The turn's search depth word ("instant", "deep",
+    /// "deep_research", "max_research"), normalized by
+    /// the shell from the chat's pick or the global
+    /// chat_search_depth setting. The per-turn source
+    /// budget is built from it.
+    pub search_depth: String,
+    /// Minimum pages a Deep turn must read, from the
+    /// research_min_reads_deep setting.
+    pub research_min_reads_deep: u32,
+    /// Minimum pages a Deep Research turn must read,
+    /// from the research_min_reads_deep_research
+    /// setting.
+    pub research_min_reads_deep_research: u32,
+    /// Minimum pages a Max Research turn must read,
+    /// from the research_min_reads_max_research
+    /// setting.
+    pub research_min_reads_max_research: u32,
     /// True when location answers are rounded coarse (one
     /// decimal place, about 11 km) instead of two.
     pub location_coarse: bool,
 }
 
 impl ToolsConfig {
+    /// The minimum reads the configured depth carries:
+    /// the per-depth named values above, and 0 for
+    /// every other depth (including instant), meaning
+    /// no requirement.
+    pub fn min_reads_for_depth(&self) -> u64 {
+        match self.search_depth.as_str() {
+            "deep" => self.research_min_reads_deep as u64,
+            "deep_research" => self.research_min_reads_deep_research as u64,
+            "max_research" => self.research_min_reads_max_research as u64,
+            _ => 0,
+        }
+    }
+
     /// Whether one tool may run: its own toggle when it has
     /// one, otherwise its class default.
     pub fn enabled(&self, name: &str) -> bool {
@@ -65,6 +95,10 @@ impl Default for ToolsConfig {
             max_bytes: 524_288,
             search_endpoint: "https://html.duckduckgo.com/html/".to_string(),
             search_max_results: 5,
+            search_depth: "instant".to_string(),
+            research_min_reads_deep: 2,
+            research_min_reads_deep_research: 5,
+            research_min_reads_max_research: 8,
             location_coarse: true,
         }
     }
