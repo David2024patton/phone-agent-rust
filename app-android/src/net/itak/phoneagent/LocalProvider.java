@@ -58,6 +58,63 @@ public class LocalProvider implements Provider {
      *  from the bridge when the turn finished (0 on text turns). */
     private volatile int lastMediaTokens = 0;
 
+    /** The plain-words code and message of the last failed
+     *  generate, in the same shape RemoteProvider keeps, so
+     *  ChatEngine.lastFailureMessage can serve a local failure
+     *  exactly like a remote one. Set at every failure settle
+     *  in this class and cleared when a generate starts. */
+    private volatile String lastErrorCode = "";
+    private volatile String lastErrorMessage = "";
+
+    /** The plain-words code of the last failure, or "". */
+    public String lastErrorCode() {
+        return lastErrorCode;
+    }
+
+    /** The plain-words message of the last failure, or "". */
+    public String lastErrorMessage() {
+        return lastErrorMessage;
+    }
+
+    /** Records one failure: the code, the plain-words cause,
+     *  and the same cause on the diag channel at the same
+     *  moment, so the thread text and the diag line agree. */
+    private void recordFailure(String code, String cause) {
+        lastErrorCode = code == null ? "" : code;
+        lastErrorMessage = cause == null ? "" : cause;
+        Core.nativeDiag("local provider: "
+            + FailureText.diagLine(lastErrorMessage));
+    }
+
+    /** The native engine's last step note, read from the step
+     *  mirror file the bridge writes (the diag path this
+     *  provider was built with), or "" when it cannot be read. */
+    private String lastNativeStep() {
+        try {
+            java.nio.file.Path path =
+                java.nio.file.Paths.get(diagPath);
+            byte[] bytes = java.nio.file.Files.readAllBytes(path);
+            String text = new String(bytes,
+                StandardCharsets.UTF_8).trim();
+            int nl = text.lastIndexOf('\n');
+            return nl >= 0 ? text.substring(nl + 1).trim() : text;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** Settles a native generate that returned false: the
+     *  cause is the engine's own last step note. */
+    private void recordNativeFailure() {
+        recordFailure("local_engine",
+            FailureText.localEngine(lastNativeStep()));
+    }
+
+    private void clearFailure() {
+        lastErrorCode = "";
+        lastErrorMessage = "";
+    }
+
     /** The senses the loaded session reports. */
     public MediaSupport mediaSupport() {
         return mediaSupport;
@@ -317,6 +374,9 @@ public class LocalProvider implements Provider {
         if (!isReady()) {
             Core.nativeDiag("local provider tools generate refused: "
                 + "model not loaded");
+            recordFailure("local_not_loaded",
+                "The on-device model is not loaded, so it could "
+                + "not answer.");
             if (l != null) l.onDone(false);
             return;
         }
@@ -356,6 +416,7 @@ public class LocalProvider implements Provider {
         pendingSystem = "";
         new Thread(() -> {
             boolean ok = false;
+            clearFailure();
             try {
                 String grammar = "";
                 try {
@@ -385,7 +446,13 @@ public class LocalProvider implements Provider {
             } catch (Throwable t) {
                 Core.nativeDiag("local provider tools generate "
                     + "ERROR: " + t);
+                recordFailure("local_error",
+                    FailureText.appFailure(
+                        "The on-device tools generate", t));
                 ok = false;
+            }
+            if (!ok && lastErrorMessage.isEmpty()) {
+                recordNativeFailure();
             }
             if (l != null) l.onDone(ok);
         }).start();
@@ -436,6 +503,9 @@ public class LocalProvider implements Provider {
             String err = p.optString("error", "");
             if (!err.isEmpty()) {
                 Core.nativeDiag("local tool call refused: " + err);
+                recordFailure("local_tool_call",
+                    "The on-device model produced a tool call that "
+                    + "could not be read: " + err);
                 if (l != null) l.onDone(false);
                 return;
             }
@@ -530,6 +600,9 @@ public class LocalProvider implements Provider {
                           final GenListener l) {
         if (!isReady()) {
             Core.nativeDiag("local provider generate refused: model not loaded");
+            recordFailure("local_not_loaded",
+                "The on-device model is not loaded, so it could "
+                + "not answer.");
             if (l != null) l.onDone(false);
             return;
         }
@@ -538,6 +611,7 @@ public class LocalProvider implements Provider {
         pendingSystem = "";
         new Thread(() -> {
             boolean ok = false;
+            clearFailure();
             try {
                 b.nativeSetSystemPrompt(system);
                 b.nativeSetLocalThinking(localThinkingMode());
@@ -549,7 +623,13 @@ public class LocalProvider implements Provider {
                     maxTokens);
             } catch (Throwable t) {
                 Core.nativeDiag("local provider generate ERROR: " + t);
+                recordFailure("local_error",
+                    FailureText.appFailure(
+                        "The on-device generate", t));
                 ok = false;
+            }
+            if (!ok && lastErrorMessage.isEmpty()) {
+                recordNativeFailure();
             }
             if (l != null) l.onDone(ok);
         }).start();
@@ -571,6 +651,9 @@ public class LocalProvider implements Provider {
         if (!isReady()) {
             Core.nativeDiag("local provider media generate refused:"
                 + " model not loaded");
+            recordFailure("local_not_loaded",
+                "The on-device model is not loaded, so it could "
+                + "not answer.");
             if (l != null) l.onDone(false);
             return;
         }
@@ -580,6 +663,7 @@ public class LocalProvider implements Provider {
         final String media = mediaJson == null ? "[]" : mediaJson;
         new Thread(() -> {
             boolean ok = false;
+            clearFailure();
             try {
                 b.nativeSetSystemPrompt(system);
                 b.nativeSetLocalThinking(localThinkingMode());
@@ -592,7 +676,13 @@ public class LocalProvider implements Provider {
                 lastMediaTokens = b.nativeLastMediaTokens();
             } catch (Throwable t) {
                 Core.nativeDiag("local provider media generate ERROR: " + t);
+                recordFailure("local_error",
+                    FailureText.appFailure(
+                        "The on-device media generate", t));
                 ok = false;
+            }
+            if (!ok && lastErrorMessage.isEmpty()) {
+                recordNativeFailure();
             }
             if (l != null) l.onDone(ok);
         }).start();

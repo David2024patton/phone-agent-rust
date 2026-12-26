@@ -510,11 +510,20 @@ public class Router {
         } catch (Throwable t) {
             diag("router: turn failed (" + t + ")");
             okResult = false;
-            failureMessage = MSG_ROUTER_FAILED;
+            failureMessage = FailureText.appFailure(
+                "The router", t);
         } finally {
             if (haveHandle) {
                 try { Core.nativeRouterEnd(handle); } catch (Throwable ignored) {}
             }
+        }
+
+        if (okResult && full.length() == 0) {
+            okResult = false;
+            failureMessage = FailureText.emptyReply(
+                servedByLocal ? "The on-device model"
+                    : servedModelId.isEmpty() ? "The provider"
+                        : servedModelId);
         }
 
         if (engine != null) {
@@ -739,7 +748,11 @@ public class Router {
             String code = provider.lastErrorCode();
             String message = provider.lastErrorMessage();
             result.code = code == null ? "" : code;
-            result.message = message == null ? "" : message;
+            result.message = FailureText.causeOrFallback(
+                result.code, message,
+                (rec.name == null || rec.name.isEmpty()
+                    ? "The provider" : rec.name)
+                    + " (" + modelId + ")");
             result.gotFirstToken = pieceCount.get() > 0;
             result.firstTokenMs = measuredFirst;
         }
@@ -832,7 +845,9 @@ public class Router {
             result.firstTokenMs = firstPieceMs.get();
         } else {
             result.code = CODE_LOCAL_FAILED;
-            result.message = MSG_LOCAL_GENERATE_FAILED;
+            String localCause = local.lastErrorMessage();
+            result.message = localCause == null || localCause.isEmpty()
+                ? MSG_LOCAL_GENERATE_FAILED : localCause;
             result.gotFirstToken = pieceCount.get() > 0;
             result.firstTokenMs = firstPieceMs.get();
         }

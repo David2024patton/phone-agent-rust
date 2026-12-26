@@ -142,6 +142,19 @@ public class ChatAgentLoop {
             }
             JSONArray calls = parseCalls(toolCallsJson);
             if (calls == null || calls.length() == 0) {
+                if (text.isEmpty()) {
+                    // A step that answered with no text and no
+                    // tool calls is an empty response: the turn
+                    // fails with that cause, worded on the engine
+                    // so the runner's failure path reads it.
+                    if (engine != null) {
+                        engine.setTurnFailureMessage(
+                            FailureText.emptyReply(
+                                engine.servingLabel()));
+                    }
+                    settle(false);
+                    return;
+                }
                 settle(true);
                 return;
             }

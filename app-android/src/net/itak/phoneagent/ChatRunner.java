@@ -23,6 +23,12 @@ public class ChatRunner {
 
     public static final String ROLE_USER = "user";
     public static final String ROLE_ASSISTANT = "assistant";
+    /** Legacy bare marker written by builds before 0.36.62.
+     *  Nothing writes it any more: it is kept only so history
+     *  building can strip it from old stored messages and the
+     *  resend path can recognize an old failure message. New
+     *  failures always carry their cause in plain words
+     *  (FailureText). */
     public static final String FAILED_SUFFIX = "\n[generation failed]";
 
     /** Prefix of a stored assistant message that records a plain
@@ -526,10 +532,46 @@ public class ChatRunner {
             }
 
             @Override
-            public void onDone(boolean ok, long durationMs,
+            public void onDone(boolean okIn, long durationMs,
                                String finalText) {
+                boolean ok = okIn;
+                // An empty reply is a failure with a cause, never
+                // a blank assistant message (0.36.62).
+                if (ok && (finalText == null
+                        || finalText.trim().isEmpty())) {
+                    ok = false;
+                    if (engine != null) {
+                        engine.setTurnFailureMessage(
+                            FailureText.emptyReply(
+                                engine.servingLabel()));
+                    }
+                }
                 String failure = ok || engine == null
                     ? "" : engine.lastFailureMessage();
+                if (!ok && (failure == null || failure.isEmpty())
+                        && engine != null) {
+                    // A seam that refused through the turn notice
+                    // (the media refusals) already worded its
+                    // cause there; it is the failure cause.
+                    String notice = engine.lastTurnNotice();
+                    if (notice != null && !notice.isEmpty()) {
+                        failure = notice;
+                    }
+                }
+                if (!ok && (failure == null || failure.isEmpty())) {
+                    // No seam recorded a cause: word the no-reason
+                    // sentence for the serving model instead of
+                    // ever storing a bare marker.
+                    failure = FailureText.noReasonReported(
+                        engine == null ? "The provider"
+                            : engine.servingLabel());
+                }
+                if (!ok) {
+                    // The same cause goes out on the diag channel
+                    // at the same moment the thread text is set.
+                    Core.nativeDiag("chat: "
+                        + FailureText.diagLine(failure));
+                }
                 String stored;
                 if (ok) {
                     // The output rules filter runs here, on the
@@ -547,24 +589,22 @@ public class ChatRunner {
                     } else {
                         stored = filtered;
                     }
-                } else if (finalText != null && !finalText.isEmpty()
-                        && failure != null && !failure.isEmpty()) {
+                } else if (finalText != null && !finalText.isEmpty()) {
                     // The partial reply stands and the failure is
                     // stated after it, in plain words. The partial
                     // text is completed prose for this turn, so it
                     // is filtered the same way; the failure wording
                     // is harness text and is not.
                     stored = filterAssistantText(finalText)
-                        + STOPPED_PARTWAY_INFIX
-                        + failure + STOPPED_PARTWAY_SUFFIX;
-                } else if (failure != null && !failure.isEmpty()) {
-                    // A remote failure carries a plain-words reason;
-                    // store that as the message so the user sees
-                    // what went wrong instead of a bare marker.
-                    stored = FAILURE_PREFIX + " " + failure;
+                        + FailureText.stoppedPartway(
+                            STOPPED_PARTWAY_INFIX, failure,
+                            STOPPED_PARTWAY_SUFFIX);
                 } else {
-                    stored = filterAssistantText(finalText)
-                        + FAILED_SUFFIX;
+                    // The failure wording itself is the message, so
+                    // the user sees what went wrong instead of a
+                    // bare marker.
+                    stored = FailureText.storedFailure(
+                        FAILURE_PREFIX, failure);
                 }
                 if (thread != null) {
                     // The stamp binds here, on the stored
