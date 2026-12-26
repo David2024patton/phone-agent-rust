@@ -61,6 +61,34 @@ pub const TOOL_SPECS: &[ToolSpec] = &[
         line: "Run shell commands in the workspace.",
     },
     ToolSpec {
+        name: "NoteWrite",
+        title: "Write workspace note",
+        class: "world_acting",
+        description: "Write to this workspace's project notes (not the user's saved memories, which remember handles). Without topic: the core note file (.harness/memory.md), which is automatically loaded at the start of every run in this workspace, so keep it to small, always-relevant facts. With topic: a topic file under .harness/memory/<topic>.md for longer, task-specific notes; topic files are listed by name in the run context and retrieved with NoteRead and NoteSearch. Mode append (default) adds to the file; replace overwrites it. A topic must already be 1-48 chars of lowercase letters, digits, '-' or '_'; anything else is refused, not renamed.",
+        line: "Write a note in this workspace's note files.",
+    },
+    ToolSpec {
+        name: "NoteRead",
+        title: "Read workspace notes",
+        class: "read_only",
+        description: "Read this workspace's project notes (.harness/memory.md and its topic files) without truncation. These are separate from the user's saved memories, which recall searches. With no arguments: the core notes plus a list of available topic files. With topic: that topic file in full. Use NoteSearch first when you are looking for where something was recorded.",
+        line: "Read this workspace's note files.",
+    },
+    ToolSpec {
+        name: "NoteList",
+        title: "List workspace notes",
+        class: "read_only",
+        description: "List the note files in this workspace: the core note file and every topic file under .harness/memory, with sizes. These notes live in this workspace only and never appear in another workspace.",
+        line: "List this workspace's note files.",
+    },
+    ToolSpec {
+        name: "NoteSearch",
+        title: "Search workspace notes",
+        class: "read_only",
+        description: "Search this workspace's project notes (.harness/memory.md and its topic files) for a case-insensitive substring. It does not search the user's saved memories; use recall for those. Returns file:line matches. Use it to recall details that are not in the always-loaded core notes, and before NoteWrite to avoid duplicate notes.",
+        line: "Search this workspace's note files.",
+    },
+    ToolSpec {
         name: "MakePdf",
         title: "Make PDF",
         class: "world_acting",
@@ -91,9 +119,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn family_has_six_tools_with_unique_names() {
+    fn family_has_ten_tools_with_unique_names() {
         assert_eq!(TOOL_FAMILY, "workspace");
-        assert_eq!(TOOL_SPECS.len(), 6);
+        assert_eq!(TOOL_SPECS.len(), 10);
         for (i, spec) in TOOL_SPECS.iter().enumerate() {
             assert!(is_workspace_tool(spec.name));
             assert_eq!(spec_for(spec.name), Some(spec));
@@ -117,6 +145,20 @@ mod tests {
     #[test]
     fn specs_are_in_the_brief_order() {
         let names: Vec<&str> = TOOL_SPECS.iter().map(|spec| spec.name).collect();
-        assert_eq!(names, ["Glob", "Read", "Write", "Edit", "Bash", "MakePdf"]);
+        assert_eq!(
+            names,
+            [
+                "Glob",
+                "Read",
+                "Write",
+                "Edit",
+                "Bash",
+                "NoteWrite",
+                "NoteRead",
+                "NoteList",
+                "NoteSearch",
+                "MakePdf"
+            ]
+        );
     }
 }

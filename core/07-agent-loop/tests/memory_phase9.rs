@@ -150,6 +150,7 @@ fn settings() -> Settings {
                 tool_family: 1200,
                 memory_recall: 250,
                 playbook: 1000,
+                workspace_notes: 500,
                 perception: 300,
                 reserve_conversation: 100,
                 reserve_answer: 100,

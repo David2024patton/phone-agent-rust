@@ -19,6 +19,7 @@ fn local_caps() -> ContextCaps {
         tool_family: 1200,
         memory_recall: 250,
         playbook: 1000,
+        workspace_notes: 500,
         perception: 300,
         reserve_conversation: 100,
         reserve_answer: 100,
@@ -2090,6 +2091,7 @@ fn chat_only_loads_zero_tool_schemas() {
         "environment",
         "skills_index",
         "memory_recall",
+        "workspace_notes",
         "playbook",
         "perception",
     ];

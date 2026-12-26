@@ -1042,6 +1042,44 @@ fn prepare_recall(begin_value: &mut serde_json::Value) {
     obj.insert("memory_ids".to_owned(), ids);
 }
 
+/// Prepare the workspace notes block for a begin
+/// (KG30): when the begin asks for the workspace family
+/// and workspace notes are switched on, the core notes
+/// of the app's one workspace (plus its topic names) are
+/// built by pa-tools-workspace from that workspace's
+/// files only and handed to the session as content under
+/// "workspace_notes". A chat begin (no workspace flag)
+/// gets nothing, so notes never ride a run that is not
+/// working in that workspace, and notes from any other
+/// folder are never read: the block is rooted at the
+/// workspace root alone. An empty block changes nothing;
+/// any failure is logged in plain words and the run
+/// begins unchanged.
+fn prepare_workspace_notes(begin_value: &mut serde_json::Value) {
+    if !begin_flag(begin_value, "workspace_tools") {
+        return;
+    }
+    let settings = state::settings_or_default();
+    if !settings.tools_workspace_enabled || !settings.workspace_notes_enabled {
+        return;
+    }
+    let config = crate::workspace_jni::workspace_config(&settings);
+    let block = pa_tools_workspace::recall_block(&config);
+    if block.is_empty() {
+        return;
+    }
+    state::diag_log(
+        "workspace_notes: notes recalled for a workspace run (core and topic names only in the log)",
+    );
+    let Some(obj) = begin_value.as_object_mut() else {
+        state::diag_log(
+            "workspace_notes: recall prep failed, the begin was not an object; the run begins unchanged",
+        );
+        return;
+    };
+    obj.insert("workspace_notes".to_owned(), serde_json::json!(block));
+}
+
 /// Prepare the skills index and playbook block for a
 /// begin (Phase 10): when skills are enabled, the index
 /// for the last user message and the foreground app (both
@@ -1253,6 +1291,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     if begin_value.is_object() {
         prepare_resume(&mut begin_value);
         prepare_recall(&mut begin_value);
+        prepare_workspace_notes(&mut begin_value);
         prepare_skills(&mut begin_value);
         // U1: the Pal tool set restriction runs last among
         // the preps, over whatever the earlier preps left

@@ -60,5 +60,13 @@ pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
         skill_folders: Vec::new(),
         git_config_global: None,
         gh_config_dir: None,
+        notes_enabled: true,
+        notes_dir: ".harness".to_string(),
+        notes_core_file: "memory.md".to_string(),
+        notes_topics_dir: "memory".to_string(),
+        notes_core_max_chars: 8_000,
+        notes_topic_max_chars: 40_000,
+        notes_core_max_lines: 120,
+        notes_search_max_results: 15,
     }
 }

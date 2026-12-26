@@ -24,6 +24,13 @@ pub struct ContextCaps {
     /// Cap on loaded playbook bodies, in tokens.
     #[serde(default = "default_playbook_cap")]
     pub playbook: u64,
+    /// Cap on the workspace notes section, in tokens:
+    /// the core notes of the run's own workspace, recalled
+    /// beside memory recall. Workspace notes are a second
+    /// memory system (the workspace's own files), distinct
+    /// from the saved memory store memory_recall covers.
+    #[serde(default = "default_workspace_notes_cap")]
+    pub workspace_notes: u64,
     /// Cap on the perception section, in tokens.
     pub perception: u64,
     /// Tokens held back for the conversation itself.
@@ -39,6 +46,15 @@ pub struct ContextCaps {
 /// load instead of failing to parse.
 fn default_playbook_cap() -> u64 {
     1000
+}
+
+/// The serde default for [`ContextCaps::workspace_notes`]:
+/// the free row's cap. A settings override file written
+/// before workspace notes landed carries context_caps rows
+/// with no workspace_notes field; this default lets those
+/// rows still load instead of failing to parse.
+fn default_workspace_notes_cap() -> u64 {
+    2000
 }
 
 /// Every named setting in the app, with the Java defaults.
@@ -2292,9 +2308,9 @@ pub struct Settings {
     pub tools_workspace_enabled: bool,
     /// Workspace tools: the context-budget estimate
     /// charged when the workspace tool family is
-    /// loaded, in tokens. Arithmetic: six tools with
+    /// loaded, in tokens. Arithmetic: ten tools with
     /// schemas, at roughly 150 tokens per tool, is
-    /// 6 * 150 = 900 tokens. Core: read by the Phase 5
+    /// 10 * 150 = 1500 tokens. Core: read by the Phase 5
     /// context assembly in app-core, wired through
     /// app-core's workspace_jni.
     pub workspace_family_token_estimate: u64,
@@ -2482,6 +2498,67 @@ pub struct Settings {
     /// catalog names that one page for every row.
     /// Core: read by pa-tools-settings.
     pub settings_tools_page_label: String,
+    /// Workspace notes: the master switch for the
+    /// workspace's own note files (the second memory
+    /// system: notes that live in the workspace itself,
+    /// distinct from the saved memory store), with
+    /// `workspace_notes_enabled = false` in the settings
+    /// file as its named opt-out. When off, the four note
+    /// tools refuse and no notes are recalled into a run.
+    /// Core: wired by app-core's workspace_jni and run
+    /// through pa-tools-workspace.
+    pub workspace_notes_enabled: bool,
+    /// Workspace notes: switch for the NoteWrite tool,
+    /// which writes the workspace's note files. It acts
+    /// on the world, so it ships off. Named opt-in is
+    /// `tool_workspace_note_write_enabled = true`.
+    pub tool_workspace_note_write_enabled: bool,
+    /// Workspace notes: switch for the NoteRead tool. It
+    /// is read-only, so it ships on.
+    pub tool_workspace_note_read_enabled: bool,
+    /// Workspace notes: switch for the NoteList tool. It
+    /// is read-only, so it ships on.
+    pub tool_workspace_note_list_enabled: bool,
+    /// Workspace notes: switch for the NoteSearch tool.
+    /// It is read-only, so it ships on.
+    pub tool_workspace_note_search_enabled: bool,
+    /// Workspace notes: the notes folder inside the
+    /// workspace, spelled `workspace_notes_dir`. The
+    /// original's folder is `.harness`.
+    pub workspace_notes_dir: String,
+    /// Workspace notes: the core note file name inside
+    /// the notes folder, spelled
+    /// `workspace_notes_core_file`. The original's core
+    /// file is `memory.md`.
+    pub workspace_notes_core_file: String,
+    /// Workspace notes: the topic folder name inside the
+    /// notes folder, spelled `workspace_notes_topics_dir`.
+    pub workspace_notes_topics_dir: String,
+    /// Workspace notes: the most chars the core note
+    /// file may hold, spelled
+    /// `workspace_notes_core_max_chars`. The original's
+    /// MemoryNotes hard cap is 8,000.
+    pub workspace_notes_core_max_chars: u32,
+    /// Workspace notes: the most chars one topic file
+    /// may hold, spelled
+    /// `workspace_notes_topic_max_chars`. The original's
+    /// MemoryTopics cap is 40,000.
+    pub workspace_notes_topic_max_chars: u32,
+    /// Workspace notes: the most core note lines kept on
+    /// write and on the prompt load, spelled
+    /// `workspace_notes_core_max_lines`. The original's
+    /// config default is 120.
+    pub workspace_notes_core_max_lines: u32,
+    /// Workspace notes: the most matches one NoteSearch
+    /// call returns, spelled
+    /// `workspace_notes_search_max_results`.
+    pub workspace_notes_search_max_results: u32,
+    /// Workspace notes: the context-budget estimate
+    /// charged when the note tools ride the workspace
+    /// family, in tokens. Arithmetic: the family estimate
+    /// grows from six tools to ten, four schemas at
+    /// roughly 150 tokens per tool is 600 more tokens.
+    pub workspace_notes_family_token_estimate: u64,
     /// Documents: the master switch for the documents
     /// module (core/27-documents), with
     /// `documents_enabled = false` in the settings file
@@ -2758,6 +2835,7 @@ impl Default for Settings {
                         tool_family: 1200,
                         memory_recall: 250,
                         playbook: 1000,
+                        workspace_notes: 500,
                         perception: 300,
                         reserve_conversation: 700,
                         reserve_answer: 512,
@@ -2772,6 +2850,7 @@ impl Default for Settings {
                         tool_family: 4000,
                         memory_recall: 1250,
                         playbook: 4000,
+                        workspace_notes: 2000,
                         perception: 600,
                         reserve_conversation: 8000,
                         reserve_answer: 4096,
@@ -2786,6 +2865,7 @@ impl Default for Settings {
                         tool_family: 8000,
                         memory_recall: 2500,
                         playbook: 6000,
+                        workspace_notes: 2000,
                         perception: 1000,
                         reserve_conversation: 16000,
                         reserve_answer: 8192,
@@ -3026,7 +3106,7 @@ impl Default for Settings {
             skill_user_max_chars: 20_000,
             skills_disabled_names: Vec::new(),
             tools_workspace_enabled: true,
-            workspace_family_token_estimate: 900,
+            workspace_family_token_estimate: 1500,
             tool_workspace_glob_enabled: true,
             tool_workspace_read_enabled: true,
             tool_workspace_write_enabled: false,
@@ -3051,6 +3131,19 @@ impl Default for Settings {
             settings_tools_change_max_changes: 16,
             settings_tools_text_max_chars: 2000,
             settings_tools_page_label: "SETTINGS".to_owned(),
+            workspace_notes_enabled: true,
+            tool_workspace_note_write_enabled: false,
+            tool_workspace_note_read_enabled: true,
+            tool_workspace_note_list_enabled: true,
+            tool_workspace_note_search_enabled: true,
+            workspace_notes_dir: ".harness".to_owned(),
+            workspace_notes_core_file: "memory.md".to_owned(),
+            workspace_notes_topics_dir: "memory".to_owned(),
+            workspace_notes_core_max_chars: 8_000,
+            workspace_notes_topic_max_chars: 40_000,
+            workspace_notes_core_max_lines: 120,
+            workspace_notes_search_max_results: 15,
+            workspace_notes_family_token_estimate: 600,
             documents_enabled: true,
             documents_import_max_bytes: 26_214_400,
             documents_ocr_detector_url: "https://huggingface.co/xberg-io/sceptre-craft_mlt_25k/resolve/5569f7c684f6a0718aaad1c3d994ab8585b50df9/craft_mlt_25k.onnx".to_owned(),
@@ -3285,6 +3378,7 @@ mod tests {
                 tool_family: 1200,
                 memory_recall: 250,
                 playbook: 1000,
+                workspace_notes: 500,
                 perception: 300,
                 reserve_conversation: 700,
                 reserve_answer: 512,
@@ -3299,6 +3393,7 @@ mod tests {
                 tool_family: 4000,
                 memory_recall: 1250,
                 playbook: 4000,
+                workspace_notes: 2000,
                 perception: 600,
                 reserve_conversation: 8000,
                 reserve_answer: 4096,
@@ -3313,6 +3408,7 @@ mod tests {
                 tool_family: 8000,
                 memory_recall: 2500,
                 playbook: 6000,
+                workspace_notes: 2000,
                 perception: 1000,
                 reserve_conversation: 16000,
                 reserve_answer: 8192,
@@ -4079,9 +4175,25 @@ mod tests {
         // tools_workspace_enabled = false in the
         // settings file.
         assert!(s.tools_workspace_enabled);
-        // Five tools at roughly 150 tokens of schema
-        // each.
-        assert_eq!(s.workspace_family_token_estimate, 900);
+        // Ten tools at roughly 150 tokens of schema
+        // each (the four note tools joined the family
+        // with workspace notes, KG30).
+        assert_eq!(s.workspace_family_token_estimate, 1500);
+        // Workspace notes ship on; the note readers ship
+        // on and NoteWrite ships off, like the other
+        // world-acting workspace tools.
+        assert!(s.workspace_notes_enabled);
+        assert!(s.tool_workspace_note_read_enabled);
+        assert!(s.tool_workspace_note_list_enabled);
+        assert!(s.tool_workspace_note_search_enabled);
+        assert!(!s.tool_workspace_note_write_enabled);
+        assert_eq!(s.workspace_notes_dir, ".harness");
+        assert_eq!(s.workspace_notes_core_file, "memory.md");
+        assert_eq!(s.workspace_notes_topics_dir, "memory");
+        assert_eq!(s.workspace_notes_core_max_chars, 8_000);
+        assert_eq!(s.workspace_notes_topic_max_chars, 40_000);
+        assert_eq!(s.workspace_notes_core_max_lines, 120);
+        assert_eq!(s.workspace_notes_search_max_results, 15);
         // Read-only tools ship on.
         assert!(s.tool_workspace_glob_enabled);
         assert!(s.tool_workspace_read_enabled);
