@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.44 (build 89) - 2026-12-26
+- A GitHub workspace screen, reached from the GitHub
+  connector screen. It imports a GitHub repository
+  into its own workspace folder, connects the current
+  workspace to a repository, and shows the repository
+  state: remote, branch, head, and every change.
+- Publishing from that screen: pick the changed files,
+  write a commit message, approve the exact change in
+  the approval step, and the app commits the picked
+  files, pushes the branch, and verifies the push.
+  A pull request is a second, separate approval: the
+  screen shows the branch comparison first, then opens
+  the pull request as a draft unless you say otherwise.
+- Publishing ships off. The named setting
+  github_workspace_publish_enabled turns it on, and
+  every publish and every pull request still needs
+  its own approval for that exact call, consumed on
+  use, the same two-stage rule as the GitHub write
+  tools. Import, connect, and inspect need no approval:
+  they are local or read-only.
+- Every workspace limit is a named setting: the git
+  program and its helper folder, the clone base, the
+  workspace API base, the git output cap, the pull
+  request comparison caps, and the commit identity
+  the publish commit carries when one is configured.
+
 ## 0.36.43 (build 88) - 2026-12-26
 - Memory writes now refuse what the original
   refused. Saving a fact that is already saved
