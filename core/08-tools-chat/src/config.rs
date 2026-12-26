@@ -51,6 +51,24 @@ pub struct ToolsConfig {
     /// True when location answers are rounded coarse (one
     /// decimal place, about 11 km) instead of two.
     pub location_coarse: bool,
+    /// Total wait for the foreground verification poll
+    /// after open_app, in milliseconds (01-config
+    /// `open_app_verify_timeout_ms`).
+    pub open_app_verify_timeout_ms: u64,
+    /// Gap between foreground polls, in milliseconds
+    /// (01-config `open_app_verify_poll_ms`).
+    pub open_app_verify_poll_ms: u64,
+    /// Whether the agent takes the web fallback itself
+    /// when a launch does not verify (01-config
+    /// `open_app_web_fallback_enabled`).
+    pub open_app_web_fallback_enabled: bool,
+    /// The maps web door for a maps shaped fallback
+    /// (01-config `open_app_maps_web_url`).
+    pub open_app_maps_web_url: String,
+    /// The generic web search door prefix for other
+    /// fallbacks (01-config
+    /// `open_app_generic_web_search_url`).
+    pub open_app_generic_web_search_url: String,
 }
 
 impl ToolsConfig {
@@ -100,6 +118,11 @@ impl Default for ToolsConfig {
             research_min_reads_deep_research: 5,
             research_min_reads_max_research: 8,
             location_coarse: true,
+            open_app_verify_timeout_ms: 3_000,
+            open_app_verify_poll_ms: 250,
+            open_app_web_fallback_enabled: true,
+            open_app_maps_web_url: "https://www.google.com/maps".to_string(),
+            open_app_generic_web_search_url: "https://duckduckgo.com/?q=".to_string(),
         }
     }
 }

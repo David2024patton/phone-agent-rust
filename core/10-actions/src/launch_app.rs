@@ -37,24 +37,53 @@ pub fn run(
         ));
     }
     if let Err(text) = host.launch(package, config.settle_ms) {
+        // A missing or refused app: take the web
+        // fallback in this call when one applies, and
+        // keep the failure sentence first.
+        if let Some(url) = crate::foreground_verify::fallback_url(
+            package,
+            config.web_fallback_enabled,
+            &config.maps_web_url,
+            &config.generic_web_search_url,
+        ) {
+            if host.open_url(&url).is_ok() {
+                return Outcome::ok(format!(
+                    "{text} The agent opened the web fallback itself at {url}. The app is not open."
+                ));
+            }
+        }
         return Outcome::error(text);
     }
-    let after = match host.current_app() {
-        Ok(app) => app,
-        Err(text) => return Outcome::error(text),
-    };
-    if after.package == package {
-        watchdog.note_success();
-        Outcome::ok(format!("Opened {package}: it is in front now."))
-    } else {
-        watchdog.note_failure(config.watchdog_max_failed_verifications);
-        let other = match mask::verdict(book, &after.package) {
-            Mask::Masked(tier) => mask::masked_words(tier).to_string(),
-            Mask::Visible => after.package.clone(),
-        };
-        Outcome::ok(format!(
-            "The launch was sent, but {other} is in front, not {package}."
-        ))
+    match crate::foreground_verify::verify(host, book, package) {
+        crate::foreground_verify::ForegroundVerdict::Verified => {
+            watchdog.note_success();
+            Outcome::ok(format!("Opened {package}: verified, it is in front now."))
+        }
+        crate::foreground_verify::ForegroundVerdict::Mismatch { front_words } => {
+            watchdog.note_failure(config.watchdog_max_failed_verifications);
+            let base = format!(
+                "The app {package} did not come to the front: {front_words} is in front, not {package}. It is not open."
+            );
+            if let Some(url) = crate::foreground_verify::fallback_url(
+                package,
+                config.web_fallback_enabled,
+                &config.maps_web_url,
+                &config.generic_web_search_url,
+            ) {
+                if host.open_url(&url).is_ok() {
+                    return Outcome::ok(format!(
+                        "{base} The agent opened the web fallback itself at {url}."
+                    ));
+                }
+            }
+            Outcome::ok(base)
+        }
+        crate::foreground_verify::ForegroundVerdict::Unavailable { reason } => {
+            watchdog.note_failure(config.watchdog_max_failed_verifications);
+            Outcome::error(format!(
+                "The app {package} could not be verified in front ({reason}), so it is not claimed as open."
+            ))
+        }
     }
 }
 
@@ -123,9 +152,13 @@ mod tests {
             &json!({"package": "com.example.settings"}),
         );
         assert!(!out.is_error, "{}", out.text);
-        assert_eq!(out.text, "Opened com.example.settings: it is in front now.");
+        assert_eq!(
+            out.text,
+            "Opened com.example.settings: verified, it is in front now."
+        );
         assert_eq!(host.launch_calls.get(), 1);
         assert_eq!(dog.failed_verifications, 0);
+        assert!(host.open_url_args.borrow().is_empty());
     }
 
     #[test]
@@ -145,10 +178,34 @@ mod tests {
         assert!(!out.is_error, "{}", out.text);
         assert_eq!(
             out.text,
-            "The launch was sent, but com.example.notes is in front, not com.example.settings."
+            "The app com.example.settings did not come to the front: com.example.notes is in front, not com.example.settings. It is not open. The agent opened the web fallback itself at https://duckduckgo.com/?q=com.example.settings."
         );
         assert_eq!(host.launch_calls.get(), 1);
         assert_eq!(dog.failed_verifications, 1);
+        assert_eq!(
+            host.open_url_args.borrow().as_slice(),
+            ["https://duckduckgo.com/?q=com.example.settings"]
+        );
+    }
+
+    #[test]
+    fn a_maps_launch_that_does_not_land_takes_the_maps_web_fallback() {
+        let host = FakeHost::new("com.example.notes", "Notes");
+        let mut dog = Watchdog::new();
+        let out = run(
+            &host,
+            &book(),
+            &ActionsConfig::default(),
+            &mut dog,
+            false,
+            &json!({"package": "com.google.android.apps.maps"}),
+        );
+        assert!(!out.is_error, "{}", out.text);
+        assert!(out.text.contains("It is not open."), "{}", out.text);
+        assert_eq!(
+            host.open_url_args.borrow().as_slice(),
+            ["https://www.google.com/maps"]
+        );
     }
 
     #[test]

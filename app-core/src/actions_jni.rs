@@ -105,6 +105,9 @@ pub(crate) fn actions_config(settings: &Settings) -> ActionsConfig {
         heat_pause_tenths_celsius: settings.hands_heat_pause_tenths_celsius as i32,
         background_work_enabled: settings.hands_background_work_enabled,
         emergency_stop_enabled: settings.hands_emergency_stop_enabled,
+        web_fallback_enabled: settings.open_app_web_fallback_enabled,
+        maps_web_url: settings.open_app_maps_web_url.clone(),
+        generic_web_search_url: settings.open_app_generic_web_search_url.clone(),
     }
 }
 
@@ -403,6 +406,14 @@ impl ActionHost for JavaActionHost {
             &serde_json::json!({ "package": package, "settle_ms": settle_ms }),
         )?;
         self.settle(settle_ms);
+        Ok(())
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        // The web fallback rides the chat tools
+        // open_app door with a URL target, which the
+        // Java host opens with a VIEW intent.
+        self.execute("open_app", &serde_json::json!({ "target": url }))?;
         Ok(())
     }
 

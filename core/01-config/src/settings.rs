@@ -1639,6 +1639,31 @@ pub struct Settings {
     /// file. Core: read by the Phase 6 chat tools in
     /// app-core.
     pub tool_open_app_enabled: bool,
+    /// Chat tools: how long open_app waits, in total,
+    /// while polling the real foreground for the target
+    /// before it may claim success, spelled
+    /// `open_app_verify_timeout_ms` in the settings
+    /// file. Core: read by the foreground verification
+    /// module in core/08-tools-chat through app-core.
+    pub open_app_verify_timeout_ms: u64,
+    /// Chat tools: the gap between foreground polls
+    /// during open_app verification, in milliseconds,
+    /// spelled `open_app_verify_poll_ms`.
+    pub open_app_verify_poll_ms: u64,
+    /// Chat tools: switch for the agent taken web
+    /// fallback when a verified app launch does not
+    /// land. Named opt-out is
+    /// `open_app_web_fallback_enabled = false`.
+    pub open_app_web_fallback_enabled: bool,
+    /// Chat tools: the web door opened as the fallback
+    /// for a maps shaped target, spelled
+    /// `open_app_maps_web_url`.
+    pub open_app_maps_web_url: String,
+    /// Chat tools: the web door opened as the fallback
+    /// for any other app target, spelled
+    /// `open_app_generic_web_search_url`. The target
+    /// package is appended as the query value.
+    pub open_app_generic_web_search_url: String,
     /// Chat tools (Phase 6): switch for the get
     /// location tool, which reads sensitive data, so
     /// it ships off until the approvals stage. Named
@@ -3299,6 +3324,11 @@ impl Default for Settings {
             tool_set_alarm_enabled: false,
             tool_set_reminder_enabled: false,
             tool_open_app_enabled: false,
+            open_app_verify_timeout_ms: 3_000,
+            open_app_verify_poll_ms: 250,
+            open_app_web_fallback_enabled: true,
+            open_app_maps_web_url: "https://www.google.com/maps".to_owned(),
+            open_app_generic_web_search_url: "https://duckduckgo.com/?q=".to_owned(),
             tool_get_location_enabled: false,
             read_url_allowed_hosts: vec![],
             read_url_max_redirects: 5,

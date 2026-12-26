@@ -40,8 +40,15 @@ pub trait IntentHost {
     /// Add a calendar reminder starting at the given epoch ms.
     fn set_reminder(&self, title: &str, start_epoch_ms: i64, notes: &str)
         -> Result<String, String>;
-    /// Open a web link or an app package id.
+    /// Open a web link or an app package id. The Ok
+    /// text says only that opening was requested; a
+    /// success claim needs `foreground_package`.
     fn open_app(&self, target: &str) -> Result<String, String>;
+    /// The package in front right now, for foreground
+    /// verification. Ok(None) means the foreground
+    /// could not be read (eyes off or no reading), so
+    /// no launch may be claimed as verified.
+    fn foreground_package(&self) -> Result<Option<String>, String>;
     /// Read the phone clock.
     fn phone_time(&self) -> Result<PhoneTime, String>;
     /// Read the approximate location.

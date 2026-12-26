@@ -950,6 +950,48 @@ public class AgentRunner {
                 families.put(fam);
             }
             o.put("tool_families", families);
+            // 0.36.63: live availability for the core's
+            // truthful capability line. Each flag is a
+            // real probe of the Phase 8 surface, never a
+            // setting or a guess: perception is the
+            // accessibility service state, actions is
+            // that same service (the hands act through
+            // it on the main screen) or a live capsule
+            // with its transport ready, and the virtual
+            // display flag is a session actually active.
+            // Any probe failure leaves the flag false, so
+            // an unprobed surface is never claimed.
+            try {
+                JSONObject availability = new JSONObject();
+                boolean eyesOn = PerceptionService.isEnabled();
+                int vdDisplay = -1;
+                try {
+                    vdDisplay = VirtualDisplaySession.activeDisplayId();
+                } catch (Throwable ignored) {}
+                boolean capsuleLive = false;
+                if (vdDisplay >= 0) {
+                    try {
+                        JSONObject surface = new JSONObject(
+                            ActionTools.activeSurface(ctx));
+                        capsuleLive = surface.optBoolean(
+                            "shizuku_ready", false);
+                    } catch (Throwable ignored) {}
+                }
+                availability.put("perception_available", eyesOn);
+                availability.put("actions_available",
+                    eyesOn || capsuleLive);
+                availability.put("virtual_display_available",
+                    vdDisplay >= 0);
+                o.put("availability", availability);
+                Core.nativeDiag("agent run: availability "
+                    + "perception=" + eyesOn
+                    + " actions=" + (eyesOn || capsuleLive)
+                    + " virtual_display=" + (vdDisplay >= 0));
+            } catch (Throwable t) {
+                Core.nativeDiag("agent run: availability probe "
+                    + "failed, claiming none: "
+                    + t.getClass().getSimpleName());
+            }
             o.put("brain_class", brainClassFor(eff));
             // NG14 begin facts: agent runs are never
             // router-managed fallback runs, and the door is

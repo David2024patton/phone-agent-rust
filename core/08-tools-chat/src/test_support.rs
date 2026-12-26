@@ -46,12 +46,31 @@ impl Net for FakeNet {
 /// A fake phone host: records its calls and returns canned
 /// sentences. When `fail_with` is set, every action fails
 /// with that sentence.
-#[derive(Default)]
 pub struct FakeHost {
     /// Recorded calls, one plain string per call.
     pub calls: RefCell<Vec<String>>,
     /// When set, every action returns this error sentence.
     pub fail_with: Option<String>,
+    /// The foreground package the verification poll
+    /// reads. Defaults to this app's own package, so a
+    /// launch does not verify unless a test sets the
+    /// target in front.
+    pub foreground: RefCell<Option<String>>,
+    /// When set, opening a non URL target fails with
+    /// this sentence (the missing app shape); opening
+    /// a URL still works, so the web fallback can land.
+    pub open_fail_with: Option<String>,
+}
+
+impl Default for FakeHost {
+    fn default() -> Self {
+        Self {
+            calls: RefCell::new(Vec::new()),
+            fail_with: None,
+            foreground: RefCell::new(Some("net.itak.phoneagent".to_string())),
+            open_fail_with: None,
+        }
+    }
 }
 
 impl FakeHost {
@@ -108,7 +127,17 @@ impl IntentHost for FakeHost {
     fn open_app(&self, target: &str) -> Result<String, String> {
         self.calls.borrow_mut().push(format!("open_app:{target}"));
         self.check()?;
-        Ok(format!("Opened {target}."))
+        if !target.starts_with("http") {
+            if let Some(sentence) = &self.open_fail_with {
+                return Err(sentence.clone());
+            }
+        }
+        Ok(format!("Opening {target} was requested."))
+    }
+
+    fn foreground_package(&self) -> Result<Option<String>, String> {
+        self.check()?;
+        Ok(self.foreground.borrow().clone())
     }
 
     fn phone_time(&self) -> Result<PhoneTime, String> {

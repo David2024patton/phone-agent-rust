@@ -12,6 +12,7 @@ pub mod calculate;
 pub mod config;
 pub mod contract;
 pub mod datetime;
+pub mod foreground_verify;
 pub mod grammar;
 pub mod host;
 pub mod intents;
@@ -29,6 +30,7 @@ mod test_support;
 
 pub use config::ToolsConfig;
 pub use contract::{is_chat_tool, spec_for, ToolSpec, TOOL_FAMILY, TOOL_SPECS};
+pub use foreground_verify::{expected_package, judge as judge_foreground, Foreground, Verdict};
 pub use grammar::{build_gbnf, parse_call_envelope, EnvelopeParse};
 pub use host::{ApproxLocation, IntentHost, PhoneTime};
 pub use net::{FetchReply, Net};

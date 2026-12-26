@@ -39,6 +39,7 @@ pub mod analysis;
 pub mod config;
 pub mod contract;
 pub mod execute;
+pub mod foreground_verify;
 pub mod guard;
 pub mod host;
 pub mod launch_app;

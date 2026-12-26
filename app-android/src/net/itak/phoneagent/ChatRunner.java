@@ -342,6 +342,39 @@ public class ChatRunner {
     }
 
     /**
+     * The truthful capability line for a plain chat
+     * turn (0.36.63): a plain turn installs no tool
+     * families at all, so the core is asked for the
+     * line for an empty family set and it is appended
+     * to the lead system entry (or becomes it). The
+     * model answering "what can you do" or "open an
+     * app" in a plain turn then works from the run's
+     * real tool set, which is none, instead of from
+     * generic prompt material. Pal agent turns do not
+     * come through here: the agent loop binds its own
+     * line from the families it actually installs.
+     * Any failure leaves the history exactly as it was.
+     */
+    private void appendPlainCapability(List<String[]> history) {
+        try {
+            String line = Core.nativeCapabilityLine(
+                "{\"families\": []}");
+            if (line == null || line.isEmpty()) return;
+            if (!history.isEmpty()
+                    && "system".equals(history.get(0)[0])) {
+                String lead = history.get(0)[1];
+                history.set(0, new String[]{"system",
+                    (lead == null ? "" : lead) + "\n\n" + line});
+            } else {
+                history.add(0, new String[]{"system", line});
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("chat: plain capability line "
+                + "skipped: " + t.getClass().getSimpleName());
+        }
+    }
+
+    /**
      * The plain chat memory recall (Phase 9): buildHistory
      * is the one assembly point both provider paths pass
      * through (the local provider reduces the history, the
@@ -731,6 +764,7 @@ public class ChatRunner {
         engine.setPerChatPinned(ModelScope.hasOverride(thread));
         refreshThinking();
         if (engineMediaJson != null) {
+            appendPlainCapability(history);
             engine.executeMedia(storedText, history, engineMediaJson,
                 newTurnListener());
         } else {
@@ -744,6 +778,7 @@ public class ChatRunner {
                 new ChatAgentLoop(engine, palSnapshot(),
                     toolsJson, history, newTurnListener()).start();
             } else {
+                appendPlainCapability(history);
                 engine.execute(storedText, history, newTurnListener());
             }
         }
@@ -834,6 +869,7 @@ public class ChatRunner {
                 new ChatAgentLoop(engine, palSnapshot(),
                     toolsJson, history, newTurnListener()).start();
             } else {
+                appendPlainCapability(history);
                 engine.execute(lastUserText, history,
                     newTurnListener());
             }
