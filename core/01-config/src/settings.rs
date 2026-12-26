@@ -1753,6 +1753,52 @@ pub struct Settings {
     /// from the context budget. Rust-only. Core: read
     /// by the Phase 9 recall step in core/14-memory.
     pub memory_recall_max_items: u32,
+    /// Memory sections (NG25): the switch for the CHAT
+    /// section, with `memory_chat_enabled = false` in the
+    /// settings file as its named opt-out. When off, the
+    /// CHAT section stores nothing new in recall and a
+    /// viewer in CHAT recalls nothing. The original's
+    /// chatMemoryEnabled. Core: read by the section access
+    /// built in app-core for core/14-memory.
+    pub memory_chat_enabled: bool,
+    /// Memory sections (NG25): the switch for the CODE
+    /// section, with `memory_code_enabled = false` in the
+    /// settings file as its named opt-out. The original's
+    /// codeMemoryEnabled. Core: read the same way as the
+    /// CHAT switch.
+    pub memory_code_enabled: bool,
+    /// Memory sections (NG25): from CHAT, recall may also
+    /// reach CODE memories. Ships off, matching the
+    /// original's chatRecallCodeMemory default. Named
+    /// opt-in is `memory_chat_recall_code_enabled = true`
+    /// in the settings file. Core: read the same way as
+    /// the CHAT switch.
+    pub memory_chat_recall_code_enabled: bool,
+    /// Memory sections (NG25): from CODE, recall may also
+    /// reach CHAT memories. Ships off, matching the
+    /// original's codeRecallChatMemory default. Named
+    /// opt-in is `memory_code_recall_chat_enabled = true`
+    /// in the settings file. Core: read the same way as
+    /// the CHAT switch.
+    pub memory_code_recall_chat_enabled: bool,
+    /// Memory sections (NG25): the label the memory
+    /// screen shows for the CHAT section. A label is a
+    /// named setting, never a literal in the shell.
+    /// Core: read through the memory list JSON in
+    /// app-core.
+    pub memory_section_chat_label: String,
+    /// Memory sections (NG25): the label for the CODE
+    /// section. Read the same way as the CHAT label.
+    pub memory_section_code_label: String,
+    /// Memory sections (NG25): the label for the SHARED
+    /// section. Read the same way as the CHAT label.
+    pub memory_section_shared_label: String,
+    /// Memory sections (NG25): the longest agent (Pro)
+    /// id a private memory may name, in characters.
+    /// Saves naming a longer id are refused in plain
+    /// words. Core: read by the sectioned save paths in
+    /// app-core through core/14-memory's checked_agent_id.
+    pub memory_agent_id_max_chars: u32,
     /// Memory (Phase 9): PBKDF2 iteration count used
     /// when sealing a memory export file under the
     /// owner's export password. Rust-only. Core: read
@@ -2475,6 +2521,14 @@ impl Default for Settings {
                 "Personalization is off, so no saved memories were loaded for this chat."
                     .to_owned(),
             memory_recall_max_items: 12,
+            memory_chat_enabled: true,
+            memory_code_enabled: true,
+            memory_chat_recall_code_enabled: false,
+            memory_code_recall_chat_enabled: false,
+            memory_section_chat_label: "Chat".to_owned(),
+            memory_section_code_label: "Code".to_owned(),
+            memory_section_shared_label: "Shared".to_owned(),
+            memory_agent_id_max_chars: 64,
             memory_export_kdf_iterations: 210_000,
             memory_checkpoint_enabled: true,
             memory_family_token_estimate: 400,
@@ -3390,6 +3444,14 @@ mod tests {
             "Personalization is off, so no saved memories were loaded for this chat."
         );
         assert_eq!(s.memory_recall_max_items, 12);
+        assert!(s.memory_chat_enabled);
+        assert!(s.memory_code_enabled);
+        assert!(!s.memory_chat_recall_code_enabled);
+        assert!(!s.memory_code_recall_chat_enabled);
+        assert_eq!(s.memory_section_chat_label, "Chat");
+        assert_eq!(s.memory_section_code_label, "Code");
+        assert_eq!(s.memory_section_shared_label, "Shared");
+        assert_eq!(s.memory_agent_id_max_chars, 64);
         assert_eq!(s.memory_export_kdf_iterations, 210_000);
         assert!(s.memory_checkpoint_enabled);
         assert_eq!(s.memory_family_token_estimate, 400);

@@ -25,6 +25,15 @@ pub struct Memory {
     /// memory saved before organisation existed loads
     /// with the defaults on this value.
     pub org: crate::org::Organisation,
+    /// The memory's section (NG25): "CHAT", "CODE", or
+    /// "SHARED". A memory saved before sections existed
+    /// loads as "SHARED", so it stays available to every
+    /// mode exactly as before.
+    pub section: String,
+    /// The owning agent (Pro) id for a private memory
+    /// (NG25), or None for the shared pool. A private
+    /// memory is recalled only by the Pro named here.
+    pub agent_id: Option<String>,
 }
 
 /// One export file's record: when it was made and how many

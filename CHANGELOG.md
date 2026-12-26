@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 0.36.41 (build 86) - 2026-12-26
+- Memory now has sections, the way the original does.
+  A memory belongs to Chat, Code, or Shared. Recall in
+  Chat reaches Chat and Shared memories; recall in Code
+  reaches Code and Shared. Two named switches can open
+  cross recall each way, and each section has its own
+  switch beside the master memory switch.
+- A memory can be private to one Pro. Only that Pro
+  recalls it; other Pros and the owner level view see
+  the shared pool only. The Memory screen shows each
+  memory's section and, for a private memory, which
+  Pro it belongs to, and its Move action changes both.
+- Memories saved before sections existed load as
+  Shared with no owner, so everything already saved
+  keeps working exactly as before. Exports carry the
+  section and owner, and older export files still
+  import into the shared pool.
+- The Memory screen gains a Recall preview card: pick
+  a section and an optional Pro id, type a topic, and
+  see the exact block that viewer would recall.
+- Every section name, label, switch, and the Pro id
+  length cap is a named setting.
+
 ## 0.36.40 (build 85) - 2026-12-26
 - Task cost budgets are enforced now (NG15 part 2,
   closing NG15). The original's ModelPrices is
@@ -195,7 +218,6 @@
   post-answer nudges that read the budget and the
   frequency land in 0.36.35, the second half of
   NG18.
-
 ## 0.36.33 (build 77) - 2026-12-25
 - History hygiene before every model request. The
   copy of the conversation sent to the model is

@@ -579,6 +579,24 @@ public final class Core {
         String actionJson);
     public static native String nativeMemoryRecallBlock(
         String threadId, String query, String brainClass);
+    /** Memory sections (NG25): save one memory in a named
+     *  section ("CHAT", "CODE", or "SHARED"), optionally as
+     *  one Pro's private memory when agentId is non-empty.
+     *  The new id, or -1 when the save was refused. */
+    public static native long nativeMemoryAddSectioned(
+        String text, String sourceChat, String section,
+        String agentId);
+    /** Memory sections (NG25): move one memory to a
+     *  section and set or clear its owner (an empty agent
+     *  id clears it back to the shared pool). */
+    public static native boolean nativeMemorySetSection(long id,
+        String section, String agentId);
+    /** Memory sections (NG25): the recall block one scoped
+     *  viewer (a section plus an optional Pro id) would
+     *  receive, as JSON with the section word and label. */
+    public static native String nativeMemoryRecallScopedJson(
+        String section, String agentId, String query,
+        String brainClass);
     public static native String nativeMemoryCheckpointJson(
         String threadId);
     public static native void nativeMemoryDiscardCheckpoint(

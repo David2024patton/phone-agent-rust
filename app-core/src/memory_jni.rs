@@ -197,6 +197,29 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// The section access (NG25) the live settings describe:
+/// the master switch, the two section switches, and the
+/// two cross-recall switches, in the shape core/14-memory
+/// consumes.
+fn section_access(settings: &pa_config::Settings) -> pa_memory::SectionAccess {
+    pa_memory::SectionAccess {
+        memory_enabled: settings.memory_enabled,
+        chat_enabled: settings.memory_chat_enabled,
+        code_enabled: settings.memory_code_enabled,
+        chat_recall_code: settings.memory_chat_recall_code_enabled,
+        code_recall_chat: settings.memory_code_recall_chat_enabled,
+    }
+}
+
+/// The display label for one section, from settings.
+fn section_label(settings: &pa_config::Settings, section: pa_memory::MemorySection) -> &str {
+    match section {
+        pa_memory::MemorySection::Chat => &settings.memory_section_chat_label,
+        pa_memory::MemorySection::Code => &settings.memory_section_code_label,
+        pa_memory::MemorySection::Shared => &settings.memory_section_shared_label,
+    }
+}
+
 /// Run `f` against the open memory store. `None` when the
 /// store is not open, so every caller answers honestly
 /// instead of panicking.
@@ -330,6 +353,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
                         "source_kind": m.source_kind,
                         "created_unix": m.created_unix,
                         "updated_unix": m.updated_unix,
+                        "section": m.section,
+                        "agent_id": m.agent_id,
                     });
                     if let (Some(obj), serde_json::Value::Object(org)) =
                         (row.as_object_mut(), org_json(m))
@@ -351,6 +376,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
                 "categories": pa_memory::CATEGORIES,
                 "memory_enabled": settings.memory_enabled,
                 "personalization_enabled": settings.personalization_enabled,
+                "sections": ["CHAT", "CODE", "SHARED"],
+                "section_labels": {
+                    "CHAT": settings.memory_section_chat_label,
+                    "CODE": settings.memory_section_code_label,
+                    "SHARED": settings.memory_section_shared_label,
+                },
             })
             .to_string()
         }
@@ -394,6 +425,132 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryAdd<'local>(
         None => {
             state::diag_log("memory: add refused, the store is not open");
             -1
+        }
+    }
+}
+
+/// `nativeMemoryAddSectioned(String text, String
+/// sourceChat, String section, String agentId)`: save one
+/// memory in a named section (NG25), optionally as one
+/// Pro's private memory when `agentId` is non-empty. An
+/// unknown section word lands in SHARED, the original's
+/// fromStored rule. The new id, or -1 when the store is
+/// not open, the save fails, or the agent id is refused.
+/// Diag lines carry the section and owner presence only,
+/// never the text or the id value.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryAddSectioned<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+    source_chat: JString<'local>,
+    section: JString<'local>,
+    agent_id: JString<'local>,
+) -> jlong {
+    let text = jstring_to_string(&mut env, &text);
+    let source_chat = jstring_to_string(&mut env, &source_chat);
+    let section = jstring_to_string(&mut env, &section);
+    let agent_id = jstring_to_string(&mut env, &agent_id);
+    let settings = state::settings_or_default();
+    let section = pa_memory::MemorySection::from_stored(Some(&section));
+    let agent =
+        match pa_memory::checked_agent_id(Some(&agent_id), settings.memory_agent_id_max_chars) {
+            Ok(agent) => agent,
+            Err(e) => {
+                state::diag_log(&format!(
+                    "memory: {} refused, {e}",
+                    pa_memory::EVENT_SECTION_SAVE
+                ));
+                return -1;
+            }
+        };
+    let now = now_unix();
+    let private = agent.is_some();
+    match with_store(|store| {
+        store.add_sectioned(
+            "fact",
+            &text,
+            &source_chat,
+            "owner_form",
+            now,
+            section,
+            agent.as_deref(),
+        )
+    }) {
+        Some(Ok(id)) => {
+            state::diag_log(&format!(
+                "memory: {} memory #{id} saved in section {} (private: {private})",
+                pa_memory::EVENT_SECTION_SAVE,
+                section.wire()
+            ));
+            if private {
+                state::diag_log(&format!(
+                    "memory: {} memory #{id} is private to one Pro",
+                    pa_memory::EVENT_PRIVATE_SAVE
+                ));
+            }
+            id as jlong
+        }
+        Some(Err(_)) => {
+            state::diag_log("memory: sectioned add failed, the store could not save it");
+            -1
+        }
+        None => {
+            state::diag_log("memory: sectioned add refused, the store is not open");
+            -1
+        }
+    }
+}
+
+/// `nativeMemorySetSection(long id, String section,
+/// String agentId)`: move one memory to a section and set
+/// or clear its owner (NG25). An empty agent id clears the
+/// owner back to the shared pool. False when the store is
+/// not open, the id is not there, or the agent id is
+/// refused.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemorySetSection<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    id: jlong,
+    section: JString<'local>,
+    agent_id: JString<'local>,
+) -> jboolean {
+    let section = jstring_to_string(&mut env, &section);
+    let agent_id = jstring_to_string(&mut env, &agent_id);
+    let settings = state::settings_or_default();
+    let section = pa_memory::MemorySection::from_stored(Some(&section));
+    let agent =
+        match pa_memory::checked_agent_id(Some(&agent_id), settings.memory_agent_id_max_chars) {
+            Ok(agent) => agent,
+            Err(_) => {
+                state::diag_log(&format!(
+                    "memory: move of #{id} refused, the agent id was not accepted"
+                ));
+                return JNI_FALSE;
+            }
+        };
+    let now = now_unix();
+    match with_store(|store| store.set_section(id as u64, section, agent.as_deref(), now)) {
+        Some(Ok(true)) => {
+            state::diag_log(&format!(
+                "memory: memory #{id} moved to section {} (private: {})",
+                section.wire(),
+                agent.is_some()
+            ));
+            JNI_TRUE
+        }
+        Some(Ok(false)) => {
+            state::diag_log(&format!("memory: move refused, no memory #{id}"));
+            JNI_FALSE
+        }
+        Some(Err(_)) => {
+            state::diag_log(&format!("memory: move of #{id} failed in the store"));
+            JNI_FALSE
+        }
+        None => {
+            state::diag_log("memory: move refused, the store is not open");
+            JNI_FALSE
         }
     }
 }
@@ -745,6 +902,31 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryFolders<'local>
 /// with the off notice when personalization is off. No
 /// memory text reaches a diag line here either.
 pub(crate) fn recall_block_json(thread_id: &str, query: &str, brain_class: &str) -> String {
+    recall_block_json_inner(thread_id, query, brain_class, None)
+}
+
+/// The scoped recall answer (NG25): like
+/// [`recall_block_json`], but the selection runs inside
+/// one viewer's section and owner scope, so a Code viewer
+/// never receives CHAT-only memories and no viewer ever
+/// receives another Pro's private memories. The diag line
+/// carries the section, owner presence, ids, and counts
+/// only.
+pub(crate) fn recall_block_json_scoped(
+    thread_id: &str,
+    query: &str,
+    brain_class: &str,
+    scope: &pa_memory::RecallScope,
+) -> String {
+    recall_block_json_inner(thread_id, query, brain_class, Some(scope))
+}
+
+fn recall_block_json_inner(
+    thread_id: &str,
+    query: &str,
+    brain_class: &str,
+    scope: Option<&pa_memory::RecallScope>,
+) -> String {
     let settings = state::settings_or_default();
     if !settings.memory_enabled {
         state::diag_log(&format!(
@@ -778,14 +960,22 @@ pub(crate) fn recall_block_json(thread_id: &str, query: &str, brain_class: &str)
         })
         .to_string();
     };
-    match with_store(|store| {
-        pa_memory::select_recall(
+    match with_store(|store| match scope {
+        Some(scope) => pa_memory::select_recall_scoped(
             store,
             query,
             &settings.memory_recall_heading,
             caps.memory_recall,
             settings.memory_recall_max_items,
-        )
+            scope,
+        ),
+        None => pa_memory::select_recall(
+            store,
+            query,
+            &settings.memory_recall_heading,
+            caps.memory_recall,
+            settings.memory_recall_max_items,
+        ),
     }) {
         Some(Ok(recall)) => {
             let ids: Vec<u64> = recall.memories.iter().map(|m| m.id).collect();
@@ -800,6 +990,15 @@ pub(crate) fn recall_block_json(thread_id: &str, query: &str, brain_class: &str)
                 recall.token_estimate,
                 caps.memory_recall
             ));
+            if let Some(scope) = scope {
+                state::diag_log(&format!(
+                    "memory: {} for thread {thread_id}, section {} (private owner present: {}), {} memories",
+                    pa_memory::EVENT_SECTION_RECALL,
+                    scope.section.wire(),
+                    scope.agent_id.is_some(),
+                    ids.len()
+                ));
+            }
             serde_json::json!({
                 "block": recall.block_text,
                 "tokens": recall.token_estimate,
@@ -846,6 +1045,48 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryRecallBlock<'lo
     let brain_class = jstring_to_string(&mut env, &brain_class);
     let json = recall_block_json(&thread_id, &query, &brain_class);
     string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryRecallScopedJson(String section, String
+/// agentId, String query, String brainClass)`: the recall
+/// block one scoped viewer would receive (NG25), in the
+/// same JSON shape as `nativeMemoryRecallBlock`, plus the
+/// viewer's section word and the section label from
+/// settings. The memory screen's recall preview rides
+/// this; a mode or Pro scoped chat seam can ride it the
+/// same way. An empty agent id is the owner-level view:
+/// the shared pool only.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryRecallScopedJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    section: JString<'local>,
+    agent_id: JString<'local>,
+    query: JString<'local>,
+    brain_class: JString<'local>,
+) -> JString<'local> {
+    let section = jstring_to_string(&mut env, &section);
+    let agent_id = jstring_to_string(&mut env, &agent_id);
+    let query = jstring_to_string(&mut env, &query);
+    let brain_class = jstring_to_string(&mut env, &brain_class);
+    let settings = state::settings_or_default();
+    let section = pa_memory::MemorySection::from_stored(Some(&section));
+    let agent = pa_memory::checked_agent_id(Some(&agent_id), settings.memory_agent_id_max_chars)
+        .unwrap_or(None);
+    let scope = pa_memory::RecallScope {
+        section,
+        agent_id: agent,
+        access: section_access(&settings),
+    };
+    let label = section_label(&settings, section).to_owned();
+    let inner = recall_block_json_scoped("memory-screen", &query, &brain_class, &scope);
+    let mut value: serde_json::Value =
+        serde_json::from_str(&inner).unwrap_or_else(|_| serde_json::json!({}));
+    if let Some(obj) = value.as_object_mut() {
+        obj.insert("section".to_owned(), serde_json::json!(section.wire()));
+        obj.insert("section_label".to_owned(), serde_json::json!(label));
+    }
+    string_to_jstring(&mut env, &value.to_string())
 }
 
 // ----------------------------------------------------------------
@@ -986,6 +1227,17 @@ pub(crate) struct MemoryRegistry {
     pub(crate) thread_id: String,
     /// The run's begin time, stamped on what it saves.
     pub(crate) now_unix: i64,
+    /// The run's memory section (NG25), from the begin's
+    /// optional "memory_section": the default section for
+    /// memories the run saves and the viewer section for
+    /// its memory_list. Absent begin values keep the
+    /// SHARED default, the flat pool behavior.
+    pub(crate) section: pa_memory::MemorySection,
+    /// The run's Pro id (NG25), from the begin's optional
+    /// "memory_agent_id": the default owner for memories
+    /// the run saves privately, and the viewer whose
+    /// private memories its memory_list may read.
+    pub(crate) agent_id: Option<String>,
 }
 
 impl MemoryRegistry {
@@ -1017,18 +1269,52 @@ impl MemoryRegistry {
             .get("derived_from")
             .and_then(|v| v.as_str())
             .unwrap_or("derived");
+        // Section and owner (NG25): the call may name them;
+        // otherwise the run's own section and Pro apply. An
+        // explicit empty agent_id saves to the shared pool.
+        let section = arguments
+            .get("section")
+            .and_then(|v| v.as_str())
+            .map(|word| pa_memory::MemorySection::from_stored(Some(word)))
+            .unwrap_or(self.section);
+        let settings = state::settings_or_default();
+        let agent_raw = arguments
+            .get("agent_id")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .or_else(|| self.agent_id.clone());
+        let agent = match pa_memory::checked_agent_id(
+            agent_raw.as_deref(),
+            settings.memory_agent_id_max_chars,
+        ) {
+            Ok(agent) => agent,
+            Err(e) => return ToolOutcome::error(e.to_string()),
+        };
+        let explicit_pool = arguments.get("agent_id").and_then(|v| v.as_str()) == Some("");
+        let agent = if explicit_pool { None } else { agent };
         let thread_id = self.thread_id.clone();
         let now = self.now_unix;
-        let settings = state::settings_or_default();
         let caps = org_caps(&settings);
         let mut org = pa_memory::Organisation::default();
         apply_org_json(&mut org, arguments);
         match with_store(|store| {
-            store.add_organised(kind, text, &thread_id, source_kind, org, caps, now)
+            store.add_full(
+                kind,
+                text,
+                &thread_id,
+                source_kind,
+                org,
+                caps,
+                section,
+                agent.as_deref(),
+                now,
+            )
         }) {
             Some(Ok(id)) => {
                 state::diag_log(&format!(
-                    "memory: memory #{id} saved by a run for thread {thread_id}"
+                    "memory: memory #{id} saved by a run for thread {thread_id} in section {} (private: {})",
+                    section.wire(),
+                    agent.is_some()
                 ));
                 ToolOutcome::ok(format!("Saved to memory as #{id}.\n[memory:{id}]"))
             }
@@ -1112,12 +1398,24 @@ impl MemoryRegistry {
     }
 
     fn memory_list(&self) -> ToolOutcome {
+        // The list is the run's scoped view (NG25): the
+        // run's section reach and its own Pro's private
+        // memories. Other sections and other Pros' private
+        // memories are not listed.
+        let settings = state::settings_or_default();
+        let scope = pa_memory::RecallScope {
+            section: self.section,
+            agent_id: self.agent_id.clone(),
+            access: section_access(&settings),
+        };
         match with_store(|store| store.list()) {
             Some(Ok(memories)) => {
-                if memories.is_empty() {
+                let visible: Vec<&pa_memory::Memory> =
+                    memories.iter().filter(|m| scope.visible(m)).collect();
+                if visible.is_empty() {
                     return ToolOutcome::ok("No memories are saved.");
                 }
-                let lines: Vec<String> = memories
+                let lines: Vec<String> = visible
                     .iter()
                     .map(|m| {
                         let mut marks = String::new();
@@ -1133,11 +1431,15 @@ impl MemoryRegistry {
                         if !m.org.keywords.is_empty() {
                             marks.push_str(&format!(", triggers: {}", m.org.keywords));
                         }
+                        if let Some(owner) = &m.agent_id {
+                            marks.push_str(&format!(", private to {owner}"));
+                        }
                         format!(
-                            "#{} ({}, {}, {}{}) {}",
+                            "#{} ({}, {}, {}, {}{}) {}",
                             m.id,
                             m.kind,
                             pa_memory::folder_label(&m.org.category, m.org.folder.as_deref()),
+                            m.section,
                             date_word(m.created_unix),
                             marks,
                             m.text

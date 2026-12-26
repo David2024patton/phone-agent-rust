@@ -39,7 +39,11 @@ struct Envelope {
     ciphertext: String,
 }
 
-/// One memory inside the sealed plaintext.
+/// One memory inside the sealed plaintext. The section
+/// and owner fields (NG25) carry serde defaults, so an
+/// export written before sections existed still imports:
+/// its memories land in SHARED with no owner, exactly the
+/// flat pool they came from.
 #[derive(Serialize, Deserialize)]
 struct ExportEntry {
     kind: String,
@@ -62,10 +66,19 @@ struct ExportEntry {
     keywords: String,
     #[serde(default)]
     trigger_only: bool,
+    #[serde(default = "default_shared_section")]
+    section: String,
+    #[serde(default)]
+    agent_id: Option<String>,
 }
 
 fn default_enabled() -> bool {
     true
+}
+
+/// The serde default for [`ExportEntry::section`].
+fn default_shared_section() -> String {
+    "SHARED".to_owned()
 }
 
 impl Store {
@@ -99,6 +112,8 @@ impl Store {
                 enabled: m.org.enabled,
                 keywords: m.org.keywords.clone(),
                 trigger_only: m.org.trigger_only,
+                section: m.section.clone(),
+                agent_id: m.agent_id.clone(),
             })
             .collect();
         let plain =
@@ -172,7 +187,7 @@ impl Store {
             if self.has_hash(&crypto::text_hash(&entry.text))? {
                 report.skipped_duplicates += 1;
             } else {
-                self.add_preserving_created_organised(
+                self.add_preserving_created_full(
                     &entry.kind,
                     &entry.text,
                     &entry.source_chat,
@@ -190,6 +205,8 @@ impl Store {
                         trigger_only: entry.trigger_only,
                     }
                     .normalized(),
+                    crate::section::MemorySection::from_stored(Some(&entry.section)),
+                    entry.agent_id.as_deref(),
                     entry.created_unix,
                     now_unix,
                 )?;

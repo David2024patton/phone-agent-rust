@@ -7,9 +7,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -80,6 +82,12 @@ public class MemoryActivity extends Activity {
     private static final String IMPORT_TMP = "import-tmp.json";
     private static final String EXPORT_NAME = "alphaaide-memories.json";
 
+    /** Section words in picker order (NG25). Labels come
+     *  from settings through the list JSON, never from a
+     *  literal here; the word itself is the fallback. */
+    private static final String[] SECTION_WORDS =
+        {"SHARED", "CHAT", "CODE"};
+
     private LinearLayout host;
     private boolean syncing;
     private String pendingExportPassword;
@@ -97,6 +105,62 @@ public class MemoryActivity extends Activity {
             if (CATEGORIES[i].equals(category)) return CATEGORY_LABELS[i];
         }
         return "Fact";
+    }
+
+    private JSONObject sectionLabels;
+
+    /** The memory's owner id, or "" for the shared pool.
+     *  org.json hands back the word "null" for a JSON null
+     *  through optString, so the null case is checked
+     *  first. */
+    private static String agentOf(JSONObject m) {
+        if (m == null || m.isNull("agent_id")) return "";
+        return m.optString("agent_id", "");
+    }
+
+    private String sectionLabel(String word) {
+        if (sectionLabels != null) {
+            String label = sectionLabels.optString(word, "");
+            if (!label.isEmpty()) return label;
+        }
+        return word;
+    }
+
+    /** A spinner over the three sections, preselected to
+     *  the given word. Read the choice back with
+     *  {@link #sectionWordOf(Spinner)}. */
+    private Spinner sectionSpinner(String selectedWord) {
+        String[] labels = new String[SECTION_WORDS.length];
+        int selected = 0;
+        for (int i = 0; i < SECTION_WORDS.length; i++) {
+            labels[i] = sectionLabel(SECTION_WORDS[i]);
+            if (SECTION_WORDS[i].equals(selectedWord)) selected = i;
+        }
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+            android.R.layout.simple_spinner_dropdown_item, labels);
+        spinner.setAdapter(adapter);
+        spinner.setSelection(selected);
+        spinner.setLayoutParams(gapLp());
+        return spinner;
+    }
+
+    private String sectionWordOf(Spinner spinner) {
+        int at = spinner.getSelectedItemPosition();
+        if (at < 0 || at >= SECTION_WORDS.length) return "SHARED";
+        return SECTION_WORDS[at];
+    }
+
+    private EditText agentField(String current) {
+        EditText field = new EditText(this);
+        field.setHint("Pro id for a private memory (optional)");
+        field.setTextColor(UiTheme.COLOR_TEXT);
+        field.setHintTextColor(UiTheme.COLOR_MUTED);
+        if (current != null && !current.isEmpty()) {
+            field.setText(current);
+        }
+        field.setLayoutParams(gapLp());
+        return field;
     }
 
     @Override
@@ -141,8 +205,11 @@ public class MemoryActivity extends Activity {
             host.addView(off);
             return;
         }
+        sectionLabels = data == null ? null
+            : data.optJSONObject("section_labels");
         host.addView(withGap(listCard(data)));
         host.addView(withGap(foldersCard(data)));
+        host.addView(withGap(recallCard()));
         host.addView(withGap(addCard()));
         host.addView(withGap(actionsCard()));
     }
@@ -409,12 +476,18 @@ public class MemoryActivity extends Activity {
             .append(" \u00B7 from ")
             .append(source.isEmpty() ? "a chat" : source)
             .append(" \u00B7 ")
-            .append(dateWord(m.optLong("created_unix", 0)));
+            .append(dateWord(m.optLong("created_unix", 0)))
+            .append(" \u00B7 ")
+            .append(sectionLabel(m.optString("section", "SHARED")));
         if (m.optBoolean("pinned", false)) {
             metaText.append(" \u00B7 Pinned");
         }
         if (!m.optBoolean("enabled", true)) {
             metaText.append(" \u00B7 Disabled");
+        }
+        String agent = agentOf(m);
+        if (!agent.isEmpty()) {
+            metaText.append(" \u00B7 Private to ").append(agent);
         }
         meta.setText(metaText.toString());
         meta.setLayoutParams(gapLp());
@@ -449,6 +522,11 @@ public class MemoryActivity extends Activity {
         enable.setOnClickListener(v -> organiseField(id, "enabled",
             !enabledNow));
         buttons.addView(enable);
+        TextView move = pillButton("Move");
+        move.setOnClickListener(v -> showMoveDialog(id,
+            m.optString("section", "SHARED"),
+            agentOf(m)));
+        buttons.addView(move);
         TextView forget = pillButton("Forget");
         forget.setOnClickListener(v -> confirmForget(
             MemoryActivity.this, id, MemoryActivity.this::rebuild));
@@ -466,6 +544,10 @@ public class MemoryActivity extends Activity {
         field.setHintTextColor(UiTheme.COLOR_MUTED);
         field.setLayoutParams(gapLp());
         card.addView(field);
+        final Spinner section = sectionSpinner("SHARED");
+        card.addView(section);
+        final EditText agent = agentField("");
+        card.addView(agent);
         TextView save = pillButton("Save memory");
         save.setOnClickListener(v -> {
             String text = field.getText().toString().trim();
@@ -475,7 +557,9 @@ public class MemoryActivity extends Activity {
             }
             long id = -1;
             try {
-                id = Core.nativeMemoryAdd(text, "Memory screen");
+                id = Core.nativeMemoryAddSectioned(text,
+                    "Memory screen", sectionWordOf(section),
+                    agent.getText().toString().trim());
             } catch (Throwable t) {
                 Core.nativeDiag("memory: add from the memory "
                     + "screen failed: "
@@ -489,6 +573,92 @@ public class MemoryActivity extends Activity {
         });
         card.addView(save, gapLp());
         return card;
+    }
+
+    /** The recall preview card (NG25): pick a section and
+     *  an optional Pro id, type a topic, and see the exact
+     *  block that viewer would recall. */
+    private View recallCard() {
+        LinearLayout card = card();
+        card.addView(sectionHeader("Recall preview"));
+        TextView line = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        line.setText("See what one mode, or one Pro, would "
+            + "recall. Private memories show only to their "
+            + "own Pro.");
+        line.setLineSpacing(0, 1.3f);
+        line.setLayoutParams(gapLp());
+        card.addView(line);
+        final Spinner section = sectionSpinner("CHAT");
+        card.addView(section);
+        final EditText agent = agentField("");
+        card.addView(agent);
+        final EditText query = new EditText(this);
+        query.setHint("Topic to recall about");
+        query.setTextColor(UiTheme.COLOR_TEXT);
+        query.setHintTextColor(UiTheme.COLOR_MUTED);
+        query.setLayoutParams(gapLp());
+        card.addView(query);
+        final TextView result = UiTheme.text(this,
+            UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, false);
+        result.setLineSpacing(0, 1.3f);
+        result.setLayoutParams(gapLp());
+        TextView preview = pillButton("Preview recall");
+        preview.setOnClickListener(v -> {
+            String block = "";
+            try {
+                String json = Core.nativeMemoryRecallScopedJson(
+                    sectionWordOf(section),
+                    agent.getText().toString().trim(),
+                    query.getText().toString(), "local");
+                block = new JSONObject(json)
+                    .optString("block", "");
+            } catch (Throwable t) {
+                Core.nativeDiag("memory: recall preview failed: "
+                    + t.getClass().getSimpleName());
+            }
+            result.setText(block.isEmpty()
+                ? "Nothing would be recalled for that view."
+                : block);
+        });
+        card.addView(preview, gapLp());
+        card.addView(result);
+        return card;
+    }
+
+    /** The move dialog (NG25): change one memory's section
+     *  and owner. An empty Pro id returns the memory to the
+     *  shared pool. */
+    private void showMoveDialog(final long id, String section,
+                                String agent) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final Spinner spinner = sectionSpinner(section);
+        box.addView(spinner);
+        final EditText agentInput = agentField(agent);
+        box.addView(agentInput);
+        new AlertDialog.Builder(this)
+            .setTitle("Move memory")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Move", (dialog, which) -> {
+                boolean saved = false;
+                try {
+                    saved = Core.nativeMemorySetSection(id,
+                        sectionWordOf(spinner),
+                        agentInput.getText().toString().trim());
+                } catch (Throwable t) {
+                    Core.nativeDiag("memory: move from the "
+                        + "memory screen failed: "
+                        + t.getClass().getSimpleName());
+                }
+                if (!saved) {
+                    showNote(SAVE_FAILED_LINE);
+                    return;
+                }
+                rebuild();
+            })
+            .show();
     }
 
     private View actionsCard() {

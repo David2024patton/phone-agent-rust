@@ -97,6 +97,15 @@ pub fn memory_tool_schemas() -> Value {
                     "pinned": {
                         "type": "boolean",
                         "description": "True pins the memory so it ranks first in recall."
+                    },
+                    "section": {
+                        "type": "string",
+                        "enum": ["CHAT", "CODE", "SHARED"],
+                        "description": "Which section the memory belongs to (NG25). CHAT is recalled in Assistant mode, CODE in Code mode, SHARED in both. Defaults to SHARED."
+                    },
+                    "agent_id": {
+                        "type": "string",
+                        "description": "The id of the Pro this memory is private to (NG25). Only that Pro recalls it. Omit for the shared pool."
                     }
                 }),
                 &["text"],
@@ -236,6 +245,11 @@ mod tests {
             remember["properties"]["kind"]["enum"],
             json!(["fact", "experience"])
         );
+        assert_eq!(
+            remember["properties"]["section"]["enum"],
+            json!(["CHAT", "CODE", "SHARED"])
+        );
+        assert_eq!(remember["properties"]["agent_id"]["type"], json!("string"));
         let forget = &arr[1]["function"]["parameters"];
         assert_eq!(forget["required"], json!(["memory_id"]));
         assert_eq!(forget["properties"]["memory_id"]["type"], json!("integer"));

@@ -28,6 +28,7 @@ mod model;
 mod org;
 mod recall;
 mod scrub;
+mod section;
 mod store;
 mod tools;
 
@@ -38,6 +39,10 @@ pub use org::{
     checked_trigger_only, folder_label, folder_target, keyword_hit, normalize_keywords,
     parse_keywords, same_folder, OrgCaps, Organisation, CATEGORIES,
 };
-pub use recall::select_recall;
+pub use recall::{select_recall, select_recall_scoped};
+pub use section::{
+    checked_agent_id, MemorySection, RecallScope, SectionAccess, EVENT_PRIVATE_SAVE,
+    EVENT_SECTION_RECALL, EVENT_SECTION_SAVE,
+};
 pub use store::Store;
 pub use tools::{is_memory_tool, memory_tool_class, memory_tool_schemas};

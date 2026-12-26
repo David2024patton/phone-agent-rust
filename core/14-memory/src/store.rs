@@ -11,6 +11,7 @@ use crate::crypto;
 use crate::error::MemoryError;
 use crate::model::{ExportInfo, Memory};
 use crate::org::{checked_folder_name, same_folder, OrgCaps, Organisation};
+use crate::section::MemorySection;
 
 /// The schema, one table per kind of state the module holds.
 /// Every text-bearing column is a sealed blob; the only plain
@@ -88,6 +89,7 @@ impl Store {
             key: Zeroizing::new(*key),
         };
         store.migrate_organisation()?;
+        store.migrate_sections()?;
         Ok(store)
     }
 
@@ -136,10 +138,40 @@ impl Store {
         Ok(())
     }
 
+    /// Add the section columns (NG25) to a store written
+    /// before sections existed, one column at a time,
+    /// skipping any that already exist. Existing rows keep
+    /// their text and gain the defaults: section SHARED
+    /// and no owner, which is exactly the old flat pool
+    /// behavior. The column names are this lane's alone;
+    /// the NG24 organisation migration adds different
+    /// columns, so the two combine in either order.
+    fn migrate_sections(&self) -> Result<(), MemoryError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name FROM pragma_table_info('memories')")?;
+        let cols: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
+        for (name, ddl) in [
+            (
+                "section",
+                "ALTER TABLE memories ADD COLUMN section TEXT NOT NULL DEFAULT 'SHARED'",
+            ),
+            ("agent_id", "ALTER TABLE memories ADD COLUMN agent_id TEXT"),
+        ] {
+            if !cols.iter().any(|c| c == name) {
+                self.conn.execute_batch(ddl)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Build a Memory from one row of the shared column
     /// list: id, kind, text_cipher, source_chat,
     /// source_kind, created_unix, updated_unix, category,
-    /// folder, pinned, enabled, keywords, trigger_only.
+    /// folder, pinned, enabled, keywords, trigger_only,
+    /// section, agent_id.
     fn memory_from_row(
         &self,
         row: (
@@ -156,6 +188,8 @@ impl Store {
             i64,
             String,
             i64,
+            String,
+            Option<String>,
         ),
     ) -> Result<Memory, MemoryError> {
         let (
@@ -172,6 +206,8 @@ impl Store {
             enabled,
             keywords,
             trigger_only,
+            section,
+            agent_id,
         ) = row;
         Ok(Memory {
             id: rid as u64,
@@ -189,6 +225,8 @@ impl Store {
                 keywords,
                 trigger_only: trigger_only != 0,
             },
+            section: MemorySection::from_stored(Some(&section)).wire().to_owned(),
+            agent_id,
         })
     }
 
@@ -221,10 +259,62 @@ impl Store {
         Ok(self.conn.last_insert_rowid() as u64)
     }
 
+    /// Save a memory in one section (NG25), optionally as
+    /// one Pro's private memory. `agent_id` must already
+    /// be cleaned by
+    /// [`crate::section::checked_agent_id`].
+    pub fn add_sectioned(
+        &self,
+        kind: &str,
+        text: &str,
+        source_chat: &str,
+        source_kind: &str,
+        now_unix: i64,
+        section: MemorySection,
+        agent_id: Option<&str>,
+    ) -> Result<u64, MemoryError> {
+        let blob = self.seal(text)?;
+        let hash = crypto::text_hash(text);
+        self.conn.execute(
+            "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
+             text_hash, created_unix, updated_unix, section, agent_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8)",
+            params![
+                kind,
+                blob,
+                source_chat,
+                source_kind,
+                hash,
+                now_unix,
+                section.wire(),
+                agent_id
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid() as u64)
+    }
+
+    /// Move one memory to a section and set or clear its
+    /// owner (NG25). Returns false when the id is not
+    /// there.
+    pub fn set_section(
+        &self,
+        id: u64,
+        section: MemorySection,
+        agent_id: Option<&str>,
+        now_unix: i64,
+    ) -> Result<bool, MemoryError> {
+        let n = self.conn.execute(
+            "UPDATE memories SET section = ?1, agent_id = ?2, updated_unix = ?3 \
+             WHERE id = ?4",
+            params![section.wire(), agent_id, now_unix, id as i64],
+        )?;
+        Ok(n > 0)
+    }
+
     /// Read one memory by id, or `None` when it is not there.
     pub fn get(&self, id: u64) -> Result<Option<Memory>, MemoryError> {
         let row = self.conn.query_row(
-            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, updated_unix, category, folder, pinned, enabled, keywords, trigger_only FROM memories WHERE id = ?1",
+            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, updated_unix, category, folder, pinned, enabled, keywords, trigger_only, section, agent_id FROM memories WHERE id = ?1",
             params![id as i64],
             |r| {
                 Ok((
@@ -241,6 +331,8 @@ impl Store {
                     r.get::<_, i64>(10)?,
                     r.get::<_, String>(11)?,
                     r.get::<_, i64>(12)?,
+                    r.get::<_, String>(13)?,
+                    r.get::<_, Option<String>>(14)?,
                 ))
             },
         );
@@ -257,7 +349,7 @@ impl Store {
     /// error rather than garbage.
     pub fn list(&self) -> Result<Vec<Memory>, MemoryError> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, updated_unix, category, folder, pinned, enabled, keywords, trigger_only FROM memories ORDER BY pinned DESC, created_unix DESC, id DESC",
+            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, updated_unix, category, folder, pinned, enabled, keywords, trigger_only, section, agent_id FROM memories ORDER BY pinned DESC, created_unix DESC, id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((
@@ -274,6 +366,8 @@ impl Store {
                 r.get::<_, i64>(10)?,
                 r.get::<_, String>(11)?,
                 r.get::<_, i64>(12)?,
+                r.get::<_, String>(13)?,
+                r.get::<_, Option<String>>(14)?,
             ))
         })?;
         let mut out = Vec::new();
@@ -311,6 +405,37 @@ impl Store {
         caps: OrgCaps,
         now_unix: i64,
     ) -> Result<u64, MemoryError> {
+        self.add_full(
+            kind,
+            text,
+            source_chat,
+            source_kind,
+            org,
+            caps,
+            MemorySection::Shared,
+            None,
+            now_unix,
+        )
+    }
+
+    /// Save a memory with organisation (NG24) and a
+    /// section and owner (NG25) in one insert, validated
+    /// under the caps. `add_organised` rides this with the
+    /// SHARED section and no owner; the run remember tool
+    /// names all of it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_full(
+        &self,
+        kind: &str,
+        text: &str,
+        source_chat: &str,
+        source_kind: &str,
+        org: Organisation,
+        caps: OrgCaps,
+        section: MemorySection,
+        agent_id: Option<&str>,
+        now_unix: i64,
+    ) -> Result<u64, MemoryError> {
         let org = org.checked(caps)?;
         if let Some(folder) = &org.folder {
             self.ensure_folder(folder, caps, now_unix)?;
@@ -320,8 +445,8 @@ impl Store {
         self.conn.execute(
             "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
              text_hash, created_unix, updated_unix, category, folder, pinned, \
-             enabled, keywords, trigger_only) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             enabled, keywords, trigger_only, section, agent_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 kind,
                 blob,
@@ -334,7 +459,9 @@ impl Store {
                 org.pinned as i64,
                 org.enabled as i64,
                 org.keywords,
-                org.trigger_only as i64
+                org.trigger_only as i64,
+                section.wire(),
+                agent_id
             ],
         )?;
         Ok(self.conn.last_insert_rowid() as u64)
@@ -655,38 +782,19 @@ impl Store {
         Ok(n > 0)
     }
 
-    /// Insert a memory with an explicit created time, for
-    /// import, which preserves the original save date.
-    pub(crate) fn add_preserving_created(
-        &self,
-        kind: &str,
-        text: &str,
-        source_chat: &str,
-        source_kind: &str,
-        created_unix: i64,
-        now_unix: i64,
-    ) -> Result<u64, MemoryError> {
-        self.add_preserving_created_organised(
-            kind,
-            text,
-            source_chat,
-            source_kind,
-            Organisation::default(),
-            created_unix,
-            now_unix,
-        )
-    }
-
-    /// Insert with organisation and an explicit created
-    /// time, for import, which preserves the original
-    /// save date and the entry's organisation.
-    pub(crate) fn add_preserving_created_organised(
+    /// Insert with organisation, section, and owner and an
+    /// explicit created time, for import, which preserves
+    /// the original save date, the entry's organisation,
+    /// and its section and owner (NG24 and NG25 together).
+    pub(crate) fn add_preserving_created_full(
         &self,
         kind: &str,
         text: &str,
         source_chat: &str,
         source_kind: &str,
         org: Organisation,
+        section: MemorySection,
+        agent_id: Option<&str>,
         created_unix: i64,
         now_unix: i64,
     ) -> Result<u64, MemoryError> {
@@ -695,8 +803,8 @@ impl Store {
         self.conn.execute(
             "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
              text_hash, created_unix, updated_unix, category, folder, pinned, \
-             enabled, keywords, trigger_only) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+             enabled, keywords, trigger_only, section, agent_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 kind,
                 blob,
@@ -710,7 +818,9 @@ impl Store {
                 org.pinned as i64,
                 org.enabled as i64,
                 org.keywords,
-                org.trigger_only as i64
+                org.trigger_only as i64,
+                section.wire(),
+                agent_id
             ],
         )?;
         Ok(self.conn.last_insert_rowid() as u64)
@@ -894,6 +1004,88 @@ mod tests {
         assert_eq!(list[0].created_unix, 42);
         assert_eq!(list[0].org, Organisation::default());
         // Reopening is stable: migration is idempotent.
+        let s = Store::open(&path, &key).unwrap();
+        assert_eq!(s.list().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn sectioned_add_and_set_section_round_trip() {
+        let s = store();
+        let plain = s.add("fact", "flat pool note", "c", "typed", 100).unwrap();
+        let got = s.get(plain).unwrap().unwrap();
+        assert_eq!(got.section, "SHARED");
+        assert_eq!(got.agent_id, None);
+
+        let priv_id = s
+            .add_sectioned(
+                "fact",
+                "nova only note",
+                "c",
+                "typed",
+                200,
+                MemorySection::Chat,
+                Some("nova"),
+            )
+            .unwrap();
+        let got = s.get(priv_id).unwrap().unwrap();
+        assert_eq!(got.section, "CHAT");
+        assert_eq!(got.agent_id.as_deref(), Some("nova"));
+
+        assert!(s
+            .set_section(plain, MemorySection::Code, None, 300)
+            .unwrap());
+        let got = s.get(plain).unwrap().unwrap();
+        assert_eq!(got.section, "CODE");
+        assert_eq!(got.updated_unix, 300);
+        assert!(!s.set_section(9999, MemorySection::Code, None, 300).unwrap());
+    }
+
+    #[test]
+    fn pre_section_store_migrates_with_shared_defaults() {
+        // Build a database with the pre-NG25 schema by hand,
+        // with one memory in it, then open it through the
+        // store: the row must load as SHARED with no owner
+        // and its text intact. The directory name is this
+        // test's alone: the NG24 migration test runs in the
+        // same binary and the two must not share a file.
+        let dir = std::env::temp_dir().join(format!(
+            "pa-memory-section-migrate-test-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("memory.db");
+        let key = [9u8; 32];
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE memories (
+                    id INTEGER PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    text_cipher BLOB NOT NULL,
+                    source_chat TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    text_hash TEXT NOT NULL,
+                    created_unix INTEGER NOT NULL,
+                    updated_unix INTEGER NOT NULL
+                );",
+            )
+            .unwrap();
+            let blob = crypto::seal(&key, "an old flat memory").unwrap();
+            conn.execute(
+                "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
+                 text_hash, created_unix, updated_unix) \
+                 VALUES ('fact', ?1, 'c', 'typed', 'h', 10, 10)",
+                params![blob],
+            )
+            .unwrap();
+        }
+        let s = Store::open(&path, &key).unwrap();
+        let list = s.list().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].text, "an old flat memory");
+        assert_eq!(list[0].section, "SHARED");
+        assert_eq!(list[0].agent_id, None);
+        // Reopening runs the migration again without harm.
         let s = Store::open(&path, &key).unwrap();
         assert_eq!(s.list().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
