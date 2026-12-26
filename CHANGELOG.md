@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.37 (build 82) - 2026-12-25
+- Updates gain an installation method choice, the
+  way the original offers it. Settings shows an
+  "Installation method" dropdown with four values:
+  Automatic, Root, Shizuku, and Android installer.
+  Automatic tries an already-authorized silent route
+  first and opens the Android installer when none is
+  available. Android installer is the route the app
+  has always used. Picking Root or Shizuku when that
+  route is not connected answers in plain words that
+  the selected method is unavailable, and never
+  silently falls back. The system installer route
+  now checks first whether installs from this source
+  are allowed, and when they are not it says so and
+  opens the setting to grant it. A silent install
+  through Root or Shizuku is built and dispatches
+  when the route is authorized, but it is not proven
+  on a real phone yet: it is marked PHONE-PROOF in
+  the parity ledger until it is exercised on a phone
+  with Shizuku installed and paired.
+
 ## 0.36.36 (build 81) - 2026-12-25
 - Memories have organisation now, the way the
   original keeps them. Every memory carries a

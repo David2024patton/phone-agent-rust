@@ -84,6 +84,19 @@ public final class UpdatePrompt {
             + "to the installer; Android will ask you to confirm.";
     public static final String BODY_FAILED = "The update did not finish.";
 
+    // The privileged install shapes (NG35), wording from the
+    // original: the installing body and hint, and the done
+    // title and via line the dialog shows after a silent
+    // install confirms.
+    public static final String TITLE_INSTALLING = "Installing update";
+    public static final String BODY_INSTALLING =
+        "Installing the verified APK. The app may close when "
+            + "Android replaces it.";
+    public static final String TITLE_INSTALLED =
+        "Installation complete!";
+    public static final String BODY_INSTALLED_VIA =
+        "Update installed via %1$s.";
+
     // The poll cadence for a live surface, the same 600 ms the
     // MainActivity model download poll uses.
     static final int POLL_MS = 600;
@@ -198,6 +211,7 @@ public final class UpdatePrompt {
         boolean liveActive = liveMatch
             && (Updater.livePhase.equals(UpdateState.PHASE_DOWNLOADING)
                 || Updater.livePhase.equals(UpdateState.PHASE_VERIFYING)
+                || Updater.livePhase.equals(UpdateState.PHASE_INSTALLING)
                 || Updater.livePhase.equals(UpdateState.PHASE_READY)
                 || Updater.livePhase.equals(UpdateState.PHASE_FAILED)
                 || Updater.livePhase.equals(UpdateState.PHASE_REFUSED));
@@ -550,6 +564,17 @@ public final class UpdatePrompt {
                         if (onInstall != null) onInstall.run();
                     }));
                 }
+            } else if (e.phase.equals(UpdateState.PHASE_INSTALLING)) {
+                title.setText(TITLE_INSTALLING);
+                body.setText(BODY_INSTALLING);
+                bar.setVisibility(View.VISIBLE);
+                bar.setIndeterminate(true);
+                if (!shapeKey.equals("installing")) {
+                    shapeKey = "installing";
+                    actions.removeAllViews();
+                    actions.addView(plainButton(BTN_LATER,
+                        this::dismiss));
+                }
             } else if (e.phase.equals(UpdateState.PHASE_FAILED)) {
                 title.setText(TITLE_FAILED);
                 body.setText(e.reason.isEmpty() ? BODY_FAILED
@@ -600,6 +625,69 @@ public final class UpdatePrompt {
                 }
             }, POLL_MS);
         }
+    }
+
+    /**
+     * The installed pop-up (NG35): a privileged install
+     * confirmed, so there was no system installer to say so.
+     * The title is the original's done title and the body names
+     * the backend that installed it. The one OK button
+     * dismisses. Callers post to the UI thread first.
+     */
+    public static void showInstalled(Activity activity,
+                                     String viaLabel) {
+        final Dialog[] box = {null};
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiTheme.dp(activity, UiTheme.PAD_CARD);
+        content.setPadding(pad, pad, pad, pad);
+
+        TextView title = UiTheme.text(activity, UiTheme.TEXT_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        title.setText(TITLE_INSTALLED);
+        content.addView(title);
+
+        TextView body = UiTheme.text(activity, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_TEXT, false);
+        body.setText(String.format(BODY_INSTALLED_VIA, viaLabel));
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        bodyLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
+        body.setLayoutParams(bodyLp);
+        content.addView(body);
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        actionsLp.topMargin = UiTheme.dp(activity, UiTheme.GAP);
+        actions.setLayoutParams(actionsLp);
+        actions.addView(SheetUi.hSpacer(activity));
+
+        LinearLayout okBtn = new LinearLayout(activity);
+        okBtn.setOrientation(LinearLayout.HORIZONTAL);
+        okBtn.setGravity(Gravity.CENTER);
+        okBtn.setBackground(UiTheme.pill(activity, UiTheme.COLOR_ACCENT));
+        okBtn.setPadding(UiTheme.dp(activity, BTN_PAD_H),
+            UiTheme.dp(activity, BTN_PAD_V),
+            UiTheme.dp(activity, BTN_PAD_H),
+            UiTheme.dp(activity, BTN_PAD_V));
+        okBtn.setContentDescription(BTN_OK);
+        TextView okText = UiTheme.text(activity, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_ON_ACCENT, true);
+        okText.setText(BTN_OK);
+        okBtn.addView(okText);
+        okBtn.setOnClickListener(v -> {
+            if (box[0] != null) box[0].dismiss();
+        });
+        actions.addView(okBtn);
+        content.addView(actions);
+
+        box[0] = SheetUi.cardSheet(activity, content);
     }
 
     /**

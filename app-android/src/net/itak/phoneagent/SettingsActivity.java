@@ -673,6 +673,13 @@ public class SettingsActivity extends Activity {
             "Updates",
             updatesFeedSubtitle,
             this::checkForUpdates, false, true));
+        // The install-method choice (NG35): the original's
+        // dropdown under the update surface, with its four
+        // values and labels. The subtitle is the current pick.
+        help.rows.add(new RowData(R.drawable.ic_download,
+            UpdateInstallMethod.HEADER,
+            UpdateInstallMethod.get(this).label,
+            this::chooseInstallMethod));
         help.rows.add(new RowData(R.drawable.ic_star,
             "About",
             "Version, license, credits and links",
@@ -936,6 +943,67 @@ public class SettingsActivity extends Activity {
                 updatesSub.setText(updatesFeedSubtitle);
             }
         }
+    }
+
+    // The install-method dropdown (NG35): a sheet headed by
+    // the original's "Installation method", one row per value
+    // in declaration order with the original's labels, the
+    // current pick marked, and the original's hint under the
+    // rows. While a download or install is in flight the rows
+    // are disabled and a tap changes nothing, matching the
+    // original's disabled dropdown in those steps; the setter
+    // itself refuses in that window too.
+    private void chooseInstallMethod() {
+        Core.nativeDiag("settings: install method choice opened, "
+            + "current " + UpdateInstallMethod.get(this).name());
+        final boolean inFlight = Updater.isUpdateInFlight();
+        final android.app.Dialog[] box = {null};
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiTheme.dp(this, UiTheme.PAD_CARD);
+        content.setPadding(pad, pad, pad, pad);
+
+        TextView title = UiTheme.text(this, UiTheme.TEXT_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        title.setText(UpdateInstallMethod.HEADER);
+        content.addView(title);
+
+        UpdateInstallMethod current = UpdateInstallMethod.get(this);
+        for (UpdateInstallMethod m : UpdateInstallMethod.values()) {
+            TextView row = UiTheme.text(this, UiTheme.TEXT_BODY,
+                inFlight ? UiTheme.COLOR_MUTED : UiTheme.COLOR_TEXT,
+                m == current);
+            String label = m.label;
+            if (m == current) label = label + "  (current)";
+            row.setText(label);
+            row.setContentDescription(m.label);
+            int p = UiTheme.dp(this, UiTheme.GAP);
+            row.setPadding(p, p, p, p);
+            if (!inFlight) {
+                row.setOnClickListener(v -> {
+                    if (UpdateInstallMethod.set(this, m)) {
+                        sections.clear();
+                        buildSections();
+                        rebuildList("");
+                    }
+                    if (box[0] != null) box[0].dismiss();
+                });
+            }
+            content.addView(row);
+        }
+
+        TextView hint = UiTheme.text(this, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_MUTED, false);
+        hint.setText(UpdateInstallMethod.HINT);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        hintLp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        hint.setLayoutParams(hintLp);
+        content.addView(hint);
+
+        box[0] = SheetUi.cardSheet(this, content);
     }
 
     // The update check: info first, then the persisted record
