@@ -1686,6 +1686,23 @@ pub struct Settings {
     /// about 400 tokens. Rust-only. Core: read by the
     /// Phase 5 context assembly in app-core.
     pub memory_family_token_estimate: u64,
+    /// Memory organisation (NG24): longest custom folder
+    /// name, in characters. The original's
+    /// MemoryFolders.MAX_NAME. Rust-only. Core: read by
+    /// the organisation step in core/14-memory.
+    pub memory_folder_name_max_chars: u32,
+    /// Memory organisation (NG24): most custom folders
+    /// the store may hold. The original's
+    /// MemoryFolders.MAX_FOLDERS. Rust-only.
+    pub memory_folder_max_count: u32,
+    /// Memory organisation (NG24): most trigger keywords
+    /// on one memory. The original's
+    /// MemoryKeywords.MAX_KEYWORDS. Rust-only.
+    pub memory_keywords_max_count: u32,
+    /// Memory organisation (NG24): longest single trigger
+    /// keyword, in characters. The original's
+    /// MemoryKeywords.MAX_KEYWORD. Rust-only.
+    pub memory_keyword_max_chars: u32,
     /// Skills (Phase 10): the master switch for the
     /// whole skills module, with `skills_enabled =
     /// false` in the settings file as its named
@@ -2356,6 +2373,10 @@ impl Default for Settings {
             memory_export_kdf_iterations: 210_000,
             memory_checkpoint_enabled: true,
             memory_family_token_estimate: 400,
+            memory_folder_name_max_chars: 40,
+            memory_folder_max_count: 50,
+            memory_keywords_max_count: 12,
+            memory_keyword_max_chars: 40,
             skills_enabled: true,
             skill_body_max_bytes: 32768,
             skills_loaded_heading:
@@ -3244,6 +3265,10 @@ mod tests {
         assert_eq!(s.memory_export_kdf_iterations, 210_000);
         assert!(s.memory_checkpoint_enabled);
         assert_eq!(s.memory_family_token_estimate, 400);
+        assert_eq!(s.memory_folder_name_max_chars, 40);
+        assert_eq!(s.memory_folder_max_count, 50);
+        assert_eq!(s.memory_keywords_max_count, 12);
+        assert_eq!(s.memory_keyword_max_chars, 40);
     }
 
     #[test]
@@ -3255,6 +3280,10 @@ mod tests {
             memory_export_kdf_iterations: 1000,
             memory_checkpoint_enabled: false,
             memory_family_token_estimate: 250,
+            memory_folder_name_max_chars: 40,
+            memory_folder_max_count: 50,
+            memory_keywords_max_count: 12,
+            memory_keyword_max_chars: 40,
             ..Settings::default()
         };
         let text = serde_json::to_string(&s).unwrap();

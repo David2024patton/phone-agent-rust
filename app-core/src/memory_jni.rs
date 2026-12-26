@@ -47,6 +47,62 @@ fn now_unix() -> i64 {
         .unwrap_or(0)
 }
 
+/// The organisation caps from settings (NG24), as the
+/// plain values pa-memory takes.
+fn org_caps(settings: &pa_config::Settings) -> pa_memory::OrgCaps {
+    pa_memory::OrgCaps {
+        folder_name_max_chars: settings.memory_folder_name_max_chars as usize,
+        folder_max_count: settings.memory_folder_max_count as usize,
+        keywords_max_count: settings.memory_keywords_max_count as usize,
+        keyword_max_chars: settings.memory_keyword_max_chars as usize,
+    }
+}
+
+/// One memory's organisation as JSON for the shell: the
+/// six NG24 fields, with the folder label the original's
+/// surfaces show (the custom folder, or the category in
+/// lowercase).
+fn org_json(m: &pa_memory::Memory) -> serde_json::Value {
+    serde_json::json!({
+        "category": m.org.category,
+        "folder": m.org.folder,
+        "folder_label": pa_memory::folder_label(&m.org.category, m.org.folder.as_deref()),
+        "pinned": m.org.pinned,
+        "enabled": m.org.enabled,
+        "keywords": m.org.keywords,
+        "trigger_only": m.org.trigger_only,
+    })
+}
+
+/// Apply the present fields of a shell or tool JSON
+/// object onto an organisation value. Unknown or wrongly
+/// typed fields are ignored; validation happens in the
+/// store, which refuses in plain words.
+fn apply_org_json(org: &mut pa_memory::Organisation, value: &serde_json::Value) {
+    if let Some(v) = value.get("category").and_then(|v| v.as_str()) {
+        org.category = v.to_owned();
+    }
+    if let Some(v) = value.get("folder").and_then(|v| v.as_str()) {
+        org.folder = if v.is_empty() {
+            None
+        } else {
+            Some(v.to_owned())
+        };
+    }
+    if let Some(v) = value.get("pinned").and_then(|v| v.as_bool()) {
+        org.pinned = v;
+    }
+    if let Some(v) = value.get("enabled").and_then(|v| v.as_bool()) {
+        org.enabled = v;
+    }
+    if let Some(v) = value.get("keywords").and_then(|v| v.as_str()) {
+        org.keywords = v.to_owned();
+    }
+    if let Some(v) = value.get("trigger_only").and_then(|v| v.as_bool()) {
+        org.trigger_only = v;
+    }
+}
+
 /// The rough token estimate used across the app for a
 /// plain text block: one token per four characters.
 fn estimate_tokens(text: &str) -> u64 {
@@ -266,7 +322,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
             let rows: Vec<serde_json::Value> = memories
                 .iter()
                 .map(|m| {
-                    serde_json::json!({
+                    let mut row = serde_json::json!({
                         "id": m.id,
                         "kind": m.kind,
                         "text": m.text,
@@ -274,12 +330,25 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
                         "source_kind": m.source_kind,
                         "created_unix": m.created_unix,
                         "updated_unix": m.updated_unix,
-                    })
+                    });
+                    if let (Some(obj), serde_json::Value::Object(org)) =
+                        (row.as_object_mut(), org_json(m))
+                    {
+                        for (k, v) in org {
+                            obj.insert(k, v);
+                        }
+                    }
+                    row
                 })
                 .collect();
+            let folders = with_store(|store| store.folders())
+                .and_then(|r| r.ok())
+                .unwrap_or_default();
             serde_json::json!({
                 "ok": true,
                 "memories": rows,
+                "folders": folders,
+                "categories": pa_memory::CATEGORIES,
                 "memory_enabled": settings.memory_enabled,
                 "personalization_enabled": settings.personalization_enabled,
             })
@@ -531,6 +600,135 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryImport<'local>(
         None => not_open_json(),
     };
     string_to_jstring(&mut env, &json)
+}
+
+// ----------------------------------------------------------------
+// Organisation for the memory screen (NG24)
+// ----------------------------------------------------------------
+
+/// `nativeMemoryOrganise(long id, String orgJson)`: set
+/// one memory's organisation. The answer is {"ok":true}
+/// or {"ok":false,"error":...} in the store's plain
+/// words. The diag line carries the id only.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryOrganise<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    id: jlong,
+    org_json_text: JString<'local>,
+) -> JString<'local> {
+    let text = jstring_to_string(&mut env, &org_json_text);
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+    let settings = state::settings_or_default();
+    let caps = org_caps(&settings);
+    let now = now_unix();
+    let json = match with_store(|store| {
+        let Some(current) = store.get(id as u64)? else {
+            return Ok(None);
+        };
+        let mut org = current.org.clone();
+        apply_org_json(&mut org, &value);
+        store.set_organisation(id as u64, org, caps, now).map(Some)
+    }) {
+        Some(Ok(Some(true))) => {
+            state::diag_log(&format!(
+                "memory: memory #{id} organised from the memory screen"
+            ));
+            serde_json::json!({ "ok": true }).to_string()
+        }
+        Some(Ok(_)) => serde_json::json!({
+            "ok": false, "error": "That memory is not there anymore."
+        })
+        .to_string(),
+        Some(Err(e)) => {
+            state::diag_log(&format!("memory: organise of #{id} refused: {e}"));
+            serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()
+        }
+        None => not_open_json(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryFolders(String actionJson)`: the folder
+/// actions (list, create, rename, delete, move) for the
+/// memory screen. Answers JSON with ok, plus folders for
+/// list, name for create and rename, moved for delete and
+/// move, or the plain error.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryFolders<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    action_json_text: JString<'local>,
+) -> JString<'local> {
+    let text = jstring_to_string(&mut env, &action_json_text);
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+    let settings = state::settings_or_default();
+    let caps = org_caps(&settings);
+    let now = now_unix();
+    let action = value.get("action").and_then(|v| v.as_str()).unwrap_or("");
+    let name = value.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    let result: String = match with_store(|store| match action {
+        "list" => store
+            .folders()
+            .map(|folders| serde_json::json!({ "ok": true, "folders": folders })),
+        "create" => store
+            .create_folder(name, caps, now)
+            .map(|name| serde_json::json!({ "ok": true, "name": name })),
+        "rename" => {
+            let to = value.get("to").and_then(|v| v.as_str()).unwrap_or("");
+            store
+                .rename_folder(name, to, caps, now)
+                .map(|name| serde_json::json!({ "ok": true, "name": name }))
+        }
+        "delete" => {
+            let move_to =
+                if value.get("move_category").is_some() || value.get("move_folder").is_some() {
+                    let mut org = pa_memory::Organisation::default();
+                    if let Some(v) = value.get("move_category").and_then(|v| v.as_str()) {
+                        org.category = v.to_owned();
+                    }
+                    if let Some(v) = value.get("move_folder").and_then(|v| v.as_str()) {
+                        org.folder = if v.is_empty() {
+                            None
+                        } else {
+                            Some(v.to_owned())
+                        };
+                    }
+                    Some(org.checked(caps)?)
+                } else {
+                    None
+                };
+            store
+                .delete_folder(name, move_to.as_ref(), caps, now)
+                .map(|moved| serde_json::json!({ "ok": true, "moved": moved }))
+        }
+        "move" => {
+            let ids: Vec<u64> = value
+                .get("ids")
+                .and_then(|v| v.as_array())
+                .map(|arr| arr.iter().filter_map(|v| v.as_u64()).collect())
+                .unwrap_or_default();
+            let category = value
+                .get("category")
+                .and_then(|v| v.as_str())
+                .unwrap_or("FACT");
+            let folder = value.get("folder").and_then(|v| v.as_str());
+            store
+                .move_memories(&ids, category, folder, caps, now)
+                .map(|moved| serde_json::json!({ "ok": true, "moved": moved }))
+        }
+        _ => Ok(serde_json::json!({
+            "ok": false, "error": "That folder action is not one this app knows."
+        })),
+    }) {
+        Some(Ok(v)) => v.to_string(),
+        Some(Err(e)) => {
+            state::diag_log(&format!("memory: folder action {action} refused: {e}"));
+            serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()
+        }
+        None => not_open_json(),
+    };
+    string_to_jstring(&mut env, &result)
 }
 
 // ----------------------------------------------------------------
@@ -821,15 +1019,52 @@ impl MemoryRegistry {
             .unwrap_or("derived");
         let thread_id = self.thread_id.clone();
         let now = self.now_unix;
-        match with_store(|store| store.add(kind, text, &thread_id, source_kind, now)) {
+        let settings = state::settings_or_default();
+        let caps = org_caps(&settings);
+        let mut org = pa_memory::Organisation::default();
+        apply_org_json(&mut org, arguments);
+        match with_store(|store| {
+            store.add_organised(kind, text, &thread_id, source_kind, org, caps, now)
+        }) {
             Some(Ok(id)) => {
                 state::diag_log(&format!(
                     "memory: memory #{id} saved by a run for thread {thread_id}"
                 ));
                 ToolOutcome::ok(format!("Saved to memory as #{id}.\n[memory:{id}]"))
             }
-            Some(Err(_)) => ToolOutcome::error("The memory store could not save that memory."),
+            Some(Err(e)) => ToolOutcome::error(match e {
+                pa_memory::MemoryError::BadOrganisation(why) => why,
+                _ => "The memory store could not save that memory.".to_owned(),
+            }),
             None => ToolOutcome::error("The memory store is not open, so nothing was saved."),
+        }
+    }
+
+    fn organise(&self, arguments: &serde_json::Value) -> ToolOutcome {
+        let Some(id) = arguments.get("memory_id").and_then(|v| v.as_u64()) else {
+            return ToolOutcome::error("The memory_organise call carried no memory_id.");
+        };
+        let settings = state::settings_or_default();
+        let caps = org_caps(&settings);
+        let now = self.now_unix;
+        match with_store(|store| {
+            let Some(current) = store.get(id)? else {
+                return Ok(None);
+            };
+            let mut org = current.org.clone();
+            apply_org_json(&mut org, arguments);
+            store.set_organisation(id, org, caps, now).map(Some)
+        }) {
+            Some(Ok(Some(true))) => {
+                state::diag_log(&format!("memory: memory #{id} organised by a run"));
+                ToolOutcome::ok(format!("Memory #{id} organised."))
+            }
+            Some(Ok(_)) => ToolOutcome::error(format!("There is no memory #{id} to organise.")),
+            Some(Err(e)) => ToolOutcome::error(match e {
+                pa_memory::MemoryError::BadOrganisation(why) => why,
+                _ => "The memory store could not organise that memory.".to_owned(),
+            }),
+            None => ToolOutcome::error("The memory store is not open, so nothing was organised."),
         }
     }
 
@@ -885,11 +1120,26 @@ impl MemoryRegistry {
                 let lines: Vec<String> = memories
                     .iter()
                     .map(|m| {
+                        let mut marks = String::new();
+                        if m.org.pinned {
+                            marks.push_str(", pinned");
+                        }
+                        if !m.org.enabled {
+                            marks.push_str(", disabled");
+                        }
+                        if m.org.trigger_only {
+                            marks.push_str(", only when triggered");
+                        }
+                        if !m.org.keywords.is_empty() {
+                            marks.push_str(&format!(", triggers: {}", m.org.keywords));
+                        }
                         format!(
-                            "#{} ({}, {}) {}",
+                            "#{} ({}, {}, {}{}) {}",
                             m.id,
                             m.kind,
+                            pa_memory::folder_label(&m.org.category, m.org.folder.as_deref()),
                             date_word(m.created_unix),
+                            marks,
                             m.text
                         )
                     })
@@ -997,6 +1247,7 @@ impl ToolRegistry for MemoryRegistry {
         }
         match name {
             "remember" => self.remember(arguments),
+            "memory_organise" => self.organise(arguments),
             "forget" => self.forget(arguments),
             "memory_list" => self.memory_list(),
             "scratchpad_write" => self.scratchpad_write(arguments),

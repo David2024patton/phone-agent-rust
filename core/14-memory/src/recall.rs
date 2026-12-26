@@ -11,6 +11,14 @@
 //! The block is then filled in order and stops at the first
 //! memory that does not fit: no skipping ahead to a smaller
 //! one, so the block is always a prefix of the ranking.
+//!
+//! Organisation (NG24) rides on top of that ranking, the
+//! original's order: disabled memories are never selected;
+//! a trigger-only memory is selected only when one of its
+//! keywords hits the query (explicit listing still finds
+//! it); pinned memories rank first, then keyword hits,
+//! then the word-overlap score. The fallback newest three
+//! are drawn from the same eligible pool, pinned first.
 
 use std::collections::HashSet;
 
@@ -38,7 +46,12 @@ fn word_set(text: &str) -> HashSet<String> {
 
 /// One memory's recall bullet line.
 fn bullet(m: &Memory) -> String {
-    format!("- (#{}) {}", m.id, m.text)
+    format!(
+        "- (#{}, {}) {}",
+        m.id,
+        crate::org::folder_label(&m.org.category, m.org.folder.as_deref()),
+        m.text
+    )
 }
 
 /// Select the recall block for one request.
@@ -56,26 +69,47 @@ pub fn select_recall(
     max_items: u32,
 ) -> Result<Recall, MemoryError> {
     let all = store.list()?; // newest first
+    let eligible: Vec<&Memory> = all
+        .iter()
+        .filter(|m| m.org.enabled)
+        .filter(|m| !m.org.trigger_only || crate::org::keyword_hit(&m.org.keywords, query))
+        .collect();
     let query_words = word_set(query);
 
-    let mut scored: Vec<(usize, &Memory)> = all
+    let mut scored: Vec<(usize, &Memory)> = eligible
         .iter()
         .map(|m| {
             let words = word_set(&m.text);
             let score = query_words.intersection(&words).count();
-            (score, m)
+            (score, *m)
         })
-        .filter(|(score, _)| *score > 0)
+        .filter(|(score, m)| *score > 0 || crate::org::keyword_hit(&m.org.keywords, query))
         .collect();
     scored.sort_by(|a, b| {
-        b.0.cmp(&a.0)
+        b.1.org
+            .pinned
+            .cmp(&a.1.org.pinned)
+            .then_with(|| {
+                crate::org::keyword_hit(&b.1.org.keywords, query)
+                    .cmp(&crate::org::keyword_hit(&a.1.org.keywords, query))
+            })
+            .then_with(|| b.0.cmp(&a.0))
             .then_with(|| b.1.created_unix.cmp(&a.1.created_unix))
             .then_with(|| b.1.id.cmp(&a.1.id))
     });
 
     let candidates: Vec<&Memory> = if scored.is_empty() {
-        // No overlap at all: fall back to the newest few.
-        all.iter().take(3).collect()
+        // No overlap at all: fall back to the newest few
+        // eligible memories, pinned first.
+        let mut pool = eligible.clone();
+        pool.sort_by(|a, b| {
+            b.org
+                .pinned
+                .cmp(&a.org.pinned)
+                .then_with(|| b.created_unix.cmp(&a.created_unix))
+                .then_with(|| b.id.cmp(&a.id))
+        });
+        pool.into_iter().take(3).collect()
     } else {
         scored.iter().map(|(_, m)| *m).collect()
     };
@@ -165,7 +199,7 @@ mod tests {
         assert!(r.block_text.starts_with(HEADING));
         assert!(r
             .block_text
-            .contains(&format!("- (#{strong}) David drinks black coffee")));
+            .contains(&format!("- (#{strong}, fact) David drinks black coffee")));
         assert_eq!(r.token_estimate, estimate_tokens(&r.block_text));
     }
 
@@ -218,6 +252,82 @@ mod tests {
         assert!(r.memories.is_empty());
         assert_eq!(r.block_text, "");
         assert_eq!(r.token_estimate, 0);
+    }
+
+    #[test]
+    fn disabled_trigger_only_and_pinned_behave_per_the_original() {
+        use crate::org::{OrgCaps, Organisation};
+        let s = store();
+        let caps = OrgCaps::default();
+        let plain = s
+            .add("fact", "coffee is served at eight", "c", "typed", 100)
+            .unwrap();
+        let disabled = s
+            .add_organised(
+                "fact",
+                "coffee secret blend",
+                "c",
+                "typed",
+                Organisation {
+                    enabled: false,
+                    ..Default::default()
+                },
+                caps,
+                101,
+            )
+            .unwrap();
+        let lore = s
+            .add_organised(
+                "fact",
+                "the dragon guards the gate",
+                "c",
+                "typed",
+                Organisation {
+                    keywords: "dragon".into(),
+                    trigger_only: true,
+                    ..Default::default()
+                },
+                caps,
+                102,
+            )
+            .unwrap();
+        let pinned = s
+            .add_organised(
+                "fact",
+                "coffee answers stay short",
+                "c",
+                "typed",
+                Organisation {
+                    pinned: true,
+                    ..Default::default()
+                },
+                caps,
+                103,
+            )
+            .unwrap();
+
+        // Disabled never recalls, trigger-only stays out
+        // without its trigger, pinned ranks first.
+        let r = select_recall(&s, "coffee", HEADING, 10_000, 12).unwrap();
+        let ids: Vec<u64> = r.memories.iter().map(|m| m.id).collect();
+        assert_eq!(ids, vec![pinned, plain]);
+        assert!(!ids.contains(&disabled));
+        assert!(!ids.contains(&lore));
+
+        // The trigger wakes the trigger-only memory.
+        let r = select_recall(&s, "tell me about the dragon", HEADING, 10_000, 12).unwrap();
+        assert_eq!(
+            r.memories.iter().map(|m| m.id).collect::<Vec<_>>(),
+            vec![lore]
+        );
+
+        // The fallback pool is the same eligible pool:
+        // no disabled, no untriggered trigger-only.
+        let r = select_recall(&s, "zebra xylophone", HEADING, 10_000, 12).unwrap();
+        let ids: Vec<u64> = r.memories.iter().map(|m| m.id).collect();
+        assert_eq!(ids.first(), Some(&pinned));
+        assert!(!ids.contains(&disabled));
+        assert!(!ids.contains(&lore));
     }
 
     #[test]

@@ -31,7 +31,7 @@ pub fn is_memory_tool(name: &str) -> bool {
 /// "world_acting", "phone_read", "read_only".
 pub fn memory_tool_class(name: &str) -> Option<(&'static str, &'static str)> {
     let class = match name {
-        "remember" | "forget" => "world_acting",
+        "remember" | "forget" | "memory_organise" => "world_acting",
         "memory_list" => "phone_read",
         "scratchpad_write" | "scratchpad_read" | "todo_set" | "todo_list" => "read_only",
         _ => return None,
@@ -76,9 +76,50 @@ pub fn memory_tool_schemas() -> Value {
                         "type": "string",
                         "enum": ["fact", "experience"],
                         "description": "What kind of memory this is. Defaults to fact."
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": ["PROFILE", "PREFERENCE", "PROJECT", "DECISION", "FACT"],
+                        "description": "The memory's category, which is also its built-in folder. Defaults to FACT."
+                    },
+                    "folder": {
+                        "type": "string",
+                        "description": "A custom folder name, or a built-in folder name. Omit for the category's folder."
+                    },
+                    "keywords": {
+                        "type": "string",
+                        "description": "Comma-separated trigger words, at most 12, each within 40 characters."
+                    },
+                    "trigger_only": {
+                        "type": "boolean",
+                        "description": "True means the memory is recalled only when one of its keywords comes up. Needs at least one keyword."
+                    },
+                    "pinned": {
+                        "type": "boolean",
+                        "description": "True pins the memory so it ranks first in recall."
                     }
                 }),
                 &["text"],
+            ),
+        ),
+        tool(
+            "memory_organise",
+            "Change one saved memory's organisation by id: category, folder, pinned, enabled, \
+             keywords, and trigger-only. Fields left out keep their current values.",
+            object_schema(
+                json!({
+                    "memory_id": { "type": "integer", "description": "The id of the memory to organise." },
+                    "category": {
+                        "type": "string",
+                        "enum": ["PROFILE", "PREFERENCE", "PROJECT", "DECISION", "FACT"]
+                    },
+                    "folder": { "type": "string", "description": "A custom folder name, or a built-in folder name." },
+                    "pinned": { "type": "boolean" },
+                    "enabled": { "type": "boolean" },
+                    "keywords": { "type": "string", "description": "Comma-separated trigger words." },
+                    "trigger_only": { "type": "boolean" }
+                }),
+                &["memory_id"],
             ),
         ),
         tool(
@@ -153,6 +194,7 @@ mod tests {
         let expected = [
             ("remember", "world_acting"),
             ("forget", "world_acting"),
+            ("memory_organise", "world_acting"),
             ("memory_list", "phone_read"),
             ("scratchpad_write", "read_only"),
             ("scratchpad_read", "read_only"),
@@ -171,7 +213,7 @@ mod tests {
     fn schemas_cover_every_tool_with_required_fields() {
         let schemas = memory_tool_schemas();
         let arr = schemas.as_array().unwrap();
-        assert_eq!(arr.len(), 7);
+        assert_eq!(arr.len(), 8);
         let names: Vec<&str> = arr
             .iter()
             .map(|t| t["function"]["name"].as_str().unwrap())
@@ -179,6 +221,7 @@ mod tests {
         for (name, _) in [
             ("remember", ()),
             ("forget", ()),
+            ("memory_organise", ()),
             ("memory_list", ()),
             ("scratchpad_write", ()),
             ("scratchpad_read", ()),
@@ -196,7 +239,7 @@ mod tests {
         let forget = &arr[1]["function"]["parameters"];
         assert_eq!(forget["required"], json!(["memory_id"]));
         assert_eq!(forget["properties"]["memory_id"]["type"], json!("integer"));
-        let todo_set = &arr[5]["function"]["parameters"];
+        let todo_set = &arr[6]["function"]["parameters"];
         assert_eq!(todo_set["required"], json!(["items"]));
         assert_eq!(todo_set["properties"]["items"]["type"], json!("array"));
     }

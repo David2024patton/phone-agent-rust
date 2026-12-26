@@ -83,6 +83,21 @@ public class MemoryActivity extends Activity {
     private LinearLayout host;
     private boolean syncing;
     private String pendingExportPassword;
+    /** Folder filter for the list: null shows all folders,
+     *  "c:FACT" style names a built-in category folder,
+     *  "f:Name" names a custom folder (NG24). */
+    private String folderFilter;
+    private static final String[] CATEGORIES = {
+        "PROFILE", "PREFERENCE", "PROJECT", "DECISION", "FACT"};
+    private static final String[] CATEGORY_LABELS = {
+        "Profile", "Preference", "Project", "Decision", "Fact"};
+
+    static String categoryLabel(String category) {
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            if (CATEGORIES[i].equals(category)) return CATEGORY_LABELS[i];
+        }
+        return "Fact";
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -127,6 +142,7 @@ public class MemoryActivity extends Activity {
             return;
         }
         host.addView(withGap(listCard(data)));
+        host.addView(withGap(foldersCard(data)));
         host.addView(withGap(addCard()));
         host.addView(withGap(actionsCard()));
     }
@@ -189,9 +205,155 @@ public class MemoryActivity extends Activity {
         syncing = false;
     }
 
+    private boolean inFolder(JSONObject m) {
+        if (folderFilter == null) return true;
+        String folder = m.optString("folder", "");
+        if (folderFilter.startsWith("c:")) {
+            return (folder.isEmpty() || m.isNull("folder"))
+                && folderFilter.substring(2)
+                    .equals(m.optString("category", "FACT"));
+        }
+        return folderFilter.substring(2).equals(folder);
+    }
+
+    private void addFilterChips(LinearLayout card, JSONObject data) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        TextView all = pillButton("All folders");
+        all.setOnClickListener(v -> { folderFilter = null; rebuild(); });
+        row.addView(all);
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            final String key = "c:" + CATEGORIES[i];
+            TextView chip = pillButton(CATEGORY_LABELS[i]);
+            chip.setOnClickListener(v -> { folderFilter = key; rebuild(); });
+            row.addView(chip);
+        }
+        card.addView(row);
+        JSONArray folders = data == null ? null
+            : data.optJSONArray("folders");
+        if (folders == null || folders.length() == 0) return;
+        LinearLayout custom = new LinearLayout(this);
+        custom.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < folders.length(); i++) {
+            final String key = "f:" + folders.optString(i, "");
+            TextView chip = pillButton(folders.optString(i, ""));
+            chip.setOnClickListener(v -> { folderFilter = key; rebuild(); });
+            custom.addView(chip);
+        }
+        card.addView(custom);
+    }
+
+    private View foldersCard(JSONObject data) {
+        LinearLayout card = card();
+        card.addView(sectionHeader("Folder"));
+        TextView create = pillButton("New folder");
+        create.setOnClickListener(v -> showFolderNameDialog(null));
+        card.addView(create, gapLp());
+        JSONArray folders = data == null ? null
+            : data.optJSONArray("folders");
+        if (folders != null) {
+            for (int i = 0; i < folders.length(); i++) {
+                final String name = folders.optString(i, "");
+                if (name.isEmpty()) continue;
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                TextView label = UiTheme.text(this, UiTheme.TEXT_BODY,
+                    UiTheme.COLOR_TEXT, false);
+                label.setText(name);
+                label.setLayoutParams(new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                row.addView(label);
+                TextView rename = pillButton("Rename");
+                rename.setOnClickListener(v -> showFolderNameDialog(name));
+                row.addView(rename);
+                TextView delete = pillButton("Delete folder");
+                delete.setOnClickListener(v -> confirmDeleteFolder(name));
+                row.addView(delete);
+                card.addView(row, gapLp());
+            }
+        }
+        return card;
+    }
+
+    private void showFolderNameDialog(final String current) {
+        final EditText field = new EditText(this);
+        field.setHint("Folder name");
+        if (current != null) field.setText(current);
+        field.setTextColor(UiTheme.COLOR_TEXT);
+        field.setHintTextColor(UiTheme.COLOR_MUTED);
+        new AlertDialog.Builder(this)
+            .setTitle(current == null ? "New folder" : "Rename folder")
+            .setView(field)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(current == null ? "Create" : "Save",
+                (dialog, which) -> {
+                    JSONObject action = new JSONObject();
+                    try {
+                        if (current == null) {
+                            action.put("action", "create");
+                            action.put("name",
+                                field.getText().toString());
+                        } else {
+                            action.put("action", "rename");
+                            action.put("name", current);
+                            action.put("to",
+                                field.getText().toString());
+                        }
+                    } catch (Throwable t) { return; }
+                    JSONObject result = foldersAction(action);
+                    if (result == null
+                            || !result.optBoolean("ok", false)) {
+                        showNote(result == null ? SAVE_FAILED_LINE
+                            : result.optString("error",
+                                SAVE_FAILED_LINE));
+                        return;
+                    }
+                    rebuild();
+                })
+            .show();
+    }
+
+    private void confirmDeleteFolder(final String name) {
+        new AlertDialog.Builder(this)
+            .setTitle("Delete \"" + name + "\"?")
+            .setMessage("Its memories move to their own "
+                + "category folders. Nothing is deleted.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete folder", (dialog, which) -> {
+                JSONObject action = new JSONObject();
+                try {
+                    action.put("action", "delete");
+                    action.put("name", name);
+                } catch (Throwable t) { return; }
+                JSONObject result = foldersAction(action);
+                if (result == null || !result.optBoolean("ok", false)) {
+                    showNote(result == null ? SAVE_FAILED_LINE
+                        : result.optString("error", SAVE_FAILED_LINE));
+                    return;
+                }
+                if (("f:" + name).equals(folderFilter)) {
+                    folderFilter = null;
+                }
+                rebuild();
+            })
+            .show();
+    }
+
+    private JSONObject foldersAction(JSONObject action) {
+        try {
+            String out = Core.nativeMemoryFolders(action.toString());
+            return parse(out);
+        } catch (Throwable t) {
+            Core.nativeDiag("memory: folder action failed: "
+                + t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     private View listCard(JSONObject data) {
         LinearLayout card = card();
         card.addView(sectionHeader("Saved memories"));
+        addFilterChips(card, data);
         JSONArray memories = data == null ? null
             : data.optJSONArray("memories");
         if (data == null || !data.optBoolean("ok", false)) {
@@ -202,10 +364,18 @@ public class MemoryActivity extends Activity {
             card.addView(failed);
             return card;
         }
-        if (memories == null || memories.length() == 0) {
+        int shown = 0;
+        if (memories != null) {
+            for (int i = 0; i < memories.length(); i++) {
+                JSONObject m = memories.optJSONObject(i);
+                if (m != null && inFolder(m)) shown++;
+            }
+        }
+        if (memories == null || memories.length() == 0 || shown == 0) {
             TextView none = UiTheme.text(this, UiTheme.TEXT_BODY,
                 UiTheme.COLOR_MUTED, false);
-            none.setText(EMPTY_LINE);
+            none.setText(memories != null && memories.length() > 0
+                ? "No memories in this folder yet." : EMPTY_LINE);
             none.setLineSpacing(0, 1.3f);
             none.setLayoutParams(gapLp());
             card.addView(none);
@@ -213,7 +383,7 @@ public class MemoryActivity extends Activity {
         }
         for (int i = 0; i < memories.length(); i++) {
             JSONObject m = memories.optJSONObject(i);
-            if (m == null) continue;
+            if (m == null || !inFolder(m)) continue;
             card.addView(memoryRow(m), gapLp());
         }
         return card;
@@ -230,11 +400,35 @@ public class MemoryActivity extends Activity {
         String source = m.optString("source_chat", "");
         TextView meta = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        meta.setText(m.optString("kind", "fact") + " \u00B7 from "
-            + (source.isEmpty() ? "a chat" : source) + " \u00B7 "
-            + dateWord(m.optLong("created_unix", 0)));
+        StringBuilder metaText = new StringBuilder();
+        metaText.append(m.optString("kind", "fact"))
+            .append(" \u00B7 ")
+            .append(m.optString("folder_label",
+                categoryLabel(m.optString("category", "FACT"))
+                    .toLowerCase(Locale.US)))
+            .append(" \u00B7 from ")
+            .append(source.isEmpty() ? "a chat" : source)
+            .append(" \u00B7 ")
+            .append(dateWord(m.optLong("created_unix", 0)));
+        if (m.optBoolean("pinned", false)) {
+            metaText.append(" \u00B7 Pinned");
+        }
+        if (!m.optBoolean("enabled", true)) {
+            metaText.append(" \u00B7 Disabled");
+        }
+        meta.setText(metaText.toString());
         meta.setLayoutParams(gapLp());
         box.addView(meta);
+        String keywords = m.optString("keywords", "");
+        if (!keywords.isEmpty()) {
+            TextView triggers = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            triggers.setText(m.optBoolean("trigger_only", false)
+                ? "Only when: " + keywords
+                : "Triggers: " + keywords);
+            triggers.setLayoutParams(gapLp());
+            box.addView(triggers);
+        }
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         final long id = m.optLong("id", -1);
@@ -242,6 +436,19 @@ public class MemoryActivity extends Activity {
         edit.setOnClickListener(v -> showEditDialog(id,
             m.optString("text", "")));
         buttons.addView(edit);
+        TextView organise = pillButton("Organise");
+        organise.setOnClickListener(v -> showOrganiseDialog(m));
+        buttons.addView(organise);
+        final boolean pinnedNow = m.optBoolean("pinned", false);
+        TextView pin = pillButton(pinnedNow ? "Unpin" : "Pin");
+        pin.setOnClickListener(v -> organiseField(id, "pinned",
+            !pinnedNow));
+        buttons.addView(pin);
+        final boolean enabledNow = m.optBoolean("enabled", true);
+        TextView enable = pillButton(enabledNow ? "Disable" : "Enable");
+        enable.setOnClickListener(v -> organiseField(id, "enabled",
+            !enabledNow));
+        buttons.addView(enable);
         TextView forget = pillButton("Forget");
         forget.setOnClickListener(v -> confirmForget(
             MemoryActivity.this, id, MemoryActivity.this::rebuild));
@@ -322,6 +529,121 @@ public class MemoryActivity extends Activity {
             .show());
         card.addView(clear, gapLp());
         return card;
+    }
+
+    // ---- Organise (NG24) --------------------------------------
+
+    private void organiseField(long id, String field, boolean value) {
+        JSONObject org = new JSONObject();
+        try {
+            org.put(field, value);
+        } catch (Throwable t) { return; }
+        runOrganise(id, org);
+    }
+
+    private void runOrganise(long id, JSONObject org) {
+        JSONObject result;
+        try {
+            result = parse(Core.nativeMemoryOrganise(id,
+                org.toString()));
+        } catch (Throwable t) {
+            Core.nativeDiag("memory: organise failed: "
+                + t.getClass().getSimpleName());
+            result = null;
+        }
+        if (result == null || !result.optBoolean("ok", false)) {
+            showNote(result == null ? SAVE_FAILED_LINE
+                : result.optString("error", SAVE_FAILED_LINE));
+            return;
+        }
+        rebuild();
+    }
+
+    /** The organise dialog: category chips, a folder
+     *  field (a custom name, a built-in name, or empty
+     *  for the category folder), trigger words with the
+     *  original's help line, and the Only when triggered
+     *  switch with its line. Pin and enable ride the row
+     *  buttons. Saving goes through the core, which
+     *  refuses in plain words. */
+    private void showOrganiseDialog(final JSONObject m) {
+        final long id = m.optLong("id", -1);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView folderLabel = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        folderLabel.setText("Folder");
+        box.addView(folderLabel);
+        final EditText folder = new EditText(this);
+        String currentFolder = m.optString("folder", "");
+        folder.setText(m.isNull("folder") ? "" : currentFolder);
+        folder.setHint("Folder name, or empty for the category folder");
+        folder.setTextColor(UiTheme.COLOR_TEXT);
+        folder.setHintTextColor(UiTheme.COLOR_MUTED);
+        box.addView(folder);
+        TextView categoryLabelView = UiTheme.text(this,
+            UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+        categoryLabelView.setText("Category");
+        box.addView(categoryLabelView);
+        final String[] picked = {
+            m.optString("category", "FACT")};
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            final String cat = CATEGORIES[i];
+            TextView chip = pillButton(CATEGORY_LABELS[i]);
+            chip.setOnClickListener(v -> picked[0] = cat);
+            chips.addView(chip);
+        }
+        box.addView(chips);
+        TextView triggersLabel = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        triggersLabel.setText("Trigger words");
+        box.addView(triggersLabel);
+        final EditText keywords = new EditText(this);
+        keywords.setText(m.optString("keywords", ""));
+        keywords.setHint("Optional. Separate with commas. When one "
+            + "comes up, this memory is used first.");
+        keywords.setTextColor(UiTheme.COLOR_TEXT);
+        keywords.setHintTextColor(UiTheme.COLOR_MUTED);
+        box.addView(keywords);
+        LinearLayout triggerRow = new LinearLayout(this);
+        triggerRow.setOrientation(LinearLayout.HORIZONTAL);
+        triggerRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView triggerName = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        triggerName.setText("Only when triggered");
+        triggerName.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        triggerRow.addView(triggerName);
+        final Switch triggerSwitch = new Switch(this);
+        triggerSwitch.setChecked(
+            m.optBoolean("trigger_only", false));
+        triggerRow.addView(triggerSwitch);
+        box.addView(triggerRow);
+        TextView triggerLine = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        triggerLine.setText("Leave this memory out unless one of "
+            + "its trigger words comes up.");
+        box.addView(triggerLine);
+        new AlertDialog.Builder(this)
+            .setTitle("Organise memory")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (dialog, which) -> {
+                JSONObject org = new JSONObject();
+                try {
+                    org.put("category", picked[0]);
+                    org.put("folder",
+                        folder.getText().toString().trim());
+                    org.put("keywords",
+                        keywords.getText().toString());
+                    org.put("trigger_only",
+                        triggerSwitch.isChecked());
+                } catch (Throwable t) { return; }
+                runOrganise(id, org);
+            })
+            .show();
     }
 
     // ---- Edit and forget ----------------------------------------

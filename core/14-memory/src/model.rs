@@ -20,6 +20,11 @@ pub struct Memory {
     pub created_unix: i64,
     /// When the memory text last changed, unix seconds.
     pub updated_unix: i64,
+    /// The memory's organisation (NG24): category, folder,
+    /// pinned, enabled, keywords, and trigger-only. A
+    /// memory saved before organisation existed loads
+    /// with the defaults on this value.
+    pub org: crate::org::Organisation,
 }
 
 /// One export file's record: when it was made and how many

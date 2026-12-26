@@ -555,6 +555,24 @@ public final class Core {
         String password);
     public static native String nativeMemoryImport(String path,
         String password);
+    /** Memory organisation (NG24): set one memory's
+     *  organisation from a JSON object with any of
+     *  category, folder, pinned, enabled, keywords,
+     *  trigger_only; fields left out keep their values.
+     *  Answers {"ok":true} or {"ok":false,"error":...}
+     *  with the store's own plain words. */
+    public static native String nativeMemoryOrganise(long id,
+        String orgJson);
+    /** Memory organisation (NG24): folder actions from a
+     *  JSON object: {"action":"list"} or
+     *  {"action":"create","name":...} or
+     *  {"action":"rename","name":...,"to":...} or
+     *  {"action":"delete","name":...} or
+     *  {"action":"move","ids":[...],"category":...,
+     *  "folder":...}. Answers JSON with ok or the plain
+     *  error. */
+    public static native String nativeMemoryFolders(
+        String actionJson);
     public static native String nativeMemoryRecallBlock(
         String threadId, String query, String brainClass);
     public static native String nativeMemoryCheckpointJson(

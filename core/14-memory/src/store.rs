@@ -10,6 +10,7 @@ use zeroize::Zeroizing;
 use crate::crypto;
 use crate::error::MemoryError;
 use crate::model::{ExportInfo, Memory};
+use crate::org::{checked_folder_name, same_folder, OrgCaps, Organisation};
 
 /// The schema, one table per kind of state the module holds.
 /// Every text-bearing column is a sealed blob; the only plain
@@ -25,6 +26,10 @@ CREATE TABLE IF NOT EXISTS memories (
     text_hash TEXT NOT NULL,
     created_unix INTEGER NOT NULL,
     updated_unix INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memory_folders (
+    name TEXT PRIMARY KEY,
+    created_unix INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS exports (
     id INTEGER PRIMARY KEY,
@@ -78,9 +83,112 @@ impl Store {
     fn with_conn(conn: Connection, key: &[u8; 32]) -> Result<Store, MemoryError> {
         conn.execute_batch(SCHEMA)
             .map_err(|e| MemoryError::OpenFailed(e.to_string()))?;
-        Ok(Store {
+        let store = Store {
             conn,
             key: Zeroizing::new(*key),
+        };
+        store.migrate_organisation()?;
+        Ok(store)
+    }
+
+    /// Add the organisation columns to a store written
+    /// before NG24, one column at a time, skipping any
+    /// that already exist. Existing rows keep their text
+    /// and gain the column defaults, which are exactly
+    /// the organisation defaults: FACT, no custom folder,
+    /// unpinned, enabled, no keywords, not trigger-only.
+    /// Nothing is rewritten or deleted, so a flat memory
+    /// from a shipped build loads intact.
+    fn migrate_organisation(&self) -> Result<(), MemoryError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name FROM pragma_table_info('memories')")?;
+        let cols: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
+        for (name, ddl) in [
+            (
+                "category",
+                "ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'FACT'",
+            ),
+            ("folder", "ALTER TABLE memories ADD COLUMN folder TEXT"),
+            (
+                "pinned",
+                "ALTER TABLE memories ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+            ),
+            (
+                "enabled",
+                "ALTER TABLE memories ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
+            ),
+            (
+                "keywords",
+                "ALTER TABLE memories ADD COLUMN keywords TEXT NOT NULL DEFAULT ''",
+            ),
+            (
+                "trigger_only",
+                "ALTER TABLE memories ADD COLUMN trigger_only INTEGER NOT NULL DEFAULT 0",
+            ),
+        ] {
+            if !cols.iter().any(|c| c == name) {
+                self.conn.execute_batch(ddl)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Build a Memory from one row of the shared column
+    /// list: id, kind, text_cipher, source_chat,
+    /// source_kind, created_unix, updated_unix, category,
+    /// folder, pinned, enabled, keywords, trigger_only.
+    fn memory_from_row(
+        &self,
+        row: (
+            i64,
+            String,
+            Vec<u8>,
+            String,
+            String,
+            i64,
+            i64,
+            String,
+            Option<String>,
+            i64,
+            i64,
+            String,
+            i64,
+        ),
+    ) -> Result<Memory, MemoryError> {
+        let (
+            rid,
+            kind,
+            blob,
+            source_chat,
+            source_kind,
+            created,
+            updated,
+            category,
+            folder,
+            pinned,
+            enabled,
+            keywords,
+            trigger_only,
+        ) = row;
+        Ok(Memory {
+            id: rid as u64,
+            kind,
+            text: self.open_sealed(&blob)?,
+            source_chat,
+            source_kind,
+            created_unix: created,
+            updated_unix: updated,
+            org: Organisation {
+                category: crate::org::category_from_stored(&category),
+                folder,
+                pinned: pinned != 0,
+                enabled: enabled != 0,
+                keywords,
+                trigger_only: trigger_only != 0,
+            },
         })
     }
 
@@ -116,8 +224,7 @@ impl Store {
     /// Read one memory by id, or `None` when it is not there.
     pub fn get(&self, id: u64) -> Result<Option<Memory>, MemoryError> {
         let row = self.conn.query_row(
-            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, \
-             updated_unix FROM memories WHERE id = ?1",
+            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, updated_unix, category, folder, pinned, enabled, keywords, trigger_only FROM memories WHERE id = ?1",
             params![id as i64],
             |r| {
                 Ok((
@@ -128,19 +235,17 @@ impl Store {
                     r.get::<_, String>(4)?,
                     r.get::<_, i64>(5)?,
                     r.get::<_, i64>(6)?,
+                    r.get::<_, String>(7)?,
+                    r.get::<_, Option<String>>(8)?,
+                    r.get::<_, i64>(9)?,
+                    r.get::<_, i64>(10)?,
+                    r.get::<_, String>(11)?,
+                    r.get::<_, i64>(12)?,
                 ))
             },
         );
         match row {
-            Ok((rid, kind, blob, source_chat, source_kind, created, updated)) => Ok(Some(Memory {
-                id: rid as u64,
-                kind,
-                text: self.open_sealed(&blob)?,
-                source_chat,
-                source_kind,
-                created_unix: created,
-                updated_unix: updated,
-            })),
+            Ok(row) => Ok(Some(self.memory_from_row(row)?)),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e.into()),
         }
@@ -152,8 +257,7 @@ impl Store {
     /// error rather than garbage.
     pub fn list(&self) -> Result<Vec<Memory>, MemoryError> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, \
-             updated_unix FROM memories ORDER BY created_unix DESC, id DESC",
+            "SELECT id, kind, text_cipher, source_chat, source_kind, created_unix, updated_unix, category, folder, pinned, enabled, keywords, trigger_only FROM memories ORDER BY pinned DESC, created_unix DESC, id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((
@@ -164,20 +268,17 @@ impl Store {
                 r.get::<_, String>(4)?,
                 r.get::<_, i64>(5)?,
                 r.get::<_, i64>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, Option<String>>(8)?,
+                r.get::<_, i64>(9)?,
+                r.get::<_, i64>(10)?,
+                r.get::<_, String>(11)?,
+                r.get::<_, i64>(12)?,
             ))
         })?;
         let mut out = Vec::new();
         for row in rows {
-            let (rid, kind, blob, source_chat, source_kind, created, updated) = row?;
-            out.push(Memory {
-                id: rid as u64,
-                kind,
-                text: self.open_sealed(&blob)?,
-                source_chat,
-                source_kind,
-                created_unix: created,
-                updated_unix: updated,
-            });
+            out.push(self.memory_from_row(row?)?);
         }
         Ok(out)
     }
@@ -193,6 +294,297 @@ impl Store {
             params![blob, hash, now_unix, id as i64],
         )?;
         Ok(n > 0)
+    }
+
+    /// Save a memory with organisation, validated under
+    /// the caps. A custom folder named here is created
+    /// when it is new, under the folder count cap. This
+    /// is the one organised insert; `add` rides it with
+    /// the defaults.
+    pub fn add_organised(
+        &self,
+        kind: &str,
+        text: &str,
+        source_chat: &str,
+        source_kind: &str,
+        org: Organisation,
+        caps: OrgCaps,
+        now_unix: i64,
+    ) -> Result<u64, MemoryError> {
+        let org = org.checked(caps)?;
+        if let Some(folder) = &org.folder {
+            self.ensure_folder(folder, caps, now_unix)?;
+        }
+        let blob = self.seal(text)?;
+        let hash = crypto::text_hash(text);
+        self.conn.execute(
+            "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
+             text_hash, created_unix, updated_unix, category, folder, pinned, \
+             enabled, keywords, trigger_only) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                kind,
+                blob,
+                source_chat,
+                source_kind,
+                hash,
+                now_unix,
+                org.category,
+                org.folder,
+                org.pinned as i64,
+                org.enabled as i64,
+                org.keywords,
+                org.trigger_only as i64
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid() as u64)
+    }
+
+    /// Replace one memory's organisation, validated under
+    /// the caps. Returns false when the id is not there.
+    /// A custom folder named here is created when new.
+    pub fn set_organisation(
+        &self,
+        id: u64,
+        org: Organisation,
+        caps: OrgCaps,
+        now_unix: i64,
+    ) -> Result<bool, MemoryError> {
+        let org = org.checked(caps)?;
+        if let Some(folder) = &org.folder {
+            self.ensure_folder(folder, caps, now_unix)?;
+        }
+        let n = self.conn.execute(
+            "UPDATE memories SET category = ?1, folder = ?2, pinned = ?3, \
+             enabled = ?4, keywords = ?5, trigger_only = ?6, updated_unix = ?7 \
+             WHERE id = ?8",
+            params![
+                org.category,
+                org.folder,
+                org.pinned as i64,
+                org.enabled as i64,
+                org.keywords,
+                org.trigger_only as i64,
+                now_unix,
+                id as i64
+            ],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Pin or unpin one memory. Pinned memories rank
+    /// first in recall. False when the id is not there.
+    pub fn set_pinned(&self, id: u64, pinned: bool, now_unix: i64) -> Result<bool, MemoryError> {
+        let n = self.conn.execute(
+            "UPDATE memories SET pinned = ?1, updated_unix = ?2 WHERE id = ?3",
+            params![pinned as i64, now_unix, id as i64],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Enable or disable one memory. A disabled memory is
+    /// never recalled; it stays listed so it can be
+    /// enabled again. False when the id is not there.
+    pub fn set_enabled(&self, id: u64, enabled: bool, now_unix: i64) -> Result<bool, MemoryError> {
+        let n = self.conn.execute(
+            "UPDATE memories SET enabled = ?1, updated_unix = ?2 WHERE id = ?3",
+            params![enabled as i64, now_unix, id as i64],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Every custom folder name, in creation order. A
+    /// folder also counts when a memory names it but its
+    /// row is gone (an import names folders first), so
+    /// names are the union of the folder rows and the
+    /// folders memories carry, deduplicated by match key.
+    pub fn folders(&self) -> Result<Vec<String>, MemoryError> {
+        let mut out: Vec<String> = Vec::new();
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name FROM memory_folders ORDER BY created_unix ASC, name ASC")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        for row in rows {
+            let name = row?;
+            if !out.iter().any(|n| same_folder(Some(n), Some(&name))) {
+                out.push(name);
+            }
+        }
+        let mut stmt = self
+            .conn
+            .prepare("SELECT DISTINCT folder FROM memories WHERE folder IS NOT NULL")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        for row in rows {
+            let name = row?;
+            if !out.iter().any(|n| same_folder(Some(n), Some(&name))) {
+                out.push(name);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Create a custom folder, or return the existing one
+    /// with the same name in any case. Refuses past the
+    /// folder count cap with the original's words.
+    pub fn create_folder(
+        &self,
+        raw: &str,
+        caps: OrgCaps,
+        now_unix: i64,
+    ) -> Result<String, MemoryError> {
+        let name = checked_folder_name(raw, caps)?;
+        self.ensure_folder(&name, caps, now_unix)
+    }
+
+    fn ensure_folder(
+        &self,
+        name: &str,
+        caps: OrgCaps,
+        now_unix: i64,
+    ) -> Result<String, MemoryError> {
+        let existing = self.folders()?;
+        if let Some(found) = existing.iter().find(|n| same_folder(Some(n), Some(name))) {
+            return Ok(found.clone());
+        }
+        if existing.len() >= caps.folder_max_count {
+            return Err(MemoryError::BadOrganisation(format!(
+                "You can have up to {} folders.",
+                caps.folder_max_count
+            )));
+        }
+        self.conn.execute(
+            "INSERT INTO memory_folders (name, created_unix) VALUES (?1, ?2)",
+            params![name, now_unix],
+        )?;
+        Ok(name.to_owned())
+    }
+
+    /// Rename a custom folder and every memory in it.
+    /// Returns the new name. Refuses when the old folder
+    /// is not there or the new name is already taken.
+    pub fn rename_folder(
+        &self,
+        old: &str,
+        raw: &str,
+        caps: OrgCaps,
+        now_unix: i64,
+    ) -> Result<String, MemoryError> {
+        let name = checked_folder_name(raw, caps)?;
+        let existing = self.folders()?;
+        let stored = existing
+            .iter()
+            .find(|n| same_folder(Some(n), Some(old)))
+            .cloned()
+            .ok_or_else(|| MemoryError::BadOrganisation("This folder was deleted.".to_owned()))?;
+        if existing
+            .iter()
+            .any(|n| same_folder(Some(n), Some(&name)) && !same_folder(Some(n), Some(&stored)))
+        {
+            return Err(MemoryError::BadOrganisation(format!(
+                "A folder named \"{name}\" already exists."
+            )));
+        }
+        self.conn.execute(
+            "UPDATE memory_folders SET name = ?1 WHERE name = ?2",
+            params![name, stored],
+        )?;
+        self.conn.execute(
+            "INSERT OR IGNORE INTO memory_folders (name, created_unix) VALUES (?1, ?2)",
+            params![name, now_unix],
+        )?;
+        self.conn.execute(
+            "UPDATE memories SET folder = ?1, updated_unix = ?2 WHERE folder = ?3",
+            params![name, now_unix, stored],
+        )?;
+        Ok(name)
+    }
+
+    /// Delete a custom folder. With `move_to` (a category
+    /// and optional custom folder, already resolved),
+    /// its memories move there; without it they move to
+    /// their own category's built-in folder, never
+    /// deleted. NG26 owns folder deletion with digests;
+    /// this is the plain organisation move. Returns how
+    /// many memories moved.
+    pub fn delete_folder(
+        &self,
+        name: &str,
+        move_to: Option<&Organisation>,
+        caps: OrgCaps,
+        now_unix: i64,
+    ) -> Result<u64, MemoryError> {
+        if let Some(org) = move_to {
+            if let Some(folder) = &org.folder {
+                self.ensure_folder(folder, caps, now_unix)?;
+            }
+        }
+        let existing = self.folders()?;
+        let stored = existing
+            .iter()
+            .find(|n| same_folder(Some(n), Some(name)))
+            .cloned()
+            .ok_or_else(|| MemoryError::BadOrganisation("This folder was deleted.".to_owned()))?;
+        let (category, folder): (Option<String>, Option<String>) = match move_to {
+            Some(org) => (Some(org.category.clone()), org.folder.clone()),
+            None => (None, None),
+        };
+        let n = match (category, folder) {
+            (Some(cat), folder) => self.conn.execute(
+                "UPDATE memories SET folder = ?1, category = ?2, updated_unix = ?3 \
+                 WHERE folder = ?4",
+                params![folder, cat, now_unix, stored],
+            )?,
+            (None, _) => self.conn.execute(
+                "UPDATE memories SET folder = NULL, updated_unix = ?1 WHERE folder = ?2",
+                params![now_unix, stored],
+            )?,
+        };
+        self.conn.execute(
+            "DELETE FROM memory_folders WHERE name = ?1",
+            params![stored],
+        )?;
+        Ok(n as u64)
+    }
+
+    /// Move memories into a target folder or category,
+    /// creating a custom folder when it is new. A memory
+    /// moved into a custom folder keeps its category, so
+    /// moving it back out lands it where it came from
+    /// (the original's moveMemories rule). Returns how
+    /// many moved.
+    pub fn move_memories(
+        &self,
+        ids: &[u64],
+        target_category: &str,
+        target_folder: Option<&str>,
+        caps: OrgCaps,
+        now_unix: i64,
+    ) -> Result<u64, MemoryError> {
+        let (category, folder) = crate::org::folder_target(target_folder, target_category, caps)?;
+        if let Some(name) = &folder {
+            self.ensure_folder(name, caps, now_unix)?;
+        }
+        let mut moved = 0u64;
+        for id in ids {
+            let Some(current) = self.get(*id)? else {
+                continue;
+            };
+            let next_category = if folder.is_some() {
+                current.org.category.clone()
+            } else {
+                category.clone()
+            };
+            if current.org.folder == folder && current.org.category == next_category {
+                continue;
+            }
+            let mut org = current.org.clone();
+            org.category = next_category;
+            org.folder = folder.clone();
+            if self.set_organisation(*id, org, caps, now_unix)? {
+                moved += 1;
+            }
+        }
+        Ok(moved)
     }
 
     /// Delete every memory. Returns how many were deleted.
@@ -274,11 +666,37 @@ impl Store {
         created_unix: i64,
         now_unix: i64,
     ) -> Result<u64, MemoryError> {
+        self.add_preserving_created_organised(
+            kind,
+            text,
+            source_chat,
+            source_kind,
+            Organisation::default(),
+            created_unix,
+            now_unix,
+        )
+    }
+
+    /// Insert with organisation and an explicit created
+    /// time, for import, which preserves the original
+    /// save date and the entry's organisation.
+    pub(crate) fn add_preserving_created_organised(
+        &self,
+        kind: &str,
+        text: &str,
+        source_chat: &str,
+        source_kind: &str,
+        org: Organisation,
+        created_unix: i64,
+        now_unix: i64,
+    ) -> Result<u64, MemoryError> {
         let blob = self.seal(text)?;
         let hash = crypto::text_hash(text);
         self.conn.execute(
             "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
-             text_hash, created_unix, updated_unix) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+             text_hash, created_unix, updated_unix, category, folder, pinned, \
+             enabled, keywords, trigger_only) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 kind,
                 blob,
@@ -286,7 +704,13 @@ impl Store {
                 source_kind,
                 hash,
                 created_unix,
-                now_unix
+                now_unix,
+                org.category,
+                org.folder,
+                org.pinned as i64,
+                org.enabled as i64,
+                org.keywords,
+                org.trigger_only as i64
             ],
         )?;
         Ok(self.conn.last_insert_rowid() as u64)
@@ -344,6 +768,75 @@ mod tests {
     }
 
     #[test]
+    fn organisation_round_trips_and_migration_keeps_flat_memories() {
+        let s = store();
+        let org = Organisation {
+            category: "preference".into(),
+            folder: Some("Lease 2027".into()),
+            pinned: true,
+            enabled: false,
+            keywords: "Rent, lease".into(),
+            trigger_only: true,
+        };
+        let id = s
+            .add_organised(
+                "fact",
+                "rent is due on the first",
+                "c",
+                "typed",
+                org,
+                OrgCaps::default(),
+                100,
+            )
+            .unwrap();
+        let got = s.get(id).unwrap().unwrap();
+        assert_eq!(got.org.category, "PREFERENCE");
+        assert_eq!(got.org.folder.as_deref(), Some("Lease 2027"));
+        assert!(got.org.pinned);
+        assert!(!got.org.enabled);
+        assert_eq!(got.org.keywords, "rent, lease");
+        assert!(got.org.trigger_only);
+        assert_eq!(s.folders().unwrap(), vec!["Lease 2027".to_string()]);
+
+        assert!(s.set_pinned(id, false, 110).unwrap());
+        assert!(s.set_enabled(id, true, 110).unwrap());
+        let got = s.get(id).unwrap().unwrap();
+        assert!(!got.org.pinned);
+        assert!(got.org.enabled);
+
+        // A trigger-only memory with no keywords is refused
+        // in the original's words.
+        let bad = Organisation {
+            trigger_only: true,
+            ..Default::default()
+        };
+        let err = s
+            .add_organised("fact", "lore", "c", "typed", bad, OrgCaps::default(), 120)
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "Add at least one trigger word, or turn off \"Only when triggered\"."
+        );
+
+        // Folder moves keep the category into a custom
+        // folder and restore it on the way back out.
+        let moved = s
+            .move_memories(&[id], "FACT", Some("Trips"), OrgCaps::default(), 130)
+            .unwrap();
+        assert_eq!(moved, 1);
+        let got = s.get(id).unwrap().unwrap();
+        assert_eq!(got.org.folder.as_deref(), Some("Trips"));
+        assert_eq!(got.org.category, "PREFERENCE");
+        let moved = s
+            .delete_folder("Trips", None, OrgCaps::default(), 140)
+            .unwrap();
+        assert_eq!(moved, 1);
+        let got = s.get(id).unwrap().unwrap();
+        assert_eq!(got.org.folder, None);
+        assert_eq!(got.org.category, "PREFERENCE");
+    }
+
+    #[test]
     fn file_store_survives_reopen_and_wrong_key_fails_on_list() {
         let dir = std::env::temp_dir().join(format!("pa-memory-store-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -363,6 +856,46 @@ mod tests {
         let err = wrong.list().unwrap_err();
         assert!(matches!(err, MemoryError::WrongKey));
         assert!(!err.to_string().contains("fridge"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pre_organisation_file_loads_with_defaults_intact() {
+        // Build a file with the pre-NG24 schema only, one
+        // sealed memory inside, then open it through the
+        // store: the migration adds the columns and the
+        // memory reads back with organisation defaults.
+        let dir =
+            std::env::temp_dir().join(format!("pa-memory-migrate-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.db");
+        let key = [5u8; 32];
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE memories (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, \
+                 text_cipher BLOB NOT NULL, source_chat TEXT NOT NULL, \
+                 source_kind TEXT NOT NULL, text_hash TEXT NOT NULL, \
+                 created_unix INTEGER NOT NULL, updated_unix INTEGER NOT NULL);",
+            )
+            .unwrap();
+            let blob = crypto::seal(&key, "a flat memory from the shipped build").unwrap();
+            conn.execute(
+                "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
+                 text_hash, created_unix, updated_unix) VALUES ('fact', ?1, 'c', 'typed', 'h', 42, 42)",
+                params![blob],
+            )
+            .unwrap();
+        }
+        let s = Store::open(&path, &key).unwrap();
+        let list = s.list().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].text, "a flat memory from the shipped build");
+        assert_eq!(list[0].created_unix, 42);
+        assert_eq!(list[0].org, Organisation::default());
+        // Reopening is stable: migration is idempotent.
+        let s = Store::open(&path, &key).unwrap();
+        assert_eq!(s.list().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -25,6 +25,7 @@ mod error;
 mod export;
 mod forget;
 mod model;
+mod org;
 mod recall;
 mod scrub;
 mod store;
@@ -32,6 +33,11 @@ mod tools;
 
 pub use error::MemoryError;
 pub use model::{Checkpoint, ExportInfo, ForgetReport, ImportReport, Memory, Recall};
+pub use org::{
+    built_in_category, category_from_stored, checked_folder_name, checked_keywords,
+    checked_trigger_only, folder_label, folder_target, keyword_hit, normalize_keywords,
+    parse_keywords, same_folder, OrgCaps, Organisation, CATEGORIES,
+};
 pub use recall::select_recall;
 pub use store::Store;
 pub use tools::{is_memory_tool, memory_tool_class, memory_tool_schemas};
