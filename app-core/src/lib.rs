@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! App core: the Android cdylib (`libphoneagent.so`) for the
 //! Phone Agent Rust rebuild.
 //!
