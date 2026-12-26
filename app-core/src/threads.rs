@@ -34,6 +34,14 @@
 //! field; summaries carry `kind` and `crewId` with the
 //! defaults above when the keys are absent.
 //!
+//! A message may also carry a `modelLine` string (0.36.61):
+//! the per-reply stamp naming the model that produced that
+//! reply, recorded by the run layer when the reply was
+//! appended. The store treats it like any other message
+//! field and round-trips it untouched; a message stored
+//! before stamps existed has no `modelLine` key and renders
+//! no model line.
+//!
 //! `list` hands back summaries only (no message bodies beyond
 //! the last text), sorted newest first. A corrupt or unreadable
 //! thread file is skipped by `list`, never fatal, and the skip
@@ -423,6 +431,47 @@ mod tests {
         // The temp file is gone after the rename.
         assert!(!root.join("t100.json.tmp").exists());
         assert!(root.join("t100.json").exists());
+    }
+
+    /// The per-reply model stamp (0.36.61): a message's
+    /// `modelLine` field, written by the Java run layer with
+    /// the name of the model that produced that reply, must
+    /// survive the save/load round trip untouched, per
+    /// message, so restored history renders the producing
+    /// model and never a borrowed one. A message stored
+    /// before stamps existed carries no field and loads
+    /// without one.
+    #[test]
+    fn save_load_round_trip_keeps_message_model_line() {
+        let root = unique_temp_dir("modelline");
+        let body = json!({
+            "id": "t200",
+            "title": "Stamped chat",
+            "createdMs": 1000,
+            "updatedMs": 5000,
+            "modelFile": "model-0.8b-q4_k_m.gguf",
+            "messages": [
+                {"role": "user", "text": "hi", "tsMs": 2000},
+                {"role": "assistant", "text": "from the api",
+                 "tsMs": 3000, "modelLine": "AlphaSi · API"},
+                {"role": "user", "text": "again", "tsMs": 3500},
+                {"role": "assistant", "text": "from the phone",
+                 "tsMs": 4000,
+                 "modelLine": "Qwen3.5-0.8B Q4_K_M · Local"},
+                {"role": "assistant", "text": "old unstamped reply",
+                 "tsMs": 4500}
+            ]
+        })
+        .to_string();
+        assert!(save(&root, &body));
+        let loaded = parse(&load(&root, "t200"));
+        assert_eq!(loaded["messages"][1]["modelLine"], "AlphaSi · API");
+        assert_eq!(
+            loaded["messages"][3]["modelLine"],
+            "Qwen3.5-0.8B Q4_K_M · Local"
+        );
+        assert!(loaded["messages"][4].get("modelLine").is_none());
+        assert!(loaded["messages"][0].get("modelLine").is_none());
     }
 
     #[test]

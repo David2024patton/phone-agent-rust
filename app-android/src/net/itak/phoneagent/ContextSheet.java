@@ -253,9 +253,9 @@ public final class ContextSheet {
      * different door than the active selection, so a non-empty
      * line means the last turn really did switch doors.
      *
-     * A served line ending in the router's local suffix means
-     * the on-device model served the last turn, so the window is
-     * the local one. Any other served line names a switched
+     * A served line that ServedStamp reads as a local stamp
+     * means the on-device model served the last turn, so the
+     * window is the local one. Any other served line names a switched
      * remote door, and RouterSettings holds that door's record
      * id and model id: the serving model's window is preferred
      * when it resolves. Otherwise the active selection decides:
@@ -267,8 +267,7 @@ public final class ContextSheet {
                                             ChatEngine engine) {
         String servedLine = engine != null
             ? engine.lastServedLine() : "";
-        if (servedLine != null && servedLine.endsWith(
-                Router.SERVED_SEPARATOR + Router.SERVED_LOCAL_SUFFIX)) {
+        if (ServedStamp.isLocalLine(servedLine)) {
             return new WindowChoice(LocalProvider.CTX_TOKENS, false);
         }
 

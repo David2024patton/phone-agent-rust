@@ -339,23 +339,38 @@ public class MainActivity extends Activity {
                 }
                 long secs = Math.round(durationMs / 1000.0);
                 String finish = timeText(System.currentTimeMillis());
-                String title = selected != null ? selected.title : "Unknown model";
                 ChatLog.MetaInfo info = new ChatLog.MetaInfo();
                 info.timeLine = secs + "s" + META_SEPARATOR + finish;
-                // A remote turn names its provider on the meta
-                // line; a local turn keeps the title alone, as
-                // before.
-                info.modelLine = selected != null && selected.isRemote()
-                    && !selected.providerName.isEmpty()
-                    ? title + META_SEPARATOR + selected.providerName
-                    : title;
-                // After a routed switch, the meta line names the
-                // brain that actually answered, not the one the
-                // turn started with.
-                String servedLine = engine.lastServedLine();
-                if (servedLine != null && !servedLine.isEmpty()) {
-                    info.modelLine = servedLine;
+                // The meta line is the reply's own stamp: the
+                // producing model the runner recorded on the
+                // stored message (ServedStamp, captured by the
+                // engine from the provider that served the
+                // turn). It is never rebuilt from the screen's
+                // current selection: that was the 0.36.61
+                // defect, where a thread's replies were stamped
+                // from whatever model the screen or the thread
+                // record happened to name at render time. The
+                // engine's own capture is the fallback when no
+                // stored message carries the stamp.
+                String stamp = "";
+                ChatStore.ThreadData doneThread = runner.thread();
+                if (doneThread != null) {
+                    info.saveThreadId = doneThread.id;
+                    info.saveThreadTitle = doneThread.title;
+                    for (int i = doneThread.messages.size() - 1; i >= 0; i--) {
+                        ChatStore.Msg m = doneThread.messages.get(i);
+                        if (ChatRunner.ROLE_ASSISTANT.equals(m.role)) {
+                            info.saveAnsweredMs = m.tsMs;
+                            stamp = m.modelLine == null
+                                ? "" : m.modelLine;
+                            break;
+                        }
+                    }
                 }
+                if (stamp.isEmpty()) {
+                    stamp = engine.lastTurnModelLine();
+                }
+                info.modelLine = stamp;
                 // List-price cost estimate for a provider turn,
                 // only when the stream reported usage and the
                 // catalog can price the answering model at above
@@ -367,22 +382,14 @@ public class MainActivity extends Activity {
                     engine.lastTurnModelId(),
                     engine.lastTurnInTokens(),
                     engine.lastTurnOutTokens());
+                String title = stamp.isEmpty()
+                    ? (selected != null ? selected.title
+                        : "Unknown model")
+                    : stamp;
                 info.detail = replyDetail(title, finish,
                     "Took " + secs + "s", finalText, selected);
                 info.pillLine = "Took " + secs + "s";
                 info.copyText = finalText;
-                ChatStore.ThreadData doneThread = runner.thread();
-                if (doneThread != null) {
-                    info.saveThreadId = doneThread.id;
-                    info.saveThreadTitle = doneThread.title;
-                    for (int i = doneThread.messages.size() - 1; i >= 0; i--) {
-                        ChatStore.Msg m = doneThread.messages.get(i);
-                        if (ChatRunner.ROLE_ASSISTANT.equals(m.role)) {
-                            info.saveAnsweredMs = m.tsMs;
-                            break;
-                        }
-                    }
-                }
                 chatLog.addMeta(info);
                 setStatus(READY_TEXT);
                 refreshSendEnabled();
@@ -1422,57 +1429,6 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    /**
-     * The display name of the model a thread recorded for
-     * itself, for restored history. The record is the per-chat
-     * (providerId, modelId) pair the picker writes (ModelScope
-     * is its one reader), not the thread's modelFile: that field
-     * names the model the chat was created with and is never
-     * updated when the chat is re-pinned, so reading it showed
-     * the old model, and a remote re-pin never matched a local
-     * file name at all. The pair resolves through ModelScope
-     * into the same entries the picker offers (a local library
-     * entry by file name, a provider entry rebuilt from its
-     * provider record). When the named entry is gone, the
-     * recorded model id itself is shown in readable form rather
-     * than a blank verdict, and "Unknown model" remains only
-     * for a thread that recorded nothing.
-     */
-    private String modelTitleFor(ChatStore.ThreadData thread) {
-        if (thread == null) return "Unknown model";
-        if (ModelScope.hasOverride(thread)) {
-            ModelEntry e = ModelScope.entryFor(this, thread, models);
-            if (e != null && e.title != null && !e.title.isEmpty()) {
-                return e.title;
-            }
-            String recorded = readableModelId(thread.modelId);
-            if (!recorded.isEmpty()) return recorded;
-        }
-        String fileName = thread.modelFile;
-        if (fileName != null && !fileName.isEmpty()) {
-            for (ModelEntry e : models) {
-                if (e != null && fileName.equals(e.fileName)) {
-                    return e.title;
-                }
-            }
-            return readableModelId(fileName);
-        }
-        String recorded = readableModelId(thread.modelId);
-        if (!recorded.isEmpty()) return recorded;
-        return "Unknown model";
-    }
-
-    /** A recorded model id in readable form: the id itself,
-     *  with a local file name's .gguf ending dropped. */
-    private static String readableModelId(String recorded) {
-        if (recorded == null) return "";
-        String s = recorded.trim();
-        if (s.toLowerCase(Locale.US).endsWith(".gguf")) {
-            s = s.substring(0, s.length() - ".gguf".length());
-        }
-        return s;
-    }
-
     private void renderThread(ChatStore.ThreadData thread) {
         JSONObject runRecord = RunStore.forThread(this, thread.id);
         int lastAssistantIdx = -1;
@@ -1499,15 +1455,26 @@ public class MainActivity extends Activity {
                 // Restored replies get the same rich rendering
                 // a reply gets when it completes live.
                 chatLog.renderReply(v, m.text);
-                String title = modelTitleFor(thread);
                 String time = timeText(m.tsMs);
                 ChatLog.MetaInfo info = new ChatLog.MetaInfo();
                 // Restored messages store no duration, so the
                 // meta line stays time only and no duration pill
                 // renders: nothing is invented for an old reply.
                 info.timeLine = time;
-                info.modelLine = title;
-                info.detail = replyDetail(title, time, null, m.text);
+                // The restored stamp is the message's own
+                // recorded stamp, the model that produced that
+                // reply. A message stored before stamps existed
+                // carries none, and renders no model line: the
+                // thread's recorded model is not shown in its
+                // place, because a thread's replies were not
+                // all produced by that one model (that borrow
+                // was the 0.36.61 defect).
+                info.modelLine = m.modelLine == null
+                    ? "" : m.modelLine;
+                info.detail = replyDetail(
+                    info.modelLine.isEmpty()
+                        ? "Unknown model" : info.modelLine,
+                    time, null, m.text);
                 info.copyText = m.text;
                 info.saveThreadId = thread.id;
                 info.saveThreadTitle = thread.title;

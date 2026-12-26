@@ -354,6 +354,30 @@ public final class ModelEntry {
             && Character.isDigit(s.charAt(1));
     }
 
+    /**
+     * The per-reply stamp line naming this entry as the model
+     * that produced a reply (ServedStamp is the binding that
+     * captures it at generation time). A remote entry reads
+     * "name, provider", the same name the model pill shows,
+     * with the serving provider beside it. A local entry reads
+     * its pill label, which names the actual model from its
+     * file identity plus where it ran: the tier title alone
+     * ("Lightweight") is a shelf nickname, not a model name,
+     * and is never a stamp.
+     */
+    public String stampLine() {
+        if (isRemote()) {
+            String name = title == null || title.isEmpty()
+                ? remoteModelId : title;
+            if (name == null) name = "";
+            if (providerName == null || providerName.isEmpty()) {
+                return name;
+            }
+            return name + " \u00B7 " + providerName;
+        }
+        return pillLabel();
+    }
+
     /** Context label in the reference shape, for example "4K ctx". */
     public String contextLabel() {
         if (contextTokens <= 0) return "";

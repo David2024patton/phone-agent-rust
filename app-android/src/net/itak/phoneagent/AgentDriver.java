@@ -718,9 +718,15 @@ final class AgentDriver {
         String stored = !text.isEmpty() ? text : report;
         if (r.thread != null) {
             if (!stored.isEmpty()) {
+                // An agent run's reply is produced by the
+                // run's effective entry (steps never route),
+                // so that entry's stamp is recorded on the
+                // message the same way a chat turn records
+                // its producing model.
                 r.thread.messages.add(new ChatStore.Msg(
                     ChatRunner.ROLE_ASSISTANT, stored,
-                    System.currentTimeMillis()));
+                    System.currentTimeMillis(), "",
+                    ServedStamp.ofEntry(r.effectiveEntry())));
             }
             ChatStore.save(r.ctx, r.thread);
         }
