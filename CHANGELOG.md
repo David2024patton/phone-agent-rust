@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 0.36.31 (build 75) - 2026-12-25
+- A task can carry its own budgets now, set per chat
+  in Context & limits, on the Limits tab: a total
+  token limit and an active time limit in minutes.
+  Leave a field blank for unlimited; budgets are off
+  until you set one. When a run reaches a limit it
+  pauses before the next request or action and the
+  run record says why in plain words, "Token limit
+  reached" or "Time limit reached", with the spent
+  totals beside it. What a task has used is saved
+  with the run as it goes, so killing the app and
+  resuming keeps the spent tokens and time; resuming
+  a task whose limit is already reached pauses again
+  at once, and raising the limit first is the way
+  back in. The Limits tab also takes an estimated
+  cost limit and saves it with the task; cost
+  enforcement arrives with the pricing work in the
+  next budgets release. The per-turn token budget is
+  unchanged and stays its own setting.
+
 ## 0.36.30 (build 74) - 2026-12-25
 - A run now retries a step that fails for a passing
   reason instead of giving up on the first failure

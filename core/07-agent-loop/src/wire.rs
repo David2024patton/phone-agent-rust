@@ -39,6 +39,18 @@ pub struct ResumeInput {
     /// the livelock guard continues the count across a
     /// resume instead of restarting it.
     pub compaction_no_progress_count: u64,
+    /// The earlier run's task budget usage, from the
+    /// checkpoint's "task_budget" record (NG15): the spent
+    /// totals a resume keeps. Absent means zeroed, so an
+    /// older checkpoint resumes with no spent budget.
+    pub budget_used_tokens: u64,
+    /// The earlier run's spent cost in USD, from the same
+    /// record. Carried from birth for the part 2 cost
+    /// budget; part 1 feeds it no new prices.
+    pub budget_used_cost_usd: f64,
+    /// The earlier run's accumulated active milliseconds,
+    /// from the same record.
+    pub budget_elapsed_ms: u64,
 }
 
 /// The parsed begin call.
@@ -118,6 +130,11 @@ pub struct BeginInput {
     /// NG14): a stall failure is final there. Absent
     /// means false.
     pub self_hosted: bool,
+    /// The task's budget limits, from the optional
+    /// "task_limits" object (NG15): per-task record fields
+    /// the shell stamps from the chat's stored limits, all
+    /// zero (unlimited) when absent.
+    pub task_limits: crate::budget::TaskLimits,
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -184,6 +201,12 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
                 .unwrap_or_default(),
             plan_proof: str_array_field(r, "plan_proof"),
             compaction_no_progress_count: u64_field(r, "compaction_no_progress_count"),
+            budget_used_tokens: u64_field(r, "budget_used_tokens"),
+            budget_used_cost_usd: r
+                .get("budget_used_cost_usd")
+                .and_then(|x| x.as_f64())
+                .unwrap_or(0.0),
+            budget_elapsed_ms: u64_field(r, "budget_elapsed_ms"),
         });
     let mode = str_field(&v, "mode");
     Some(BeginInput {
@@ -219,6 +242,10 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         resume,
         managed_fallback: bool_field(&v, "managed_fallback"),
         self_hosted: bool_field(&v, "self_hosted"),
+        task_limits: v
+            .get("task_limits")
+            .map(crate::budget::TaskLimits::from_json)
+            .unwrap_or_default(),
     })
 }
 

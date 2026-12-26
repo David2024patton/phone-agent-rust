@@ -128,6 +128,12 @@ public final class ContextSheet {
     private static EditText contextSummaryField;
     private static Switch contextRemoveSwitch;
 
+    // The Limits tab's live controls (NG15), held the same
+    // way: the footer saves them into the open thread.
+    private static EditText limitTokensField;
+    private static EditText limitCostField;
+    private static EditText limitMinutesField;
+
     // Guards a switch revert against re-entering its own
     // change listener (the Approvals screen's syncing rule).
     private static boolean switchSyncing = false;
@@ -200,6 +206,11 @@ public final class ContextSheet {
         closeBtn.setOnClickListener(v -> {
             if (selected[0] == TAB_CONTEXT) {
                 saveContextTab(act);
+            }
+            if (selected[0] == TAB_LIMITS && !saveLimitsTab(act)) {
+                // A refused save keeps the sheet open, with
+                // the plain popup naming the problem.
+                return;
             }
             if (box[0] != null) box[0].dismiss();
         });
@@ -1329,36 +1340,205 @@ public final class ContextSheet {
                 + "and the longest single reply the engine will "
                 + "generate."));
 
-        // The reference's editable task limits have no enforcing
-        // engine behind them locally, so they are labeled slots.
-        String[] slotLabels = {
-            "Total tokens", "Estimated cost \u00b7 USD",
-            "Active time \u00b7 minutes",
-        };
-        for (String label : slotLabels) {
-            View slot = fieldSlot(act, label, "Phase 5");
-            slot.setLayoutParams(gapLp(act));
-            body.addView(slot);
-        }
+        // The task limits are real editable fields now
+        // (NG15 part 1): they save into the open thread and
+        // ride the next run's begin. Blank means unlimited.
+        // The cost field is stored with the record from
+        // birth; part 1 enforces tokens and minutes, and
+        // cost enforcement arrives with the pricing port in
+        // part 2, which the note under the fields states.
+        ChatStore.ThreadData thread = openThread(act);
+        TextView tokensLabel = headerText(act, "Total tokens");
+        tokensLabel.setLayoutParams(gapLp(act));
+        body.addView(tokensLabel);
+        limitTokensField = numberField(act,
+            thread == null || thread.taskLimitTokens <= 0
+                ? "" : String.valueOf(thread.taskLimitTokens));
+        limitTokensField.setLayoutParams(gapLp(act));
+        body.addView(limitTokensField);
+
+        TextView costLabel = headerText(act,
+            "Estimated cost \u00b7 USD");
+        costLabel.setLayoutParams(gapLp(act));
+        body.addView(costLabel);
+        limitCostField = numberField(act,
+            thread == null || thread.taskLimitCostUsd <= 0.0
+                ? "" : trimCost(thread.taskLimitCostUsd));
+        limitCostField.setLayoutParams(gapLp(act));
+        body.addView(limitCostField);
+
+        TextView minutesLabel = headerText(act,
+            "Active time \u00b7 minutes");
+        minutesLabel.setLayoutParams(gapLp(act));
+        body.addView(minutesLabel);
+        limitMinutesField = numberField(act,
+            thread == null || thread.taskLimitMinutes <= 0
+                ? "" : String.valueOf(thread.taskLimitMinutes));
+        limitMinutesField.setLayoutParams(gapLp(act));
+        body.addView(limitMinutesField);
 
         body.addView(noteText(act, providerWindow
             ? "Pauses before the next request or action. In-flight "
-                + "work may exceed a limit. Raise a reached limit "
+                + "work may exceed a limit. Cost uses catalog prices "
+                + "or estimated rates. Raise a reached limit "
                 + "before resuming."
             : "Pauses before the next request or action. In-flight "
-                + "work may exceed a limit. Raise a reached limit "
+                + "work may exceed a limit. Cost uses catalog prices "
+                + "or estimated rates. Raise a reached limit "
                 + "before resuming. The model runs on this phone, so "
                 + "the cost below is always $0.0000."));
+        body.addView(noteText(act,
+            "Token and time limits are enforced now. The cost "
+            + "limit is saved with the task and takes effect when "
+            + "cost pricing lands in the next budgets release."));
         // The reference code shows the Used line only once the
         // task has used tokens or time (TaskControls.kt).
-        int usedTokens = estimateTokens(inChars) + estimateTokens(outChars);
-        if (usedTokens > 0 || activeMs > 0) {
-            body.addView(noteText(act, providerWindow
-                ? "Used: " + usedTokens + " tokens \u00b7 "
-                    + (activeMs / 60000L) + " min"
-                : "Used: " + usedTokens + " tokens \u00b7 $0.0000 "
-                    + "\u00b7 " + (activeMs / 60000L) + " min"));
+        // NG15: when the thread's latest run record carries a
+        // task budget record, its real spent totals win over
+        // the character estimates.
+        JSONObject budgetRecord = null;
+        try {
+            String threadId = openThreadId(act);
+            if (!threadId.isEmpty()) {
+                JSONObject record = RunStore.forThread(act, threadId);
+                if (record != null) {
+                    budgetRecord = record.optJSONObject("taskBudget");
+                }
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("context sheet budget record read failed: "
+                + t);
         }
+        if (budgetRecord != null) {
+            long usedTokens = budgetRecord.optLong("used_tokens", 0);
+            double usedCost = budgetRecord.optDouble("used_cost_usd", 0.0);
+            long usedMs = budgetRecord.optLong("elapsed_ms", 0);
+            body.addView(noteText(act,
+                "Used: " + usedTokens + " tokens \u00b7 $"
+                    + String.format(Locale.US, "%.4f", usedCost)
+                    + " \u00b7 " + (usedMs / 60000L) + " min"));
+            String reason = budgetRecord.optString("reason", "");
+            if (reason != null && !reason.isEmpty()) {
+                body.addView(noteText(act, reason));
+            }
+        } else {
+            int usedTokens = estimateTokens(inChars)
+                + estimateTokens(outChars);
+            if (usedTokens > 0 || activeMs > 0) {
+                body.addView(noteText(act, providerWindow
+                    ? "Used: " + usedTokens + " tokens \u00b7 "
+                        + (activeMs / 60000L) + " min"
+                    : "Used: " + usedTokens + " tokens \u00b7 $0.0000 "
+                        + "\u00b7 " + (activeMs / 60000L) + " min"));
+            }
+        }
+    }
+
+    /** A one-line numeric field in the sheet's field shape. */
+    private static EditText numberField(Activity act, String seed) {
+        EditText field = new EditText(act);
+        field.setBackground(UiTheme.roundedEdge(act, UiTheme.COLOR_BG,
+            UiTheme.COLOR_EDGE, UiTheme.RADIUS_CARD, false));
+        int p = UiTheme.dp(act, UiTheme.PAD_CARD);
+        field.setPadding(p, p, p, p);
+        field.setTextColor(UiTheme.COLOR_TEXT);
+        field.setHintTextColor(UiTheme.COLOR_MUTED);
+        field.setTextSize(UiTheme.TEXT_BODY);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_NUMBER
+            | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        field.setHint("Blank for unlimited");
+        if (seed != null && !seed.isEmpty()) field.setText(seed);
+        return field;
+    }
+
+    /** A stored cost without trailing zeros: 1.50 reads "1.5". */
+    private static String trimCost(double cost) {
+        String s = String.format(Locale.US, "%.4f", cost);
+        while (s.contains(".") && s.endsWith("0")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        if (s.endsWith(".")) s = s.substring(0, s.length() - 1);
+        return s;
+    }
+
+    /** One parsed limit field: blank reads 0 (unlimited). */
+    private static double parseLimitField(EditText field)
+            throws NumberFormatException {
+        if (field == null) return 0.0;
+        String text = field.getText().toString().trim();
+        if (text.isEmpty()) return 0.0;
+        double value = Double.parseDouble(text);
+        if (value < 0.0 || Double.isNaN(value)
+                || Double.isInfinite(value)) {
+            throw new NumberFormatException(text);
+        }
+        return value;
+    }
+
+    /**
+     * Saves the Limits tab's fields into the open thread
+     * (NG15). A field that is not a positive number or blank
+     * refuses in a plain popup with the original's
+     * validation words and the save does not happen, so the
+     * sheet stays open. Minutes over the core's named cap
+     * refuse the same way, naming the cap.
+     */
+    private static boolean saveLimitsTab(Activity act) {
+        long tokens;
+        double cost;
+        long minutes;
+        try {
+            double t = parseLimitField(limitTokensField);
+            double m = parseLimitField(limitMinutesField);
+            cost = parseLimitField(limitCostField);
+            if (t != Math.floor(t) || m != Math.floor(m)
+                    || t > Long.MAX_VALUE || m > Long.MAX_VALUE) {
+                throw new NumberFormatException("not whole");
+            }
+            tokens = (long) t;
+            minutes = (long) m;
+        } catch (NumberFormatException e) {
+            new android.app.AlertDialog.Builder(act)
+                .setMessage("Enter a positive number or leave blank.")
+                .setPositiveButton("OK", null)
+                .show();
+            return false;
+        }
+        JSONObject config = agentConfig();
+        long maxMinutes = config == null ? 525600L
+            : config.optLong("task_budget_max_minutes", 525600L);
+        if (minutes > maxMinutes) {
+            new android.app.AlertDialog.Builder(act)
+                .setMessage("Enter a positive number or leave blank.")
+                .setPositiveButton("OK", null)
+                .show();
+            return false;
+        }
+        try {
+            String threadId = openThreadId(act);
+            if (threadId.isEmpty()) {
+                Core.nativeDiag("context sheet: limits save found "
+                    + "no open thread");
+                return true;
+            }
+            ChatStore.ThreadData t = ChatStore.load(act, threadId);
+            if (t == null) {
+                Core.nativeDiag("context sheet: limits save could "
+                    + "not load thread " + threadId);
+                return true;
+            }
+            t.taskLimitTokens = tokens;
+            t.taskLimitCostUsd = cost;
+            t.taskLimitMinutes = minutes;
+            ChatStore.save(act, t);
+            Core.nativeDiag("context sheet: task limits saved for "
+                + threadId + ": tokens=" + tokens + " cost=" + cost
+                + " minutes=" + minutes);
+        } catch (Throwable e) {
+            Core.nativeDiag("context sheet: limits save failed: " + e);
+        }
+        return true;
     }
 
     private static String percent1(int value, int window) {

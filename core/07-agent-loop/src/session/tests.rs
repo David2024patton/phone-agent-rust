@@ -3839,3 +3839,128 @@ fn free_rate_path_retries_past_three_on_the_ladder() {
     let a = script.report(&mut s);
     assert_eq!(a["action"], "finished");
 }
+
+// ---- Task budgets (NG15 part 1) --------------------------------
+
+fn budget_begin_json(limits: Value, resume: Option<Value>) -> String {
+    let mut v = serde_json::json!({
+        "mode": "act",
+        "brain_class": "local",
+        "window_tokens": 4096,
+        "messages": [{"role": "user", "content": "do the job"}],
+        "identity": "You are AlphaAide.",
+        "environment": "Phone, chat section.",
+        "skills_index": "",
+        "tool_families": [],
+        "plan_auto_approved": false,
+        "thread_id": "thread-budget",
+        "task_limits": limits,
+    });
+    if let Some(r) = resume {
+        v["resume"] = r;
+    }
+    v.to_string()
+}
+
+#[test]
+fn task_token_budget_pauses_with_reason_and_spent_total() {
+    let st = settings();
+    let (mut s, first) = AgentSession::begin(
+        &budget_begin_json(serde_json::json!({"tokens": 20}), None),
+        &st,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    // First step spends 15 of 20: the run proceeds.
+    let mut script = Script::new(vec![tool_outcome(vec![call("c1", "read", "{}")])]);
+    let a = script.report(&mut s);
+    assert_eq!(a["task_budget"]["used_tokens"], 15);
+    // Second step spends 15 more (30 total): the budget
+    // pauses the run before anything else runs, with the
+    // verbatim reason and the spent total on the record.
+    let mut script = Script::new(vec![text_outcome("the answer")]);
+    let a = script.report(&mut s);
+    assert_eq!(a["action"], "paused", "action: {a}");
+    assert_eq!(a["state"], "paused");
+    assert_eq!(a["reason"], "Token limit reached");
+    assert_eq!(a["task_budget"]["used_tokens"], 30);
+    assert_eq!(a["task_budget"]["limits"]["tokens"], 20);
+    assert_eq!(a["checkpoint"]["task_budget"]["used_tokens"], 30);
+}
+
+#[test]
+fn task_budget_resume_keeps_spent_totals_and_prechecks() {
+    let st = settings();
+    // Resume with 30 already spent against a limit of 20:
+    // the pre-check pauses again before any request.
+    let resume = serde_json::json!({
+        "steps_used": 2,
+        "current_step": 3,
+        "budget_used_tokens": 30,
+        "budget_used_cost_usd": 0.25,
+        "budget_elapsed_ms": 4000,
+    });
+    let (_s, first) = AgentSession::begin(
+        &budget_begin_json(serde_json::json!({"tokens": 20}), Some(resume.clone())),
+        &st,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "paused", "begin: {first}");
+    assert_eq!(first["reason"], "Token limit reached");
+    assert_eq!(first["task_budget"]["used_tokens"], 30);
+    assert_eq!(first["task_budget"]["used_cost_usd"], 0.25);
+    // Raise the limit and resume: the run proceeds and the
+    // spent totals are still counted, not reset.
+    let (_s2, first2) = AgentSession::begin(
+        &budget_begin_json(serde_json::json!({"tokens": 100}), Some(resume)),
+        &st,
+    );
+    let first2 = parse(&first2);
+    assert_eq!(first2["action"], "call_model", "begin: {first2}");
+    assert_eq!(first2["task_budget"]["used_tokens"], 30);
+}
+
+#[test]
+fn task_time_budget_pauses_from_seeded_elapsed() {
+    let st = settings();
+    let resume = serde_json::json!({
+        "steps_used": 1,
+        "current_step": 2,
+        "budget_elapsed_ms": 61000,
+    });
+    let (_s, first) = AgentSession::begin(
+        &budget_begin_json(serde_json::json!({"minutes": 1}), Some(resume)),
+        &st,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "paused", "begin: {first}");
+    assert_eq!(first["reason"], "Time limit reached");
+}
+
+#[test]
+fn budgets_off_leaves_a_normal_run_untouched() {
+    let st = settings();
+    let (mut s, first) = AgentSession::begin(&budget_begin_json(serde_json::json!({}), None), &st);
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    assert!(first.get("task_budget").is_none(), "begin: {first}");
+    let mut script = Script::new(vec![text_outcome("done")]);
+    let a = script.report(&mut s);
+    assert_eq!(a["action"], "finished", "action: {a}");
+    assert!(a.get("task_budget").is_none(), "action: {a}");
+}
+
+#[test]
+fn invalid_task_limits_fail_the_run_in_plain_words() {
+    let st = settings();
+    let (_s, first) = AgentSession::begin(
+        &budget_begin_json(serde_json::json!({"minutes": 600000}), None),
+        &st,
+    );
+    let first = parse(&first);
+    assert_eq!(first["action"], "failed", "begin: {first}");
+    assert!(first["message"]
+        .as_str()
+        .unwrap()
+        .contains("task time limit"));
+}

@@ -890,6 +890,10 @@ fn prepare_resume(begin_value: &mut serde_json::Value) {
         .as_i64()
         .map(|n| n.to_string())
         .unwrap_or_else(|| "an unknown step".to_owned());
+    let budget_record = payload
+        .get("task_budget")
+        .cloned()
+        .unwrap_or(serde_json::json!({}));
     let resume = serde_json::json!({
         "steps_used": payload.get("steps_used").cloned().unwrap_or(serde_json::json!(0)),
         "current_step": current_step,
@@ -899,6 +903,23 @@ fn prepare_resume(begin_value: &mut serde_json::Value) {
         "plan_proof": payload.get("plan_proof").cloned().unwrap_or(serde_json::json!([])),
         "compaction_no_progress_count": payload
             .get("compaction_no_progress_count")
+            .cloned()
+            .unwrap_or(serde_json::json!(0)),
+        // NG15: the checkpoint's task budget record seeds
+        // the resumed session's spent totals, so a resume
+        // keeps what the earlier segment already used. An
+        // older checkpoint without the record resumes with
+        // zeroed budget usage.
+        "budget_used_tokens": budget_record
+            .get("used_tokens")
+            .cloned()
+            .unwrap_or(serde_json::json!(0)),
+        "budget_used_cost_usd": budget_record
+            .get("used_cost_usd")
+            .cloned()
+            .unwrap_or(serde_json::json!(0)),
+        "budget_elapsed_ms": budget_record
+            .get("elapsed_ms")
             .cloned()
             .unwrap_or(serde_json::json!(0)),
     });
@@ -1533,6 +1554,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "assumed_window_unknown_tokens": settings.assumed_window_unknown_tokens,
         "agent_max_steps": settings.agent_max_steps,
         "agent_turn_token_budget": settings.agent_turn_token_budget,
+        "task_budget_max_minutes": settings.task_budget_max_minutes,
+        "task_usage_persist_interval_ms": settings.task_usage_persist_interval_ms,
         "compaction_trigger_fraction": settings.compaction_trigger_fraction,
         "compaction_summary_max_tokens": settings.compaction_summary_max_tokens,
         "compaction_keep_recent_messages": settings.compaction_keep_recent_messages,

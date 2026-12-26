@@ -82,6 +82,16 @@ public final class ChatStore {
         public String pins = "";
         public String summaryOverride = "";
         public long contextAfterMs = 0;
+        /** NG15 task budget limits for this chat, set in
+         *  the Context sheet's Limits tab. Zero means
+         *  unlimited for each field, so a chat saved before
+         *  budgets existed loads with budgets off. The cost
+         *  limit is carried from birth; part 1 enforces the
+         *  token and minute limits, cost enforcement is
+         *  part 2. */
+        public long taskLimitTokens = 0;
+        public double taskLimitCostUsd = 0.0;
+        public long taskLimitMinutes = 0;
         public final List<Msg> messages = new ArrayList<>();
     }
 
@@ -263,6 +273,9 @@ public final class ChatStore {
             t.pins = o.optString("pins", "");
             t.summaryOverride = o.optString("summaryOverride", "");
             t.contextAfterMs = o.optLong("contextAfterMs", 0);
+            t.taskLimitTokens = o.optLong("taskLimitTokens", 0);
+            t.taskLimitCostUsd = o.optDouble("taskLimitCostUsd", 0.0);
+            t.taskLimitMinutes = o.optLong("taskLimitMinutes", 0);
             JSONArray msgs = o.optJSONArray("messages");
             if (msgs != null) {
                 for (int i = 0; i < msgs.length(); i++) {
@@ -309,6 +322,9 @@ public final class ChatStore {
             o.put("summaryOverride",
                 t.summaryOverride == null ? "" : t.summaryOverride);
             o.put("contextAfterMs", t.contextAfterMs);
+            o.put("taskLimitTokens", t.taskLimitTokens);
+            o.put("taskLimitCostUsd", t.taskLimitCostUsd);
+            o.put("taskLimitMinutes", t.taskLimitMinutes);
             JSONArray msgs = new JSONArray();
             for (Msg m : t.messages) {
                 JSONObject mo = new JSONObject();
