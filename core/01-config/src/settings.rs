@@ -100,6 +100,49 @@ pub struct Settings {
     /// share of memory (a small phone), the smallest comfortable
     /// model is still the pick.
     pub recommend_speed_fraction: f64,
+    /// Hugging Face hub search (NG12): the switch for the
+    /// Hugging Face source on the Local models Explore tab.
+    /// When off, the source chip is not offered and the
+    /// curated list is the only browse surface.
+    pub hub_search_enabled: bool,
+    /// Hugging Face hub search: the models endpoint the
+    /// search queries. Endpoints are settings, so a fixture
+    /// door can stand in for the hub in tests.
+    pub hub_search_base_url: String,
+    /// Hugging Face hub search: cap on the query text sent,
+    /// in characters. The original trims, then takes 120.
+    pub hub_search_query_max_chars: u32,
+    /// Hugging Face hub search: the page size the panel
+    /// starts at and the step Load more adds.
+    pub hub_search_page_size: u32,
+    /// Hugging Face hub search: the largest limit a search
+    /// may ask for; the wire value is clamped to 1..=this.
+    pub hub_search_limit_max: u32,
+    /// Hugging Face hub search: hard cap on the response
+    /// body, in bytes. A larger body is refused whole.
+    pub hub_search_response_max_bytes: u64,
+    /// Hugging Face hub search: HTTP connect timeout, in
+    /// milliseconds. The original uses 15 seconds.
+    pub hub_search_connect_timeout_ms: u64,
+    /// Hugging Face hub search: HTTP read timeout, in
+    /// milliseconds. The original uses 20 seconds.
+    pub hub_search_read_timeout_ms: u64,
+    /// Hugging Face hub search: HTTP call timeout, in
+    /// milliseconds. The original uses 30 seconds.
+    pub hub_search_call_timeout_ms: u64,
+    /// Hugging Face hub search: pause after the last
+    /// keystroke before a search fires, in milliseconds.
+    pub hub_search_debounce_ms: u64,
+    /// Hub fit estimate: bytes per parameter for a Q4
+    /// build, the rough size the local engine would load.
+    pub hub_fit_q4_bytes_per_parameter: f64,
+    /// Hub fit estimate: runtime room added on top of the
+    /// Q4 estimate, in bytes (900 MiB in the original).
+    pub hub_fit_runtime_overhead_bytes: u64,
+    /// Hub fit estimate: the share of total RAM the Q4
+    /// estimate plus overhead must stay within to count
+    /// as likely fitting.
+    pub hub_fit_ram_fraction: f64,
     /// Chip class by SoC name, for the Local models "Suggested for
     /// your phone" subtitle. Keys are the exact strings Android
     /// reports as `Build.SOC_MODEL` (API 31+); values are the
@@ -1738,6 +1781,19 @@ impl Default for Settings {
             fit_comfort: 0.55,
             fit_tight: 0.75,
             recommend_speed_fraction: 0.10,
+            hub_search_enabled: true,
+            hub_search_base_url: "https://huggingface.co/api/models".to_owned(),
+            hub_search_query_max_chars: 120,
+            hub_search_page_size: 25,
+            hub_search_limit_max: 100,
+            hub_search_response_max_bytes: 2 * 1024 * 1024,
+            hub_search_connect_timeout_ms: 15_000,
+            hub_search_read_timeout_ms: 20_000,
+            hub_search_call_timeout_ms: 30_000,
+            hub_search_debounce_ms: 450,
+            hub_fit_q4_bytes_per_parameter: 0.6,
+            hub_fit_runtime_overhead_bytes: 900 * 1024 * 1024,
+            hub_fit_ram_fraction: 0.55,
             chip_class_by_soc: vec![
                 // Flagship tier SoCs.
                 ("SM8750".to_owned(), "flagship chip".to_owned()),

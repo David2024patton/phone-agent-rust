@@ -56,6 +56,10 @@
 //!   revoke commands, all over pa-approvals' persisted
 //!   stores (tier overrides, standing answers, approval
 //!   log) rooted under the app files dir.
+//! - `hub_jni` holds the Hugging Face hub search `Core` JNI
+//!   exports (NG12): the hub settings read, the search URL
+//!   build, the response parse with the fit estimate, and
+//!   the status wording, all thin wires over pa-model-store.
 //! - `multimodal_config` builds the multimodal config JSON
 //!   from pa-config settings, `library` builds the model
 //!   library JSON (tiers plus library-only extras), and
@@ -129,6 +133,7 @@ mod download_jni;
 mod forgejo_jni;
 mod github_jni;
 mod gitlab_jni;
+mod hub_jni;
 mod json_help;
 mod library;
 mod memory_jni;

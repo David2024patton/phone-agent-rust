@@ -90,6 +90,22 @@ public final class Core {
     public static native String nativeCompanionFor(String fileName,
         String[] existingFileNames);
     public static native String nativeLibraryJson(long totalRamBytes);
+    /** Hugging Face hub search (NG12, 0.36.28): the hub
+     *  settings as one JSON object, the search URL for a
+     *  query, format, sort, and limit, the parsed result
+     *  rows for a response body (with the fit estimate
+     *  against this phone), and the plain-words refusal
+     *  for a hub HTTP status. All hub logic lives in Rust
+     *  (pa-model-store); the shell only runs the HTTP call
+     *  and renders the rows. Format words are "gguf" and
+     *  "safetensors"; sort words are "popular", "trending",
+     *  "newest", and "liked". */
+    public static native String nativeHubConfigJson();
+    public static native String nativeHubSearchUrl(String query,
+        String format, String sort, int limit);
+    public static native String nativeHubParse(String body,
+        String format, long totalRamBytes, String abi);
+    public static native String nativeHubErrorForStatus(int status);
     /** Voice (Phase 13 part one, see the voice config, the
      *  recording session, and VoiceConfig): the voice
      *  settings as one JSON object, the device gate verdict
