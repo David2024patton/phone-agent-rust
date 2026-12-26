@@ -1,5 +1,49 @@
 # CHANGELOG
 
+## 0.36.53 (build 98) - 2026-12-27
+- Standing jobs (Phase 21 step 3): the Assistant can now
+  do a named thing on a schedule, in the MyCo shape. Say
+  it in plain words, "every Monday at 8, check my week
+  and tell me what is waiting," and the task becomes a
+  playbook, written through the existing playbook save
+  path, with a job pointing at it. A job can also be
+  built on an existing playbook picked from the catalog,
+  with its days and time picked in dialogs. A job's body
+  is always a playbook; there is no second job format.
+- The one new store this phase allows holds each job:
+  its name, its playbook reference, its schedule (daily
+  or weekly, a time, and days where weekly), its enabled
+  flag, and its last-run pointer. The check interval is
+  a named setting (standing_jobs_check_interval_ms),
+  with the master switch, the job cap, and the name and
+  task caps beside it in the settings file.
+- When a job comes due and the app next runs, it starts
+  as an ordinary agent run under the active Pal and
+  produces an ordinary run record. A job that came due
+  while the app was closed runs on the next opening and
+  says so in its record. No background execution is
+  promised or claimed.
+- The Standing jobs surface (the Jobs door on the home
+  drawer) lists each job with its schedule in plain
+  words, its last outcome, and its next due time. Pause,
+  resume, and delete live there; they are the user's own
+  acts, need no approval, and are recorded in the job
+  store.
+- Every job carries the approvals ladder: a job run is
+  a live run, so a fenced step stops at exactly the rung
+  a live run would stop at, and a job never holds a
+  standing approval the user did not grant through the
+  ladder's own path. The morning brief reads standing
+  jobs through the new brief wire (nativeJobsBriefJson);
+  this store is the real fill for that line when the
+  two releases combine at landing. At this landing the
+  brief itself reads the store through the interface it
+  shipped with in 0.36.52: app-core's jobs_jni carries
+  a store-backed StandingJobs source, and the brief
+  assembly uses it whenever the store can be loaded,
+  with the playbook-only source kept as the fallback
+  from before setup.
+
 ## 0.36.52 (build 97) - 2026-12-26
 - Phase 21 step 2: the morning brief. Once a day, after
   the time in the new assistant_brief_time setting
