@@ -1,5 +1,77 @@
 # STATUS
 
+2026-12-26 (0.36.35 shipped): NG18 part 2,
+the hidden mid-turn notes and the
+post-answer nudges, closing NG18, landed
+through PR #50 on the stored credential
+route, no approval card: judge verdict PASS
+with receipts (comment 8093771882 on PR
+#50; the same verdict was also posted on
+the original PR #27 as comment 8093768651),
+marked ready through the GraphQL
+markPullRequestReadyForReview mutation
+(isDraft false confirmed on read-back),
+squash merge d526869 through gh-pr.py,
+branch release/0.36.35 deleted local and
+remote, worktree removed. PR #27 itself
+could not be reopened: its base branch
+release/0.36.34 was deleted after the
+0.36.34 landing and GitHub refuses to
+reopen a pull request whose base branch
+has been deleted, so PR #50 was created as
+its replacement carrying the same branch
+rebased onto phase1-chat-apk. The branch
+was based on the old pre-landing
+release/0.36.34 head, so only its two
+0.36.35 commits were replayed onto 033499a
+(0.36.58 STATUS); rebased head a99c778
+includes one rebase fix commit: the first
+gate run failed on unclosed delimiters
+where three combined seams in
+core/07-agent-loop session.rs and its
+tests had dropped a closing delimiter or
+a function tail (the NG14 retry payload
+block, the NG15 budget check, the NG15
+budget_begin_json helper, and the tail of
+the NG17 hygiene test); the fix restored
+exactly the base side's own lines at those
+seams and normalized order with cargo fmt,
+no production behavior changed. Records
+conflicts resolved by rule: VERSION takes
+0.36.35 code 80, CHANGELOG keeps all
+entries with the 0.36.35 entry at build
+80, and the ledger keeps every closure
+and note from the base plus the NG18
+CLOSED (0.36.35) flip, open count 70 to
+69. Gates re-verified on the exact rebased
+tree: cargo test --workspace 1,509 passed,
+0 failed (server run, tree synced to
+/mnt/alphaflux-data and verified file by
+file with sha256sum, 910 files, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS 2,
+UTF-8 locale); clippy exit 0; fmt exit 0;
+full-tree javac exit 0, log read directly,
+368 class files. Published from the merged
+tree built on ubuntu-server with a fresh
+private CARGO_TARGET_DIR (build trees and
+logs on /mnt/alphaflux-data): versionCode
+80, APK 140,134,659 bytes, sha256
+e2e127248e3bb9bceb4e6cf58d493eb4c3b631a8
+cdb9f8ce27293b4bd385eb77, signer SHA-256
+175b1863... unchanged, readelf sweep clean
+on all eight libraries, under the
+146,800,640 byte cap. Published with
+release.sh's exact steps (the verified
+server APK, APK first, version.json last,
+chmod 644); HTTPS read-back of version.json
+and the full APK matched byte count and
+SHA-256. Recorded gap: the Chat-mode
+nudge drives are wire-proven, not
+UI-driven, because the agent loop runs
+only on Code threads today; recorded in
+DRIFT-0.36.35. Closes NG18; ledger open
+count 69.
+
 2026-12-26 (0.36.58 shipped): the name scrub,
 Alpha83 everywhere it shows, landed through
 PR #36 on the stored credential route, no
