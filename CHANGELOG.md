@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.36.42 (build 87) - 2026-12-26
+- Memory consolidation digests (NG26). Related
+  memories now fold into one reviewed digest: the
+  Memory screen builds a plan over each cluster of
+  linked memories, shows the built digest in a
+  review dialog where you can edit it, and only
+  your approval replaces the originals with the
+  digest. If a memory changed after the plan was
+  built, approval refuses and folds nothing. The
+  originals stay saved under the digest and can be
+  restored from the same screen; forgetting a
+  digest removes its originals with it.
+- The memory map (NG26). The Memory screen shows
+  the folder-hub graph of your memories: one hub
+  per folder with its count, and the links between
+  memories that talk about the same things, with
+  strengths. The agent gets the same data through
+  the memory_graph tool, plus consolidation_plans,
+  consolidate_memories, and restore_originals
+  tools under the approvals ladder.
+- Every consolidation value is a named setting:
+  the master switch, the 24 hour review period,
+  the smallest cluster (3), the digest size cap
+  (20,000 characters), the digest headings, and
+  the graph's link cap and strength floor.
+
+
 ## 0.36.41 (build 86) - 2026-12-26
 - Memory now has sections, the way the original does.
   A memory belongs to Chat, Code, or Shared. Recall in

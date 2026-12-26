@@ -23,15 +23,16 @@ loss. The Organisation value is the seam NG25
 graph), and NG27 (write hygiene) build beside.
 NG26: consolidation digests and the memory graph.
 `graph.rs` builds the folder-hub view data (one hub per
-kind, nodes, and topic links scored like the original's
-MemoryGraph) over the live memories. `digest.rs` builds
+folder, nodes, and topic and keyword links scored like
+the original's MemoryGraph) over the live memories.
+`digest.rs` builds
 reviewed consolidation plans over graph clusters: a plan
 is never stored, the owner reviews and may edit the
 digest text, and approval re-checks a fingerprint of the
 originals before folding them into the digest
 (`consolidated_into`), so a stale review folds nothing.
 Restoring unfolds the originals; an unedited digest is
-deleted on restore, an edited one stays. The schema gain
+deleted on restore, an edited one stays, disabled. The schema gain
 is two additive columns (`is_summary`,
 `consolidated_into`) added by a pragma-checked migration,
 so the change combines with the organisation work's
