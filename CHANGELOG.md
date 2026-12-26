@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.36.45 (build 90) - 2026-12-26
+- GitHub sign-in now reaches the local toolchain
+  (NG29). On every app start and every sign-in state
+  change, the signed-in GitHub token is materialized
+  into the toolchain files, the same shape the
+  original wrote: a token file and a gh CLI hosts
+  file, both private to the owner (0600), and a
+  global gitconfig carrying a safe.directory entry,
+  a default commit identity, main as the default
+  branch, and a rewrite that injects the token into
+  GitHub HTTPS URLs, so workspace git flows use the
+  signed-in account without an interactive prompt.
+- Signing out removes the token file and the gh
+  hosts file and rewrites the gitconfig without the
+  credential rewrite, so public clones keep working.
+- The workspace Bash tool now points git and the gh
+  CLI at the provisioned files through their standard
+  environment settings. The token itself is never
+  logged, never sent in telemetry, and never shown;
+  diagnostics carry counts and event names only.
+- Every provisioning value is a named setting: the
+  switch, the toolchain folder, the three file
+  paths, the host, the commit identity, and the file
+  mode can all be changed in the settings file.
+
 ## 0.36.44 (build 89) - 2026-12-26
 - A GitHub workspace screen, reached from the GitHub
   connector screen. It imports a GitHub repository
