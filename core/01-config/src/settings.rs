@@ -295,6 +295,12 @@ pub struct Settings {
     /// probe costs almost nothing.
     /// Java: read through `Core.nativeProviderConfigJson`.
     pub harness_probe_max_tokens: u32,
+    /// Harness pool: the referer sent on anonymous free-door
+    /// requests, so the doors can attribute the traffic to
+    /// this project. It names the project's own feed door,
+    /// never a third-party address.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub harness_anonymous_referer: String,
     /// Thinking ladder (NG10): the stored level name a fresh
     /// install starts with, one of the ladder words (off,
     /// minimal, low, medium, high, xhigh, max, ultra). Ours
@@ -532,7 +538,7 @@ pub struct Settings {
     /// Compaction (Phase 5): estimated conversation tokens as
     /// a fraction of the window that triggers compaction.
     /// David's standing order, 2026-12-19, after his
-    /// AndroidHarness compaction failure. Core: read by the
+    /// compaction failure in the original design. Core: read by the
     /// Phase 5 compaction step in app-core.
     pub compaction_trigger_fraction: f64,
     /// Compaction (Phase 5): the summary call's own token
@@ -2055,6 +2061,7 @@ impl Default for Settings {
             harness_probe_write_timeout_ms: 60_000,
             harness_probe_read_timeout_ms: 90_000,
             harness_probe_max_tokens: 16,
+            harness_anonymous_referer: "https://pulse.itak.live/feed/".to_owned(),
             thinking_default_level: "high".to_owned(),
             thinking_answer_reserve_tokens: 4_096,
             thinking_default_output_tokens: 32_768,
@@ -2490,6 +2497,7 @@ mod tests {
         assert_eq!(s.harness_probe_write_timeout_ms, 60_000);
         assert_eq!(s.harness_probe_read_timeout_ms, 90_000);
         assert_eq!(s.harness_probe_max_tokens, 16);
+        assert_eq!(s.harness_anonymous_referer, "https://pulse.itak.live/feed/");
         assert_eq!(s.thinking_default_level, "high");
         assert_eq!(s.thinking_answer_reserve_tokens, 4_096);
         assert_eq!(s.thinking_default_output_tokens, 32_768);

@@ -6,7 +6,7 @@
  * input and renders the model's jinja template with it, and
  * common_chat_templates_support_enable_thinking reports whether
  * a model's template declares the variable. Neither has a C API.
- * The original AndroidHarness reached the same functions from
+ * The original design reached the same functions from
  * its own C++ bridge (app/src/main/cpp/local_chat.cpp, which
  * links LLAMA_BUILD_COMMON). This shim is the same move in our
  * shape: two small extern "C" functions the Rust sys layer can

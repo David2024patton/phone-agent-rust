@@ -60,7 +60,7 @@ public final class ProviderCatalog {
     // The built-in provider shown on the Providers list screen.
     // Enabled and total model counts are catalog data, never
     // literals in the card builder.
-    public static final String HARNESS_NAME = "Harness";
+    public static final String HARNESS_NAME = "Alpha83";
     public static final int HARNESS_MODELS_ENABLED = 15;
     public static final int HARNESS_MODELS_TOTAL = 15;
     public static final boolean HARNESS_BUILT_IN = true;

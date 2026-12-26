@@ -93,9 +93,9 @@ pub use free_limit::{
 pub use harness_pool::{
     effective_key, effective_pool, fallback_pool, is_opencode_branded, is_pooled, pool_from_json,
     pool_to_json, probe_accepts, probe_plan, route_for, route_rule, sanitize_model, wire_path,
-    zen_base_for_wire, zen_gate, HarnessConfig, PoolEntry, ProbeStep, Route, ANONYMOUS_REFERER,
-    ANONYMOUS_TITLE, HARNESS_PRESET_ID, KEYLESS_SENTINEL, KILO_NOTE, POLLINATIONS_MODEL,
-    POLLINATIONS_NOTE, USER_AGENT,
+    zen_base_for_wire, zen_gate, HarnessConfig, PoolEntry, ProbeStep, Route, ANONYMOUS_TITLE,
+    HARNESS_PRESET_ID, KEYLESS_SENTINEL, KILO_NOTE, POLLINATIONS_MODEL, POLLINATIONS_NOTE,
+    USER_AGENT,
 };
 pub use kilo_catalog::filter_kilo_free_models;
 pub use models::{parse_models, parse_reported_models, ReportedModel};

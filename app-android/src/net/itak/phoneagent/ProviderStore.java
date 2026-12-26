@@ -167,6 +167,12 @@ public final class ProviderStore {
         }
     }
 
+    /** The display name the built-in provider carried before
+     *  0.36.58 renamed it to Alpha83. A stored record still
+     *  carrying this exact name under the built-in preset id
+     *  is the old default, not a name the user picked. */
+    private static final String PRE_0_36_58_HARNESS_NAME = "Harness";
+
     /** Every configured provider, in saved order. Empty on any
      *  read or parse failure, with a diagnostic line saying why. */
     public static List<Record> list(Context ctx) {
@@ -185,6 +191,22 @@ public final class ProviderStore {
                 + "), returning an empty list");
             return new ArrayList<Record>();
         }
+        // 0.36.58 stored-value migration, in the 0.36.8 feed
+        // URL shape: a built-in provider record still carrying
+        // the old default display name is renamed to the
+        // current catalog name on load and the rename is
+        // written back, so upgraded installs show Alpha83
+        // everywhere the stored name is rendered. Any other
+        // name is left alone.
+        boolean renamed = false;
+        for (Record r : out) {
+            if (HarnessStore.PRESET_ID.equals(r.presetId)
+                && PRE_0_36_58_HARNESS_NAME.equals(r.name)) {
+                r.name = ProviderCatalog.HARNESS_NAME;
+                renamed = true;
+            }
+        }
+        if (renamed) writeAll(ctx, out);
         return out;
     }
 

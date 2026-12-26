@@ -118,7 +118,7 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         id: "harness",
-        name: "Harness",
+        name: "Alpha83",
         base_url: "https://opencode.ai/zen/v1",
         alt_base_url: "",
         key_policy: KeyPolicy::Optional,
@@ -169,7 +169,7 @@ mod tests {
         // presets in 0.36.12: the harness pool (harness_pool)
         // routes between them behind this one door.
         let harness = by_id("harness").expect("harness ships");
-        assert_eq!(harness.name, "Harness");
+        assert_eq!(harness.name, "Alpha83");
         assert_eq!(harness.base_url, "https://opencode.ai/zen/v1");
         assert_eq!(harness.alt_base_url, "");
         assert_eq!(harness.key_policy, KeyPolicy::Optional);

@@ -108,6 +108,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
         "harnessProbeWriteTimeoutMs": s.harness_probe_write_timeout_ms,
         "harnessProbeReadTimeoutMs": s.harness_probe_read_timeout_ms,
         "harnessProbeMaxTokens": s.harness_probe_max_tokens,
+        "harnessAnonymousReferer": s.harness_anonymous_referer,
         "thinkingDefaultLevel": s.thinking_default_level,
         "thinkingCustomLevelsMax": s.thinking_custom_levels_max,
         "thinkingCustomLevelNameMaxChars": s.thinking_custom_level_name_max_chars,

@@ -43,7 +43,7 @@ pub const HARNESS_PRESET_ID: &str = "harness";
 pub const KEYLESS_SENTINEL: &str = "harness-keyless";
 
 /// The user agent the shell sends on harness requests.
-pub const USER_AGENT: &str = "AndroidHarness";
+pub const USER_AGENT: &str = "Alpha83";
 
 /// The one pooled model that rides the Pollinations
 /// route; every other pooled model rides Kilo.
@@ -57,13 +57,11 @@ pub const KILO_NOTE: &str = "Kilo \u{b7} ~200 req/hour per IP";
 /// entry.
 pub const POLLINATIONS_NOTE: &str = "Pollinations \u{b7} ~4 req/min per IP";
 
-/// The referer sent on anonymous free-door requests, so
-/// the doors can attribute the traffic to the project.
-pub const ANONYMOUS_REFERER: &str = "https://github.com/Sanuu7/AndroidHarness";
-
-/// The title sent alongside [`ANONYMOUS_REFERER`] on
-/// anonymous free-door requests.
-pub const ANONYMOUS_TITLE: &str = "Harness";
+/// The title sent alongside the anonymous referer on
+/// anonymous free-door requests. The referer itself is
+/// not a constant: it is the `harness_anonymous_referer`
+/// named setting, carried on [`HarnessConfig`].
+pub const ANONYMOUS_TITLE: &str = "Alpha83";
 
 /// The harness pool's tunables, read from the
 /// `harness_*` settings. Built by the app core from
@@ -99,6 +97,10 @@ pub struct HarnessConfig {
     pub probe_read_timeout_ms: u64,
     /// Token cap on a probe reply.
     pub probe_max_tokens: u32,
+    /// The referer sent on anonymous free-door requests,
+    /// so the doors can attribute the traffic to the
+    /// project (the `harness_anonymous_referer` setting).
+    pub anonymous_referer: String,
 }
 
 impl HarnessConfig {
@@ -117,6 +119,7 @@ impl HarnessConfig {
             probe_write_timeout_ms: settings.harness_probe_write_timeout_ms,
             probe_read_timeout_ms: settings.harness_probe_read_timeout_ms,
             probe_max_tokens: settings.harness_probe_max_tokens,
+            anonymous_referer: settings.harness_anonymous_referer.clone(),
         }
     }
 }
@@ -522,6 +525,9 @@ mod tests {
         assert_eq!(c.probe_write_timeout_ms, 60_000);
         assert_eq!(c.probe_read_timeout_ms, 90_000);
         assert_eq!(c.probe_max_tokens, 16);
+        assert_eq!(c.anonymous_referer, "https://pulse.itak.live/feed/");
+        assert_eq!(USER_AGENT, "Alpha83");
+        assert_eq!(ANONYMOUS_TITLE, "Alpha83");
     }
 
     #[test]

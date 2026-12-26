@@ -4,7 +4,7 @@
 //! One job: parse, bound, cache, and evaluate a reasoning
 //! mapping expression against a single string variable,
 //! `reasoningLevel`, and convert the result to a JSON
-//! object under the original AndroidHarness conversion
+//! object under the original design's conversion
 //! rules. It is the engine the custom reasoning editor
 //! (NG10 release R5) will call at save time, at preview
 //! time, and at request build time when a custom config is

@@ -75,6 +75,13 @@ public final class ProviderPresets {
         "harnessProbeReadTimeoutMs";
     public static final String CONFIG_HARNESS_PROBE_MAX_TOKENS =
         "harnessProbeMaxTokens";
+    public static final String CONFIG_HARNESS_ANONYMOUS_REFERER =
+        "harnessAnonymousReferer";
+    /** Fallback for the anonymous referer when the core
+     *  config cannot be read: the project's own feed door,
+     *  matching the core default for the same setting. */
+    public static final String ANON_REFERER_FALLBACK =
+        "https://pulse.itak.live/feed/";
 
     /** One preset row from the core, fields exactly as shipped. */
     public static final class Preset {
