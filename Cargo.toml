@@ -35,6 +35,7 @@ members = [
   "core/29-workspace-config",
   "core/29-brief",
   "core/29-standing-jobs",
+  "core/29-drafts",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

@@ -238,6 +238,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".DraftsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".PalsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

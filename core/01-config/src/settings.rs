@@ -1666,6 +1666,41 @@ pub struct Settings {
     /// the settings file. Jarvis pattern. Core: read
     /// by the approvals ladder in core/12-approvals.
     pub approval_action_once_per_request: bool,
+    /// Drafts (Phase 21 step 4): the master switch for
+    /// drafts held for a tap, with
+    /// `drafts_enabled = false` in the settings file as
+    /// its named opt-out. When off, a refused, expired,
+    /// or deferred ask holds nothing and the Drafts
+    /// list is not offered. Core: read by the drafts
+    /// store in core/29-drafts through app-core.
+    pub drafts_enabled: bool,
+    /// Drafts (Phase 21 step 4): cap on drafts held
+    /// open at once. Executed and discarded records do
+    /// not count against it. The default is 200.
+    /// Core: read by the drafts store in
+    /// core/29-drafts through app-core.
+    pub drafts_max_open: u32,
+    /// Drafts (Phase 21 step 4): cap on one draft's
+    /// content, in characters. The default is 20,000.
+    /// Core: read by the drafts store in
+    /// core/29-drafts through app-core.
+    pub drafts_content_max_chars: u32,
+    /// Drafts (Phase 21 step 4): how many characters of
+    /// a draft's content the Drafts list row previews.
+    /// The default is 80. Core: read by the drafts
+    /// list in the shell through app-core.
+    pub drafts_preview_chars: u32,
+    /// Drafts (Phase 21 step 4): the label the
+    /// Assistant home and the list header carry for
+    /// the drafts surface. The default is "Drafts".
+    /// Core: read by the shell through app-core.
+    pub drafts_list_label: String,
+    /// Drafts (Phase 21 step 4): the plain words shown
+    /// when no draft is waiting. The default names
+    /// what a draft is, so the empty list teaches the
+    /// rule instead of padding. Core: read by the
+    /// shell through app-core.
+    pub drafts_empty_text: String,
     /// Multimodal (0.20.0): the master switch for
     /// multimodal models, the ones that take a companion
     /// mmproj file and gain senses (seeing photos, hearing
@@ -3072,6 +3107,12 @@ impl Default for Settings {
             approval_confirm_expiry_secs: 180,
             approval_max_action_tools_per_request: 3,
             approval_action_once_per_request: true,
+            drafts_enabled: true,
+            drafts_max_open: 200,
+            drafts_content_max_chars: 20_000,
+            drafts_preview_chars: 80,
+            drafts_list_label: "Drafts".to_owned(),
+            drafts_empty_text: "No drafts are waiting. When the Assistant prepares a message, an email, or a write and the approval ask is refused, expires, or is put off, the finished work is held here for your tap.".to_owned(),
             multimodal_enabled: true,
             media_max_image_bytes: 12_000_000,
             media_max_audio_seconds: 300,
