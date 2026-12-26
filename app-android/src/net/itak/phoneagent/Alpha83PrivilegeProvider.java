@@ -25,6 +25,18 @@ import android.os.Process;
  * are served only to the app itself and to the server
  * identities above.
  *
+ * One ordering guard on top of that: while a live
+ * binder delivered by a privileged caller (shell,
+ * system, or root) is held, an app-uid handover does
+ * not replace it. The local carriage service hands its
+ * app-level binder over through this same call whenever
+ * it starts, and it must never silently displace the
+ * privileged server's binder that arrived before it;
+ * the measured level would drop to app level with no
+ * visible cause. A privileged handover always replaces
+ * whatever is held, and an app-uid handover replaces a
+ * held app-uid binder freely.
+ *
  * This provider exports no rows: query, insert, update,
  * and delete all answer empty or zero.
  */
@@ -40,6 +52,8 @@ public final class Alpha83PrivilegeProvider
 
     private static volatile IBinder heldBinder;
     private static volatile int refusedCount;
+    /** The caller uid that delivered the held binder. */
+    private static volatile int heldFromUid = -1;
 
     /** The binder the server last handed over, or null. */
     public static IBinder heldBinder() {
@@ -56,12 +70,18 @@ public final class Alpha83PrivilegeProvider
         IBinder b = heldBinder;
         if (b != null && !b.isBinderAlive()) {
             heldBinder = null;
+            heldFromUid = -1;
         }
     }
 
     private static boolean identityAllowed(int uid, int ownUid) {
         return uid == 0 || uid == 1000 || uid == 2000
             || uid == ownUid;
+    }
+
+    /** True for the privileged server identities. */
+    private static boolean identityPrivileged(int uid) {
+        return uid == 0 || uid == 1000 || uid == 2000;
     }
 
     @Override
@@ -87,7 +107,17 @@ public final class Alpha83PrivilegeProvider
                 out.putInt("accepted", 0);
                 return out;
             }
+            if (calling == own && heldBinder != null
+                    && heldBinder.isBinderAlive()
+                    && heldFromUid != own
+                    && identityPrivileged(heldFromUid)) {
+                // The local carriage must not displace a
+                // live privileged server binder.
+                out.putInt("accepted", 0);
+                return out;
+            }
             heldBinder = binder;
+            heldFromUid = calling;
             out.putInt("accepted", 1);
             return out;
         }
