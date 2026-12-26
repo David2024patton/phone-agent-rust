@@ -1,5 +1,40 @@
 # STATUS
 
+2026-12-25 (0.36.28 shipped): NG12 Hugging Face
+hub search, landed through PR #21 on the stored
+credential route, no approval card: judge verdict
+PASS with receipts (comment 8083421057), marked
+ready through the GraphQL
+markPullRequestReadyForReview mutation (isDraft
+false confirmed on read-back), squash merge
+cf78871 through gh-pr.py, branch release/0.36.28
+deleted local and remote, worktree removed. Base
+phase1-chat-apk was still f98738f at landing, so
+no rebase was needed. Gates re-verified on the
+exact merge tree: cargo test --workspace 1,398
+passed, 0 failed (98 suites, server run on the
+synced tree, CARGO_TARGET_DIR target-0.36.28);
+clippy exit 0; fmt exit 0; full-tree javac exit
+0, log read directly, 367 class files. Proof on
+harness28 (lane): captures 550 to 559, live hub
+search, sorts, Should fit badge, View files,
+a 752,880,160 byte download in My models.
+Published from the merged tree built on
+ubuntu-server with a private CARGO_TARGET_DIR
+(build-0.36.28-merged-tree): versionCode 72, APK
+139,974,915 bytes, sha256 59184fb2adc5eaf5590
+c29820f156736018f76143ee5265013360c342fc95a78,
+signer SHA-256 175b1863... unchanged, readelf
+sweep clean on all eight libraries. The local
+release.sh rebuild was OOM-killed once and then
+starved by the ten parallel campaign lanes, so
+the verified server APK was published with
+release.sh's exact upload and read-back steps;
+feed verified by HTTPS read-back of version.json
+and the full APK (versionCode 72, bytes and
+sha256 match). Ledger NG12 CLOSED, open count
+75 to 74.
+
 2026-12-25 (0.36.27 shipped): landed by the PR
 flow, every GitHub write carried by the GraphQL
 route on the stored credential, no approval card:
