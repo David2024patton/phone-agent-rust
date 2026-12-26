@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## 0.36.38 (build 83) - 2026-12-25
+- The update check runs on a foreground cadence
+  now, the way the original does. Every time the
+  app comes to the front, a check is scheduled
+  two seconds after the resume. A failed check
+  retries inside the same foreground session,
+  after ten seconds and then after thirty, and
+  stays silent: nothing pops up, the failure is
+  written to the diagnostics log only. Only a
+  successful check earns the sixty second
+  cooldown, so backgrounding and returning inside
+  a minute costs no network call, and a failure
+  never earns a cooldown. A download or verify
+  already in flight, or a ready or refused update
+  already on record, counts as a successful check
+  and is not refetched.
+- The update pop-up renders the changelog the way
+  the original does. The offered version carries
+  its size in megabytes with one decimal when the
+  feed gives a byte count. A "What's new" heading
+  stands over the notes, and empty notes read "No
+  release notes provided." Links inside the notes,
+  written as markdown links or as plain web
+  addresses, are tappable and open in the browser,
+  and relative links resolve against the releases
+  base. A Release page link opens the release the
+  feed names, and the failed shape offers the same
+  link when a release is attached. Download
+  progress reads in the same one decimal format.
+- The feed carries one new field, releaseUrl, the
+  release page for the pop-up's link; the publish
+  script writes it from this release on.
 ## 0.36.37 (build 82) - 2026-12-25
 - Updates gain an installation method choice, the
   way the original offers it. Settings shows an
