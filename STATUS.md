@@ -1,5 +1,62 @@
 # STATUS
 
+2026-12-26 (0.36.34 shipped): NG18 part 1,
+the research and image substrates, landed
+through PR #24 on the stored credential
+route, no approval card: judge verdict PASS
+with receipts (comment 8092068685), marked
+ready through the GraphQL
+markPullRequestReadyForReview mutation
+(isDraft false confirmed on read-back),
+squash merge 42d4ad4 through gh-pr.py,
+branch release/0.36.34 deleted local and
+remote, worktree removed. The branch was
+based on f98738f, so it was rebased onto
+6d89955 (0.36.33) at landing; rebased head
+fad2485. The first landing attempt stopped
+on a real rebase combination defect: cargo
+test and clippy both failed with one error,
+recursion limit reached while expanding the
+serde_json::json! block building the agent
+config JSON in app-core/src/agent_jni.rs
+(lines 1553 to 1598). The 0.36.33 base and
+this branch each added settings fields to
+that block, and the combined block crossed
+the default macro recursion limit of 128;
+neither side failed alone. The fix is one
+commit on the branch, 198a717: add
+#![recursion_limit = "256"] to the
+pa-android-core crate root
+(app-core/src/lib.rs), exactly as the
+compiler suggested, no production behavior
+changed. Gates re-verified on the exact
+fixed rebased tree: cargo test --workspace
+1,498 passed, 0 failed (server run, tree
+synced to /mnt/alphaflux-data and verified
+file by file with sha256sum, 904 files,
+private CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale); clippy exit 0; fmt exit
+0; full-tree javac exit 0, log read
+directly, 367 class files. Published from
+the merged tree built on ubuntu-server
+with a fresh private CARGO_TARGET_DIR
+(build trees and logs on
+/mnt/alphaflux-data): versionCode 78, APK
+140,114,179 bytes, sha256
+497ea5fbf67d3d72b0886794ef81af3a023ba16e4
+2150cea19185499aa5957ee, signer SHA-256
+175b1863... unchanged, readelf sweep clean
+on all eight libraries, under the
+146,800,640 byte cap. Published with
+release.sh's exact steps (the verified
+server APK, APK first, version.json last,
+chmod 644); HTTPS read-back of version.json
+and the full APK matched byte count and
+SHA-256. NG18 stays OPEN with the part 1
+note; ledger open count 70. The defect and
+its proven fix are filed as dataset entry
+DA-2026-12-26-03.
+
 2026-12-26 (0.36.33 shipped): NG17,
 pre-request history hygiene, landed through
 PR #30 on the stored credential route, no
