@@ -1,5 +1,58 @@
 # STATUS
 
+2026-12-26 (0.36.37 shipped): NG35 slice A,
+the install-method setting with AUTO and
+SYSTEM dispatch, plus the slice B privileged
+install code path, landed through PR #19 on
+the stored credential route: judge verdict
+PASS with receipts (comment 8099114797 on
+PR #19), marked ready through the GraphQL
+markPullRequestReadyForReview mutation
+(isDraft false confirmed in the mutation
+result), squash merge ddb30c2 through
+gh-pr.py, branch release/0.36.37 deleted
+local and remote, worktree removed. The
+branch was rebased onto 0519dc7 (0.36.36
+STATUS); the only conflicts were the
+records, resolved by rule: VERSION takes
+0.36.37 with versionCode 82 (codes assigned
+at landing in landing order; last published
+was 81), CHANGELOG keeps all entries with
+the 0.36.37 entry corrected to build 82,
+and the ledger keeps the base whole plus
+the NG35 note for this release. Full gates
+on the rebased tree (server run, tree
+synced to /mnt/alphaflux-data and verified
+file by file with sha256sum, 927 files all
+OK, private CARGO_TARGET_DIR,
+CARGO_BUILD_JOBS 2, UTF-8 locale): cargo
+test --workspace 1,519 passed, 0 failed,
+100 suites; clippy --workspace
+--all-targets exit 0; fmt --check exit 0;
+javac full tree exit 0 with 376 classes,
+logs read directly. Published from the
+server merged tree (fresh private target
+dir, trees and logs on /mnt/alphaflux-data):
+versionCode 82, APK 140,232,963 bytes,
+sha256 390c3d13..., signer 175b1863
+unchanged, readelf clean on all 8 native
+libraries, strings sweep over the unpacked
+APK returned zero hits for the old project
+names, under the 146,800,640 byte feed cap.
+Published with release.sh's exact upload
+and verification steps using the verified
+server APK; HTTPS read-back of version.json
+and the full APK matched on byte count and
+SHA-256. NG35 state: slice A is landed; the
+slice B remainder, a live external-transport
+privileged install, stays PHONE-PROOF at
+David's end test, and NG35 closes fully
+only when 0.36.60 lands (the campaign built
+Alpha83's own privilege bridge in 0.36.59).
+The NG35 row keeps its part-1 note and
+gains this release's note; the ledger flips
+nothing and the open count stays 68.
+
 2026-12-26 (0.36.36 shipped): NG24, memory
 organisation, landed through PR #23 on the
 stored credential route: judge verdict
