@@ -469,6 +469,9 @@ public final class GithubSignInSheet {
         if (!refresh.isEmpty()) {
             KeyVault.put(activity, GithubActivity.REFRESH_RECORD, refresh);
         }
+        GithubActivity.saveGrant(activity, true,
+            poll.optLong("expires_in", 0),
+            poll.optLong("refresh_token_expires_in", 0));
         String login = "";
         boolean healthOk = false;
         String healthDetail = "";

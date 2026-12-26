@@ -461,6 +461,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubPoll<'local>(
             access_token,
             refresh_token,
             scope,
+            expires_in,
+            refresh_token_expires_in,
         } => {
             let mut object = serde_json::json!({
                 "status": "done",
@@ -469,6 +471,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubPoll<'local>(
             });
             if let Some(refresh) = refresh_token {
                 object["refresh_token"] = serde_json::Value::String(refresh);
+            }
+            if let Some(expires) = expires_in {
+                object["expires_in"] = serde_json::json!(expires);
+            }
+            if let Some(refresh_expires) = refresh_token_expires_in {
+                object["refresh_token_expires_in"] = serde_json::json!(refresh_expires);
             }
             ("done", object)
         }
@@ -567,5 +575,140 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubToolsJson<'loca
     _class: JClass<'local>,
 ) -> JString<'local> {
     let json = pa_connector_github::tool_definitions().to_string();
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeGithubConnectPat(String token)`: the personal
+/// access token fallback road (0.36.46, NG30). Validates
+/// the pasted token against `GET /user` through the
+/// connector's PAT module and returns
+/// `{"ok":bool,"login":..,"detail":..}`. Nothing is
+/// stored here: the shell stores a validated token in
+/// KeyVault only, after an `ok` answer. The token never
+/// reaches a diagnostic line, a pulse, or the reply's
+/// detail text.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubConnectPat<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    token: JString<'local>,
+) -> JString<'local> {
+    let token_text = jstring_to_string(&mut env, &token);
+    let settings = state::settings_or_default();
+    if !settings.github_enabled {
+        let json = serde_json::json!({
+            "ok": false,
+            "login": "",
+            "detail": "GitHub is switched off in settings (github_enabled is false).",
+        })
+        .to_string();
+        return string_to_jstring(&mut env, &json);
+    }
+    if !settings.github_pat_enabled {
+        state::diag_log("github: PAT connect refused, github_pat_enabled is false");
+        let json = serde_json::json!({
+            "ok": false,
+            "login": "",
+            "detail": "The personal access token road is switched off in settings (github_pat_enabled is false).",
+        })
+        .to_string();
+        return string_to_jstring(&mut env, &json);
+    }
+    let http = UreqHttp::new(&settings);
+    let (ok, login, detail) =
+        match pa_connector_github::validate_pat(&http, &settings.github_api_base, &token_text) {
+            Ok(identity) => (
+                true,
+                identity.login.clone(),
+                format!("Signed in to GitHub as {}.", identity.login),
+            ),
+            Err(message) => (false, String::new(), message),
+        };
+    state::diag_log(&format!("github: PAT validation finished, ok {ok}"));
+    let json = serde_json::json!({
+        "ok": ok,
+        "login": login,
+        "detail": detail,
+    })
+    .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeGithubRefresh(String refreshToken)`: redeem a
+/// stored refresh token at the token endpoint, with
+/// rotation (0.36.46, NG30). Returns
+/// `{"status":"done","access_token":..,...}` carrying
+/// the fresh access token and, when GitHub sent one, the
+/// fresh refresh token that replaces the spent one, plus
+/// the granted scope and both lifetimes; or
+/// `{"status":"error","kind":..,"error":"plain words"}`.
+/// The shell writes a done answer's tokens to KeyVault,
+/// replacing the spent pair. Neither token ever reaches
+/// a diagnostic line or a pulse.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubRefresh<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    refresh_token: JString<'local>,
+) -> JString<'local> {
+    let refresh_text = jstring_to_string(&mut env, &refresh_token);
+    let settings = state::settings_or_default();
+    if !settings.github_enabled {
+        let json = serde_json::json!({
+            "status": "error",
+            "kind": "incomplete",
+            "error": "GitHub is switched off in settings (github_enabled is false), so this cannot run.",
+        })
+        .to_string();
+        return string_to_jstring(&mut env, &json);
+    }
+    if refresh_text.trim().is_empty() {
+        let json = serde_json::json!({
+            "status": "error",
+            "kind": "incomplete",
+            "error": "No refresh token is stored, so there is nothing to redeem.",
+        })
+        .to_string();
+        return string_to_jstring(&mut env, &json);
+    }
+    let http = UreqHttp::new(&settings);
+    let outcome = pa_connector_github::redeem_refresh(
+        &http,
+        &settings.github_token_url,
+        &settings.github_client_id,
+        &refresh_text,
+    );
+    let json = match outcome {
+        pa_connector_github::RefreshOutcome::Done { grant } => {
+            state::diag_log("github: refresh redeemed, tokens rotated");
+            let mut object = serde_json::json!({
+                "status": "done",
+                "access_token": grant.access_token,
+                "scope": grant.scope,
+            });
+            if let Some(refresh) = grant.refresh_token {
+                object["refresh_token"] = serde_json::Value::String(refresh);
+            }
+            if let Some(expires) = grant.expires_in {
+                object["expires_in"] = serde_json::json!(expires);
+            }
+            if let Some(refresh_expires) = grant.refresh_token_expires_in {
+                object["refresh_token_expires_in"] = serde_json::json!(refresh_expires);
+            }
+            object.to_string()
+        }
+        pa_connector_github::RefreshOutcome::Failed { kind, message } => {
+            state::diag_log(&format!("github: refresh failed, {}", kind.diagnostic()));
+            let mut object = serde_json::json!({
+                "status": "error",
+                "kind": kind.name(),
+                "error": message,
+            });
+            if let Some(word) = kind.error_word() {
+                object["error_word"] = serde_json::json!(word);
+            }
+            object.to_string()
+        }
+    };
     string_to_jstring(&mut env, &json)
 }

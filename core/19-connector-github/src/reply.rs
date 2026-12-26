@@ -17,9 +17,10 @@
 /// The keys an OAuth device flow reply can carry, in
 /// either shape. A body carrying none of these is not a
 /// reply this reader can use.
-const KNOWN_KEYS: [&str; 10] = [
+const KNOWN_KEYS: [&str; 11] = [
     "access_token",
     "refresh_token",
+    "refresh_token_expires_in",
     "scope",
     "error",
     "user_code",
