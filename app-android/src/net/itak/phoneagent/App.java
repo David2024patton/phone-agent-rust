@@ -24,6 +24,18 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         Core.setup(this);
+        PrivilegedControl.registerAppContext(this);
+        // Auto-start the privilege bridge at launch
+        // (David's rule, 2026-12-26): no tap, a tiny
+        // check verifies it is on. Guarded so a bridge
+        // failure never blocks the app starting.
+        try {
+            Alpha83PrivilegeAutoStart.onAppLaunch(this);
+        } catch (Throwable t) {
+            Core.nativeDiag("privilege bridge: launch auto "
+                + "start failed: "
+                + t.getClass().getSimpleName());
+        }
         // Open the memory store (Phase 9) right after setup,
         // guarded so a key or store failure never blocks the
         // app starting: memory is simply unavailable then.

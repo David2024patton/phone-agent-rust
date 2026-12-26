@@ -1971,6 +1971,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-privilege-bridge"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-pro-creation"
 version = "0.1.0"
 dependencies = [

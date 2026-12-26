@@ -73,18 +73,18 @@ public final class ActionTools {
                     return ToolHost.fail(
                         "That tap needs a plain touch on the "
                         + "second screen, and the touch road "
-                        + "(Shizuku) is not ready.");
+                        + "(privilege bridge) is not ready.");
                 }
                 boolean sent = durationMs >= LONG_PRESS_MS
-                    ? ShizukuShim.inputSwipe(displayId, x, y, x, y,
+                    ? PrivilegedControl.inputSwipe(displayId, x, y, x, y,
                         durationMs)
-                    : ShizukuShim.inputTap(displayId, x, y);
+                    : PrivilegedControl.inputTap(displayId, x, y);
                 if (!sent) {
                     return ToolHost.fail(
                         "The press did not go through on the "
                         + "second screen.");
                 }
-                return okVia("shizuku_input",
+                return okVia("privileged_input",
                     "The press landed on the second screen.");
             }
             PerceptionService service = PerceptionService.instance();
@@ -123,18 +123,18 @@ public final class ActionTools {
                     return ToolHost.fail(
                         "That stroke needs a plain touch on the "
                         + "second screen, and the touch road "
-                        + "(Shizuku) is not ready.");
+                        + "(privilege bridge) is not ready.");
                 }
                 int[] first = points[0];
                 int[] last = points[points.length - 1];
-                if (!ShizukuShim.inputSwipe(displayId,
+                if (!PrivilegedControl.inputSwipe(displayId,
                         first[0], first[1], last[0], last[1],
                         durationMs)) {
                     return ToolHost.fail(
                         "The stroke did not go through on the "
                         + "second screen.");
                 }
-                return okVia("shizuku_input",
+                return okVia("privileged_input",
                     "The stroke landed on the second screen.");
             }
             PerceptionService service = PerceptionService.instance();
@@ -250,12 +250,12 @@ public final class ActionTools {
                 if (!shizukuReady()) {
                     return ToolHost.fail(
                         "That button needs the touch road "
-                        + "(Shizuku) on the second screen, and "
+                        + "(privilege bridge) on the second screen, and "
                         + "it is not ready.");
                 }
                 int key = "back".equals(button)
                     ? KeyEvent.KEYCODE_BACK : KeyEvent.KEYCODE_HOME;
-                if (!ShizukuShim.inputKey(displayId, key)) {
+                if (!PrivilegedControl.inputKey(displayId, key)) {
                     return ToolHost.fail(
                         "That button press did not go through "
                         + "on the second screen.");
@@ -388,7 +388,7 @@ public final class ActionTools {
 
     private static boolean shizukuReady() {
         try {
-            return ShizukuShim.isReady();
+            return PrivilegedControl.isReady();
         } catch (Throwable t) {
             return false;
         }
