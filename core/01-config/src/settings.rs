@@ -572,6 +572,51 @@ pub struct Settings {
     /// background save. Core: read by the shell's run
     /// heartbeat in app-core.
     pub task_usage_persist_interval_ms: u64,
+    /// Model prices (NG15 part 2): the cache-read price
+    /// multiplier against the input price used when a
+    /// catalog entry publishes no cache prices of its own
+    /// and when a name heuristic prices a model. The
+    /// original's ModelPrices default, 0.25. Core: read by
+    /// the price module in core/16-cloud-brain.
+    pub model_price_cache_read_multiplier: f64,
+    /// Model prices (NG15 part 2): the cache-write price
+    /// multiplier against the input price, same role as the
+    /// cache-read multiplier above. The original's
+    /// ModelPrices default, 1.0. Core: read by the price
+    /// module in core/16-cloud-brain.
+    pub model_price_cache_write_multiplier: f64,
+    /// Model prices (NG15 part 2): the name-heuristic rate
+    /// for a small model (a name carrying flash, mini,
+    /// nano, or 8b), USD per 1M input tokens. The
+    /// original's heuristic, 0.15. Core: read by the price
+    /// module in core/16-cloud-brain.
+    pub model_price_heur_small_input_usd: f64,
+    /// Model prices (NG15 part 2): the small-model
+    /// heuristic rate, USD per 1M output tokens. The
+    /// original's 0.60.
+    pub model_price_heur_small_output_usd: f64,
+    /// Model prices (NG15 part 2): the name-heuristic rate
+    /// for a large model (opus, large, max, or 405b in the
+    /// name), USD per 1M input tokens. The original's 5.0.
+    pub model_price_heur_large_input_usd: f64,
+    /// Model prices (NG15 part 2): the large-model
+    /// heuristic rate, USD per 1M output tokens. The
+    /// original's 25.0.
+    pub model_price_heur_large_output_usd: f64,
+    /// Model prices (NG15 part 2): the name-heuristic rate
+    /// for a pro model (pro, sonnet, r1, or 70b in the
+    /// name), USD per 1M input tokens. The original's 1.5.
+    pub model_price_heur_pro_input_usd: f64,
+    /// Model prices (NG15 part 2): the pro-model heuristic
+    /// rate, USD per 1M output tokens. The original's 6.0.
+    pub model_price_heur_pro_output_usd: f64,
+    /// Model prices (NG15 part 2): the name-heuristic rate
+    /// for any other model, USD per 1M input tokens. The
+    /// original's 0.50.
+    pub model_price_heur_default_input_usd: f64,
+    /// Model prices (NG15 part 2): the fallback heuristic
+    /// rate, USD per 1M output tokens. The original's 2.0.
+    pub model_price_heur_default_output_usd: f64,
     /// Agent loop (Phase 5): how many identical consecutive
     /// tool calls count as the loop walking in a circle and
     /// stop the run. Core: read by the Phase 5 agent loop in
@@ -2190,6 +2235,16 @@ impl Default for Settings {
             agent_turn_token_budget: 100_000,
             task_budget_max_minutes: 525_600,
             task_usage_persist_interval_ms: 2_500,
+            model_price_cache_read_multiplier: 0.25,
+            model_price_cache_write_multiplier: 1.0,
+            model_price_heur_small_input_usd: 0.15,
+            model_price_heur_small_output_usd: 0.60,
+            model_price_heur_large_input_usd: 5.0,
+            model_price_heur_large_output_usd: 25.0,
+            model_price_heur_pro_input_usd: 1.5,
+            model_price_heur_pro_output_usd: 6.0,
+            model_price_heur_default_input_usd: 0.50,
+            model_price_heur_default_output_usd: 2.0,
             agent_circle_threshold: 3,
             compaction_trigger_fraction: 0.75,
             compaction_summary_max_tokens: 4096,
@@ -2652,6 +2707,16 @@ mod tests {
         assert_eq!(s.agent_turn_token_budget, 100_000);
         assert_eq!(s.task_budget_max_minutes, 525_600);
         assert_eq!(s.task_usage_persist_interval_ms, 2_500);
+        assert_eq!(s.model_price_cache_read_multiplier, 0.25);
+        assert_eq!(s.model_price_cache_write_multiplier, 1.0);
+        assert_eq!(s.model_price_heur_small_input_usd, 0.15);
+        assert_eq!(s.model_price_heur_small_output_usd, 0.60);
+        assert_eq!(s.model_price_heur_large_input_usd, 5.0);
+        assert_eq!(s.model_price_heur_large_output_usd, 25.0);
+        assert_eq!(s.model_price_heur_pro_input_usd, 1.5);
+        assert_eq!(s.model_price_heur_pro_output_usd, 6.0);
+        assert_eq!(s.model_price_heur_default_input_usd, 0.50);
+        assert_eq!(s.model_price_heur_default_output_usd, 2.0);
         assert_eq!(s.agent_circle_threshold, 3);
         assert_eq!(s.compaction_trigger_fraction, 0.75);
         assert_eq!(s.compaction_summary_max_tokens, 4096);

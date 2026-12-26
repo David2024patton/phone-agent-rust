@@ -1388,9 +1388,9 @@ public final class ContextSheet {
                 + "before resuming. The model runs on this phone, so "
                 + "the cost below is always $0.0000."));
         body.addView(noteText(act,
-            "Token and time limits are enforced now. The cost "
-            + "limit is saved with the task and takes effect when "
-            + "cost pricing lands in the next budgets release."));
+            "Token, cost, and time limits are all enforced "
+            + "now. Cost is estimated from the model's prices "
+            + "as each step's usage lands."));
         // The reference code shows the Used line only once the
         // task has used tokens or time (TaskControls.kt).
         // NG15: when the thread's latest run record carries a

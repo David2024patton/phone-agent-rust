@@ -8,11 +8,18 @@
 //! minute (active time) budget. The cost fields are part
 //! of the record from birth: limits carry `cost_usd`,
 //! usage carries `used_cost_usd`, and `add` prices a step
-//! when a price is supplied. Part 1 supplies no price (the
-//! ModelPrices port is part 2), so the cost counter only
-//! moves when a resumed record already carries cost, and
-//! the cost check below is written and tested now so part
-//! 2 only has to feed it prices.
+//! when a price is supplied.
+//!
+//! Part 2 (0.36.40) feeds it prices: the session prices
+//! every reported usage split through the ModelPrices
+//! port in core/16-cloud-brain (catalog first, static
+//! rate table second, name heuristics third, local models
+//! at zero, DeepSeek off-peak halving) and passes the
+//! estimate to `add`, so the cost counter moves with real
+//! usage and the cost check below pauses the run with
+//! the same plain reason as the other two limits. A
+//! report with no usage split passes None and moves only
+//! the token counter.
 //!
 //! David's reconciliation, recorded in DRIFT-0.36.31:
 //! budgets default OFF (every limit 0, meaning unlimited)
@@ -164,9 +171,9 @@ impl TaskBudget {
     }
 
     /// Add one usage event: input plus output tokens, and
-    /// the priced cost when a price is known. Part 1 passes
-    /// `None` for the price (no pricing port yet), so the
-    /// token counter moves and the cost counter does not.
+    /// the priced cost when a price is known. A report
+    /// with no usage split passes `None`, so the token
+    /// counter moves and the cost counter does not.
     pub fn add(&mut self, input_tokens: u64, output_tokens: u64, dollars: Option<f64>) {
         self.used_tokens = self
             .used_tokens

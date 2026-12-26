@@ -353,6 +353,20 @@ pub struct AgentSession {
     /// carries "draft_discarded" so the shell pulls
     /// the streamed draft back.
     pending_draft_discarded: bool,
+    /// The provider key this run talks through, from the
+    /// begin call (NG15 part 2): with `price_model` it
+    /// names what the price lookup prices.
+    price_provider: String,
+    /// The model this run talks to, from the begin call
+    /// (NG15 part 2).
+    price_model: String,
+    /// The models.dev catalog the price lookup reads
+    /// (NG15 part 2): the snapshot bundled with the cloud
+    /// brain crate, loaded once at begin. A catalog entry
+    /// wins over the static rate table; a model the
+    /// catalog does not price falls through to the table
+    /// and the heuristics.
+    price_catalog: pa_cloud_brain::Catalog,
 }
 
 impl AgentSession {
@@ -427,6 +441,9 @@ impl AgentSession {
             last_batch: Vec::new(),
             pending_hidden_note: None,
             pending_draft_discarded: false,
+            price_provider: String::new(),
+            price_model: String::new(),
+            price_catalog: pa_cloud_brain::Catalog::default(),
         };
         session.pulse("agent_run_started");
 
@@ -504,6 +521,13 @@ impl AgentSession {
             ));
         }
 
+        // NG15 part 2: the run's pricing identity rides
+        // the begin call's provider and model, and the
+        // bundled catalog snapshot loads once for the
+        // whole run.
+        session.price_provider = input.provider_id.clone();
+        session.price_model = input.model.clone();
+        session.price_catalog = pa_cloud_brain::Catalog::bundled_snapshot();
         session.brain_class = input.brain_class.clone();
         // NG14 call-site opt-outs, the original's shape:
         // local-model runs and router-managed fallback runs
@@ -964,6 +988,10 @@ impl AgentSession {
                     error_code: String::new(),
                     error_message: "the outcome report could not be read".to_owned(),
                     usage_total: 0,
+                    usage_prompt: 0,
+                    usage_completion: 0,
+                    usage_cached: 0,
+                    usage_cache_write: 0,
                     duration_ms: 0,
                     status_code: None,
                     retry_after_seconds: None,
@@ -984,10 +1012,20 @@ impl AgentSession {
         };
         self.spent_tokens += spend;
         // The same spend lands on the task budget (NG15):
-        // one counter for the whole task, priced at None in
-        // part 1 (no pricing port yet), so the token total
-        // moves and the carried cost total does not.
-        self.task_budget.add(spend, 0, None);
+        // one counter for the whole task. Part 2 prices
+        // the step from the door's reported usage split
+        // through the ModelPrices port, so the cost total
+        // moves with the token total and the cost check in
+        // advance() can pause the run. A report with no
+        // split prices nothing: a total cannot be split
+        // honestly after the fact.
+        let priced = self.price_usage(
+            outcome.usage_prompt,
+            outcome.usage_completion,
+            outcome.usage_cached,
+            outcome.usage_cache_write,
+        );
+        self.task_budget.add(spend, 0, priced);
         let (used_tokens, used_cost, used_ms) = self.task_budget.usage();
         self.log(&format!(
             "task budget usage: {used_tokens} tokens, ${used_cost:.4} cost, {used_ms} ms active"
@@ -1067,6 +1105,10 @@ impl AgentSession {
                     error_code: o.error_code.clone(),
                     error_message: o.error_message.clone(),
                     usage_total: 0,
+                    usage_prompt: 0,
+                    usage_completion: 0,
+                    usage_cached: 0,
+                    usage_cache_write: 0,
                     duration_ms: 0,
                     status_code: o.status_code,
                     retry_after_seconds: o.retry_after_seconds,
@@ -1088,6 +1130,29 @@ impl AgentSession {
                     ));
                     let action = self.compact_action();
                     return self.out(action);
+                }
+            }
+        }
+
+        // NG15 part 2: a completed summary call is a model
+        // call like any other, and its cost lands on the
+        // same task budget (the original prices compaction
+        // usage events through the same budget). A failed
+        // call prices nothing: its reported usage is not
+        // trusted. The budget check itself stands at the
+        // head of compaction and at the loop head, so a
+        // trip here pauses when the held action resumes.
+        if ok {
+            if let Some(o) = &outcome {
+                let priced = self.price_usage(
+                    o.usage_prompt,
+                    o.usage_completion,
+                    o.usage_cached,
+                    o.usage_cache_write,
+                );
+                if priced.is_some() {
+                    self.task_budget
+                        .add(o.usage_prompt, o.usage_completion, priced);
                 }
             }
         }
@@ -1840,6 +1905,55 @@ impl AgentSession {
     /// Mutates the run (stored messages, plan, state) as if
     /// the action were emitted; `deliver` handles a pending
     /// pause by holding the result instead.
+    /// Price one usage event through the ModelPrices
+    /// port (NG15 part 2): the run's provider and model,
+    /// the bundled catalog first, the static table
+    /// second, the name heuristics third, local runs at
+    /// zero, and the DeepSeek off-peak halving applied at
+    /// the current time. `None` when the report carried
+    /// no usage split at all, so an unpriced step moves
+    /// only the token counter. A priced step logs its
+    /// road and estimate and emits the task_cost_priced
+    /// pulse (event name and counts only, never content).
+    fn price_usage(
+        &mut self,
+        prompt: u64,
+        completion: u64,
+        cached: u64,
+        cache_write: u64,
+    ) -> Option<f64> {
+        if prompt == 0 && completion == 0 && cached == 0 && cache_write == 0 {
+            return None;
+        }
+        let local = self.brain_class == "local";
+        let (cost, road) = pa_cloud_brain::cost_for(
+            &self.price_model,
+            Some(&self.price_provider),
+            Some(&self.price_catalog),
+            local,
+            &self.settings,
+        );
+        let dollars = pa_cloud_brain::estimate_at(
+            &self.price_model,
+            Some(&self.price_provider),
+            Some(&self.price_catalog),
+            local,
+            &self.settings,
+            prompt,
+            completion,
+            cached,
+            cache_write,
+            now_millis(),
+        );
+        self.pulse("task_cost_priced");
+        self.log(&format!(
+            "task cost priced: {} prompt, {} completion, {} cached, {} cache-write tokens at ${:.4} per 1M in and ${:.4} per 1M out ({} road) adds ${:.6}",
+            prompt, completion, cached, cache_write, cost.input, cost.output,
+            road.as_str(), dollars
+        ));
+        Some(dollars)
+    }
+
     /// The budget pause action: the run lands in Paused
     /// with the verbatim reason and the budget record, so
     /// the record the shell stores names why it paused and
@@ -3273,6 +3387,18 @@ impl AgentSession {
     fn pulse(&mut self, name: &str) {
         self.pulses.push(name.to_owned());
     }
+}
+
+/// The current time as epoch milliseconds, for the
+/// price lookup's DeepSeek peak window (NG15 part 2).
+/// A clock that cannot be read yields 0, which the
+/// window math treats as a Thursday at midnight UTC
+/// (off-peak), never a panic.
+fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// The fingerprint of one ledger event for the livelock

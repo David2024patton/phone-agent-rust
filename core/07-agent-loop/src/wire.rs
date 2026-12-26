@@ -303,6 +303,21 @@ pub struct Outcome {
     pub error_message: String,
     /// usage.total when the door reported usage, else 0.
     pub usage_total: u64,
+    /// usage.prompt when the door reported the split, else
+    /// 0 (NG15 part 2): the priced half of the step's
+    /// usage. A report with a total but no split prices
+    /// nothing, because a total cannot be split honestly
+    /// after the fact.
+    pub usage_prompt: u64,
+    /// usage.completion when the door reported the split,
+    /// else 0 (NG15 part 2).
+    pub usage_completion: u64,
+    /// usage.cached (cache-read tokens inside the prompt
+    /// count) when reported, else 0 (NG15 part 2).
+    pub usage_cached: u64,
+    /// usage.cache_write (cache-write tokens inside the
+    /// prompt count) when reported, else 0 (NG15 part 2).
+    pub usage_cache_write: u64,
     /// Step duration in milliseconds, as reported.
     pub duration_ms: u64,
     /// Numeric HTTP status of a failed step, when the door
@@ -383,6 +398,16 @@ pub fn parse_outcome(json: &str) -> Option<Outcome> {
         error_code: str_field(&v, "error_code"),
         error_message: str_field(&v, "error_message"),
         usage_total: v.get("usage").map(|u| u64_field(u, "total")).unwrap_or(0),
+        usage_prompt: v.get("usage").map(|u| u64_field(u, "prompt")).unwrap_or(0),
+        usage_completion: v
+            .get("usage")
+            .map(|u| u64_field(u, "completion"))
+            .unwrap_or(0),
+        usage_cached: v.get("usage").map(|u| u64_field(u, "cached")).unwrap_or(0),
+        usage_cache_write: v
+            .get("usage")
+            .map(|u| u64_field(u, "cache_write"))
+            .unwrap_or(0),
         duration_ms: u64_field(&v, "duration_ms"),
         status_code: v
             .get("status_code")
@@ -423,6 +448,17 @@ pub struct CompactionOutcome {
     /// a summary (NG16): the compaction judge rejects on
     /// this signal, the original's rule.
     pub has_tool_calls: bool,
+    /// usage.prompt of the summary call when the door
+    /// reported the split, else 0 (NG15 part 2): a
+    /// compaction call is a model call and its cost lands
+    /// on the same task budget, the original's shape.
+    pub usage_prompt: u64,
+    /// usage.completion of the summary call, else 0.
+    pub usage_completion: u64,
+    /// usage.cached of the summary call, else 0.
+    pub usage_cached: u64,
+    /// usage.cache_write of the summary call, else 0.
+    pub usage_cache_write: u64,
 }
 
 /// Parse one compaction outcome. `None` on bad JSON.
@@ -449,6 +485,16 @@ pub fn parse_compaction_outcome(json: &str) -> Option<CompactionOutcome> {
         retry_after_seconds: v.get("retry_after_seconds").and_then(|s| s.as_u64()),
         retryable: v.get("retryable").and_then(|s| s.as_bool()),
         has_tool_calls: tool_calls || bool_field(&v, "has_tool_calls"),
+        usage_prompt: v.get("usage").map(|u| u64_field(u, "prompt")).unwrap_or(0),
+        usage_completion: v
+            .get("usage")
+            .map(|u| u64_field(u, "completion"))
+            .unwrap_or(0),
+        usage_cached: v.get("usage").map(|u| u64_field(u, "cached")).unwrap_or(0),
+        usage_cache_write: v
+            .get("usage")
+            .map(|u| u64_field(u, "cache_write"))
+            .unwrap_or(0),
     })
 }
 
