@@ -57,6 +57,17 @@ public class App extends Application {
                 + "at app start failed: "
                 + t.getClass().getSimpleName());
         }
+        // Provision the signed-in GitHub token into the
+        // local toolchain files (NG29), guarded like the
+        // opens above: a provisioning failure never blocks
+        // the app starting, and the next sign-in state
+        // change retries it.
+        try {
+            GithubProvisioning.syncAsync(this);
+        } catch (Throwable t) {
+            Core.nativeDiag("github provision: start at app start "
+                + "failed: " + t.getClass().getSimpleName());
+        }
         CatalogStore.refreshIfStale(this);
         RunStore.sweepInterrupted(this);
         // Track the activity in front inside this app so the

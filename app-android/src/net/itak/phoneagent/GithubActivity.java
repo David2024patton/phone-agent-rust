@@ -232,6 +232,10 @@ public class GithubActivity extends Activity {
         disconnect.setLayoutParams(dlp);
         disconnect.setOnClickListener(v -> {
             clearSession(GithubActivity.this);
+            // Sign-out deprovisions the toolchain files
+            // (NG29): the token file and gh hosts file are
+            // removed and the gitconfig rewrite is dropped.
+            GithubProvisioning.syncAsync(GithubActivity.this);
             diag("github: disconnected, local copy deleted");
             pulse("github_disconnected");
             refresh();

@@ -395,6 +395,13 @@ public final class Core {
      *  it, and is never logged and never shown. */
     public static native String nativeGithubWorkspace(String actionJson,
         String token);
+    /** GitHub toolchain provisioning (NG29, see
+     *  GithubProvisioning): materialize the signed-in
+     *  token into the toolchain files, or remove them
+     *  when the token is empty. The token crosses this
+     *  seam only into the provisioned 0600 files; it is
+     *  never logged and never rides the reply JSON. */
+    public static native String nativeGithubProvision(String token);
     /** GitLab connector (see GitlabActivity and
      *  GitlabSignInSheet): Device Flow sign-in against the
      *  base address in the shell preference (gitlab.com or a
