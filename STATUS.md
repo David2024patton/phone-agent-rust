@@ -1,5 +1,69 @@
 # STATUS
 
+2026-12-26 (0.36.40 shipped): NG15
+part 2, cost budget enforcement with
+the ModelPrices port, closing NG15,
+landed through PR #45 on the stored
+credential route: judge verdict PASS
+with receipts (comment 8101736582 on
+PR #45), marked ready through the
+GraphQL markPullRequestReadyForReview
+mutation (isDraft false confirmed in
+the mutation result), squash merge
+433b0aa through gh-pr.py, branch
+release/0.36.40 deleted local and
+remote, worktree removed. The branch
+was rebased onto 2d43844 (0.36.39
+STATUS). The one code conflict was in
+session.rs, where the base's NG18
+session fields and this branch's
+price fields both extend AgentSession;
+both sides are kept whole, side by
+side, and the begin wiring for both
+features is intact. The records were
+resolved by rule: VERSION takes
+0.36.40 with versionCode 85 (codes
+assigned at landing in landing order;
+last published was 84), CHANGELOG
+keeps all entries with the 0.36.40
+entry corrected to build 85, and the
+ledger keeps the base whole plus the
+NG15 CLOSED flip. The auto-merges in
+the watched seams were inspected by
+hand: settings.rs gains only the ten
+named model_price settings, wire.rs
+gains only the usage split fields,
+ChatEngine.java gains exactly the
+step-path usage snapshot fix, and
+ContextSheet.java updates only the
+Limits tab note. Full gates on the
+rebased tree (server run, tree synced
+to /mnt/alphaflux-data and verified
+file by file with sha256sum, 968
+files all OK, private CARGO_TARGET_DIR,
+CARGO_BUILD_JOBS 2, UTF-8 locale):
+cargo test --workspace 1,529 passed,
+0 failed; clippy --workspace
+--all-targets exit 0; fmt --check
+exit 0; javac full tree exit 0 with
+383 classes, logs read directly.
+Published from the server merged tree
+(fresh private target dir):
+versionCode 85, APK 140,220,752 bytes,
+sha256 5ca0d3a6..., signer 175b1863
+unchanged, readelf clean on all 8
+native libraries, strings sweep over
+the unpacked APK returned zero hits
+for the old project names, under the
+146,800,640 byte feed cap. Published
+with release.sh's exact upload and
+verification steps using the verified
+server APK; HTTPS read-back of
+version.json and the full APK matched
+on byte count and SHA-256. This
+release closes NG15; the ledger open
+count goes 67 to 66.
+
 2026-12-26 (0.36.39 shipped): David's
 splash fix, one logo only on cold start,
 the opening animation trimmed to 4.50
