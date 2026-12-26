@@ -26,10 +26,15 @@ import java.util.List;
  * Self-update from the public releases feed. The Rust core reads
  * the feed, compares version codes, and downloads the new APK
  * (with the same resume logic as the model download) to
- * filesDir/updates/update.apk. This class only reports progress to
- * the activity and hands the finished APK to the system installer.
- * Android always asks the user to confirm the install; no app can
- * skip that without device-owner rights.
+ * filesDir/updates/update.apk. This class reports progress to
+ * the activity and hands the finished, verified APK to the
+ * install route the picked method names (UpdateInstallMethod,
+ * NG35): a privileged Root or Shizuku dispatch when one is
+ * already authorized, or the system installer, where the user
+ * taps Install. Verification always runs first, before any
+ * method is consulted, and a dispatched privileged install
+ * that does not confirm is terminal: never replayed, never
+ * silently rerouted to the system installer.
  *
  * A downloaded file is never handed to the installer on the
  * download's word alone: verifyUpdateFile checks its length
@@ -532,7 +537,31 @@ public class Updater {
         }
     }
 
-    /** Hands the APK to the system installer. The user taps Install. */
+    /** True while a download, its verify, or an install is in
+     *  flight. The install-method setting refuses changes in
+     *  this window, the way the original's setInstallMethod is
+     *  a no-op during Downloading or Installing. */
+    public static boolean isUpdateInFlight() {
+        return downloadRunning
+            || livePhase.equals(UpdateState.PHASE_DOWNLOADING)
+            || livePhase.equals(UpdateState.PHASE_VERIFYING)
+            || livePhase.equals(UpdateState.PHASE_INSTALLING);
+    }
+
+    /**
+     * Hands the verified APK to the install route the picked
+     * method names. Verification (the same last gate the
+     * download flow ran) always runs first, before any method
+     * is consulted. SYSTEM goes straight to the system
+     * installer. ROOT and SHIZUKU dispatch through
+     * PrivilegedInstaller when that backend is already
+     * authorized, and answer with the unavailable-method error
+     * when it is not: an explicit pick never falls back. AUTO
+     * tries the privileged routes first and falls through to
+     * the system installer only when nothing was dispatched.
+     * A dispatched install that does not confirm is terminal:
+     * the not-confirmed error, no fallback, no replay.
+     */
     public void install(File apk) {
         // The last gate before the installer: the same checks
         // the download flow ran, with the fingerprint the check
@@ -550,6 +579,99 @@ public class Updater {
             setLive(UpdateState.PHASE_REFUSED, liveVersionName,
                 liveVersionCode, 0, liveTotalBytes);
             showRefused(reason);
+            return;
+        }
+        UpdateInstallMethod method =
+            UpdateInstallMethod.get(activity);
+        Core.nativeDiag("install: method " + method.name()
+            + " for " + apk.getName());
+        if (method == UpdateInstallMethod.SYSTEM) {
+            installViaSystem(apk);
+            return;
+        }
+        // The privileged routes run blocking shell work, so
+        // the dispatch leaves the caller's thread; the outcome
+        // is posted back through the owner on the UI thread.
+        setLive(UpdateState.PHASE_INSTALLING, liveVersionName,
+            liveVersionCode, liveTotalBytes, liveTotalBytes);
+        new Thread(() -> {
+            PrivilegedInstaller.Result r =
+                PrivilegedInstaller.tryInstall(activity, apk, method);
+            Updater o = owner();
+            switch (r.outcome) {
+                case SUCCESS: {
+                    UpdateState.clear(activity);
+                    clearStashedSha256();
+                    setLive(UpdateState.PHASE_IDLE, "", 0, 0, 0);
+                    String via = r.viaLabel;
+                    o.ui.post(() -> {
+                        o.cb.onStatus("Installation complete!");
+                        UpdatePrompt.showInstalled(o.activity, via);
+                    });
+                    break;
+                }
+                case FAILED: {
+                    // Dispatched but not confirmed: terminal.
+                    // No fallback, no replay, and the record
+                    // carries the reason so a recreation shows
+                    // the same words.
+                    String reason =
+                        UpdateInstallMethod.ERROR_NOT_CONFIRMED;
+                    UpdateState.writePhase(activity,
+                        UpdateState.PHASE_FAILED, reason);
+                    setLive(UpdateState.PHASE_FAILED, liveVersionName,
+                        liveVersionCode, 0, liveTotalBytes);
+                    showRefused(reason);
+                    break;
+                }
+                default: {
+                    setLive(UpdateState.PHASE_READY, liveVersionName,
+                        liveVersionCode, liveTotalBytes,
+                        liveTotalBytes);
+                    if (method == UpdateInstallMethod.AUTO) {
+                        // Nothing was dispatched: AUTO falls
+                        // through to the system installer.
+                        o.ui.post(() -> o.installViaSystem(apk));
+                    } else {
+                        // An explicit pick never falls back.
+                        showRefused(
+                            UpdateInstallMethod.ERROR_UNAVAILABLE);
+                    }
+                    break;
+                }
+            }
+        }).start();
+    }
+
+    /**
+     * The system installer leg: the PackageInstaller session
+     * commit, where the user taps Install. When installs from
+     * this source are not allowed (API 26+), the leg stops
+     * before committing: the plain pop-up carries the
+     * original's wording and the unknown-sources settings open
+     * for this app, so the user can grant it and tap Update
+     * again.
+     */
+    private void installViaSystem(File apk) {
+        if (android.os.Build.VERSION.SDK_INT >= 26
+                && !activity.getPackageManager()
+                    .canRequestPackageInstalls()) {
+            Core.nativeDiag("install: installs from this source "
+                + "are not allowed; opening unknown-sources "
+                + "settings");
+            showRefused(
+                UpdateInstallMethod.ERROR_NEED_INSTALL_PERMISSION);
+            try {
+                Intent grant = new Intent(
+                    android.provider.Settings
+                        .ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse(
+                        "package:" + activity.getPackageName()));
+                activity.startActivity(grant);
+            } catch (Exception e) {
+                Core.nativeDiag("install: unknown-sources settings "
+                    + "could not open: " + e.getMessage());
+            }
             return;
         }
         try {

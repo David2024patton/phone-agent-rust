@@ -191,6 +191,27 @@ pub struct Settings {
     /// Self-update: feed fetch read timeout, in milliseconds.
     /// Java: `setReadTimeout(30000)` in `Updater.fetchText`.
     pub update_read_timeout_ms: u64,
+    /// Self-update: the install method the user picked, one of
+    /// AUTO, ROOT, SHIZUKU, SYSTEM (NG35). The original stores
+    /// it in SharedPreferences file "update-installation", key
+    /// "method", default AUTO, and an unparseable stored value
+    /// falls back to AUTO; the Java side mirrors that store in
+    /// `UpdateInstallMethod`, with this setting naming the
+    /// default the two share.
+    pub update_install_method: String,
+    /// Self-update: longest one privileged (Root or Shizuku)
+    /// install command may run, in milliseconds.
+    /// Java: `UpdateInstallPolicy.TIMEOUT_MS`.
+    pub update_privileged_install_timeout_ms: u64,
+    /// Self-update: cap on the output one privileged install
+    /// command may return, in characters.
+    /// Java: `UpdateInstallPolicy.MAX_OUTPUT_CHARS`.
+    pub update_privileged_install_max_output_chars: usize,
+    /// Self-update: largest APK a privileged install will
+    /// dispatch, in bytes (512 MiB, the original's
+    /// UpdateInstallPolicy MAX_APK_BYTES).
+    /// Java: `UpdateInstallPolicy.MAX_APK_BYTES`.
+    pub update_install_max_apk_bytes: u64,
 
     /// Inference context size, in tokens.
     /// Java: `nativeLoad(path, 4096, 4)` in `MainActivity`.
@@ -2069,6 +2090,10 @@ impl Default for Settings {
             update_retry_sleep_ms: 4000,
             update_connect_timeout_ms: 20_000,
             update_read_timeout_ms: 30_000,
+            update_install_method: "AUTO".to_owned(),
+            update_privileged_install_timeout_ms: 120_000,
+            update_privileged_install_max_output_chars: 4000,
+            update_install_max_apk_bytes: 536_870_912,
 
             n_ctx: 4096,
             n_threads: 4,
@@ -2492,6 +2517,15 @@ mod tests {
         assert_eq!(s.update_retry_sleep_ms, 4000);
         assert_eq!(s.update_connect_timeout_ms, 20_000);
         assert_eq!(s.update_read_timeout_ms, 30_000);
+    }
+
+    #[test]
+    fn install_method_defaults_match_java() {
+        let s = Settings::default();
+        assert_eq!(s.update_install_method, "AUTO");
+        assert_eq!(s.update_privileged_install_timeout_ms, 120_000);
+        assert_eq!(s.update_privileged_install_max_output_chars, 4000);
+        assert_eq!(s.update_install_max_apk_bytes, 536_870_912);
     }
 
     #[test]

@@ -261,6 +261,70 @@ public final class ShizukuShim {
         }
     }
 
+    // ---- Privileged install road (NG35) -----------------------
+    // The updater's Shizuku rung runs the one install command
+    // through the same reflective newProcess road the input
+    // commands use. Only already-authorized access is used:
+    // isReady() must hold before a run is even attempted, and
+    // nothing here requests permission.
+
+    /**
+     * Runs one command as the Shizuku service and captures its
+     * output, capped at maxOutputChars. Waits up to timeoutMs;
+     * a run past that is destroyed and reported timed out. A
+     * command that cannot start at all answers notStarted.
+     */
+    public static ShellRun runPrivileged(String[] command,
+                                         long timeoutMs,
+                                         int maxOutputChars) {
+        Process proc = null;
+        try {
+            if (!isReady() || command == null) {
+                return ShellRun.notStarted();
+            }
+            proc = newProcess(command);
+            if (proc == null) return ShellRun.notStarted();
+            java.io.ByteArrayOutputStream sink =
+                new java.io.ByteArrayOutputStream();
+            Process running = proc;
+            Thread drain = new Thread(() -> {
+                try (java.io.InputStream in =
+                         running.getInputStream()) {
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        synchronized (sink) {
+                            if (sink.size() < maxOutputChars) {
+                                sink.write(buf, 0, Math.min(n,
+                                    maxOutputChars - sink.size()));
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            });
+            drain.setDaemon(true);
+            drain.start();
+            boolean done = proc.waitFor(timeoutMs,
+                TimeUnit.MILLISECONDS);
+            if (!done) {
+                try { proc.destroy(); } catch (Throwable ignored) {}
+                diag("shizuku: a privileged command ran past "
+                    + timeoutMs + " ms and was stopped.");
+                return new ShellRun(-1, true, sink.toString());
+            }
+            drain.join(1000);
+            return new ShellRun(proc.exitValue(), false,
+                sink.toString());
+        } catch (Throwable t) {
+            diag("shizuku: a privileged command failed ("
+                + t.getClass().getSimpleName() + ")");
+            if (proc != null) {
+                try { proc.destroy(); } catch (Throwable ignored) {}
+            }
+            return ShellRun.notStarted();
+        }
+    }
+
     // ---- Facts --------------------------------------------------
 
     /**

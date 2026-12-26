@@ -37,6 +37,7 @@ public final class UpdateState {
     public static final String PHASE_DOWNLOADING = "downloading";
     public static final String PHASE_VERIFYING = "verifying";
     public static final String PHASE_READY = "ready";
+    public static final String PHASE_INSTALLING = "installing";
     public static final String PHASE_REFUSED = "refused";
     public static final String PHASE_FAILED = "failed";
 
