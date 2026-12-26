@@ -1,5 +1,83 @@
 # STATUS
 
+2026-12-26 (0.36.32 shipped): NG16,
+compaction input hygiene (chunked summaries),
+landed through PR #29 on the stored credential
+route, no approval card: judge verdict PASS
+with receipts (comment 8086716866), marked
+ready through the GraphQL
+markPullRequestReadyForReview mutation (isDraft
+false confirmed on read-back), squash merge
+3dad97f through gh-pr.py, branch
+release/0.36.32 deleted local and remote,
+worktree removed. The branch was based on
+f98738f, so it was rebased onto c782328
+(0.36.31) at landing; rebased head d6518b4.
+Conflicts combined by hand: session.rs (the
+NG16 chunked plan state machine carries the
+NG13 overflow budget settle in
+land_compaction and land_fallback_trim, the
+NG13 learned window and notice on the first
+compact action, the NG14 compaction retrier
+before the summary judge, and the NG15 task
+budget check at the head of
+start_compaction_value; all parts and merge
+rounds count as one compaction for the
+no-progress guard), wire.rs and
+AgentDriver.java (the compaction report
+carries both the NG14 error fields and the
+NG16 tool_calls signal), lib.rs (union of
+exports), VERSION takes 0.36.32 code 76,
+CHANGELOG keeps all entries, the ledger keeps
+the NG12, NG13, and NG14 closures and the
+NG15 part 1 note (row stays OPEN) and gains
+the NG16 closure, count line ending at 71.
+One landing fix (d6518b4): the NG13 test
+overflow_recovers_exactly_twice_per_run_then_fails
+assumed the pre-NG16 shape where an empty fold
+set still sent a no-op summary call; NG16
+deliberately sends none (DRIFT-0.36.32), so
+the test now asserts the combined semantics
+(recovery 1 compacts, recovery 2 counts
+against the cap but retries at once with
+nothing to fold, the third overflow fails).
+No production code changed for the fix.
+Gates re-verified on the exact rebased tree:
+cargo test --workspace 1,471 passed, 0 failed
+(server run on build-0.36.32-tree synced to
+the rebased tree and verified by manifest
+hash, CARGO_TARGET_DIR target-0.36.32,
+CARGO_BUILD_JOBS 2; the affected suite
+re-ran 216 passed on the final tree after a
+rustfmt rewrap of the landing fix test);
+clippy exit 0; fmt exit 0; full-tree javac
+exit 0, log read directly, 367 class files.
+Proof (lane, artifact-verified by the pickup
+lane): drive A showed seven capped part
+requests and one merge request carrying the
+summary separator, the next turn carrying the
+merged summary; drives B and C failed with
+the original's exact rejection lines; a
+recovery drive compacted cleanly. Published
+from the merged tree built on ubuntu-server
+with a private CARGO_TARGET_DIR
+(build-0.36.32-merged-tree, target-app-core
+inside the tree; disk checked first, and the
+target build caches of the shipped 0.36.30
+and 0.36.31 releases were deleted to free
+space, 29 GB free at build time): versionCode
+76, APK 140,056,835 bytes, sha256
+9570f18d7a9915c854731a497add46acce209a949
+1301943ff39b8c4a69ab592, signer SHA-256
+175b1863... unchanged, readelf sweep clean
+on all eight libraries, under the
+146,800,640 byte cap. Published with
+release.sh's exact steps (APK first,
+version.json last, chmod 644); HTTPS
+read-back of version.json and the full APK
+matched byte count and SHA-256. NG16
+CLOSED; ledger open count 71.
+
 2026-12-26 (0.36.31 shipped): NG15 part 1,
 task-level token and time budgets, landed
 through PR #26 on the stored credential route,
