@@ -130,6 +130,12 @@ final class AgentDriver {
         String planText = action.optString("plan_text", "");
         try {
             if (plan != null) r.record.put("plan", plan);
+            // The brief stamp (Phase 21 step 2): a record
+            // parked waiting is an open approval ask, and
+            // the brief names waiting asks by kind. A plan
+            // ask's kind is "plan" and it names no tool.
+            r.record.put("waitingKind", "plan");
+            r.record.put("waitingTool", "");
             r.record.put("state", RunStore.STATE_WAITING);
             RunStore.update(r.ctx, r.record);
         } catch (Exception ignored) {}
@@ -148,6 +154,15 @@ final class AgentDriver {
      *  to the session unchanged; the driver never rewrites it. */
     private JSONObject doAwaitToolApproval(JSONObject action) {
         try {
+            // The brief stamp (Phase 21 step 2): the ask's
+            // kind is the action class word the approvals
+            // policy issued it under, and the tool is the
+            // call that was asked about. Both ride the
+            // action the agent loop already built.
+            r.record.put("waitingKind",
+                action.optString("class", ""));
+            r.record.put("waitingTool",
+                action.optString("tool", ""));
             r.record.put("state", RunStore.STATE_WAITING);
             RunStore.update(r.ctx, r.record);
         } catch (Exception ignored) {}

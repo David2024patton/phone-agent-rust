@@ -944,6 +944,32 @@ pub struct Settings {
     /// rules filter in core/26-output-rules through
     /// app-core.
     pub output_rule_no_em_dash: bool,
+    /// Morning brief (Phase 21 step 2): the master switch
+    /// for the once a day brief card on the Assistant home,
+    /// with `assistant_brief_enabled = false` in the
+    /// settings file as its named opt-out. Default on. When
+    /// off, no brief is assembled and no card is shown.
+    /// Core: read by the brief assembly in core/29-brief
+    /// through app-core.
+    pub assistant_brief_enabled: bool,
+    /// Morning brief (Phase 21 step 2): the local clock
+    /// time the brief becomes due, as "HH:MM" in 24 hour
+    /// time. Opening the Assistant home at or after this
+    /// time shows that day's brief. A value that does not
+    /// parse falls back to the default in the brief crate,
+    /// never to a silent midnight. Core: read by
+    /// core/29-brief through app-core.
+    pub assistant_brief_time: String,
+    /// Morning brief (Phase 21 step 2): cap on run lines in
+    /// one brief. Runs past the cap are counted in a
+    /// summary line, never dropped silently. Core: read by
+    /// core/29-brief through app-core.
+    pub assistant_brief_max_runs: u32,
+    /// Morning brief (Phase 21 step 2): cap on waiting
+    /// approval kinds named in one brief. Kinds past the
+    /// cap fold into the total count line. Core: read by
+    /// core/29-brief through app-core.
+    pub assistant_brief_max_approval_kinds: u32,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -2902,6 +2928,10 @@ impl Default for Settings {
                     .to_owned(),
             output_rules_enabled: true,
             output_rule_no_em_dash: true,
+            assistant_brief_enabled: true,
+            assistant_brief_time: "07:30".to_owned(),
+            assistant_brief_max_runs: 8,
+            assistant_brief_max_approval_kinds: 6,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
@@ -3522,6 +3552,19 @@ mod tests {
         // the settings file.
         assert!(s.output_rules_enabled);
         assert!(s.output_rule_no_em_dash);
+    }
+
+    #[test]
+    fn assistant_brief_defaults_match_phase21() {
+        let s = Settings::default();
+        // The brief ships on; the named opt-out is
+        // assistant_brief_enabled = false in the settings
+        // file. The brief time is a plain "HH:MM" clock
+        // time and the caps are positive.
+        assert!(s.assistant_brief_enabled);
+        assert_eq!(s.assistant_brief_time, "07:30");
+        assert_eq!(s.assistant_brief_max_runs, 8);
+        assert_eq!(s.assistant_brief_max_approval_kinds, 6);
     }
 
     #[test]

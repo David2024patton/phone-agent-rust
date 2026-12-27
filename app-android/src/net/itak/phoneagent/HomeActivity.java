@@ -760,6 +760,20 @@ public class HomeActivity extends Activity {
             if (showingArchived) {
                 addArchivedBody();
             } else {
+                // The morning brief (Phase 21 step 2) is
+                // the first card on the Assistant home once
+                // the day's brief time has passed. The core
+                // serves the stored brief for today or
+                // assembles it once; before the time, with
+                // the switch off, or on a store problem it
+                // answers no brief and no card is added.
+                android.view.View briefCard = BriefCard.build(
+                    this, BriefInput.todaysBrief(this),
+                    text -> openNewChatSending(text),
+                    () -> rebuildBody());
+                if (briefCard != null) {
+                    body.addView(briefCard, wrapLp(UiTheme.GAP));
+                }
                 if (queryActive()) {
                     body.addView(searchModeToggleRow(), wrapLp(UiTheme.GAP));
                 }

@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.36.52 (build 97) - 2026-12-26
+- Phase 21 step 2: the morning brief. Once a day, after
+  the time in the new assistant_brief_time setting
+  (default 07:30, with the assistant_brief_enabled
+  switch default on), the Assistant home shows a brief
+  card as its first card, assembled on device from the
+  stores the app already keeps: finished and
+  interrupted runs since the last brief from the run
+  records (interrupted runs named with their last
+  step), waiting approvals counted and named by kind,
+  a standing jobs line that reads the playbook list
+  and reports none scheduled until the step 3 schedule
+  store exists, and the active Pro's starters under
+  the brief.
+- The card speaks in the active Pro's name and is
+  marked with its date. It is assembled once per day;
+  "Rebuild brief" is the named reassembly action, and
+  "Read it to me" speaks the brief through the voice
+  out path. On an empty store the brief says so
+  plainly instead of padding. Caps for the run lines
+  and the approval kinds are named settings
+  (assistant_brief_max_runs,
+  assistant_brief_max_approval_kinds).
+- This release closes no parity ledger item.
+
 ## 0.36.51 (build 96) - 2026-12-26
 - Project-scoped memory (parity KG31). A memory can
   carry a project scope: saved under a project, it is
