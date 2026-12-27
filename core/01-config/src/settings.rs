@@ -398,6 +398,42 @@ pub struct Settings {
     /// never a third-party address.
     /// Java: read through `Core.nativeProviderConfigJson`.
     pub harness_anonymous_referer: String,
+    /// Privilege bridge (0.36.59): the app_process nice
+    /// name of Alpha83's own privileged server process.
+    /// Java: Alpha83PrivilegeServer and the starter.
+    pub privilege_server_process_name: String,
+    /// Privilege bridge: the entry class the starter runs
+    /// through app_process. Java: Alpha83PrivilegeServer.
+    pub privilege_server_entry: String,
+    /// Privilege bridge: the content provider authority
+    /// that hands the app the server binder.
+    /// Java: Alpha83PrivilegeProvider.
+    pub privilege_provider_authority: String,
+    /// Privilege bridge: Alpha83's own permission name
+    /// guarding the privilege provider. Never another
+    /// project's permission name.
+    pub privilege_permission_name: String,
+    /// Privilege bridge: the binder interface descriptor
+    /// for Alpha83's own privilege interface.
+    pub privilege_binder_descriptor: String,
+    /// Privilege bridge: the app package the server
+    /// serves and whose uid it accepts calls from.
+    pub privilege_package_name: String,
+    /// Privilege bridge: the transport pick, one of AUTO,
+    /// OWN_SERVER, SHIZUKU_FALLBACK. AUTO means Alpha83's
+    /// own server first, the external fallback second.
+    /// At landing this joins the NG35 install-method
+    /// setting from release 0.36.37 (see DRIFT-0.36.59).
+    pub privilege_transport: String,
+    /// Privilege bridge: longest one privileged command
+    /// may run, in milliseconds.
+    pub privilege_command_timeout_ms: u64,
+    /// Privilege bridge: longest a binder ping may wait,
+    /// in milliseconds.
+    pub privilege_ping_timeout_ms: u64,
+    /// Privilege bridge: cap on the output one privileged
+    /// command returns, in characters.
+    pub privilege_max_output_chars: u32,
     /// Thinking ladder (NG10): the stored level name a fresh
     /// install starts with, one of the ladder words (off,
     /// minimal, low, medium, high, xhigh, max, ultra). Ours
@@ -2958,6 +2994,16 @@ impl Default for Settings {
             harness_probe_read_timeout_ms: 90_000,
             harness_probe_max_tokens: 16,
             harness_anonymous_referer: "https://pulse.itak.live/feed/".to_owned(),
+            privilege_server_process_name: "alpha83_privilege_server".to_owned(),
+            privilege_server_entry: "net.itak.phoneagent.Alpha83PrivilegeServer".to_owned(),
+            privilege_provider_authority: "net.itak.phoneagent.alpha83_privilege".to_owned(),
+            privilege_permission_name: "net.itak.phoneagent.permission.ALPHA83_PRIVILEGE".to_owned(),
+            privilege_binder_descriptor: "net.itak.phoneagent.IAlpha83Privilege".to_owned(),
+            privilege_package_name: "net.itak.phoneagent".to_owned(),
+            privilege_transport: "AUTO".to_owned(),
+            privilege_command_timeout_ms: 30_000,
+            privilege_ping_timeout_ms: 2_000,
+            privilege_max_output_chars: 4_000,
             thinking_default_level: "high".to_owned(),
             thinking_answer_reserve_tokens: 4_096,
             thinking_default_output_tokens: 32_768,

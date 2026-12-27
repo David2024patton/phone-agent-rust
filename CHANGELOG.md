@@ -1,5 +1,46 @@
 # CHANGELOG
 
+## 0.36.59 (build 103) - 2026-12-26
+- Alpha83 has its own privilege bridge, part 1: a
+  privileged server built into Alpha83 itself, under
+  Alpha83's own names throughout. The server
+  (Alpha83PrivilegeServer) starts with shell identity
+  through app_process and hands the app a binder
+  (Alpha83PrivilegeBinder, interface
+  IAlpha83Privilege) through Alpha83's own provider,
+  so system calls can run at ADB privilege level
+  without the separate external app.
+- Level honesty: the bridge measures the server uid
+  and the permission (the getUid and checkPermission
+  shape) and reports the level it actually has, in
+  the Hands settings surface and in diag. App level
+  is reported as app level, never as privilege.
+- The privileged control path is retargeted:
+  PrivilegedControl is the one road for agent input
+  and exec, Alpha83's own server is the first
+  transport, and the external route remains as a
+  fallback transport inside the same privilege
+  module (core/29-privilege-bridge), chosen by the
+  named privilege_transport setting.
+- Launch seam for the auto-start (David's rule,
+  2026-12-26: the start is auto triggered when
+  Alpha83 starts, with a tiny check to verify it is
+  on; no tap): Alpha83PrivilegeAutoStart.onAppLaunch
+  runs at app launch from App.onCreate, using the
+  persisted pairing, and checkJson returns up or
+  down with the actual level and a plain down
+  reason, in the shape the next release reads.
+- Honest limits, stated in the settings surface: the
+  server stops when the phone restarts and has to be
+  started again; the guided in-app start flow is the
+  next release (0.36.60). ADB level is limited and
+  can change with Android versions, and the bridge
+  reports its actual level.
+- This release closes no parity ledger item. NG35
+  flips closed when 0.36.60 lands; the join points
+  for the NG35 code on release/0.36.37 are recorded
+  in DRIFT-0.36.59.
+
 ## 0.36.57 (build 102) - 2026-12-26
 - The Pro creation skill (Phase 22 addenda two and three).
   Pros can now be made by a skill, the way skills have been

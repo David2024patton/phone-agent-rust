@@ -26,6 +26,14 @@
          screen (virtual display) work talks to the Shizuku
          service through its client API. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+    <!-- Alpha83's own privilege permission (0.36.59): guards
+         Alpha83's own privilege provider, under the app's
+         own package. Declared here, used by the provider
+         below. -->
+    <permission
+        android:name="net.itak.phoneagent.permission.ALPHA83_PRIVILEGE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="net.itak.phoneagent.permission.ALPHA83_PRIVILEGE" />
     <!-- Package visibility for the approvals tiers list
          (Phase 7): since Android 11 an app sees only the
          packages it names here, so the bundled BLOCKED
@@ -286,6 +294,29 @@
         <meta-data
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />
+        <!-- Alpha83 privilege provider (0.36.59): the
+             handover point where Alpha83's own privileged
+             server, started through app_process, delivers
+             its binder to the app. No manifest permission
+             is set on it on purpose: the server arrives at
+             shell identity, which cannot hold the app's
+             signature permission, so the provider enforces
+             its own uid gate in call() instead (shell,
+             system, root, or the app itself only). -->
+        <provider
+            android:name=".Alpha83PrivilegeProvider"
+            android:authorities="net.itak.phoneagent.alpha83_privilege"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false" />
+        <!-- Alpha83 privilege service (0.36.59): the local
+             binder carriage in its own process. It runs at
+             app level and is reported as app level; the
+             privileged road is the app_process server. -->
+        <service
+            android:name=".Alpha83PrivilegeService"
+            android:exported="false"
+            android:process=":alpha83_privilege" />
         <!-- The capsule viewer and the Hands settings screen
              (Phase 8): internal screens, opened from inside
              the app only. -->

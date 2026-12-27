@@ -405,6 +405,44 @@ public class HandsActivity extends Activity {
             ? "Alpha83 has Shizuku permission."
             : "Alpha83 does not have Shizuku permission yet."));
 
+        // Alpha83's own privilege bridge (0.36.59): the
+        // measured level of our own server, plus the
+        // honest limits, in the same card. The external
+        // lines above stay: that road is now the fallback
+        // transport inside the one privilege module.
+        TextView privTitle = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        privTitle.setText("Alpha83 privilege server");
+        privTitle.setLayoutParams(withGap());
+        card.addView(privTitle);
+        String privStatus = "";
+        try {
+            privStatus = PrivilegeStatus.statusText(this);
+        } catch (Throwable t) {
+            Core.nativeDiag("hands settings: privilege status "
+                + "failed (" + t.getClass().getSimpleName() + ")");
+        }
+        for (String privLine : privStatus.split("\n")) {
+            if (!privLine.isEmpty()) {
+                card.addView(lineView(privLine));
+            }
+        }
+        Button checkPriv = UiTheme.secondaryButton(this,
+            "Check Alpha83 privilege level");
+        checkPriv.setLayoutParams(withGap());
+        checkPriv.setOnClickListener(v -> {
+            try {
+                PrivilegeStatus.ensureLocalCarriage(
+                    HandsActivity.this);
+            } catch (Throwable t) {
+                Core.nativeDiag("hands settings: privilege "
+                    + "check failed ("
+                    + t.getClass().getSimpleName() + ")");
+            }
+            refreshSecondScreenCard();
+        });
+        card.addView(checkPriv);
+
         Button open = UiTheme.secondaryButton(this, "Open the capsule");
         open.setLayoutParams(withGap());
         open.setOnClickListener(v -> {
