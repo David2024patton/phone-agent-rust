@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.36.54 (build 99) - 2026-12-26
+- Drafts held for a tap (Phase 21 step 4). When the
+  Assistant prepares an outward action and its
+  approval ask is refused, expires, or is deferred,
+  the finished work is now held as a draft instead of
+  dying at the ask: the content, its target, the Pro
+  that prepared it, and the run it came from.
+- The Drafts list lives in the Assistant home beside
+  the brief, with a count of what is waiting. Each
+  draft opens to its full content; you can edit it,
+  approve it, or discard it. Discarding is final and
+  is recorded as discarded, by you, with the time.
+- Approving a draft runs through the approvals path
+  only: the same ladder decision at the same rung
+  under the same BLOCKED floor, the decision lands in
+  the approval log, and the send or write runs through
+  the same tool or connector call that prepared it.
+  There is no path from the Drafts list to a send
+  that skips the approvals ladder.
+- Drafts carry no expiry. If a target has gone stale
+  when a draft is approved, the failure is reported
+  in plain words and the draft is kept, marked with
+  what failed.
+- Every drafts value is a named setting: the switch,
+  the open cap, the content cap, the list preview
+  size, the list label, and the empty text.
+
 ## 0.36.53 (build 98) - 2026-12-27
 - Standing jobs (Phase 21 step 3): the Assistant can now
   do a named thing on a schedule, in the MyCo shape. Say
@@ -43,33 +70,6 @@
   assembly uses it whenever the store can be loaded,
   with the playbook-only source kept as the fallback
   from before setup.
-## 0.36.54 (build 98) - 2026-12-26
-- Drafts held for a tap (Phase 21 step 4). When the
-  Assistant prepares an outward action and its
-  approval ask is refused, expires, or is deferred,
-  the finished work is now held as a draft instead of
-  dying at the ask: the content, its target, the Pro
-  that prepared it, and the run it came from.
-- The Drafts list lives in the Assistant home beside
-  the brief, with a count of what is waiting. Each
-  draft opens to its full content; you can edit it,
-  approve it, or discard it. Discarding is final and
-  is recorded as discarded, by you, with the time.
-- Approving a draft runs through the approvals path
-  only: the same ladder decision at the same rung
-  under the same BLOCKED floor, the decision lands in
-  the approval log, and the send or write runs through
-  the same tool or connector call that prepared it.
-  There is no path from the Drafts list to a send
-  that skips the approvals ladder.
-- Drafts carry no expiry. If a target has gone stale
-  when a draft is approved, the failure is reported
-  in plain words and the draft is kept, marked with
-  what failed.
-- Every drafts value is a named setting: the switch,
-  the open cap, the content cap, the list preview
-  size, the list label, and the empty text.
-
 
 ## 0.36.52 (build 97) - 2026-12-26
 - Phase 21 step 2: the morning brief. Once a day, after
