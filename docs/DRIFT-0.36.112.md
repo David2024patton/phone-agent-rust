@@ -155,7 +155,54 @@ campaign release. Exact steps:
 6. Tap Install and confirm the system installer
    hands over as before.
 
-Emulator proof on harness112: see the receipts in
-the PR comment and the landing note for what was run
-in this lane, and what stopped where if the server
-load cut it short.
+Emulator proof on harness112 (run in this lane,
+2026-12-27, captures in scratch/proof-0.36.112):
+
+- Installed the server built APK; dumpsys verified
+  versionCode 155, versionName 0.36.112 before any
+  capture.
+- A stub feed door on the server (throttled to about
+  3 MB/s, Range honored, requests logged) offered
+  0.36.113, code 156, the same APK bytes and SHA-256.
+  The app was pointed at it through the feed_url
+  setting and adb reverse.
+- The offer card showed (cap-02), Update now was
+  tapped, and the diag read "download owned by the
+  foreground service"; dumpsys showed
+  UpdateDownloadService isForeground=true,
+  foregroundId=2, on the update_download channel.
+- The app was left to the Settings app (cap-04). The
+  part file stood at 113,836,032 bytes mid-download
+  with Settings in front, and the download completed
+  while the app stayed backgrounded: the stub log
+  shows the full 142,592,336 bytes served in 45.3 s,
+  the diag pair reads "update download: complete at
+  142,592,336 of 142,592,336 bytes" then "update
+  ready: 0.36.113", and the persisted record read
+  phase ready with Settings still the top activity.
+  Verification therefore ran and passed in the
+  background, unchanged.
+- Returning to the app handed the verified file to
+  the install flow at once (cap-05): the system
+  installer leg stopped at the unknown apps
+  permission page, and backing out showed the
+  pre-existing install permission refusal wording
+  (cap-06). That gate is the install leg's existing
+  behavior, not the download's; the download leg's
+  finished state is the ready record above.
+- The service stopped itself after completion
+  (dumpsys services empty for the app afterwards).
+
+Gates (server run on the synced tree, serialized
+discipline, CARGO_BUILD_JOBS=2): cargo test
+--workspace 1,782 passed, 0 failed, across 118
+suites; clippy --workspace --all-targets exit 0; fmt
+--check exit 0; full-tree javac exit 0 with 410
+classes, log read directly. Local gate attempts died
+three times on this VM's disk quota under the
+parallel lanes (os error 122), which is why the gate
+of record is the server run. Server APK: 142,592,336
+bytes against the 146,800,640 cap, SHA-256
+09a567a1..., signer SHA-256 175b1863... unchanged,
+readelf clean on all 8 libraries, strings sweep zero
+hits for the old names, badging versionCode 155.
