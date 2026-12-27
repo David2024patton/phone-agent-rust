@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.68 (build 112) - 2026-12-27
+- ChatGPT subscription provider (parity KG7). Settings
+  Connected accounts now opens a real ChatGPT panel:
+  add an account through OpenAI's own sign-in (dynamic
+  registration, PKCE, loopback return, OIDC identity
+  verification), and the account runs as a managed
+  Responses provider against your ChatGPT plan instead
+  of an API key. Refresh models, check newer models
+  (verified by a tiny inference request), reconnect,
+  select, and sign out (with token revocation) all
+  work from the account rows.
+- Credentials rotate as one encrypted store record in
+  the KeyVault only, refresh shortly before expiry,
+  and are wiped on an invalid grant; the KeyVault
+  preferences file is now excluded from Android
+  backup and device transfer.
+- New settings: the chatgpt_ family in core/01-config
+  (master switch, issuer, resource, scopes, plan
+  scope, usage page, sign-in timeout, refresh skew,
+  token lifetime bound, revocation attempts, and the
+  rest), all named, nothing hard coded.
 ## 0.36.67 (build 111) - 2026-12-27
 - Fork a turn into a new session (parity KG5). Every
   assistant reply's action row now carries a fork
