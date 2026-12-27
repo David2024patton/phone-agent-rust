@@ -36,6 +36,12 @@
 //! - `catalog`: the models.dev catalog of real windows,
 //!   prices, and flags for the whole shelf, plus the
 //!   snapshot of it bundled with the crate.
+//! - `server_provider` / `server_shelf`: the Phase 14
+//!   step 1 server provider: the user's home computer as
+//!   an OpenAI-style API door, shaped from the named
+//!   `server_provider_*` settings into the preset catalog,
+//!   with its known models sized on a shelf that feeds the
+//!   one catalog surface.
 //! - `thinking` / `thinking_spec_table` / `thinking_specs`:
 //!   the NG10 thinking ladder: the eight stored levels,
 //!   the family data tables, and the per-model spec and
@@ -75,6 +81,8 @@ mod request_anthropic;
 mod request_gemini;
 mod request_responses;
 mod retry_after;
+mod server_provider;
+mod server_shelf;
 mod sse;
 mod sse_anthropic;
 mod sse_gemini;
@@ -121,6 +129,11 @@ pub use request_anthropic::{build_body_anthropic, ANTHROPIC_DEFAULT_MAX_TOKENS};
 pub use request_gemini::build_gemini_body;
 pub use request_responses::build_body_responses;
 pub use retry_after::{body_retry_after_seconds, header_retry_after_seconds};
+pub use server_provider::{
+    shape as shape_server_provider, ServerConfig, ServerPreset, ServerShape, DEFAULT_LABEL,
+    SERVER_PRESET_ID, TELEMETRY_EVENT_SHAPED,
+};
+pub use server_shelf::{facts_for as server_shelf_facts, hits as server_shelf_hits, shelf};
 pub use sse::{ChunkFact, SseParser, ToolCallDelta, Usage};
 pub use sse_anthropic::AnthropicSseParser;
 pub use sse_gemini::GeminiSseParser;

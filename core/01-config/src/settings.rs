@@ -434,6 +434,53 @@ pub struct Settings {
     /// Privilege bridge: cap on the output one privileged
     /// command returns, in characters.
     pub privilege_max_output_chars: u32,
+    /// Server provider (Phase 14 step 1): the "Use my server"
+    /// provider is on. The named opt-out: set false and the
+    /// home computer door leaves the provider catalog entirely.
+    /// Java: read through `Core.nativeProviderPresetsJson`,
+    /// which appends the shaped server preset while this is on.
+    pub server_provider_enabled: bool,
+    /// Server provider: the display label of the home computer
+    /// door in the provider catalog. A blank stored value reads
+    /// as the shipped label in pa-cloud-brain.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_label: String,
+    /// Server provider: the public door of the user's own home
+    /// computer, an OpenAI-style base URL (the https door).
+    /// Empty until the user names their machine: no home
+    /// address is shipped in the app, because every user's
+    /// server is their own. The tailnet door below is the
+    /// other standard way in; both doors carry the same
+    /// header routing.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_base_url: String,
+    /// Server provider: the tailnet door of the same home
+    /// computer (a 100.64.0.0/10 address over the user's own
+    /// tailnet), or empty. Plain http is allowed here only
+    /// because the tailnet rule in pa-cloud-brain already
+    /// trusts that range, with its plaintext warning.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_alt_base_url: String,
+    /// Server provider: whether the home door needs an API
+    /// key, one of "required", "optional", or "none". A home
+    /// llama-server usually takes no key ("none" or
+    /// "optional"); a keyed front door says "required". Any
+    /// other stored word reads as "optional" in
+    /// pa-cloud-brain, never as a silent "required".
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_key_policy: String,
+    /// Server provider: the model preselected for the home
+    /// door, or empty to let the picker start from the door's
+    /// own /models answer and the server shelf.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_default_model: String,
+    /// Server provider: context window, in tokens, carried by
+    /// the preset for its default model when neither the
+    /// catalog nor the server shelf publishes one; 0 means
+    /// unknown, and an unknown window is never treated as too
+    /// small by the router.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_default_window: u32,
     /// Thinking ladder (NG10): the stored level name a fresh
     /// install starts with, one of the ladder words (off,
     /// minimal, low, medium, high, xhigh, max, ultra). Ours
@@ -3235,6 +3282,13 @@ impl Default for Settings {
             privilege_command_timeout_ms: 30_000,
             privilege_ping_timeout_ms: 2_000,
             privilege_max_output_chars: 4_000,
+            server_provider_enabled: true,
+            server_provider_label: "Use my server".to_owned(),
+            server_provider_base_url: String::new(),
+            server_provider_alt_base_url: String::new(),
+            server_provider_key_policy: "optional".to_owned(),
+            server_provider_default_model: String::new(),
+            server_provider_default_window: 0,
             thinking_default_level: "high".to_owned(),
             thinking_answer_reserve_tokens: 4_096,
             thinking_default_output_tokens: 32_768,
@@ -3868,6 +3922,20 @@ mod tests {
         assert_eq!(s.provider_probe_timeout_ms, 20_000);
         assert_eq!(s.provider_probe_max_tokens, 16);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
+    }
+
+    #[test]
+    fn server_provider_defaults_match_phase14_step1() {
+        let s = Settings::default();
+        assert!(s.server_provider_enabled);
+        assert_eq!(s.server_provider_label, "Use my server");
+        // No home address ships in the app: both doors start
+        // empty and the user names their own machine.
+        assert_eq!(s.server_provider_base_url, "");
+        assert_eq!(s.server_provider_alt_base_url, "");
+        assert_eq!(s.server_provider_key_policy, "optional");
+        assert_eq!(s.server_provider_default_model, "");
+        assert_eq!(s.server_provider_default_window, 0);
     }
 
     #[test]
