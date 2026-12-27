@@ -1,5 +1,98 @@
 # STATUS
 
+2026-12-26 (0.36.50 shipped): KG30,
+workspace notes, the workspace's
+own memory system (.harness/memory.md
+plus topic notes), landed through
+PR #44 on the stored credential
+route: judge verdict PASS with
+receipts (comment 8111180123 on
+PR #44), marked ready through the
+GraphQL markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 9494469 through gh-pr.py,
+branch release/0.36.50 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto b1d615e (0.36.49 STATUS).
+Conflicts were app-android/VERSION
+(resolved by the records rule),
+app-core workspace_jni.rs,
+core/01-config settings.rs, and
+core/25-tools-workspace config.rs
+and test_support.rs, each an
+additive field list resolved as a
+union (the base's NG29 git config
+fields and NG32 settings tools
+fields beside the branch's notes
+fields), plus CHANGELOG.md
+resolved by rule. Auto-merges
+inspected by hand: settings.rs
+removes no base pub field and adds
+only the workspace_notes_* and
+tool_workspace_note_* named
+settings; the notes resolve inside
+the same workspace config root the
+shell passes in, so they sit on
+the NG33 substrate landed
+immediately before (merge
+fb840f4) with no second root;
+notes recall rides the assembly as
+its own capped workspace_notes
+standing part beside memory recall
+(NG24 through NG27). Cargo.lock
+parses clean on the combined tree
+(399 packages, unchanged from the
+base). Records by rule: VERSION
+0.36.50 with versionCode 95 (last
+published 94); CHANGELOG keeps all
+entries with the 0.36.50 entry
+corrected to build 95; the ledger
+keeps the base whole plus the KG30
+flip. Gates on the rebased tree
+(server, synced to
+/mnt/alphaflux-data and verified
+file by file with sha256sum,
+1,054 files all OK, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test
+--workspace 1,685 passed, 0
+failed (110 suites); clippy
+--workspace --all-targets exit 0;
+fmt --check exit 0; javac full
+tree exit 0 with 389 classes, log
+read directly. One gate
+environment note: the first server
+test run failed at link time
+because PA_LLAMA_LIB_DIR pointed
+at an empty smoke-libs folder; the
+rerun with the lane's own
+smoke-libs path passed whole.
+Published from the server merged
+tree (fresh private target dir):
+versionCode 95, APK 141,936,976
+bytes, sha256 db7ffcbd..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries, strings
+sweep zero hits for the old names,
+under the 146,800,640 byte feed
+cap. Published with release.sh's
+exact upload and verification
+steps using the verified server
+APK; HTTPS read-back of
+version.json and the full APK
+matched on byte count and SHA-256.
+Recorded gap stands and is
+deliberate (not a landing
+blocker): universal recall does
+not search the workspace notes
+(NoteSearch does), a seam
+difference from the original
+recorded in DRIFT-0.36.50. Ledger:
+KG30 CLOSED, open count 56.
+
 2026-12-26 (0.36.49 shipped): NG33,
 workspace config documents
 (harness.json and harness.jsonc),
