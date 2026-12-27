@@ -1,5 +1,74 @@
 # STATUS
 
+2026-12-27 (0.36.60 shipped):
+Alpha83's own privilege bridge,
+part 2 (the in-app start flow
+with launch auto-start), landed
+through PR #53 on the stored
+credential route: PASS verdict
+(comment 8132758468 on PR #53),
+marked ready, squash merge
+cd38292. Final head 1411896:
+the finisher-prep head 8191241
+restacked onto a82c7ea (landed
+0.36.59 plus its STATUS commit)
+with the two landing joins
+applied (one starter builder in
+flow/starter.rs, PrivilegeProbe
+reading Alpha83PrivilegeAutoStart
+.checkJson). Records by rule:
+versionCode 104 (last published
+103 plus one); the parity ledger
+reads 54 OPEN, NG35 CLOSED by
+this release, U15 rewritten to
+its PHONE-PROOF steps. Gates ran
+on the exact restacked tree
+(gate-0.36.60-landing, server):
+cargo test 1,848 passed, 0
+failed; clippy exit 0; fmt exit
+0; javac exit 0 with 456 classes.
+Published from the merged tree:
+APK 142,932,304 bytes under the
+146,800,640 cap, versionCode 104
+by badging, signer SHA-256
+175b1863... unchanged, readelf
+sweep clean on all 8 libraries,
+strings sweep zero hits for
+AndroidHarness and Sanuu7. APK
+SHA-256 b2334ef6d08dd87728539aa1
+26ac22772f1077f210560de23deadb80
+49a850c4. Feed read-back over
+HTTPS matched on versionCode,
+byte count, and SHA-256 for
+version.json and the full APK,
+twice (the publish script's own
+read-back and an independent
+read-back by the recovery lane);
+feed is LIVE at versionCode 104.
+Landing incident recorded plain
+in the landing note: the landing
+finisher errored on an inference
+timeout after the merge and the
+server build, before the
+publish; a recovery finisher
+verified every step fresh, found
+merge, gates, verdict, and build
+already done, and completed the
+publish, read-back, STATUS
+records, and build tree cleanup
+in the same cycle. Item 1
+(David, 2026-12-26): the
+privilege server auto-starts
+when Alpha83 starts, with the
+tiny verify check; on failure a
+popup gives the reason and one
+manual-start button, and a pass
+shows no prompt. The emulator
+failure half is proven; the
+server-up half and the pairing
+handshake stay PHONE-PROOF
+under U15 on David's phone.
+
 2026-12-27 (0.36.59 shipped):
 Alpha83's own privilege bridge,
 part 1 (the server), landed
