@@ -120,5 +120,21 @@ phone against his own instance:
 
 ## Gates
 
-Filled in at park time in the landing note and the PR
-receipts comment.
+Local run on this VM is the gate of record (the server
+was in memory exhaustion under the campaign load).
+cargo test --workspace: 1,732 passed, 0 failed, 113
+suites, exit 0. cargo clippy --workspace --all-targets:
+exit 0. cargo fmt --all -- --check: exit 0. Full-tree
+javac: exit 0, 396 classes, log read directly. Two
+earlier gate attempts failed on the environment, not
+the code: the VM disk quota (error 122) stopped rustc
+and javac writes mid-run, and the first test rerun saw
+26 file-writing tests in untouched modules (saved,
+threads, skill_command) fail with StorageFull because
+the test temp dir sat on the small shared /tmp tmpfs.
+The passing run sets TMPDIR to a disk-backed folder in
+the lane scratch; with that, every suite passes. Logs
+in scratch/gates-0.36.109-local (test3.log, clippy.log,
+fmt.log, javac2.log). No APK was built and no emulator
+proof was attempted under the load; the live sign-in
+proof is the PHONE-PROOF above.
