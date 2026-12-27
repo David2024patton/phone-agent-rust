@@ -125,6 +125,51 @@ ladder.
   full-tree javac also ran locally (javac exit 0,
   402 classes, log read directly).
 
+## Emulator proof (harness90, adb port 6164, 2026-12-27)
+
+The APK was installed on harness90 and dumpsys
+read versionCode 133, versionName 0.36.90 BEFORE
+any capture. Captures live in docs/proof-0.36.90/
+on this branch.
+
+- 90-04-picker.png: the picker sheet opens from
+  the chat plus sheet's "Attach a skill" row and
+  lists the installed skills grouped under
+  "general", each row "/name", its source word
+  (bundled), and the description.
+- 90-05-picker-search.png: typing "files" in the
+  sheet's search field narrows the list to
+  /app-files alone.
+- 90-06-attached-chip.png: tapping /app-files
+  closes the sheet; the composer carries the chip
+  "/app-files · bundled" with its remove control,
+  and the hint reads "Add a note or send".
+- 90-07-sent.png: sending with the note "where is
+  my file" sent the composed text "/app-files
+  where is my file" as the user message, the stub
+  door answered, and the chip cleared. The stub's
+  wire log for that request carries the full
+  Loaded playbooks block with the complete
+  app-files SKILL.md body, injected by the
+  existing loader: the attach took effect through
+  the one load path.
+- 90-08-slash-list.png: typing "/app" in the
+  composer opens the slash list filtered to the
+  app skills, each row with source word and a one
+  line description.
+- 90-09-slash-attached.png: tapping /app-gmail in
+  the slash list attaches it through the same path
+  (chip "/app-gmail · bundled").
+- 90-10-slash-bare.png: a bare "/" lists the
+  skills unfiltered.
+
+The stub door was lane 0.36.86's leftover stub
+server on port 18286, which the cloned AVD's
+seeded provider points at; the model had to be
+re-picked once in the model picker before the
+first send would enable. That is the cloned
+fixture's stale state, not this release.
+
 ## PHONE-PROOF (exact end-test steps)
 
 The emulator proof covers the picker, the attach
