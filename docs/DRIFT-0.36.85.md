@@ -142,11 +142,36 @@
 
 - Gates and build receipts are in the PR receipts
   comment and the landing note.
-- PROOF-STATUS: filled in at landing time in the
-  landing note (emulator harness85, port 6114, or
-  PHONE-PROOF with the end-test steps below).
+- PROOF: emulator harness85 on ubuntu-server, adb port
+  6114 (verified free before boot). The final APK
+  installed clean; dumpsys package read versionCode
+  128, versionName 0.36.85, matching the build. The
+  app opened to the chat home; Settings, Integrations
+  showed the Environment row ("Code index, plugins,
+  doctor, and environment status"). The Environment
+  screen reported this emulator's real state: code
+  index not built yet, workspace path under the app
+  files dir missing on disk on a fresh install, 0
+  plugins installed and 0 on, headline tools bash,
+  git, gh, python3, node, npm, pip all missing, no
+  GitHub token, agent settings changes allowed with
+  sensitive changes always approved, the shell tier
+  line, and the Android notes. Run doctor reported
+  "GitHub doctor: 1 check(s) failed, 1 warning(s)"
+  with the [fail] no-token line and the [warn] git
+  transport line, exactly the honest no-token state
+  of this device. Captures and UI dumps are in
+  /mnt/alphaflux-data/lulu/emu85/proof/ on
+  ubuntu-server (02-opening.png, 04-settings.png,
+  06-env.png and 06-env.xml, 09-doctor.png and
+  09-doctor.xml).
+- The agent-run tools (codegraph, lsp, app_plugins)
+  were not driven through a live model run on the
+  emulator; their seams are covered by the crate and
+  app-core tests in the green gate run. The end-test
+  steps below remain the phone check for that leg.
 
-## PHONE-PROOF end-test steps (if the emulator proof does not land)
+## End-test steps for the agent-run leg
 
 1. Install the 0.36.85 APK (versionCode 128) and open
    Settings, Integrations, Environment.
