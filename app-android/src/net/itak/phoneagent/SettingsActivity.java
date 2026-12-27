@@ -483,6 +483,11 @@ public class SettingsActivity extends Activity {
             () -> startActivity(new Intent(this,
                 MemoryActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_code,
+            "Loop extras",
+            "Steering messages, side questions, subagents, and goals with a judge, for a running task",
+            () -> startActivity(new Intent(this,
+                LoopExtrasActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_code,
             "Workspace config",
             "The workspace harness.json document, its trust"
                 + " fingerprint, and what it layers over the"

@@ -529,6 +529,15 @@ pub struct Command {
     /// epoch, supplied by the Java driver. The loop never
     /// reads a clock itself. Absent means 0.
     pub at_unix: i64,
+    /// A free text payload riding with the command (the
+    /// "text" field): a steering message, a side
+    /// question, a delegated task, a goal text, or a
+    /// judge reply, by command. Absent means "".
+    pub text: String,
+    /// The whole command object, for commands whose
+    /// fields do not fit the fixed shape above (the
+    /// KG19 loop extras read their own fields here).
+    pub raw: serde_json::Value,
 }
 
 /// Parse one command. `None` on bad JSON.
@@ -543,6 +552,8 @@ pub fn parse_command(json: &str) -> Option<Command> {
             .and_then(|d| d.as_str())
             .map(str::to_owned),
         at_unix: v.get("at_unix").and_then(|t| t.as_i64()).unwrap_or(0),
+        text: str_field(&v, "text"),
+        raw: v.clone(),
     })
 }
 
