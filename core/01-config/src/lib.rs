@@ -16,8 +16,10 @@
 
 pub mod chat_experience;
 pub mod custom_sections;
+pub mod local_limits;
 mod settings;
 mod store;
 
 pub use custom_sections::{CustomEntry, CustomSection};
+pub use local_limits::{LocalBackend, LocalLimits, LocalSpeculativeMode, LocalThinkingMode};
 pub use settings::{ContextCaps, Settings};

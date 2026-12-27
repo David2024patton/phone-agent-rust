@@ -74,6 +74,41 @@ impl Settings {
         self.learned_context_limits.insert(key.to_owned(), tokens);
     }
 
+    /// The effective local limits for one model (U5): the
+    /// saved record when the sheet stored one, else the
+    /// default record built from the named defaults and the
+    /// device core count, the way the original's manager
+    /// falls back when no per-model file exists.
+    pub fn local_limits_for(&self, model_id: &str, cores: u32) -> crate::local_limits::LocalLimits {
+        if let Some(saved) = self.local_model_limits.get(model_id) {
+            return *saved;
+        }
+        crate::local_limits::LocalLimits::defaults_for(
+            self.local_limits_default_context,
+            self.local_limits_model_max_context,
+            cores,
+            self.local_limits_default_threads_max,
+        )
+    }
+
+    /// Merge one model's saved local limits into the map
+    /// (U5): the one key is set, every other model's record
+    /// is left exactly as it was. The record is validated
+    /// first, with the original's messages; an invalid
+    /// record is refused whole and nothing is stored.
+    pub fn set_local_limits(
+        &mut self,
+        model_id: &str,
+        limits: crate::local_limits::LocalLimits,
+    ) -> Result<(), String> {
+        if model_id.is_empty() {
+            return Err("Model id must not be empty.".to_owned());
+        }
+        limits.validate()?;
+        self.local_model_limits.insert(model_id.to_owned(), limits);
+        Ok(())
+    }
+
     /// Write the full settings set to `path` as pretty JSON, so a
     /// dashboard or settings screen can read and edit it.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -304,6 +339,68 @@ mod tests {
         assert_eq!(loaded.overflow_min_limit_tokens, 4096);
         assert_eq!(loaded.overflow_max_estimate_scale, 4.0);
         assert!(loaded.learned_context_limits.is_empty());
+    }
+
+    #[test]
+    fn local_limits_default_saved_and_round_trip() {
+        // U5: a model with no saved record runs on the
+        // default record for the device; a saved record is
+        // returned as saved, merges beside other models, and
+        // survives a save and load.
+        let mut s = Settings::default();
+        assert!(s.local_model_limits.is_empty());
+        let fallback = s.local_limits_for("light", 8);
+        assert_eq!(fallback.context, 2048);
+        assert_eq!(fallback.input, 1536);
+        assert_eq!(fallback.output, 512);
+        assert_eq!(fallback.threads, 4);
+        let saved = crate::local_limits::LocalLimits {
+            context: 4096,
+            input: 3072,
+            output: 1024,
+            ..fallback
+        };
+        s.set_local_limits("light", saved).unwrap();
+        s.set_local_limits("balanced", fallback).unwrap();
+        assert_eq!(s.local_limits_for("light", 8), saved);
+        assert_eq!(s.local_limits_for("balanced", 8), fallback);
+        // An invalid record is refused and stores nothing.
+        let bad = crate::local_limits::LocalLimits {
+            context: 0,
+            ..saved
+        };
+        assert_eq!(
+            s.set_local_limits("powerful", bad),
+            Err("Context must be a positive number.".to_owned())
+        );
+        assert_eq!(s.local_limits_for("powerful", 8), fallback);
+        let path = temp_path("local-limits");
+        s.save(&path).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded, s);
+        assert_eq!(loaded.local_limits_for("light", 8), saved);
+    }
+
+    #[test]
+    fn load_without_local_limits_keys_uses_defaults() {
+        // A settings file written before 0.36.101 has no
+        // local limits keys. The container level serde
+        // default fills them: presets 2048/4096/8192, the
+        // record defaults, the experimental flag off, and
+        // no saved per-model records.
+        let path = temp_path("no-local-limits-keys");
+        std::fs::write(&path, r#"{"max_tokens": 2048}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.local_limits_presets, vec![2048, 4096, 8192]);
+        assert_eq!(loaded.local_limits_default_context, 2048);
+        assert_eq!(loaded.local_limits_model_max_context, 8192);
+        assert_eq!(loaded.local_limits_default_threads_max, 4);
+        assert_eq!(loaded.local_limits_runtime_overhead_bytes, 640 * 1024 * 1024);
+        assert_eq!(loaded.local_limits_kv_bytes_per_token, 0);
+        assert!(!loaded.local_limits_experimental_enabled);
+        assert!(loaded.local_model_limits.is_empty());
     }
 
     #[test]
