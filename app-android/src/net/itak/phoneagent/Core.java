@@ -538,6 +538,14 @@ public final class Core {
     public static native String nativeCustomSettingGet(String sectionId, String key);
     public static native boolean nativeCustomSettingSet(String sectionId, String key, String value);
     public static native boolean nativeCustomSettingRemove(String sectionId, String key);
+    /** Model visibility (KG10): the state and labels as
+     *  JSON, one provider's visible set save, one
+     *  provider's reset, and the ensure-visible wire the
+     *  custom model add path uses. */
+    public static native String nativeModelVisibilityJson();
+    public static native boolean nativeModelVisibilitySave(String providerId, String modelIdsJson);
+    public static native boolean nativeModelVisibilityRemove(String providerId);
+    public static native boolean nativeModelVisibilityEnsure(String providerId, String modelId);
     public static native String nativeToolGrammar(String toolsJson);
     public static native String nativeParseToolCall(String text);
     /** Workspace tools (0.36.0, see the workspace tools

@@ -170,6 +170,10 @@ public final class ModelPickerSheet {
             new HashMap<String, String>();
         Set<String> remoteLoading = new HashSet<String>();
         Set<String> remoteDone = new HashSet<String>();
+        /** Model visibility snapshot (KG10), loaded at sheet
+         *  open and reloaded after the Manage models sheet
+         *  saves: hidden models get no row in any list here. */
+        ModelVisibility.State visibility;
     }
 
     /** Chat entry point: scope chip shown. */
@@ -254,6 +258,7 @@ public final class ModelPickerSheet {
             }
         }
         st.thinkingOnly = UiSettings.thinkingOnly(act);
+        st.visibility = ModelVisibility.load(act);
         for (ProviderStore.Record rec : ProviderStore.list(act)) {
             if (rec.enabled) st.providers.add(rec);
         }
@@ -565,9 +570,12 @@ public final class ModelPickerSheet {
         });
         row.addView(st.countView);
 
-        // Edit list is an honest slot: this build has no editable
-        // model list (order and visibility are the catalog's), so
-        // the button opens the slot page naming the phase.
+        // Edit list opens the real Manage models sheet
+        // (KG10): the draft visibility editor over this
+        // sheet's own lists. It opens above this sheet, and
+        // when it saves, this sheet reloads the visibility
+        // snapshot and rebuilds, so a model hidden there
+        // loses its row here at once.
         TextView edit = UiTheme.text(act, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_TEXT, false);
         edit.setText("Edit list");
@@ -577,12 +585,19 @@ public final class ModelPickerSheet {
         edit.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (st.dialog != null) st.dialog.dismiss();
-                SlotActivity.open(act, "Edit list", "Phase 1",
-                    "Reordering and hiding models arrives with the "
-                    + "provider system in Phase 1. Until then the "
-                    + "list is the catalog order, and the star on a "
-                    + "row is how you mark the models you use.");
+                String initial = st.currentEntry != null
+                    && st.currentEntry.isRemote()
+                    ? st.currentEntry.providerId
+                    : st.visibility.localProviderId;
+                ModelVisibilitySheet.show(st.act, st.models,
+                    st.providers, st.remoteModels, initial,
+                    new Runnable() {
+                        @Override public void run() {
+                            st.visibility =
+                                ModelVisibility.load(st.act);
+                            rebuild(st);
+                        }
+                    });
             }
         });
         row.addView(edit);
@@ -1228,10 +1243,22 @@ public final class ModelPickerSheet {
         hLp.topMargin = UiTheme.dp(act, UiTheme.GAP);
         header.setLayoutParams(hLp);
         st.listBox.addView(header);
-        int shown = Math.min(hits.size(),
-            CatalogRows.SEARCH_SECTION_LIMIT);
-        for (int i = 0; i < shown; i++) {
+        int shown = 0;
+        for (int i = 0; i < hits.size()
+                && shown < CatalogRows.SEARCH_SECTION_LIMIT; i++) {
             final Catalog.Hit hit = hits.get(i);
+            // A catalog hit that maps to a configured
+            // provider whose list hides this model gets no
+            // row either (KG10): the catalog section is part
+            // of this picker, so hidden means absent here too.
+            ProviderStore.Record hitRec =
+                CatalogRows.matchProvider(st.providers, hit);
+            if (hitRec != null && st.visibility != null
+                    && !st.visibility.includes(hitRec.id,
+                        hit.modelId)) {
+                continue;
+            }
+            shown++;
             st.listBox.addView(CatalogRows.hitRow(act, hit,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) {
@@ -1239,6 +1266,7 @@ public final class ModelPickerSheet {
                     }
                 }));
         }
+        if (shown == 0) return;
         String age = null;
         try {
             age = CatalogStore.ageLabel(act);
@@ -1311,6 +1339,12 @@ public final class ModelPickerSheet {
     private static void onCustomModelAdded(final State st,
             final ProviderStore.Record rec, final String modelId) {
         Activity act = st.act;
+        // A model the user just added shows at once: when
+        // this provider's list is customized, the new model
+        // joins its visible set (the original's add path
+        // does the same), and this sheet's snapshot follows.
+        ModelVisibility.ensureVisible(act, rec.id, modelId);
+        st.visibility = ModelVisibility.load(act);
         Boolean reasoning = null;
         try {
             for (ProviderStore.CustomModel cm
@@ -1551,11 +1585,26 @@ public final class ModelPickerSheet {
         return applyFilters(st, base);
     }
 
-    /** The thinking-only filter, then the search filter. */
+    /** The visibility filter (KG10), then the thinking-only
+     *  filter, then the search filter. Visibility runs first
+     *  and applies to every list this sheet renders (local
+     *  rows, remote sections, Recent, Favourites), because
+     *  every one of them funnels through here or through
+     *  remoteVisible, which calls here. A hidden model gets
+     *  no row even when it is the stored selection: the
+     *  selection itself is never touched by hiding, and the
+     *  current entry the hosts hold keeps resolving outside
+     *  this list. */
     private static List<ModelEntry> applyFilters(State st,
                                                  List<ModelEntry> base) {
         List<ModelEntry> filtered = new ArrayList<>();
         for (ModelEntry e : base) {
+            if (st.visibility != null
+                    && !st.visibility.includes(
+                        ModelVisibility.providerIdFor(e),
+                        ModelVisibility.modelIdFor(e))) {
+                continue;
+            }
             // The Thinking only filter judges provider rows by
             // the catalog: a row is hidden only when the catalog
             // carries it and says reasoning is false. Rows with

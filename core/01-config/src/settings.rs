@@ -902,6 +902,51 @@ pub struct Settings {
     /// read and written in core/01-config custom_sections,
     /// surfaced by app-core custom_sections_jni and the
     /// Settings shell. Empty by default.
+    /// Model visibility (KG10): the per provider visible
+    /// model sets, the original's ModelVisibilityState
+    /// allowlist. Keys are provider ids (the picker's
+    /// "local" for on-device models), values are the model
+    /// ids shown for that provider. A provider with no
+    /// entry is uncustomized and shows its whole catalog;
+    /// an entry with an empty list hides every model for
+    /// that provider. This is state, not a user setting: it
+    /// is written one provider at a time through
+    /// model_visibility, survives restart in the settings
+    /// file, and never changes any stored model selection.
+    /// Core: read and written in core/01-config
+    /// model_visibility, surfaced by app-core
+    /// model_visibility_jni and the picker shell.
+    #[serde(default)]
+    pub model_visibility_selected: std::collections::BTreeMap<String, Vec<String>>,
+    /// Model visibility (KG10): the master switch. When
+    /// off, nothing is hidden and every picker list shows
+    /// the whole catalog. Named opt-out is
+    /// `model_visibility_enabled = false` in the settings
+    /// file. Core: read by the visibility rule in
+    /// core/01-config model_visibility.
+    pub model_visibility_enabled: bool,
+    /// Model visibility: the Manage models sheet title,
+    /// the original's settings_provider_manage_models.
+    pub model_visibility_title: String,
+    /// Model visibility: the sheet subtitle, the
+    /// original's settings_models_visibility_subtitle.
+    pub model_visibility_subtitle: String,
+    /// Model visibility: the sheet note, the original's
+    /// settings_models_visibility_note. It states the
+    /// selection law: existing chats keep their model.
+    pub model_visibility_note: String,
+    /// Model visibility: the sheet save button label, the
+    /// original's settings_models_visibility_save.
+    pub model_visibility_save_label: String,
+    /// Model visibility: the sheet search field label, the
+    /// original's settings_models_visibility_search.
+    pub model_visibility_search_label: String,
+    /// Model visibility: the sheet empty results line, the
+    /// original's settings_models_visibility_empty.
+    pub model_visibility_empty_label: String,
+    /// Model visibility: the local provider chip label on
+    /// the sheet, for the on-device model list.
+    pub model_visibility_local_label: String,
     #[serde(default)]
     pub custom_sections: Vec<crate::custom_sections::CustomSection>,
     /// Custom sections (NG31): cap on how many sections.
@@ -3083,6 +3128,15 @@ impl Default for Settings {
             overflow_min_limit_tokens: 4096,
             overflow_max_estimate_scale: 4.0,
             learned_context_limits: std::collections::BTreeMap::new(),
+            model_visibility_selected: std::collections::BTreeMap::new(),
+            model_visibility_enabled: true,
+            model_visibility_title: "Manage models".to_owned(),
+            model_visibility_subtitle: "Choose what appears in your chat picker.".to_owned(),
+            model_visibility_note: "Existing chats keep their model. New catalog entries stay hidden after you customize a list.".to_owned(),
+            model_visibility_save_label: "Save selection".to_owned(),
+            model_visibility_search_label: "Search this provider".to_owned(),
+            model_visibility_empty_label: "No matching models".to_owned(),
+            model_visibility_local_label: "On this phone".to_owned(),
             custom_sections: Vec::new(),
             custom_sections_max_sections: 24,
             custom_sections_max_name_chars: 40,
