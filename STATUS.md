@@ -1,5 +1,105 @@
 # STATUS
 
+2026-12-26 (0.36.48 shipped): NG32,
+agent settings tools and the agent
+settings catalog, landed through
+PR #48 on the stored credential
+route: judge verdict PASS with
+receipts (comment 8109558560 on
+PR #48), marked ready through the
+GraphQL markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge c8376d7 through gh-pr.py,
+branch release/0.36.48 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto b3082e4 (0.36.47 STATUS). The
+NG31 registration join is
+performed in this landing, in
+app-core's settings_jni, against
+the landed pa-config surface
+exactly as the NG31 finisher
+recorded it: the custom_sections
+module with CustomSection and
+CustomEntry re-exported, sections
+stored on Settings.custom_sections,
+keyed access through
+custom_setting_get, set, and
+remove plus set_custom_sections,
+and the seven Core JNI natives.
+Adaptation, branch side to the
+landed surface: the branch's seam
+keyed registered rows by entry
+key alone, while the landed
+surface keys values by section id
+plus key and stores plain strings;
+catalog_with_sections registers
+every entry of every section as a
+text row (capped by the landed
+custom_sections_max_value_chars
+named setting) under its section's
+display name, and LiveSettingsStore
+answers the registered path by
+scanning the sections in order for
+the first one holding the key,
+reading and writing through
+custom_setting_get and
+custom_setting_set. First section
+wins matches the builder's first
+row wins rule. Two new app-core
+tests cover the join and pass.
+Records by rule: VERSION 0.36.48
+with versionCode 93 (last
+published 92); CHANGELOG keeps
+all entries with the 0.36.48 entry
+corrected to build 93; the ledger
+keeps the base whole plus the
+NG32 flip. Gates on the rebased
+tree (server, synced to
+/mnt/alphaflux-data and verified
+file by file with sha256sum,
+1,036 files all OK, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test
+--workspace 1,661 passed, 0
+failed (106 suites); clippy
+--workspace --all-targets exit 0;
+fmt --check exit 0; javac full
+tree exit 0 with 388 classes,
+logs read directly. Published
+from the server merged tree
+(fresh private target dir):
+versionCode 93, APK 141,191,504
+bytes, sha256 5622143b..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries,
+strings sweep over classes.dex
+and every native library returned
+zero hits for the old project
+names, under the 146,800,640 byte
+feed cap. All 4 new JNI symbols
+(nativeSettingsToolsJson,
+nativeSettingsCatalogJson,
+nativeSettingsToolsSettingsJson,
+nativeSaveSettingsToolsSettings)
+are exported from libphoneagent.so,
+beside the 7 NG31 natives.
+Published with release.sh's exact
+upload and verification steps
+using the verified server APK;
+HTTPS read-back of version.json
+and the full APK matched on byte
+count and SHA-256. Recorded gaps
+stand (not landing blockers): ASK
+mode approval preview lines are
+computed in the crate but not yet
+rendered inside the prompt card,
+and catalog about lines are
+generated from keys for most rows.
+Ledger: NG32 CLOSED, open count 58.
+
 2026-12-26 (0.36.47 shipped): NG31,
 user-created custom settings
 sections, landed through PR #34
