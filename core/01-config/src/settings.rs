@@ -267,6 +267,18 @@ pub struct Settings {
     /// UpdateInstallPolicy MAX_APK_BYTES).
     /// Java: `UpdateInstallPolicy.MAX_APK_BYTES`.
     pub update_install_max_apk_bytes: u64,
+    /// Self-update: whether the PackageInstaller session path
+    /// runs its own minSdk, ABI, and signer checks before a
+    /// session is created (U25). On by default; turning it off
+    /// leaves the session path with only the verifyUpdateFile
+    /// gate Updater.install re-runs.
+    /// Java: `InstallerSessionChecks.ENABLED`.
+    pub update_session_checks_enabled: bool,
+    /// Self-update: the folder prefix native libraries live
+    /// under inside an APK; the session ABI check reads the
+    /// second path segment of every entry under it.
+    /// Java: `InstallerSessionChecks.ABI_LIB_PREFIX`.
+    pub update_session_abi_lib_prefix: String,
     /// Self-update foreground check: delay after the main
     /// activity resumes before the automatic check fires, in
     /// milliseconds. Original: the 2,000 ms delay in
@@ -2867,6 +2879,8 @@ impl Default for Settings {
             update_privileged_install_timeout_ms: 120_000,
             update_privileged_install_max_output_chars: 4000,
             update_install_max_apk_bytes: 536_870_912,
+            update_session_checks_enabled: true,
+            update_session_abi_lib_prefix: "lib/".to_owned(),
             update_foreground_initial_delay_ms: 2000,
             update_foreground_retry_delays_ms: vec![0, 10_000, 30_000],
             update_foreground_success_cooldown_ms: 60_000,
@@ -3431,6 +3445,8 @@ mod tests {
         assert_eq!(s.update_privileged_install_timeout_ms, 120_000);
         assert_eq!(s.update_privileged_install_max_output_chars, 4000);
         assert_eq!(s.update_install_max_apk_bytes, 536_870_912);
+        assert!(s.update_session_checks_enabled);
+        assert_eq!(s.update_session_abi_lib_prefix, "lib/");
     }
 
     #[test]
