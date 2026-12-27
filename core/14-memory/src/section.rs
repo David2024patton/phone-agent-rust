@@ -239,6 +239,7 @@ mod tests {
             last_used_unix: 0,
             use_count: 0,
             project: String::new(),
+            speaker_pro_id: String::new(),
         }
     }
 
