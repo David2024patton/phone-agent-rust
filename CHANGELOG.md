@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.114 (build 157) - 2026-12-27
+- Reopen the last conversation. The app now remembers
+  the conversation you were last in and, on a cold
+  start, opens back onto that conversation instead of
+  the home list. A new named setting,
+  reopen_last_conversation_enabled, turns this off and
+  on; it is ON by default and lives as a switch row,
+  "Reopen last conversation", in Settings under Your
+  assistant. With the switch off, the app starts on the
+  home list exactly as before. If the remembered
+  conversation no longer exists, the app falls back to
+  the home list with no error. The remembered id rides
+  the existing UiSettings prefs road (written whenever
+  a conversation is opened, and now also when a chat
+  screen pauses with its thread in front of you); the
+  start decision itself is made once in the core, with
+  diagnostics and telemetry carrying the reason name
+  only, never a thread id, title, or content. This is
+  a David feature, not a parity ledger item; no ledger
+  row flips.
+
 ## 0.36.56 (build 101) - 2026-12-26
 - The master Pro list (Phase 22 addendum two, part 1).
   Every Pro can now see the roster of all the Pros on
