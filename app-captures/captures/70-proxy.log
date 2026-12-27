@@ -1,0 +1,1 @@
+GET http://localhost:18370/v1/models | X-Proof: kg9-wire-proof ; User-Agent: Dalvik/2.1.0 (Linux; U; Android 14; sdk_gphone64_x86_64 Build/UE1A.230829.050) ; Host: localhost:18370 ; Connection: Keep-Alive ; Accept-Encoding: gzip
