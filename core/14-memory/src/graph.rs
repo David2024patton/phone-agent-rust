@@ -257,6 +257,7 @@ mod tests {
             consolidated_into: None,
             last_used_unix: 0,
             use_count: 0,
+            project: String::new(),
         }
     }
 

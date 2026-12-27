@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS memories (
     text_cipher BLOB NOT NULL,
     source_chat TEXT NOT NULL,
     source_kind TEXT NOT NULL,
+    project TEXT NOT NULL DEFAULT '',
     text_hash TEXT NOT NULL,
     created_unix INTEGER NOT NULL,
     updated_unix INTEGER NOT NULL,
@@ -141,7 +142,8 @@ fn add_hygiene_columns(conn: &Connection) -> Result<(), MemoryError> {
 /// consolidated_into, category, folder, pinned, enabled,
 /// keywords, trigger_only, section, agent_id,
 /// last_used_unix, use_count. The one row shape every
-/// memory read uses, carrying the NG24 organisation,
+/// memory read uses, carrying the KG31 project scope,
+/// the NG24 organisation,
 /// the NG25 section and owner, the NG26 consolidation
 /// fields, and the NG27 use fields together.
 #[allow(clippy::type_complexity)]
@@ -165,6 +167,7 @@ pub(crate) type MemoryRow = (
     Option<String>,
     i64,
     i64,
+    String,
 );
 
 /// Build a [`Memory`] from one row of the shared column
@@ -191,6 +194,7 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
         agent_id,
         last_used,
         uses,
+        project,
     ) = row;
     Ok(Memory {
         id: rid as u64,
@@ -214,6 +218,7 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
         consolidated_into: into.map(|v| v as u64),
         last_used_unix: last_used,
         use_count: uses as u64,
+        project,
     })
 }
 
@@ -221,7 +226,7 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
 /// the order [`memory_from_row`] expects.
 pub(crate) const MEMORY_COLUMNS: &str = "id, kind, text_cipher, source_chat, source_kind, \
     created_unix, updated_unix, is_summary, consolidated_into, category, folder, pinned, \
-    enabled, keywords, trigger_only, section, agent_id, last_used_unix, use_count";
+    enabled, keywords, trigger_only, section, agent_id, last_used_unix, use_count, project";
 
 /// Read one memory row's plain columns into the tuple
 /// [`memory_from_row`] consumes.
@@ -246,6 +251,7 @@ pub(crate) fn row_tuple(r: &rusqlite::Row<'_>) -> Result<MemoryRow, rusqlite::Er
         r.get::<_, Option<String>>(16)?,
         r.get::<_, i64>(17)?,
         r.get::<_, i64>(18)?,
+        r.get::<_, String>(19)?,
     ))
 }
 /// An opened memory store. See the crate docs for the
@@ -282,7 +288,32 @@ impl Store {
         };
         store.migrate_organisation()?;
         store.migrate_sections()?;
+        store.migrate_project_scope()?;
         Ok(store)
+    }
+
+    /// Add the project column to a store written before
+    /// KG31, when it is not already there. Existing rows
+    /// gain the column default, the empty string, which is
+    /// exactly the shared scope: a memory saved before
+    /// project scopes existed reads back as a shared
+    /// memory. Nothing is rewritten or deleted. The check
+    /// is by column name, so this combines cleanly with the
+    /// organisation and section migrations, which add
+    /// their own columns the same way.
+    fn migrate_project_scope(&self) -> Result<(), MemoryError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name FROM pragma_table_info('memories')")?;
+        let cols: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
+        if !cols.iter().any(|c| c == "project") {
+            self.conn.execute_batch(
+                "ALTER TABLE memories ADD COLUMN project TEXT NOT NULL DEFAULT ''",
+            )?;
+        }
+        Ok(())
     }
 
     /// Add the organisation columns to a store written
@@ -388,6 +419,38 @@ impl Store {
         Ok(self.conn.last_insert_rowid() as u64)
     }
 
+    /// Save a memory under `project` (KG31) and return its
+    /// id. The project value is stored as given; callers
+    /// normalize it through `crate::scope::normalize_project`
+    /// first. The empty string is the shared pool.
+    pub fn add_scoped(
+        &self,
+        kind: &str,
+        text: &str,
+        source_chat: &str,
+        source_kind: &str,
+        project: &str,
+        now_unix: i64,
+    ) -> Result<u64, MemoryError> {
+        let blob = self.seal(text)?;
+        let hash = crypto::text_hash(text);
+        self.conn.execute(
+            "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
+             project, text_hash, created_unix, updated_unix) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+            params![
+                kind,
+                blob,
+                source_chat,
+                source_kind,
+                project,
+                hash,
+                now_unix
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid() as u64)
+    }
+
     /// Save a memory in one section (NG25), optionally as
     /// one Pro's private memory. `agent_id` must already
     /// be cleaned by
@@ -440,6 +503,17 @@ impl Store {
         Ok(n > 0)
     }
 
+    /// Move one memory to `project` (KG31; the empty string
+    /// moves it back to the shared pool). Returns false when
+    /// the id is not there.
+    pub fn set_project(&self, id: u64, project: &str, now_unix: i64) -> Result<bool, MemoryError> {
+        let n = self.conn.execute(
+            "UPDATE memories SET project = ?1, updated_unix = ?2 WHERE id = ?3",
+            params![project, now_unix, id as i64],
+        )?;
+        Ok(n > 0)
+    }
+
     /// Read one memory by id, or `None` when it is not there.
     /// Folded originals are readable here: the digest and
     /// restore paths need them even though lists hide them.
@@ -472,6 +546,42 @@ impl Store {
         let mut out = Vec::new();
         for row in rows {
             out.push(memory_from_row(self, row?)?);
+        }
+        Ok(out)
+    }
+
+    /// The memories visible in the context running under
+    /// `context_project` (KG31), newest first: the shared
+    /// pool plus that project's memories, never another
+    /// project's.
+    pub fn list_visible(&self, context_project: &str) -> Result<Vec<Memory>, MemoryError> {
+        let all = self.list()?;
+        Ok(
+            crate::scope::visible_only(&all, context_project, |m| &m.project)
+                .into_iter()
+                .cloned()
+                .collect(),
+        )
+    }
+
+    /// The memories stored under exactly `project`, newest
+    /// first: the memory surface's project filter. The
+    /// empty string lists the shared pool only.
+    pub fn list_for_project(&self, project: &str) -> Result<Vec<Memory>, MemoryError> {
+        let all = self.list()?;
+        Ok(all.into_iter().filter(|m| m.project == project).collect())
+    }
+
+    /// The distinct named projects that hold at least one
+    /// memory, sorted, shared pool not included.
+    pub fn projects(&self) -> Result<Vec<String>, MemoryError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT project FROM memories WHERE project <> '' ORDER BY project ASC",
+        )?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
         }
         Ok(out)
     }
@@ -894,6 +1004,7 @@ impl Store {
         org: Organisation,
         section: MemorySection,
         agent_id: Option<&str>,
+        project: &str,
         created_unix: i64,
         now_unix: i64,
     ) -> Result<u64, MemoryError> {
@@ -902,8 +1013,8 @@ impl Store {
         self.conn.execute(
             "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
              text_hash, created_unix, updated_unix, category, folder, pinned, \
-             enabled, keywords, trigger_only, section, agent_id) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+             enabled, keywords, trigger_only, section, agent_id, project) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 kind,
                 blob,
@@ -919,7 +1030,8 @@ impl Store {
                 org.keywords,
                 org.trigger_only as i64,
                 section.wire(),
-                agent_id
+                agent_id,
+                project
             ],
         )?;
         Ok(self.conn.last_insert_rowid() as u64)

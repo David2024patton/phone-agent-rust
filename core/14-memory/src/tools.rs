@@ -125,6 +125,10 @@ pub fn memory_tool_schemas() -> Value {
                     "allow_similar": {
                         "type": "boolean",
                         "description": "Set true only after checking the similar memory and confirming these are distinct facts."
+                    },
+                    "project": {
+                        "type": "string",
+                        "description": "Optional project scope (KG31): the memory is saved for that project only, and later chats recall it only in that project's context. Omit for the shared pool every chat may recall."
                     }
                 }),
                 &["text"],
@@ -163,8 +167,16 @@ pub fn memory_tool_schemas() -> Value {
         ),
         tool(
             "memory_list",
-            "List every saved memory, newest first, with ids.",
-            object_schema(json!({}), &[]),
+            "List saved memories, newest first, with ids and their project scope. Pass project to list one scope only: a project name for that project, or an empty string for the shared pool.",
+            object_schema(
+                json!({
+                    "project": {
+                        "type": "string",
+                        "description": "Optional project filter (KG31). Omit to list every scope."
+                    }
+                }),
+                &[],
+            ),
         ),
         tool(
             "memory_graph",

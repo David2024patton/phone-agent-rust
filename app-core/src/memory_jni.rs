@@ -245,6 +245,19 @@ fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> Option<R> {
     Some(f(store))
 }
 
+/// Normalize a caller-supplied project name into its
+/// stored scope value (KG31), honoring the named settings:
+/// the scope switch off, or a blank name, both land in the
+/// shared pool. Diag lines built from this value carry the
+/// scope word only, never the project name, which is the
+/// owner's own naming.
+fn scoped_project(settings: &pa_config::Settings, raw: &str) -> String {
+    if !settings.memory_project_scope_enabled {
+        return String::new();
+    }
+    pa_memory::scope::normalize_project(raw, settings.memory_project_name_max_chars as usize)
+}
+
 /// The exports JSON array shape shared by the forget
 /// preview, the forget report, and the export answer.
 fn exports_json(exports: &[pa_memory::ExportInfo]) -> serde_json::Value {
@@ -373,6 +386,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
                         "use_count": m.use_count,
                         "section": m.section,
                         "agent_id": m.agent_id,
+                        "project": m.project,
+                        "scope_label": pa_memory::scope::scope_label(
+                            &m.project,
+                            &settings.memory_scope_shared_label,
+                            &settings.memory_scope_project_label,
+                        ),
                     });
                     if let (Some(obj), serde_json::Value::Object(org)) =
                         (row.as_object_mut(), org_json(m))
@@ -387,9 +406,15 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
             let folders = with_store(|store| store.folders())
                 .and_then(|r| r.ok())
                 .unwrap_or_default();
+            let projects = with_store(|store| store.projects())
+                .and_then(|r| r.ok())
+                .unwrap_or_default();
             serde_json::json!({
                 "ok": true,
                 "memories": rows,
+                "projects": projects,
+                "scope_shared_label": settings.memory_scope_shared_label,
+                "scope_project_label": settings.memory_scope_project_label,
                 "folders": folders,
                 "categories": pa_memory::CATEGORIES,
                 "memory_enabled": settings.memory_enabled,
@@ -407,6 +432,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListJson<'local
             "ok": false,
             "error": "The memory store is not open, or it could not be read.",
             "memories": [],
+            "projects": [],
             "memory_enabled": settings.memory_enabled,
             "personalization_enabled": settings.personalization_enabled,
         })
@@ -731,6 +757,147 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryUpdateChecked<'
         None => not_open_json(),
     };
     string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemoryAddScoped(String text, String sourceChat,
+/// String project)`: save one memory under a project scope
+/// (KG31). A blank project, or the scope switch off, saves
+/// to the shared pool. The new id, or -1 on failure. The
+/// diag line names the scope kind only, never the project
+/// name or the memory text.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryAddScoped<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+    source_chat: JString<'local>,
+    project: JString<'local>,
+) -> jlong {
+    let text = jstring_to_string(&mut env, &text);
+    let source_chat = jstring_to_string(&mut env, &source_chat);
+    let project = jstring_to_string(&mut env, &project);
+    let settings = state::settings_or_default();
+    let project = scoped_project(&settings, &project);
+    let now = now_unix();
+    match with_store(|store| {
+        store.add_scoped("fact", &text, &source_chat, "owner_form", &project, now)
+    }) {
+        Some(Ok(id)) => {
+            state::diag_log(&format!(
+                "memory.project_scoped: memory #{id} saved under {} scope",
+                if project.is_empty() {
+                    "shared"
+                } else {
+                    "project"
+                }
+            ));
+            id as jlong
+        }
+        Some(Err(_)) => {
+            state::diag_log("memory.project_scoped: add failed, the store could not save it");
+            -1
+        }
+        None => {
+            state::diag_log("memory.project_scoped: add refused, the store is not open");
+            -1
+        }
+    }
+}
+
+/// `nativeMemoryListProjectJson(String project)`: the
+/// memory list JSON (same shape as `nativeMemoryListJson`)
+/// filtered to exactly one scope (KG31): a project name
+/// lists that project, an empty string lists the shared
+/// pool only.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryListProjectJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    project: JString<'local>,
+) -> JString<'local> {
+    let project = jstring_to_string(&mut env, &project);
+    let settings = state::settings_or_default();
+    let project = scoped_project(&settings, &project);
+    let json = match with_store(|store| store.list_for_project(&project)) {
+        Some(Ok(memories)) => {
+            let rows: Vec<serde_json::Value> = memories
+                .iter()
+                .map(|m| {
+                    serde_json::json!({
+                        "id": m.id,
+                        "kind": m.kind,
+                        "text": m.text,
+                        "source_chat": m.source_chat,
+                        "source_kind": m.source_kind,
+                        "project": m.project,
+                        "scope_label": pa_memory::scope::scope_label(
+                            &m.project,
+                            &settings.memory_scope_shared_label,
+                            &settings.memory_scope_project_label,
+                        ),
+                        "created_unix": m.created_unix,
+                        "updated_unix": m.updated_unix,
+                    })
+                })
+                .collect();
+            state::diag_log(&format!(
+                "memory.project_filter: {} memories listed under {} scope",
+                rows.len(),
+                if project.is_empty() {
+                    "shared"
+                } else {
+                    "project"
+                }
+            ));
+            serde_json::json!({
+                "ok": true,
+                "memories": rows,
+                "memory_enabled": settings.memory_enabled,
+                "personalization_enabled": settings.personalization_enabled,
+            })
+            .to_string()
+        }
+        _ => serde_json::json!({
+            "ok": false,
+            "error": "The memory store is not open, or it could not be read.",
+            "memories": [],
+            "memory_enabled": settings.memory_enabled,
+            "personalization_enabled": settings.personalization_enabled,
+        })
+        .to_string(),
+    };
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeMemorySetProject(long id, String project)`: move
+/// one memory to a scope (KG31); a blank project moves it
+/// back to the shared pool. False when the store is not
+/// open or no memory carries that id.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemorySetProject<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    id: jlong,
+    project: JString<'local>,
+) -> jboolean {
+    let project = jstring_to_string(&mut env, &project);
+    let settings = state::settings_or_default();
+    let project = scoped_project(&settings, &project);
+    let now = now_unix();
+    match with_store(|store| store.set_project(id as u64, &project, now)) {
+        Some(Ok(true)) => {
+            state::diag_log(&format!(
+                "memory.project_scoped: memory #{id} moved to {} scope",
+                if project.is_empty() {
+                    "shared"
+                } else {
+                    "project"
+                }
+            ));
+            JNI_TRUE
+        }
+        _ => JNI_FALSE,
+    }
 }
 
 /// `nativeMemoryUpdate(long id, String text)`: replace one
@@ -1365,7 +1532,21 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryRestoreOriginal
 /// with the off notice when personalization is off. No
 /// memory text reaches a diag line here either.
 pub(crate) fn recall_block_json(thread_id: &str, query: &str, brain_class: &str) -> String {
-    recall_block_json_inner(thread_id, query, brain_class, None)
+    recall_block_json_inner(thread_id, query, brain_class, None, Some(""))
+}
+
+/// The recall block for a request running in the project
+/// context `context_project` (KG31): the shared pool plus
+/// that project's memories, never another project's. The
+/// empty string is no project context (shared pool only).
+/// Hygiene (NG27) still applies inside the visible set.
+pub(crate) fn recall_block_json_project(
+    thread_id: &str,
+    query: &str,
+    brain_class: &str,
+    context_project: &str,
+) -> String {
+    recall_block_json_inner(thread_id, query, brain_class, None, Some(context_project))
 }
 
 /// The scoped recall answer (NG25): like
@@ -1381,7 +1562,7 @@ pub(crate) fn recall_block_json_scoped(
     brain_class: &str,
     scope: &pa_memory::RecallScope,
 ) -> String {
-    recall_block_json_inner(thread_id, query, brain_class, Some(scope))
+    recall_block_json_inner(thread_id, query, brain_class, Some(scope), Some(""))
 }
 
 fn recall_block_json_inner(
@@ -1389,8 +1570,17 @@ fn recall_block_json_inner(
     query: &str,
     brain_class: &str,
     scope: Option<&pa_memory::RecallScope>,
+    project: Option<&str>,
 ) -> String {
     let settings = state::settings_or_default();
+    let project_owned;
+    let project = match project {
+        Some(raw) => {
+            project_owned = scoped_project(&settings, raw);
+            Some(project_owned.as_str())
+        }
+        None => None,
+    };
     if !settings.memory_enabled {
         state::diag_log(&format!(
             "memory: recall skipped for thread {thread_id}, memory is switched off"
@@ -1423,8 +1613,19 @@ fn recall_block_json_inner(
         })
         .to_string();
     };
-    match with_store(|store| match scope {
-        Some(scope) => pa_memory::select_recall_scoped_hygiene(
+    match with_store(|store| match (scope, project) {
+        (Some(scope), Some(proj)) => pa_memory::select_recall_scoped_project_hygiene(
+            store,
+            query,
+            &settings.memory_recall_heading,
+            caps.memory_recall,
+            settings.memory_recall_max_items,
+            scope,
+            proj,
+            &hygiene_settings(),
+            now_unix(),
+        ),
+        (Some(scope), None) => pa_memory::select_recall_scoped_hygiene(
             store,
             query,
             &settings.memory_recall_heading,
@@ -1434,7 +1635,17 @@ fn recall_block_json_inner(
             &hygiene_settings(),
             now_unix(),
         ),
-        None => pa_memory::select_recall_hygiene(
+        (None, Some(proj)) => pa_memory::select_recall_project_hygiene(
+            store,
+            query,
+            &settings.memory_recall_heading,
+            caps.memory_recall,
+            settings.memory_recall_max_items,
+            proj,
+            &hygiene_settings(),
+            now_unix(),
+        ),
+        (None, None) => pa_memory::select_recall_hygiene(
             store,
             query,
             &settings.memory_recall_heading,
@@ -1457,6 +1668,14 @@ fn recall_block_json_inner(
                 recall.token_estimate,
                 caps.memory_recall
             ));
+            if let Some(proj) = project {
+                if !proj.is_empty() {
+                    state::diag_log(&format!(
+                        "memory.project_scoped: recall for thread {thread_id} ran in project scope, {} memories",
+                        ids.len()
+                    ));
+                }
+            }
             if let Some(scope) = scope {
                 state::diag_log(&format!(
                     "memory: {} for thread {thread_id}, section {} (private owner present: {}), {} memories",
@@ -1554,6 +1773,26 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryRecallScopedJso
         obj.insert("section_label".to_owned(), serde_json::json!(label));
     }
     string_to_jstring(&mut env, &value.to_string())
+}
+
+/// `nativeMemoryRecallBlockScoped(String threadId, String
+/// query, String brainClass, String project)`: the recall
+/// block for one turn running in a project context (KG31).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeMemoryRecallBlockScoped<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    thread_id: JString<'local>,
+    query: JString<'local>,
+    brain_class: JString<'local>,
+    project: JString<'local>,
+) -> JString<'local> {
+    let thread_id = jstring_to_string(&mut env, &thread_id);
+    let query = jstring_to_string(&mut env, &query);
+    let brain_class = jstring_to_string(&mut env, &brain_class);
+    let project = jstring_to_string(&mut env, &project);
+    let json = recall_block_json_project(&thread_id, &query, &brain_class, &project);
+    string_to_jstring(&mut env, &json)
 }
 
 // ----------------------------------------------------------------
@@ -1757,6 +1996,13 @@ impl MemoryRegistry {
             Ok(agent) => agent,
             Err(e) => return ToolOutcome::error(e.to_string()),
         };
+        let project = scoped_project(
+            &settings,
+            arguments
+                .get("project")
+                .and_then(|v| v.as_str())
+                .unwrap_or(""),
+        );
         let explicit_pool = arguments.get("agent_id").and_then(|v| v.as_str()) == Some("");
         let agent = if explicit_pool { None } else { agent };
         let thread_id = self.thread_id.clone();
@@ -1785,7 +2031,7 @@ impl MemoryRegistry {
                 &hygiene_settings(),
                 now,
                 &|store, kind, text, source_chat, source_kind, when| {
-                    store.add_full(
+                    let id = store.add_full(
                         kind,
                         text,
                         source_chat,
@@ -1795,7 +2041,11 @@ impl MemoryRegistry {
                         section,
                         agent.as_deref(),
                         when,
-                    )
+                    )?;
+                    if !project.is_empty() {
+                        store.set_project(id, &project, when)?;
+                    }
+                    Ok(id)
                 },
             )
         });
@@ -1910,7 +2160,7 @@ impl MemoryRegistry {
         }
     }
 
-    fn memory_list(&self) -> ToolOutcome {
+    fn memory_list(&self, arguments: &serde_json::Value) -> ToolOutcome {
         // The list is the run's scoped view (NG25): the
         // run's section reach and its own Pro's private
         // memories. Other sections and other Pros' private
@@ -1921,10 +2171,20 @@ impl MemoryRegistry {
             agent_id: self.agent_id.clone(),
             access: section_access(&settings),
         };
+        let project_filter = arguments
+            .get("project")
+            .and_then(|v| v.as_str())
+            .map(|raw| scoped_project(&settings, raw));
         match with_store(|store| store.list()) {
             Some(Ok(memories)) => {
-                let visible: Vec<&pa_memory::Memory> =
-                    memories.iter().filter(|m| scope.visible(m)).collect();
+                let visible: Vec<&pa_memory::Memory> = memories
+                    .iter()
+                    .filter(|m| scope.visible(m))
+                    .filter(|m| match &project_filter {
+                        Some(project) => &m.project == project,
+                        None => true,
+                    })
+                    .collect();
                 if visible.is_empty() {
                     return ToolOutcome::ok("No memories are saved.");
                 }
@@ -1948,9 +2208,14 @@ impl MemoryRegistry {
                             marks.push_str(&format!(", private to {owner}"));
                         }
                         format!(
-                            "#{} ({}, {}, {}, {}{}) {}",
+                            "#{} ({}, {}, {}, {}, {}{}) {}",
                             m.id,
                             m.kind,
+                            pa_memory::scope::scope_label(
+                                &m.project,
+                                &settings.memory_scope_shared_label,
+                                &settings.memory_scope_project_label,
+                            ),
                             pa_memory::folder_label(&m.org.category, m.org.folder.as_deref()),
                             m.section,
                             date_word(m.created_unix),
@@ -2202,7 +2467,7 @@ impl ToolRegistry for MemoryRegistry {
             "remember" => self.remember(arguments),
             "memory_organise" => self.organise(arguments),
             "forget" => self.forget(arguments),
-            "memory_list" => self.memory_list(),
+            "memory_list" => self.memory_list(arguments),
             "memory_graph" => self.memory_graph(),
             "consolidation_plans" => self.consolidation_plans(),
             "consolidate_memories" => self.consolidate_memories(arguments),

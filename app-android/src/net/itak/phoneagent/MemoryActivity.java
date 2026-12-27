@@ -91,6 +91,10 @@ public class MemoryActivity extends Activity {
     private LinearLayout host;
     private boolean syncing;
     private String pendingExportPassword;
+    /** Project filter for the list (KG31): null shows every
+     *  scope, an empty string shows the shared pool only,
+     *  any other value shows that project only. */
+    private String filterProject;
     /** Folder filter for the list: null shows all folders,
      *  "c:FACT" style names a built-in category folder,
      *  "f:Name" names a custom folder (NG24). */
@@ -207,6 +211,7 @@ public class MemoryActivity extends Activity {
         }
         sectionLabels = data == null ? null
             : data.optJSONObject("section_labels");
+        host.addView(withGap(filterCard(data)));
         host.addView(withGap(listCard(data)));
         host.addView(withGap(foldersCard(data)));
         host.addView(withGap(MemoryDigestViews.mapCard(this)));
@@ -420,6 +425,48 @@ public class MemoryActivity extends Activity {
         }
     }
 
+    private View filterCard(JSONObject data) {
+        LinearLayout card = card();
+        card.addView(sectionHeader("Show"));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(filterPill("All", null));
+        String sharedLabel = data == null ? "Shared"
+            : data.optString("scope_shared_label", "Shared");
+        row.addView(filterPill(sharedLabel, ""));
+        JSONArray projects = data == null ? null
+            : data.optJSONArray("projects");
+        if (projects != null) {
+            for (int i = 0; i < projects.length(); i++) {
+                String name = projects.optString(i, "");
+                if (!name.isEmpty()) {
+                    row.addView(filterPill(name, name));
+                }
+            }
+        }
+        card.addView(row, gapLp());
+        return card;
+    }
+
+    private View filterPill(String label, final String value) {
+        boolean active = value == null ? filterProject == null
+            : value.equals(filterProject);
+        TextView pill = pillButton(label);
+        if (active) {
+            pill.setTextColor(UiTheme.COLOR_ACCENT);
+        }
+        pill.setOnClickListener(v -> {
+            filterProject = value;
+            rebuild();
+        });
+        return pill;
+    }
+
+    private boolean inProject(JSONObject m) {
+        if (filterProject == null) return true;
+        return filterProject.equals(m.optString("project", ""));
+    }
+
     private View listCard(JSONObject data) {
         LinearLayout card = card();
         card.addView(sectionHeader("Saved memories"));
@@ -438,7 +485,7 @@ public class MemoryActivity extends Activity {
         if (memories != null) {
             for (int i = 0; i < memories.length(); i++) {
                 JSONObject m = memories.optJSONObject(i);
-                if (m != null && inFolder(m)) shown++;
+                if (m != null && inFolder(m) && inProject(m)) shown++;
             }
         }
         if (memories == null || memories.length() == 0 || shown == 0) {
@@ -453,7 +500,7 @@ public class MemoryActivity extends Activity {
         }
         for (int i = 0; i < memories.length(); i++) {
             JSONObject m = memories.optJSONObject(i);
-            if (m == null || !inFolder(m)) continue;
+            if (m == null || !inFolder(m) || !inProject(m)) continue;
             card.addView(memoryRow(m), gapLp());
         }
         return card;
@@ -481,7 +528,9 @@ public class MemoryActivity extends Activity {
             .append(" \u00B7 ")
             .append(dateWord(m.optLong("created_unix", 0)))
             .append(" \u00B7 ")
-            .append(sectionLabel(m.optString("section", "SHARED")));
+            .append(sectionLabel(m.optString("section", "SHARED")))
+            .append(" \u00B7 ")
+            .append(m.optString("scope_label", "Shared"));
         if (m.optBoolean("pinned", false)) {
             metaText.append(" \u00B7 Pinned");
         }
@@ -551,6 +600,12 @@ public class MemoryActivity extends Activity {
         card.addView(section);
         final EditText agent = agentField("");
         card.addView(agent);
+        final EditText projectField = new EditText(this);
+        projectField.setHint("Project (optional, blank is shared)");
+        projectField.setTextColor(UiTheme.COLOR_TEXT);
+        projectField.setHintTextColor(UiTheme.COLOR_MUTED);
+        projectField.setLayoutParams(gapLp());
+        card.addView(projectField);
         TextView save = pillButton("Save memory");
         save.setOnClickListener(v -> {
             String text = field.getText().toString().trim();
@@ -582,6 +637,16 @@ public class MemoryActivity extends Activity {
             }
             if ("unchanged".equals(result.optString("action", ""))) {
                 showNote("Already saved; no duplicate was created.");
+            }
+            String project = projectField.getText().toString().trim();
+            if (!project.isEmpty()) {
+                long savedId = result.optLong("id", -1);
+                if (savedId >= 0) {
+                    try {
+                        Core.nativeMemorySetProject(savedId, project);
+                    } catch (Throwable ignored) {
+                    }
+                }
             }
             rebuild();
         });

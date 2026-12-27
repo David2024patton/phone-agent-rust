@@ -2196,6 +2196,24 @@ pub struct Settings {
     /// The original's value: 400 (MAX_ENABLED). Core:
     /// read by core/14-memory through app-core.
     pub memory_max_enabled: u32,
+    /// Memory (KG31): the switch for project-scoped
+    /// memory, with `memory_project_scope_enabled =
+    /// false` in the settings file as its named opt-out.
+    /// When off, every save lands in the shared pool and
+    /// project filters answer with the shared pool only.
+    /// Rust-only. Core: read by the KG31 scope paths in
+    /// core/14-memory callers and app-core.
+    pub memory_project_scope_enabled: bool,
+    /// Memory (KG31): the label the memory surface shows
+    /// for the shared pool. Rust-only.
+    pub memory_scope_shared_label: String,
+    /// Memory (KG31): the label prefix the memory surface
+    /// shows before a project name. Rust-only.
+    pub memory_scope_project_label: String,
+    /// Memory (KG31): cap on a project name's length, in
+    /// characters; longer names are trimmed to the cap
+    /// when a memory is saved under them. Rust-only.
+    pub memory_project_name_max_chars: u32,
     /// Skills (Phase 10): the master switch for the
     /// whole skills module, with `skills_enabled =
     /// false` in the settings file as its named
@@ -3089,6 +3107,10 @@ impl Default for Settings {
             memory_near_duplicate_size_ratio_percent: 65,
             memory_decay_half_life_days: 30,
             memory_max_enabled: 400,
+            memory_project_scope_enabled: true,
+            memory_scope_shared_label: "Shared".to_owned(),
+            memory_scope_project_label: "Project".to_owned(),
+            memory_project_name_max_chars: 80,
             skills_enabled: true,
             skill_body_max_bytes: 32768,
             skills_loaded_heading:
@@ -4097,6 +4119,10 @@ mod tests {
         assert_eq!(s.memory_graph_min_strength, 0.14);
         assert_eq!(s.memory_graph_common_word_fraction, 0.25);
         assert_eq!(s.memory_graph_common_word_floor, 8);
+        assert!(s.memory_project_scope_enabled);
+        assert_eq!(s.memory_scope_shared_label, "Shared");
+        assert_eq!(s.memory_scope_project_label, "Project");
+        assert_eq!(s.memory_project_name_max_chars, 80);
     }
 
     #[test]

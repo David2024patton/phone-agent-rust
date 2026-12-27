@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 0.36.51 (build 96) - 2026-12-26
+- Project-scoped memory (parity KG31). A memory can
+  carry a project scope: saved under a project, it is
+  recalled only in that project's context, alongside
+  the shared pool; no context ever recalls another
+  project's memories. Memories saved without a
+  project, and every memory saved before this release,
+  are shared.
+- The Memory screen shows each memory's scope (Shared
+  or Project: name), saves new memories under an
+  optional project, and filters the list by project
+  with the All, Shared, and per-project pills.
+- The remember tool takes an optional project, and
+  memory_list can filter by project and names each
+  memory's scope.
+- New settings: memory_project_scope_enabled (on),
+  memory_scope_shared_label, memory_scope_project_label,
+  and memory_project_name_max_chars (80).
+
 ## 0.36.49 (build 94) - 2026-12-26
 - Workspace config documents (NG33). A workspace can
   carry a harness.json or harness.jsonc document that
@@ -447,7 +466,6 @@
   and every cap, folder name, and switch is a
   named setting, including the new
   workspace_notes context cap.
-
 ## 0.36.33 (build 77) - 2026-12-25
 - History hygiene before every model request. The
   copy of the conversation sent to the model is

@@ -29,6 +29,13 @@
 //! trim flips the same org enabled flag (NG24), so there
 //! is one enabled value on the row, not two.
 
+//! Project scope (KG31) rides on the same ranking:
+//! the inner selection first keeps only the memories
+//! visible in the request's project context (that
+//! project plus the shared pool, never another
+//! project's), then organisation, section, and hygiene
+//! rules apply inside that visible set.
+
 use std::collections::HashSet;
 
 use crate::error::MemoryError;
@@ -79,7 +86,17 @@ pub fn select_recall(
     cap_tokens: u64,
     max_items: u32,
 ) -> Result<Recall, MemoryError> {
-    select_recall_inner(store, query, heading, cap_tokens, max_items, None, None, 0)
+    select_recall_inner(
+        store,
+        query,
+        heading,
+        cap_tokens,
+        max_items,
+        None,
+        None,
+        0,
+        Some(""),
+    )
 }
 
 /// Select the recall block for one scoped viewer (NG25):
@@ -106,6 +123,7 @@ pub fn select_recall_scoped(
         Some(scope),
         None,
         0,
+        Some(""),
     )
 }
 
@@ -137,6 +155,7 @@ pub fn select_recall_hygiene(
         None,
         Some(settings),
         now_unix,
+        Some(""),
     )
 }
 
@@ -165,6 +184,96 @@ pub fn select_recall_scoped_hygiene(
         Some(scope),
         Some(settings),
         now_unix,
+        Some(""),
+    )
+}
+
+/// Select the recall block for one request running in the
+/// project context `context_project` (KG31): the shared
+/// pool plus that project's memories, and never another
+/// project's. The empty string is a context with no
+/// project, which sees the shared pool only. Organisation,
+/// section, and hygiene rules compose inside the visible
+/// set through the inner selection.
+pub fn select_recall_project(
+    store: &Store,
+    query: &str,
+    heading: &str,
+    cap_tokens: u64,
+    max_items: u32,
+    context_project: &str,
+) -> Result<Recall, MemoryError> {
+    select_recall_inner(
+        store,
+        query,
+        heading,
+        cap_tokens,
+        max_items,
+        None,
+        None,
+        0,
+        Some(context_project),
+    )
+}
+
+/// Scoped recall with project scope and NG27 hygiene in
+/// force (NG25 plus KG31 plus NG27): the selection runs
+/// inside one viewer's section and owner scope and one
+/// project context, with hygiene ranking inside the
+/// visible set. This is the full composition the live
+/// recall path can call.
+#[allow(clippy::too_many_arguments)]
+pub fn select_recall_scoped_project_hygiene(
+    store: &Store,
+    query: &str,
+    heading: &str,
+    cap_tokens: u64,
+    max_items: u32,
+    scope: &RecallScope,
+    context_project: &str,
+    settings: &HygieneSettings,
+    now_unix: i64,
+) -> Result<Recall, MemoryError> {
+    select_recall_inner(
+        store,
+        query,
+        heading,
+        cap_tokens,
+        max_items,
+        Some(scope),
+        Some(settings),
+        now_unix,
+        Some(context_project),
+    )
+}
+
+/// Project recall with NG27 hygiene in force (KG31 plus
+/// NG27): the selection runs inside one project context,
+/// and the hygiene ranking and use marking apply inside
+/// that visible set. This is the project recall path
+/// app-core calls, so a project context composes with the
+/// same hygiene the flat live path uses.
+#[allow(clippy::too_many_arguments)]
+pub fn select_recall_project_hygiene(
+    store: &Store,
+    query: &str,
+    heading: &str,
+    cap_tokens: u64,
+    max_items: u32,
+    context_project: &str,
+    settings: &HygieneSettings,
+    now_unix: i64,
+) -> Result<Recall, MemoryError> {
+    select_recall_inner(
+        store,
+        query,
+        heading,
+        cap_tokens,
+        max_items,
+        None,
+        Some(settings),
+        now_unix,
+        Some(context_project),
     )
 }
 
@@ -177,8 +286,12 @@ fn select_recall_inner(
     scope: Option<&RecallScope>,
     hygiene: Option<&HygieneSettings>,
     now_unix: i64,
+    project: Option<&str>,
 ) -> Result<Recall, MemoryError> {
     let mut all = store.list()?; // newest first
+    if let Some(context_project) = project {
+        all.retain(|m| crate::scope::visible_in(&m.project, context_project));
+    }
     if let Some(scope) = scope {
         if !scope.access.enabled(scope.section) {
             return Ok(Recall {
@@ -315,6 +428,40 @@ mod tests {
 
     fn store() -> Store {
         Store::open_in_memory(&[7u8; 32]).unwrap()
+    }
+
+    #[test]
+    fn project_context_recalls_own_project_plus_shared_only() {
+        let s = store();
+        s.add("fact", "coffee shared note", "c", "typed", 100)
+            .unwrap();
+        s.add_scoped(
+            "fact",
+            "coffee alpha project note",
+            "c",
+            "typed",
+            "AlphaFlux",
+            101,
+        )
+        .unwrap();
+        s.add_scoped(
+            "fact",
+            "coffee patriot project note",
+            "c",
+            "typed",
+            "Patriot",
+            102,
+        )
+        .unwrap();
+        let r = select_recall_project(&s, "coffee", HEADING, 10_000, 12, "AlphaFlux").unwrap();
+        let texts: Vec<&str> = r.memories.iter().map(|m| m.text.as_str()).collect();
+        assert!(texts.contains(&"coffee shared note"));
+        assert!(texts.contains(&"coffee alpha project note"));
+        assert!(!texts.contains(&"coffee patriot project note"));
+        // No project context: the shared pool only.
+        let r = select_recall(&s, "coffee", HEADING, 10_000, 12).unwrap();
+        assert_eq!(r.memories.len(), 1);
+        assert_eq!(r.memories[0].text, "coffee shared note");
     }
 
     #[test]
