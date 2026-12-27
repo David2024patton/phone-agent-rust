@@ -26,7 +26,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use jni::objects::{JClass, JString};
-use jni::sys::{jint, jlong};
+use jni::sys::{jboolean, jint, jlong, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use pa_provider_router::{BackoffMap, RouterSession};
 
@@ -106,6 +106,61 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeRouterConfigJson<'loc
     let settings = state::settings_or_default();
     let json = pa_provider_router::config_json(&settings);
     string_to_jstring(&mut env, &json)
+}
+
+/// `nativeRouterChainJson()`: the user's configurable
+/// fallback chain (KG11) from the live settings, as the
+/// JSON pa-provider-router builds for the shell: switch,
+/// targets in order, bounds, and card labels.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeRouterChainJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    let json = pa_provider_router::chain_json(&settings);
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeSetRouterFallbackChain(String chainJson)`: save
+/// the user's fallback chain (KG11) into the settings and
+/// persist them. The chain is validated in
+/// pa-provider-router before anything is written: an
+/// invalid chain is refused with a diag line naming the
+/// reason, and the persisted settings stay as they were.
+/// Returns true when the settings were written.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSetRouterFallbackChain(
+    mut env: JNIEnv,
+    _class: JClass,
+    chain_json: JString,
+) -> jboolean {
+    let text = jstring_to_string(&mut env, &chain_json);
+    let saved = state::with_state(|state| {
+        match pa_provider_router::apply_chain_json(&mut state.settings, &text) {
+            Ok(()) => Ok(state
+                .settings
+                .save(&state.files_dir.join("settings.json"))
+                .is_ok()),
+            Err(reason) => Err(reason),
+        }
+    });
+    match saved {
+        Some(Ok(true)) => {
+            state::diag_log("router: fallback chain saved");
+            JNI_TRUE
+        }
+        Some(Err(reason)) => {
+            state::diag_log(&format!("router: fallback chain save refused ({reason})"));
+            JNI_FALSE
+        }
+        _ => {
+            state::diag_log(
+                "router: fallback chain save failed, the settings could not be written",
+            );
+            JNI_FALSE
+        }
+    }
 }
 
 /// `nativeRouterBegin(String candidatesJson, long

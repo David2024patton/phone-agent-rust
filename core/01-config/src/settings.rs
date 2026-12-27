@@ -506,6 +506,66 @@ pub struct Settings {
     /// read through the router config JSON; the dashboard
     /// router surface shows it as the max switches per turn.
     pub router_max_switches_per_turn: u32,
+    /// Provider router, configurable fallback chains (KG11,
+    /// the original's FallbackPolicy): the master switch for
+    /// the user's own fallback chain. OFF by default, so the
+    /// shipped road stays the free-shelf-only auto-router:
+    /// it switches only to free no-signup shelves, in shelf
+    /// order, and logs every switch with its reason. When
+    /// this switch is on and the chain below names at least
+    /// one valid target, a failure walks the user's chain in
+    /// the user's order instead, and no door outside the
+    /// chain is ever attempted. Java: read and written
+    /// through the router chain JSON seam
+    /// (`pa_provider_router::chain`); the Fallbacks screen
+    /// shows it as the fallback chain switch.
+    pub router_fallback_chain_enabled: bool,
+    /// Provider router, configurable fallback chains (KG11):
+    /// the user's chain as (provider record id, model id)
+    /// pairs, in the order the user arranged them. Empty by
+    /// default. Only these doors may be attempted while the
+    /// chain switch is on; a paid or signup door is reached
+    /// only when the user put it in this list themselves.
+    /// Java: read and written through the router chain JSON
+    /// seam; the Fallbacks screen edits it.
+    pub router_fallback_chain_targets: Vec<(String, String)>,
+    /// Provider router, configurable fallback chains (KG11):
+    /// when on, the chain may only walk doors on the same
+    /// provider as the first chain target (the original's
+    /// sameProviderOnly). Off by default.
+    pub router_fallback_chain_same_provider_only: bool,
+    /// Provider router, configurable fallback chains (KG11):
+    /// bounded same-door retries on an ordinary rate limit
+    /// while walking the chain, before the walk moves to
+    /// the next chain target. The original's FallbackPolicy
+    /// default is 3; its valid range is 0 through
+    /// `router_fallback_chain_max_retries`. Java: read
+    /// through the router chain JSON seam.
+    pub router_fallback_chain_retries: u32,
+    /// Provider router, configurable fallback chains (KG11):
+    /// the widest same-door retry count a chain may carry
+    /// and still be valid (the original's FallbackPolicy
+    /// range top, 5). A chain naming more is invalid and
+    /// the router stays on the default road, saying so in
+    /// the trail.
+    pub router_fallback_chain_max_retries: u32,
+    /// Provider router, configurable fallback chains (KG11):
+    /// cap on chain targets (the original's
+    /// FallbackPolicy.MAX_TARGETS, 4). A longer chain is
+    /// invalid and the router stays on the default road.
+    pub router_fallback_chain_max_targets: u32,
+    /// Provider router, configurable fallback chains (KG11):
+    /// character cap on one chain target's provider id and
+    /// on its model id (the original's FallbackPolicy cap,
+    /// 500). A longer id makes the chain invalid.
+    pub router_fallback_chain_target_max_chars: u32,
+    /// Provider router, configurable fallback chains (KG11):
+    /// title of the chain card on the Fallbacks screen.
+    pub router_fallback_chain_title: String,
+    /// Provider router, configurable fallback chains (KG11):
+    /// plain-words explanation under the chain card title
+    /// on the Fallbacks screen.
+    pub router_fallback_chain_explanation: String,
     /// Agent loop step retry (NG14): cap on retries of one
     /// step after a transient failure, the original's
     /// RetryPolicy MAX_RETRIES. A retry is a wait, never a
@@ -2802,6 +2862,16 @@ impl Default for Settings {
             router_rate_limit_retries: 2,
             router_rate_limit_retry_delay_ms: 3000,
             router_max_switches_per_turn: 4,
+            router_fallback_chain_enabled: false,
+            router_fallback_chain_targets: Vec::new(),
+            router_fallback_chain_same_provider_only: false,
+            router_fallback_chain_retries: 3,
+            router_fallback_chain_max_retries: 5,
+            router_fallback_chain_max_targets: 4,
+            router_fallback_chain_target_max_chars: 500,
+            router_fallback_chain_title: "Your fallback chain".to_owned(),
+            router_fallback_chain_explanation:
+                "Off by default. When a model fails, the free model router above walks the free shelf. Turn this on and arrange your own chain here, and a failure walks your chain in your order instead. Only the doors in your chain are ever tried, every hop is written down in the diagnostics, and the reply always names the model that actually answered.".to_owned(),
             retry_max_retries: 3,
             retry_base_delay_ms: 1000,
             retry_jitter_fraction: 0.3,
@@ -4294,6 +4364,27 @@ mod tests {
         assert_eq!(s.router_rate_limit_retries, 2);
         assert_eq!(s.router_rate_limit_retry_delay_ms, 3000);
         assert_eq!(s.router_max_switches_per_turn, 4);
+    }
+
+    #[test]
+    fn fallback_chain_defaults_are_off_and_empty() {
+        // KG11: the chain is a named setting, off by default,
+        // so the free-shelf-only auto-router stays the
+        // default road. Bounds match the original's
+        // FallbackPolicy (retries 3 of 0..5, at most 4
+        // targets, ids and models at most 500 chars).
+        let s = Settings::default();
+        assert!(!s.router_fallback_chain_enabled);
+        assert!(s.router_fallback_chain_targets.is_empty());
+        assert!(!s.router_fallback_chain_same_provider_only);
+        assert_eq!(s.router_fallback_chain_retries, 3);
+        assert_eq!(s.router_fallback_chain_max_retries, 5);
+        assert_eq!(s.router_fallback_chain_max_targets, 4);
+        assert_eq!(s.router_fallback_chain_target_max_chars, 500);
+        assert_eq!(s.router_fallback_chain_title, "Your fallback chain");
+        assert!(s
+            .router_fallback_chain_explanation
+            .contains("Off by default"));
     }
 
     #[test]

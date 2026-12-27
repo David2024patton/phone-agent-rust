@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use pa_config::Settings;
 
 use crate::candidate::{parse_candidates, Candidate};
+use crate::chain::{apply_chain, chain_from_settings, FallbackChain};
 use crate::decision::{Action, Decision};
 use crate::outcome::{kind_of, parse_outcome, Outcome, OutcomeKind};
 
@@ -24,6 +25,11 @@ pub type BackoffMap = HashMap<String, u64>;
 /// The message shown when every door is dry and there is
 /// no on-device model to fall back to.
 const DRY_MESSAGE: &str = "The free shelf is dry: every free door is at its limit or failing right now, and no on-device model is downloaded to fall back to. Try again later, or pick a model in the model chooser and download it, so there is always a fallback.";
+
+/// The dry message on the chain road (KG11): every door
+/// in the user's own configured chain is dry and there is
+/// no on-device model to fall back to.
+const CHAIN_DRY_MESSAGE: &str = "Your fallback chain is dry: every door in your configured chain is at its limit or failing right now, and no on-device model is downloaded to fall back to. Try again later, or review your fallback chain on the Fallbacks screen.";
 
 /// Which rung the session is standing on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +58,11 @@ pub struct RouterSession {
     rung: Rung,
     trail: Vec<String>,
     pulses: Vec<String>,
+    /// The user's configured fallback chain (KG11) when
+    /// its switch is on and the chain is valid and names
+    /// at least one target. `None` is the default road:
+    /// the free-shelf walk, unchanged.
+    chain: Option<FallbackChain>,
 }
 
 impl RouterSession {
@@ -80,6 +91,7 @@ impl RouterSession {
             rung: Rung::Cloud,
             trail: Vec::new(),
             pulses: Vec::new(),
+            chain: None,
         };
         let parsed = match parse_candidates(candidates_json) {
             Some(list) => list,
@@ -108,7 +120,50 @@ impl RouterSession {
             }
             survivors.push(c);
         }
-        if !warm_provider_id.is_empty() {
+        // KG11: the user's own fallback chain, when its
+        // switch is on. A valid, non-empty chain replaces
+        // the shelf walk: only its targets, in its order.
+        // An invalid or empty chain changes nothing and
+        // says so in the trail; the default road below is
+        // untouched either way.
+        match chain_from_settings(settings) {
+            Some(Ok(chain)) if !chain.targets.is_empty() => {
+                let (ordered, lines) = apply_chain(&chain, survivors);
+                for line in lines {
+                    session.log(&line);
+                }
+                let walk: Vec<String> = ordered
+                    .iter()
+                    .map(|c| format!("{} on {}", c.model_id, c.provider_name))
+                    .collect();
+                session.log(&format!(
+                    "walking your configured fallback chain in your order: {}",
+                    if walk.is_empty() {
+                        "no chain door is available this turn".to_owned()
+                    } else {
+                        walk.join(", then ")
+                    }
+                ));
+                session.pulse("router_chain_walk");
+                survivors = ordered;
+                session.chain = Some(chain);
+            }
+            Some(Ok(_)) => {
+                session.log("your fallback chain is on but names no targets; staying on the free shelf road");
+            }
+            Some(Err(reason)) => {
+                session.log(&format!(
+                    "your fallback chain is on but it is not valid ({reason}); staying on the free shelf road"
+                ));
+                session.pulse("router_chain_invalid");
+            }
+            None => {}
+        }
+        if session.chain.is_some() {
+            // The user's order wins: the warm provider
+            // never reorders a configured chain.
+            session.log("the warm provider does not reorder your configured fallback chain");
+        } else if !warm_provider_id.is_empty() {
             // Stable sort: shelf order is preserved among
             // equals, the warm provider's candidates simply
             // move to the front as a block.
@@ -238,23 +293,45 @@ impl RouterSession {
                     }
                 ));
                 let provider_id = current.provider_id.clone();
-                let removed = self
-                    .queue
-                    .iter()
-                    .filter(|c| c.provider_id == provider_id)
-                    .count();
-                self.queue.retain(|c| c.provider_id != provider_id);
-                if removed > 0 {
+                if self.chain.is_some() {
+                    // KG11: on the chain road each target
+                    // is the user's own explicit pick, so a
+                    // quota on one target never removes a
+                    // later target the user named, even on
+                    // the same provider (the original's
+                    // FallbackProvider advances target by
+                    // target the same way).
                     self.log(&format!(
-                        "removed {} more candidate(s) from {} for this session",
-                        removed, current.provider_name
+                        "moving to the next target in your configured fallback chain; later chain targets on {} stay in the walk because you named them yourself",
+                        current.provider_name
                     ));
+                } else {
+                    let removed = self
+                        .queue
+                        .iter()
+                        .filter(|c| c.provider_id == provider_id)
+                        .count();
+                    self.queue.retain(|c| c.provider_id != provider_id);
+                    if removed > 0 {
+                        self.log(&format!(
+                            "removed {} more candidate(s) from {} for this session",
+                            removed, current.provider_name
+                        ));
+                    }
                 }
                 self.pulse("router_switch_quota");
                 self.advance()
             }
             OutcomeKind::RateLimited => {
-                let max = self.settings.router_rate_limit_retries;
+                // KG11: on the chain road the same-door
+                // retry bound is the chain's own retry
+                // count (the original's FallbackPolicy
+                // retries); on the default road it is the
+                // router's rate-limit retry setting.
+                let max = match &self.chain {
+                    Some(chain) => chain.retries,
+                    None => self.settings.router_rate_limit_retries,
+                };
                 if self.retries_used < max {
                     self.retries_used += 1;
                     let delay = self.settings.router_rate_limit_retry_delay_ms;
@@ -327,14 +404,32 @@ impl RouterSession {
         self.pulse("router_dry");
         let mut d = self.decision(Action::Surface);
         d.message = if outcome.message.is_empty() {
-            "The free shelf is dry: every free door hit a limit or failed, and the on-device model could not answer either. Try again later.".to_owned()
+            format!(
+                "{} Try again later.",
+                self.dry_prefix("and the on-device model could not answer either")
+            )
         } else {
             format!(
-                "The free shelf is dry: every free door hit a limit or failed, and the on-device model could not answer either. It reported: {}",
+                "{} It reported: {}",
+                self.dry_prefix("and the on-device model could not answer either"),
                 outcome.message
             )
         };
         d
+    }
+
+    /// The dry-shelf wording for the road this turn walked:
+    /// the free shelf on the default road, the user's own
+    /// chain on the chain road (KG11). `tail` completes the
+    /// sentence after the colon.
+    fn dry_prefix(&self, tail: &str) -> String {
+        if self.chain.is_some() {
+            format!(
+                "Your fallback chain is dry: every door in your configured chain hit a limit or failed, {tail}"
+            )
+        } else {
+            format!("The free shelf is dry: every free door hit a limit or failed, {tail}")
+        }
     }
 
     /// Move past the current candidate: count the switch,
@@ -361,6 +456,13 @@ impl RouterSession {
             "switching to {} on {}",
             next.model_id, next.provider_name
         ));
+        if self.chain.is_some() {
+            self.log(&format!(
+                "chain hop {}: {} on {} is next in your configured fallback chain",
+                self.switches, next.model_id, next.provider_name
+            ));
+            self.pulse("router_chain_hop");
+        }
         let d = self
             .decision(Action::Attempt)
             .at(&next.provider_id, &next.model_id);
@@ -395,7 +497,11 @@ impl RouterSession {
             self.pulse("router_dry");
             self.rung = Rung::Finished;
             let mut d = self.decision(Action::Surface);
-            d.message = DRY_MESSAGE.to_owned();
+            d.message = if self.chain.is_some() {
+                CHAIN_DRY_MESSAGE.to_owned()
+            } else {
+                DRY_MESSAGE.to_owned()
+            };
             d
         }
     }
@@ -759,6 +865,151 @@ mod tests {
         let message = d["message"].as_str().unwrap();
         assert!(message.contains("free shelf is dry"), "{message}");
         assert!(message.contains("model file is missing"), "{message}");
+    }
+
+    fn chain_settings(targets: Vec<(&str, &str)>) -> Settings {
+        Settings {
+            router_fallback_chain_enabled: true,
+            router_fallback_chain_targets: targets
+                .into_iter()
+                .map(|(p, m)| (p.to_owned(), m.to_owned()))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    fn begin_with(candidates: &str, settings: &Settings) -> (RouterSession, serde_json::Value) {
+        let (s, json) =
+            RouterSession::begin(candidates, 1000, 4096, "", BackoffMap::new(), NOW, settings);
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        (s, v)
+    }
+
+    #[test]
+    fn chain_off_keeps_the_free_shelf_walk_unchanged() {
+        // Default settings: chain off. The shelf walks in
+        // shelf order exactly as before KG11.
+        let (mut s, d) = begin(&shelf(), 1000, 4096);
+        assert_eq!(d["modelId"], "kilo-auto/free");
+        assert!(!trail_text(&d).contains("fallback chain"));
+        let d = report(&mut s, &outcome(false, "server_error", "", false));
+        assert_eq!(d["modelId"], "openai-fast");
+    }
+
+    #[test]
+    fn chain_on_walks_the_users_order_and_only_the_chain() {
+        // Shelf order is harness, pollinations, server; the
+        // chain names server first, then harness. The walk
+        // follows the user, and pollinations (not in the
+        // chain) is never attempted.
+        let settings = chain_settings(vec![
+            ("p-server", "alphasi"),
+            ("p-harness", "kilo-auto/free"),
+        ]);
+        let (mut s, d) = begin_with(&shelf(), &settings);
+        assert_eq!(d["action"], "attempt");
+        assert_eq!(d["modelId"], "alphasi");
+        assert_eq!(d["pulses"], serde_json::json!(["router_chain_walk"]));
+        let text = trail_text(&d);
+        assert!(text.contains("walking your configured fallback chain in your order"));
+        assert!(text.contains("not in your configured fallback chain"));
+        let d = report(&mut s, &outcome(false, "server_error", "", false));
+        assert_eq!(d["action"], "attempt");
+        assert_eq!(d["modelId"], "kilo-auto/free");
+        assert!(trail_text(&d).contains("chain hop 1"));
+        assert_eq!(
+            d["pulses"],
+            serde_json::json!(["router_switch_failure", "router_chain_hop"])
+        );
+        // The chain is exhausted: the next failure lands on
+        // the local rung, never on pollinations.
+        let d = report(&mut s, &outcome(false, "server_error", "", false));
+        assert_eq!(d["action"], "local");
+    }
+
+    #[test]
+    fn chain_quota_keeps_later_same_provider_targets() {
+        let candidates = serde_json::json!([
+            cand("k1", "p-paid", "Paid door", "m-one", 0),
+            cand("k2", "p-paid", "Paid door", "m-two", 0),
+        ])
+        .to_string();
+        let settings = chain_settings(vec![("p-paid", "m-one"), ("p-paid", "m-two")]);
+        let (mut s, d) = begin_with(&candidates, &settings);
+        assert_eq!(d["modelId"], "m-one");
+        let d = report(&mut s, &outcome(false, "quota", "plan used up", false));
+        assert_eq!(d["action"], "attempt");
+        assert_eq!(d["modelId"], "m-two");
+        assert!(trail_text(&d).contains("stay in the walk because you named them yourself"));
+    }
+
+    #[test]
+    fn chain_rate_limit_uses_the_chain_retry_count() {
+        let mut settings = chain_settings(vec![
+            ("p-harness", "kilo-auto/free"),
+            ("p-poll", "openai-fast"),
+        ]);
+        settings.router_fallback_chain_retries = 1;
+        let (mut s, _) = begin_with(&shelf(), &settings);
+        let d = report(&mut s, &outcome(false, "rate_limited", "slow down", false));
+        assert_eq!(d["action"], "retry");
+        let d = report(&mut s, &outcome(false, "rate_limited", "slow down", false));
+        assert_eq!(d["action"], "attempt");
+        assert_eq!(d["providerId"], "p-poll");
+    }
+
+    #[test]
+    fn invalid_chain_stays_on_the_default_road_and_says_so() {
+        let mut settings = chain_settings(vec![("p-poll", "openai-fast")]);
+        settings.router_fallback_chain_targets = vec![
+            ("p-a".to_owned(), "m-a".to_owned()),
+            ("p-a".to_owned(), "m-a".to_owned()),
+        ];
+        let (mut s, d) = begin_with(&shelf(), &settings);
+        assert_eq!(d["modelId"], "kilo-auto/free");
+        assert_eq!(d["pulses"], serde_json::json!(["router_chain_invalid"]));
+        assert!(trail_text(&d).contains("staying on the free shelf road"));
+        let d = report(&mut s, &outcome(false, "server_error", "", false));
+        assert_eq!(d["modelId"], "openai-fast");
+    }
+
+    #[test]
+    fn empty_chain_stays_on_the_default_road() {
+        let settings = chain_settings(vec![]);
+        let (_s, d) = begin_with(&shelf(), &settings);
+        assert_eq!(d["modelId"], "kilo-auto/free");
+        assert!(trail_text(&d).contains("names no targets"));
+    }
+
+    #[test]
+    fn chain_dry_message_names_the_chain() {
+        let settings = chain_settings(vec![("p-harness", "kilo-auto/free")]);
+        let (mut s, json) =
+            RouterSession::begin(&shelf(), 1000, 0, "", BackoffMap::new(), NOW, &settings);
+        let d: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(d["modelId"], "kilo-auto/free");
+        let d = report(&mut s, &outcome(false, "server_error", "", false));
+        assert_eq!(d["action"], "surface");
+        let message = d["message"].as_str().unwrap();
+        assert!(message.contains("Your fallback chain is dry"), "{message}");
+    }
+
+    #[test]
+    fn chain_served_decision_names_the_serving_door() {
+        // The served stamp law: the done decision carries
+        // the provider and model that actually answered,
+        // which is what the shell stamps the reply with.
+        let settings = chain_settings(vec![
+            ("p-server", "alphasi"),
+            ("p-harness", "kilo-auto/free"),
+        ]);
+        let (mut s, _) = begin_with(&shelf(), &settings);
+        let d = report(&mut s, &outcome(false, "server_error", "", false));
+        assert_eq!(d["modelId"], "kilo-auto/free");
+        let d = report(&mut s, &outcome(true, "", "", true));
+        assert_eq!(d["action"], "done");
+        assert_eq!(d["providerId"], "p-harness");
+        assert_eq!(d["modelId"], "kilo-auto/free");
     }
 
     #[test]

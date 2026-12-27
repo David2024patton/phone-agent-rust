@@ -30,11 +30,13 @@
 //! (`router_*`), never literals here.
 
 mod candidate;
+pub mod chain;
 mod config;
 mod decision;
 mod outcome;
 mod session;
 
 pub use candidate::Candidate;
+pub use chain::{apply_chain_json, chain_from_settings, chain_json, FallbackChain};
 pub use config::config_json;
 pub use session::{BackoffMap, RouterSession};
