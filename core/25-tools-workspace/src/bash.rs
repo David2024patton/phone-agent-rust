@@ -482,10 +482,24 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
             "The workspace folder could not be created: {e}"
         ));
     }
-    let mut child = match Command::new(&config.shell_path)
+    // NG29: point git and gh at the provisioned toolchain
+    // files when the shell configured them, so workspace
+    // git flows use the signed-in GitHub account's
+    // credential rewrite and the gh CLI finds its hosts
+    // file. Paths only; no token value ever rides here.
+    let mut command_builder = Command::new(&config.shell_path);
+    command_builder
         .arg("-c")
         .arg(command)
-        .current_dir(&config.root)
+        .current_dir(&config.root);
+    if let Some(gitconfig) = &config.git_config_global {
+        command_builder.env("GIT_CONFIG_GLOBAL", gitconfig);
+        command_builder.env("GIT_CONFIG_NOSYSTEM", "1");
+    }
+    if let Some(gh_dir) = &config.gh_config_dir {
+        command_builder.env("GH_CONFIG_DIR", gh_dir);
+    }
+    let mut child = match command_builder
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -620,6 +634,26 @@ mod tests {
             "{}",
             out.notices[0]
         );
+    }
+
+    #[test]
+    fn bash_exports_the_provisioned_git_and_gh_paths() {
+        let ws = TempWorkspace::new();
+        let mut config = test_config(&ws.root);
+        config.git_config_global = Some(ws.root.join("toolchain/etc/gitconfig"));
+        config.gh_config_dir = Some(ws.root.join("toolchain/home/.config/gh"));
+        let out = run(
+            &config,
+            &json!({"command": "echo $GIT_CONFIG_GLOBAL; echo $GH_CONFIG_DIR; echo $GIT_CONFIG_NOSYSTEM"}),
+        );
+        assert!(!out.is_error, "{}", out.text);
+        assert!(out.text.contains("toolchain/etc/gitconfig"), "{}", out.text);
+        assert!(
+            out.text.contains("toolchain/home/.config/gh"),
+            "{}",
+            out.text
+        );
+        assert!(out.text.contains("\n1\n"), "{}", out.text);
     }
 
     #[test]

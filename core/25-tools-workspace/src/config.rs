@@ -68,6 +68,19 @@ pub struct WorkspaceConfig {
     /// them: the scan in bash.rs enforces it. Empty when
     /// no skill qualifies, which is the common case.
     pub skill_folders: Vec<PathBuf>,
+    /// The provisioned global gitconfig (NG29): when set,
+    /// Bash exports it as GIT_CONFIG_GLOBAL, so git flows
+    /// in the workspace pick up the provisioned identity
+    /// and the GitHub credential rewrite. Mirrors the
+    /// 01-config `github_provision_*` settings; the shell
+    /// passes the live path in. None leaves the shell's
+    /// own git config resolution untouched.
+    pub git_config_global: Option<PathBuf>,
+    /// The folder holding the provisioned gh hosts file
+    /// (NG29): when set, Bash exports it as GH_CONFIG_DIR,
+    /// so the gh CLI in the workspace authenticates with
+    /// the signed-in account.
+    pub gh_config_dir: Option<PathBuf>,
 }
 
 impl WorkspaceConfig {
@@ -106,6 +119,8 @@ impl Default for WorkspaceConfig {
             pdf_margin_points: 50.0,
             pdf_base_font_points: 11.0,
             skill_folders: Vec::new(),
+            git_config_global: None,
+            gh_config_dir: None,
         }
     }
 }

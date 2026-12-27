@@ -487,6 +487,9 @@ public final class GithubSignInSheet {
         GithubActivity.saveHealth(activity, healthOk, healthDetail);
         GithubActivity.pulse("github_signin_ok");
         GithubActivity.diag("github sign-in: connected");
+        // Sign-in state changed: provision the toolchain
+        // files for the new token (NG29).
+        GithubProvisioning.syncAsync(activity);
         st.settled = true;
         activity.runOnUiThread(() -> {
             st.cancelled = true;

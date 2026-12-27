@@ -1738,6 +1738,7 @@ dependencies = [
  "pa-documents",
  "pa-downloader",
  "pa-github-workspace",
+ "pa-github-provision",
  "pa-inference",
  "pa-memory",
  "pa-model-store",
@@ -1868,6 +1869,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "pa-github-provision"
+version = "0.1.0"
 
 [[package]]
 name = "pa-inference"

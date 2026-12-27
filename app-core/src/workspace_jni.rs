@@ -97,6 +97,19 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         pdf_margin_points: settings.documents_write_margin_points,
         pdf_base_font_points: settings.documents_write_base_font_points,
         skill_folders: crate::skills_jni::skill_folders_for_shell(),
+        git_config_global: {
+            let config = crate::github_provision_jni::provision_config(settings);
+            let prefix = crate::github_provision_jni::toolchain_prefix(settings);
+            Some(pa_github_provision::paths(&prefix, &config).gitconfig_file)
+        },
+        gh_config_dir: {
+            let config = crate::github_provision_jni::provision_config(settings);
+            let prefix = crate::github_provision_jni::toolchain_prefix(settings);
+            pa_github_provision::paths(&prefix, &config)
+                .gh_hosts_file
+                .parent()
+                .map(|parent| parent.to_path_buf())
+        },
     }
 }
 

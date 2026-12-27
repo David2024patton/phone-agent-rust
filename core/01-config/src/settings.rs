@@ -1033,6 +1033,48 @@ pub struct Settings {
     /// decides. Core: read by the GitHub workspace module
     /// in app-core.
     pub github_workspace_commit_email: String,
+    /// GitHub provisioning (NG29): the master switch for
+    /// materializing the signed-in GitHub token into the
+    /// local toolchain files, with
+    /// `github_provision_enabled = false` in the settings
+    /// file as its named opt-out. When off, no toolchain
+    /// auth files are written or removed. Core: read by
+    /// module 29-github-provision through app-core.
+    pub github_provision_enabled: bool,
+    /// GitHub provisioning: the toolchain prefix folder,
+    /// relative to the app files dir. The provisioned
+    /// files hang off this prefix exactly like the
+    /// original's Linux prefix. Core: read by app-core's
+    /// provisioning JNI wire.
+    pub github_provision_prefix_rel: String,
+    /// GitHub provisioning: the token file path, relative
+    /// to the toolchain prefix: the file agents and shell
+    /// tools read for the token. Core: read by module
+    /// 29-github-provision through app-core.
+    pub github_provision_token_file_rel: String,
+    /// GitHub provisioning: the gh CLI auth file path,
+    /// relative to the toolchain prefix.
+    pub github_provision_gh_hosts_file_rel: String,
+    /// GitHub provisioning: the global gitconfig path,
+    /// relative to the toolchain prefix. The workspace
+    /// Bash tool points GIT_CONFIG_GLOBAL at this file.
+    pub github_provision_gitconfig_file_rel: String,
+    /// GitHub provisioning: the host the gh hosts file
+    /// and the gitconfig insteadOf rewrite authenticate
+    /// against.
+    pub github_provision_gh_host: String,
+    /// GitHub provisioning: the commit identity name the
+    /// provisioned gitconfig carries, so fresh clones can
+    /// commit without a setup prompt. The original's
+    /// identity, verbatim.
+    pub github_provision_git_user_name: String,
+    /// GitHub provisioning: the commit identity email the
+    /// provisioned gitconfig carries.
+    pub github_provision_git_user_email: String,
+    /// GitHub provisioning: the permission bits of every
+    /// provisioned file, applied from the first byte.
+    /// 384 is 0o600: owner read and write only.
+    pub github_provision_file_mode: u32,
     /// GitLab connector: the master switch for the whole
     /// GitLab connector, with `gitlab_enabled = false` in
     /// the settings file as its named opt-out. When off, no
@@ -2611,6 +2653,15 @@ impl Default for Settings {
             github_workspace_repo_list_page_size: 30,
             github_workspace_commit_name: String::new(),
             github_workspace_commit_email: String::new(),
+            github_provision_enabled: true,
+            github_provision_prefix_rel: "toolchain".to_owned(),
+            github_provision_token_file_rel: "home/.gh-token".to_owned(),
+            github_provision_gh_hosts_file_rel: "home/.config/gh/hosts.yml".to_owned(),
+            github_provision_gitconfig_file_rel: "etc/gitconfig".to_owned(),
+            github_provision_gh_host: "github.com".to_owned(),
+            github_provision_git_user_name: "Android Harness".to_owned(),
+            github_provision_git_user_email: "harness@android.local".to_owned(),
+            github_provision_file_mode: 0o600,
             gitlab_enabled: true,
             gitlab_client_id:
                 "2b0ce25b8e42079dde9f9f1b099da596d5c065b827e7e2ad9853b68ab9ef0408"

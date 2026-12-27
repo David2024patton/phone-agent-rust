@@ -30,6 +30,7 @@ members = [
   "core/27-documents",
   "core/28-reasoning-cel",
   "core/29-github-workspace",
+  "core/29-github-provision",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

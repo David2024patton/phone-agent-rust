@@ -58,5 +58,7 @@ pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
         pdf_margin_points: 50.0,
         pdf_base_font_points: 11.0,
         skill_folders: Vec::new(),
+        git_config_global: None,
+        gh_config_dir: None,
     }
 }
