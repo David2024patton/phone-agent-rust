@@ -660,6 +660,21 @@ public final class Core {
      *  moves strings across this seam. */
     public static native String nativeDraftsJson();
     public static native String nativeDraftsCommand(String commandJson);
+    /** Device link (Phase 14, the connection release,
+     *  see DevicesActivity): read the Devices sheet JSON
+     *  for one filter and search text (switch, title,
+     *  pairing hint, counts, and the rows: filters,
+     *  devices with their real connection states, the
+     *  honest empty row, one connect row) and run one
+     *  device link command (pair, remove, line_open,
+     *  line_drop, note_handoff, note_settled,
+     *  reconnect_failed, reconnected, start_run)
+     *  returning its result JSON. All device link logic
+     *  lives in Rust (pa-device-link); pairing material
+     *  never appears in a result. The Java side only
+     *  moves strings across this seam. */
+    public static native String nativeDeviceLinkSheetJson(String filter, String search);
+    public static native String nativeDeviceLinkCommand(String commandJson);
     /** Perception (Phase 8, see the perception settings
      *  sheet and the accessibility service): read the
      *  toggle-filtered perception tool definitions, read

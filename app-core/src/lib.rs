@@ -168,6 +168,7 @@ mod crew_link;
 mod crew_roster_jni;
 mod crews_jni;
 mod custom_sections_jni;
+mod device_link_jni;
 mod documents_jni;
 mod download_jni;
 mod drafts_jni;

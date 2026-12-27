@@ -1,5 +1,48 @@
 # CHANGELOG
 
+## 0.36.121 (build 164) - 2026-12-27
+- Phase 14 connection release (the Antigravity
+  release): QR pairing, the Devices sheet, the
+  "start a run" framing, and the secure always-open
+  line shape, in the new module core/30-device-link.
+- QR pairing: the computer side shows a pairing code
+  while its own named Remote Control setting is on;
+  a payload that does not affirmatively carry that
+  setting on is refused with plain words, proven by
+  test. Pairing material is credential material: the
+  token prints nowhere, is stored nowhere in the
+  registry, and rides no diagnostic line or pulse.
+- The Devices sheet: All devices / Remote filter
+  rows, search, device rows carrying their real
+  connection state from the registry, the honest
+  "No devices connected" empty state, and one
+  Connect a Computer row. Labels and words are named
+  settings (device_link_*).
+- The line: websocket frame kinds (hello, handoff,
+  result, ping, pong, bye) and the reconnect state
+  machine. A drop marks the device unreachable and
+  fails any in-flight handoff with its reason;
+  reconnect pacing is named settings and stops at
+  the named attempt cap. No hang, no silent retry
+  loop.
+- Start a run: a run against a paired computer is
+  framed in the run record (device, placement marker
+  server, the frame label) only through the placement
+  gate seam and only while the device reads
+  connected; the frame carries the approvals rung it
+  was given unchanged.
+- Honest gaps are in docs/DRIFT-0.36.121.md: the
+  computer-side counterpart is that side's own
+  module, no live websocket transport ships in this
+  release, and the seams to 0.36.117 to 0.36.120 are
+  pre-gate verification items. The Phase 14 phase
+  gate (plan steps 5 and 6, the real tailnet round
+  trip and failure proof) is the obligation of this
+  release's final landing, stated exactly in the
+  DRIFT.
+- This release closes no parity ledger item; the
+  ledger carries no Phase 14 row.
+
 ## 0.36.68 (build 112) - 2026-12-27
 - ChatGPT subscription provider (parity KG7). Settings
   Connected accounts now opens a real ChatGPT panel:
