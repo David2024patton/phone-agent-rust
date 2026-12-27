@@ -342,6 +342,22 @@ public final class Core {
         long handle);
     public static native String nativeProviderStreamFinish(long handle);
     public static native void nativeProviderStreamFree(long handle);
+    /** KG18 stream stall guard: arm the guard on a stream
+     *  session for one door, with the windows resolved from
+     *  the named settings. `who` names who went quiet in
+     *  the plain-words cause (the model or provider). */
+    public static native void nativeStreamStallArm(long handle,
+        String baseUrl, boolean thinking, String who, long nowMs);
+    /** KG18: feed bytes read at `nowMs` (monotonic), so the
+     *  stall guard sees the proof of life. Same visible
+     *  text answer as nativeProviderStreamFeed. */
+    public static native String nativeProviderStreamFeedAt(long handle,
+        byte[] chunk, long nowMs);
+    /** KG18: the watchdog's question for one session, as
+     *  {"fired":true,"message":..,"plain":..} when the
+     *  guard fired, or "" while the stream is alive. */
+    public static native String nativeStreamStallCheckJson(long handle,
+        long nowMs);
     public static native String nativeProviderModelsJson(String body);
     public static native String nativeProviderClassifyJson(int status,
         String body);
