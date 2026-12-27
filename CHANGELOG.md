@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.78 (build 121) - 2026-12-27
+- Stream stall guard (parity KG18). A streaming reply
+  whose door goes silent is now cut by a guard instead
+  of hanging forever: the guard watches for proof of
+  life, and every byte that arrives, a keep-alive line
+  included, resets its window, so a slow but living
+  stream never fires it. Only a stream that stops
+  arriving at all fires it, and the turn then settles
+  with the plain-words cause in the thread: the model
+  sent nothing for the window mid-reply, so the
+  connection looked dead, with a note that running
+  tools never counts toward the window. The same cause
+  lands on the diag channel at the same moment.
+- The windows are the original's: 15 minutes by
+  default, 10 minutes for a door on this device or the
+  local network, 5 minutes before a reasoning request's
+  first output, and 10 minutes before a self-hosted
+  door's first output. Every value is a named setting
+  (provider_stream_stall_*), including the master
+  switch and the watchdog check interval; a timeout of
+  zero means Never, matching the original's picker.
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under

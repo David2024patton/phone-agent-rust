@@ -586,7 +586,7 @@ Subtotal: 7 rows. 1 PRESENT, 1 SLOT, 5 NOT-YET.
 | Storage inventory and cleanup | SLOT | Settings row "Storage" (slot, no phase in the plan). |
 | Settings search | PRESENT | SettingsActivity.java: a search field filters the settings list by row title and subtitle, live today. It does not yet open a page, expand a closed section and highlight one control the way theirs does. |
 | Auto continue | NOT-YET | Phase 5. |
-| Stream stall timeout | NOT-YET | Phase 5. Stream timing settings live in core/01-config only as the token budget family today. |
+| Stream stall timeout | PRESENT | 0.36.78 (KG18): the stall module in core/16-cloud-brain owns the guard, armed on the stream session and fed proof of life on every read (keep-alive lines included); windows resolve from the named provider_stream_stall_* settings in core/01-config (15 minutes default, 10 local, 5 minutes reasoning first output, 10 self-hosted first output, clamped 30 seconds to 60 minutes, zero is Never); the shell watchdog in StreamStallGuard.java rides RemoteProvider.streamReply and settles a fired stall with the plain-words cause. The Settings picker surface for the timeout is not built; the value is a named setting only. |
 | File writes as text | NOT-YET | Phase 5 with Phase 6 file tools. |
 | Resume prompt | NOT-YET | Phase 5. |
 | Context and limits editing | PARTIAL | The showing half is real since 0.15.0: the Context tab renders the last run's assembly breakdown from the assembly's own numbers, and the Recovery tab shows the thread's compaction state and the standing rules read live from the core config. Editing the summary, pinning instructions and removing older context do not exist. |
