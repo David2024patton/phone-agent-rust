@@ -1065,6 +1065,23 @@ piece from the Antigravity study notes belongs to this
 phase, as filed); and everything stays on the user's own
 machines, with no vendor cloud in the middle.
 
+Design note, harness build behavior (David, 2026-12-27):
+the speed-up discipline the campaign itself runs on (shared
+build cache, warm standing tree, carrying green results for
+unchanged work instead of rerunning, build weight kept off
+the small drive) is also how the harness should behave when
+it builds for a user. When the harness builds a project, on
+the phone for small work or through this phase's computer
+arm for heavy work, it sets up and reuses a compiler cache
+for the project's toolchain, keeps the project's build tree
+and outputs warm between runs instead of starting cold, and
+runs the full check suite only over what changed, carrying
+prior green results for untouched modules. Cache location
+and size are named settings, and the cache lives on the
+drive with room, never filling the small system drive. This
+is a spec note for now; it lands with the Phase 14 design
+work, and no separate release is cut for it yet.
+
 Modules: 16-cloud-brain (the Use my server provider),
 18-provider-router, 07-agent-loop, plus the server side on
 ubuntu-server (llama-server, outside this repo).
