@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 0.36.74 (build 117) - 2026-12-27
+- Safetensors local models (parity KG14). The Explore
+  Safetensors sub-tab is real: pick a model folder and
+  its weights are converted to GGUF on this phone, then
+  run by the same local engine as every other model.
+  The converter (pa-model-store) takes dense Qwen 2/2.5,
+  Qwen 3, and Llama BPE models with config.json and
+  tokenizer.json beside the weights, and refuses
+  anything else in plain words with the preconverted
+  GGUF as the way in. Converted files stay F16 GGUF:
+  this build does not shrink them to Q4, so a converted
+  model takes about twice the space a Q4 GGUF would.
+- The Performance tab is real: a live device dashboard
+  in the original's card shape (device header, Memory
+  with the available-history line, Storage, CPU with
+  per-core clocks, GPU, Thermal, Local engine, and a
+  More specs expander), sampled every 2 seconds while
+  the tab is open. Counters Android hides read
+  Unavailable, never an invented number. The Benchmark
+  button follows the original's rule (a downloaded
+  model first) and is a labeled slot beyond that.
+- New settings: safetensors_enabled (on),
+  safetensors_supported_architectures,
+  safetensors_header_max_bytes,
+  safetensors_max_vocab,
+  safetensors_output_bytes_per_parameter,
+  safetensors_storage_multiple, perf_sample_interval_ms,
+  perf_history_samples, perf_history_gap_reset_ms.
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under
