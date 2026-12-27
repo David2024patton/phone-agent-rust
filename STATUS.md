@@ -1,5 +1,126 @@
 # STATUS
 
+2026-12-26 (0.36.51 shipped): KG31,
+project-scoped memory, landed
+through PR #33 on the stored
+credential route: judge verdict
+PASS with receipts (comment
+8112130825 on PR #33), marked
+ready through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 926fade through gh-pr.py,
+branch release/0.36.51 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto 379bbb6 (0.36.50 STATUS).
+Conflicts were app-android/VERSION
+(resolved by the records rule),
+Core.java, MemoryActivity.java,
+app-core memory_jni.rs,
+core/01-config settings.rs, and
+core/14-memory README, export,
+lib, recall, store, and tools,
+each resolved as a union of both
+sides' intent. Auto-merges and
+watched seams inspected by hand:
+the project column rides at the
+end of the shared memory row
+column list, after the NG24
+organisation, NG25 section and
+owner, NG26 consolidation, and
+NG27 use fields, so every existing
+row index is unchanged; the
+name-checked project migration
+composes with the organisation
+and section migrations in the
+same open path. The branch's
+plain select_recall_scoped name
+was already taken by the NG25
+scoped recall, so the project
+functions are named
+select_recall_project and
+select_recall_project_hygiene,
+plus select_recall_scoped_project_hygiene
+where section, project, and
+hygiene scopes meet: the inner
+selection keeps only the memories
+visible in the request's project
+context first, then organisation,
+section, and hygiene rules apply
+inside that visible set. The
+memory screen save rides the
+hygiene-checked add and then sets
+the project on the saved memory,
+so NG27 write hygiene is not
+bypassed. The KG30
+workspace_notes assembly part and
+the project-scoped memory recall
+stay separate parts, each under
+its own cap. settings.rs removes
+no base pub field and adds only
+the four KG31 named settings.
+Cargo.lock parses clean on the
+combined tree (399 packages,
+unchanged from the base). Records
+by rule: VERSION 0.36.51 with
+versionCode 96 (last published
+95); CHANGELOG keeps all entries
+with the 0.36.51 entry corrected
+to build 96; the ledger keeps
+the base whole plus the KG31
+flip. Gates on the rebased tree
+(server, synced to
+/mnt/alphaflux-data and verified
+file by file with sha256sum,
+1,061 files all OK, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test
+--workspace 1,691 passed, 0
+failed (108 suites); clippy
+--workspace --all-targets exit 0;
+fmt --check exit 0; javac full
+tree exit 0 with 389 classes, log
+read directly. Gate environment
+notes: the first two server test
+runs failed at link time on
+smoke-libs paths (the server
+scratch smoke-libs folder is
+empty, and the llama-host-libs
+copy lacks libpa_chat_templates
+and libllama-common); the passing
+run uses the lane's own
+smoke-libs, shipped to the server
+gate area, and the failures were
+in the gate environment, not the
+tree. Published from the server
+merged tree (fresh private target
+dir): versionCode 96, APK
+142,006,608 bytes, sha256
+3e948c32..., signer 175b1863
+unchanged, readelf clean on all
+8 native libraries, strings
+sweep zero hits for the old
+names, under the 146,800,640
+byte feed cap. Published with
+release.sh's exact upload and
+verification steps using the
+verified server APK; HTTPS
+read-back of version.json and
+the full APK matched on byte
+count and SHA-256. Recorded gap
+stands and is not a landing
+blocker: live chat-turn recall
+in a project context was not
+driven on the lane's emulator
+(no model on the clone), proven
+at the crate and seam level
+instead, recorded in
+DRIFT-0.36.51. Ledger: KG31
+CLOSED, open count 55.
+
 2026-12-26 (0.36.50 shipped): KG30,
 workspace notes, the workspace's
 own memory system (.harness/memory.md
