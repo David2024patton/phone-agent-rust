@@ -33,6 +33,7 @@ use pa_config::Settings;
 use crate::actions_jni::ActionsRegistry;
 use crate::azuredevops_jni::AzureToolRegistry;
 use crate::bitbucket_jni::BitbucketToolRegistry;
+use crate::envdiag_jni::EnvDiagRegistry;
 use crate::forgejo_jni::ForgejoToolRegistry;
 use crate::github_jni::GithubToolRegistry;
 use crate::gitlab_jni::GitlabToolRegistry;
@@ -82,6 +83,7 @@ struct MultiRegistry {
     azure: Option<AzureToolRegistry>,
     sourcehut: Option<SourcehutToolRegistry>,
     workspace: Option<WorkspaceRegistry>,
+    envdiag: Option<EnvDiagRegistry>,
     settings_tools: Option<SettingsToolsRegistry>,
 }
 
@@ -103,6 +105,7 @@ impl MultiRegistry {
             || self.sourcehut.is_some()
             || self.workspace.is_some()
             || self.settings_tools.is_some()
+            || self.envdiag.is_some()
     }
 }
 
@@ -128,7 +131,8 @@ impl ToolRegistry for MultiRegistry {
             || (pa_connector_azuredevops::is_azure_tool(name) && self.azure.is_some())
             || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some())
             || (pa_tools_workspace::is_workspace_tool(name) && self.workspace.is_some())
-            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some());
+            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some())
+            || (pa_tools_envdiag::is_envdiag_tool(name) && self.envdiag.is_some());
         if matches_installed_family && self.tool_info(name).is_none() {
             return ToolOutcome::error(format!(
                 "The tool {name} did not run: the registry lists it for an installed family but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it."
@@ -187,6 +191,10 @@ impl ToolRegistry for MultiRegistry {
             if let Some(registry) = &self.settings_tools {
                 return registry.lookup(name, arguments);
             }
+        } else if pa_tools_envdiag::is_envdiag_tool(name) {
+            if let Some(registry) = &self.envdiag {
+                return registry.lookup(name, arguments);
+            }
         }
         EmptyRegistry.lookup(name, arguments)
     }
@@ -235,6 +243,9 @@ impl ToolRegistry for MultiRegistry {
             extend(registry.tool_schemas());
         }
         if let Some(registry) = &self.settings_tools {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.envdiag {
             extend(registry.tool_schemas());
         }
         serde_json::Value::Array(merged)
@@ -302,6 +313,11 @@ impl ToolRegistry for MultiRegistry {
             }
         }
         if let Some(registry) = &self.settings_tools {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.envdiag {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
             }
@@ -601,6 +617,12 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
             "settings_tools",
             settings.settings_family_token_estimate,
         )
+    } else if pa_tools_envdiag::is_envdiag_tool(name) {
+        (
+            "envdiag_tools",
+            "envdiag",
+            settings.envdiag_family_token_estimate,
+        )
     } else if pa_tools_workspace::is_workspace_tool(name) {
         (
             "workspace_tools",
@@ -716,6 +738,12 @@ const FAMILY_BEGIN_SHAPES: &[FamilyBeginShape] = &[
         charge_name: "settings_tools",
         family_id: "settings_tools",
         extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "envdiag_tools",
+        charge_name: "envdiag",
+        family_id: "envdiag",
+        extra_keys: &["github_token"],
     },
 ];
 
@@ -1323,6 +1351,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let workspace_tools = begin_flag(&begin_value, "workspace_tools");
     let settings_tools = begin_flag(&begin_value, "settings_tools");
+    let envdiag_tools = begin_flag(&begin_value, "envdiag_tools");
     let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
         skills: None,
@@ -1338,6 +1367,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         sourcehut: None,
         workspace: None,
         settings_tools: None,
+        envdiag: None,
     };
     if skills_tools && settings.skills_enabled {
         registry.skills = Some(SkillsRegistry);
@@ -1495,6 +1525,18 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     } else if settings_tools {
         state::diag_log(
             "agent: settings tools were asked for but tools_settings_enabled is false, so no settings registry was installed",
+        );
+    }
+    if envdiag_tools && settings.tools_envdiag_enabled {
+        let config = crate::envdiag_jni::envdiag_config(
+            &settings,
+            begin_string(&begin_value, "github_token"),
+        );
+        registry.envdiag = Some(EnvDiagRegistry::new(config));
+        state::diag_log("agent: envdiag tool family installed for this run");
+    } else if envdiag_tools {
+        state::diag_log(
+            "agent: envdiag tools were asked for but tools_envdiag_enabled is false, so no envdiag registry was installed",
         );
     }
     if registry.any_installed() {
@@ -1777,6 +1819,7 @@ mod tests {
             "sourcehut_token": "tok",
             "workspace_tools": true,
             "settings_tools": true,
+            "envdiag_tools": true,
             "tool_families": [
                 { "name": "skills", "tokens": 1 },
                 { "name": "memory", "tokens": 1 },
@@ -1791,6 +1834,7 @@ mod tests {
                 { "name": "sourcehut", "tokens": 1 },
                 { "name": "workspace", "tokens": 1 },
                 { "name": "settings_tools", "tokens": 1 },
+                { "name": "envdiag", "tokens": 1 },
             ],
         });
         if let Some(stored) = pal_tool_set {
@@ -2014,6 +2058,7 @@ mod tests {
             sourcehut: None,
             workspace: None,
             settings_tools: None,
+            envdiag: None,
         };
         if begin_flag(&begin_value, "workspace_tools") && settings.tools_workspace_enabled {
             registry.workspace = Some(WorkspaceRegistry::new(

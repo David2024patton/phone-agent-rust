@@ -2499,6 +2499,49 @@ pub struct Settings {
     /// context assembly in app-core, wired through
     /// app-core's workspace_jni.
     pub workspace_family_token_estimate: u64,
+    /// Envdiag tools (KG25): master switch for the
+    /// CodeGraph, LSP, plugins, doctor, and env_status
+    /// family, with `tools_envdiag_enabled = false` in
+    /// the settings file as its named opt-out. Core:
+    /// wired by app-core's envdiag_jni and run through
+    /// pa-tools-envdiag.
+    pub tools_envdiag_enabled: bool,
+    /// Envdiag tools: the context-budget estimate charged
+    /// when the family is loaded, in tokens. Arithmetic:
+    /// nine tools at roughly 150 tokens per tool is 1350.
+    pub envdiag_family_token_estimate: u64,
+    /// Envdiag tools: per-tool switches. The read-only
+    /// tools ship on; app_plugins acts on the world, so
+    /// it ships off. Named in the settings file as
+    /// `tool_envdiag_<name>_enabled`.
+    pub tool_envdiag_codegraph_explore_enabled: bool,
+    pub tool_envdiag_codegraph_node_enabled: bool,
+    pub tool_envdiag_codegraph_impact_enabled: bool,
+    pub tool_envdiag_codegraph_affected_enabled: bool,
+    pub tool_envdiag_codegraph_sync_enabled: bool,
+    pub tool_envdiag_lsp_enabled: bool,
+    pub tool_envdiag_app_plugins_enabled: bool,
+    pub tool_envdiag_doctor_enabled: bool,
+    pub tool_envdiag_env_status_enabled: bool,
+    /// Envdiag tools: caps and names, spelled
+    /// `envdiag_max_files`, `envdiag_max_file_bytes`,
+    /// `envdiag_max_results`, `envdiag_default_impact_depth`,
+    /// `envdiag_default_affected_depth`, `envdiag_max_depth`,
+    /// `envdiag_index_dir_name`, `envdiag_plugins_dir_name`,
+    /// `envdiag_catalog_dir_name`, `envdiag_github_api_base`.
+    pub envdiag_max_files: u32,
+    pub envdiag_max_file_bytes: u64,
+    pub envdiag_max_results: u32,
+    pub envdiag_default_impact_depth: u32,
+    pub envdiag_default_affected_depth: u32,
+    pub envdiag_max_depth: u32,
+    pub envdiag_index_dir_name: String,
+    pub envdiag_plugins_dir_name: String,
+    pub envdiag_catalog_dir_name: String,
+    pub envdiag_github_api_base: String,
+    /// Envdiag tools: the headline tool names env_status
+    /// probes on the PATH, spelled `envdiag_headline_tools`.
+    pub envdiag_headline_tools: Vec<String>,
     /// Workspace tools: switch for the glob tool,
     /// which lists paths in the workspace folder. It
     /// is read-only, so it ships on. Named opt-out is
@@ -3397,6 +3440,28 @@ impl Default for Settings {
             skills_disabled_names: Vec::new(),
             tools_workspace_enabled: true,
             workspace_family_token_estimate: 1500,
+            tools_envdiag_enabled: true,
+            envdiag_family_token_estimate: 1350,
+            tool_envdiag_codegraph_explore_enabled: true,
+            tool_envdiag_codegraph_node_enabled: true,
+            tool_envdiag_codegraph_impact_enabled: true,
+            tool_envdiag_codegraph_affected_enabled: true,
+            tool_envdiag_codegraph_sync_enabled: true,
+            tool_envdiag_lsp_enabled: true,
+            tool_envdiag_app_plugins_enabled: false,
+            tool_envdiag_doctor_enabled: true,
+            tool_envdiag_env_status_enabled: true,
+            envdiag_max_files: 2000,
+            envdiag_max_file_bytes: 512 * 1024,
+            envdiag_max_results: 25,
+            envdiag_default_impact_depth: 2,
+            envdiag_default_affected_depth: 5,
+            envdiag_max_depth: 10,
+            envdiag_index_dir_name: ".alpha83-codegraph".to_string(),
+            envdiag_plugins_dir_name: "plugins".to_string(),
+            envdiag_catalog_dir_name: "plugins-catalog".to_string(),
+            envdiag_github_api_base: "https://api.github.com".to_string(),
+            envdiag_headline_tools: vec!["bash".to_string(), "git".to_string(), "gh".to_string(), "python3".to_string(), "node".to_string(), "npm".to_string(), "pip".to_string()],
             tool_workspace_glob_enabled: true,
             tool_workspace_read_enabled: true,
             tool_workspace_write_enabled: false,

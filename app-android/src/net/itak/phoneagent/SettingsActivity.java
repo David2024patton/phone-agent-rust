@@ -525,6 +525,11 @@ public class SettingsActivity extends Activity {
                     + "families, GitHub first in Phase 11, but no "
                     + "phase covers adding your own MCP servers, "
                     + "so this row is a slot until one does.")));
+        integrations.rows.add(new RowData(R.drawable.ic_globe,
+            "Environment",
+            "Code index, plugins, doctor, and environment status",
+            () -> startActivity(new Intent(this,
+                EnvDiagActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_logo_github,
             "GitHub",
             "Sign-in and read tools are here. Writing stays "

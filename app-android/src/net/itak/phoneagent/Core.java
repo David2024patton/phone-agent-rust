@@ -565,6 +565,9 @@ public final class Core {
     public static native boolean nativeSaveSettingsToolsSettings(
         String json);
     public static native String nativeWorkspaceToolsJson();
+    public static native String nativeEnvDiagToolsJson();
+    public static native String nativeEnvDiagStatus();
+    public static native String nativeEnvDiagDoctor();
     public static native String nativeWorkspaceSettingsJson();
     public static native String nativeWorkspaceSnapshotJson();
     public static native boolean nativeSaveWorkspaceSettings(
