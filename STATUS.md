@@ -1,5 +1,120 @@
 # STATUS
 
+2026-12-27 (0.36.53 shipped):
+Phase 21 step 3, standing jobs
+and the schedule store, landed
+through PR #42 on the stored
+credential route: judge verdict
+PASS with receipts (comment
+8121886403 on PR #42), marked
+ready through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge f7ef1b3 through gh-pr.py,
+branch release/0.36.53 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto 3fa9d74 (0.36.52 STATUS).
+Conflicts were Cargo.toml,
+app-core/Cargo.toml,
+app-android/VERSION, and
+HomeActivity.java, each resolved
+by combining both sides' intent:
+the workspace and app-core member
+lists keep every base crate and
+add core/29-standing-jobs
+(pa-standing-jobs); HomeActivity
+onResume keeps the base's
+foreground update check and gains
+the standing jobs due launch
+after it, and the base's onPause
+override stays. Auto-merges and
+watched seams inspected by hand:
+the brief interface join in
+app-core is live at this landing
+(brief_jni assembles through
+jobs_jni StoreSchedule, a
+store-backed pa-brief
+StandingJobs source, whenever the
+jobs store loads, with the
+playbook-only PlaybookSchedule
+source kept as the fallback
+before setup; the brief's
+interface shape is unchanged, and
+three seam tests in app-core
+prove the read); settings.rs
+removes no base pub field and
+adds only the five standing_jobs
+named settings; Cargo.lock parses
+clean on the combined tree, the
+only addition being
+pa-standing-jobs with serde and
+serde_json. Records by rule:
+VERSION 0.36.53 with versionCode
+98 (last published 97); CHANGELOG
+keeps all entries with the
+0.36.53 entry corrected to build
+98; the parity ledger keeps the
+base whole, unchanged, because
+this release closes no ledger
+item, open count stays 55. Gates
+on the rebased tree (server,
+synced tree tar sha256 verified,
+tracked files only, private
+CARGO_TARGET_DIR on
+/mnt/alphaflux-data,
+CARGO_BUILD_JOBS 2, UTF-8 locale,
+PA_LLAMA_LIB_DIR set to the lane's
+smoke-libs-53): cargo test
+--workspace 1,720 passed, 0
+failed (112 suites); clippy
+--workspace --all-targets exit 0;
+fmt --check exit 0; javac full
+tree exit 0 with 396 classes, log
+read directly. Gate history: two
+early test attempts were killed
+by the server's memory exhaustion
+under the 20-lane load with no
+results produced, and the
+overlapped rerun exposed one real
+failure, the standing jobs store
+test helper sharing one
+per-process temp dir across
+parallel test threads; the helper
+now uses a per-call unique dir,
+the fix is folded into the build
+commit, and the clean single
+rerun is the gate of record.
+Published from the server merged
+tree (fresh private target dir;
+the merged tree verified
+byte-identical to the gated tree
+by diff): versionCode 98, APK
+142,227,792 bytes, sha256
+b26baec2..., signer 175b1863
+unchanged, readelf clean on all
+8 native libraries, strings sweep
+zero hits for the old names,
+under the 146,800,640 byte feed
+cap. Published with release.sh's
+exact upload and verification
+steps using the verified server
+APK (APK first, version.json
+last, chmod 644); HTTPS read-back
+of version.json and the full APK
+matched on bytes and SHA-256.
+The recorded gaps stand: a
+launched run that cannot start
+leaves the job outcome at
+"Running" (needs a start-failure
+hook in the launch path), and
+dictated-words job creation is
+David's phone proof, both
+recorded in DRIFT-0.36.53, not
+blockers.
+
 2026-12-27 (0.36.52 shipped):
 Phase 21 step 2, the morning
 brief, landed through PR #40 on
