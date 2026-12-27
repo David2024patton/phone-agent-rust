@@ -145,11 +145,28 @@ requires:
 - Gates: see the PR receipts comment for the counts of
   record (cargo test workspace, clippy, fmt, full-tree
   javac).
-- Emulator proof on harness94 (adb port 6204) is
-  recorded with the captures on the branch when the
-  server run lands; whatever the emulator cannot prove
-  under server load is listed under PHONE-PROOF below
-  with exact end-test steps.
+- Server release build (tree hash-verified identical
+  to branch head 2943f0e): APK 142,059,856 bytes
+  (cap 146,800,640), sha256 prefix b959639e, signer
+  SHA-256 175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d
+  unchanged, readelf clean on all 8 native libraries,
+  strings sweep zero hits for AndroidHarness and
+  Sanuu7 across classes.dex and every .so.
+- Emulator proof on harness94 (adb port 6204), done
+  2026-12-27: the APK installed and dumpsys showed
+  versionCode 137 / versionName 0.36.94 before any
+  capture. Settings, then the Playbooks screen, shows
+  "33 of 33 enabled" and the ported development
+  skills listed as Built in, Ready beside the existing
+  playbooks (captures app-captures/captures/94-kg36-skills-list-a.png
+  and 94-kg36-skills-list-b.png: architecture-diagram,
+  design-tokens, grill-me, popular-web-designs,
+  alpha83-environment, linux-env, sketch, web-design,
+  node-api, react-frontend visible). Tapping the
+  node-api row opened its detail with the full ported
+  markdown body through the normal path (capture
+  94-kg36-nodeapi-detail.png). What the emulator
+  cannot prove stays under PHONE-PROOF below.
 
 ## PHONE-PROOF remainder
 
