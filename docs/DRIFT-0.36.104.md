@@ -123,11 +123,25 @@ a package.
 
 ## Gates
 
-Recorded in scratch/0.36.104-landing-state.md at park
-time: cargo test, clippy, fmt, and full-tree javac
-counts, with the tree of record named there.
+Server tree of record:
+- cargo test --workspace: exit 0, 1,733 passed,
+  0 failed, 114 suites.
+- cargo clippy --workspace --all-targets: exit 0.
+- cargo fmt --all -- --check: exit 0.
+- Full-tree javac: exit 0, 396 classes, 8 warnings
+  (the pre-existing bootstrap and androidx annotation
+  kinds), log read directly at
+  gates-0.36.104/javac.log on the server.
+Tree: /mnt/alphaflux-data/lulu/build-0.36.104-tree
+(tracked files of the build commit), private target
+target-0.36.104-gates, CARGO_BUILD_JOBS=2, summary at
+gates-0.36.104/summary.txt ending ALLDONE.
 
 ## Proof
 
-Recorded in scratch/0.36.104-landing-state.md at park
-time: emulator harness104 or PHONE-PROOF steps.
+PHONE-PROOF (see the landing note): the proof steps
+for David's phone test are written out in full in
+scratch/0.36.104-landing-state.md. The unit and
+begin-level gates above prove the gate logic; the
+on-screen gate line on the Workspace config screen
+and a live gated run settle only on a real install.
