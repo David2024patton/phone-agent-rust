@@ -1744,6 +1744,7 @@ dependencies = [
  "pa-github-provision",
  "pa-github-workspace",
  "pa-inference",
+ "pa-marketplace",
  "pa-memory",
  "pa-model-store",
  "pa-output-rules",
@@ -1927,6 +1928,14 @@ dependencies = [
 [[package]]
 name = "pa-local-api"
 version = "0.1.0"
+
+[[package]]
+name = "pa-marketplace"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pa-memory"

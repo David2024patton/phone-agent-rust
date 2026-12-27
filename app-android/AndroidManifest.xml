@@ -171,6 +171,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".MarketplaceActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".SkillsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

@@ -494,6 +494,11 @@ public class SettingsActivity extends Activity {
             "Short guides the assistant loads for an app or a job, only with your approval",
             () -> startActivity(new Intent(this,
                 SkillsActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_book,
+            "Marketplace",
+            "Browse skills and plugins from the configured catalog and install them into Playbooks",
+            () -> startActivity(new Intent(this,
+                MarketplaceActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_mic,
             "Voice & speech",
             "Speech recognition, text-to-speech and voice providers",
