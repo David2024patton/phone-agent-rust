@@ -1054,6 +1054,17 @@ Goal: when the job is big, the phone starts it, the house
 server does the heavy thinking, and the result comes back to
 the phone. The Operit2 shape, on David's own iron.
 
+Design note, David's own framing (2026-12-27): "Giving the
+users the ability to use their home computer like an API
+but with a secure connection, so it all stays local."
+
+What that settles about the shape: the user's home computer
+presents itself to their own harness as an API door; the
+connection is the secure always-open line (the websocket
+piece from the Antigravity study notes belongs to this
+phase, as filed); and everything stays on the user's own
+machines, with no vendor cloud in the middle.
+
 Modules: 16-cloud-brain (the Use my server provider),
 18-provider-router, 07-agent-loop, plus the server side on
 ubuntu-server (llama-server, outside this repo).
