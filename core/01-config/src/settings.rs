@@ -2743,6 +2743,26 @@ pub struct Settings {
     /// family, in tokens. Arithmetic: the family estimate
     /// grows from six tools to ten, four schemas at
     /// roughly 150 tokens per tool is 600 more tokens.
+    /// File history (KG24): master switch for checkpoints, with `workspace_history_enabled = false` as its named opt-out. Core: wired by app-core workspace_jni through pa-tools-workspace.
+    pub workspace_history_enabled: bool,
+    /// File history (KG24): switch for the MultiEdit tool. World acting, ships off. Named opt-in is `tool_workspace_multi_edit_enabled = true`.
+    pub tool_workspace_multi_edit_enabled: bool,
+    /// File history (KG24): switch for the ApplyPatch tool. World acting, ships off. Named opt-in is `tool_workspace_apply_patch_enabled = true`.
+    pub tool_workspace_apply_patch_enabled: bool,
+    /// File history (KG24): switch for the FileHistory tool. Read only, ships on.
+    pub tool_workspace_file_history_enabled: bool,
+    /// File history (KG24): switch for the FileRestore tool. World acting, ships off. Named opt-in is `tool_workspace_file_restore_enabled = true`.
+    pub tool_workspace_file_restore_enabled: bool,
+    /// File history (KG24): folder inside the workspace holding the history store, spelled `workspace_history_dir`. The original shape rides the `.harness` folder.
+    pub workspace_history_dir: String,
+    /// File history (KG24): subfolder inside the history folder, spelled `workspace_history_subdir`.
+    pub workspace_history_subdir: String,
+    /// File history (KG24): cap on one checkpointed file in bytes, spelled `workspace_history_max_bytes`. The original's MAX_BYTES is 32 MiB.
+    pub workspace_history_max_bytes: u32,
+    /// File history (KG24): most versions one FileHistory call lists, spelled `workspace_history_list_max`. The original lists 50.
+    pub workspace_history_list_max: u32,
+    /// File history (KG24): hunk search window for ApplyPatch in lines, spelled `workspace_patch_search_window`. The original slides 40 lines.
+    pub workspace_patch_search_window: u32,
     pub workspace_notes_family_token_estimate: u64,
     /// Documents: the master switch for the documents
     /// module (core/27-documents), with
@@ -3432,7 +3452,16 @@ impl Default for Settings {
             workspace_notes_core_max_chars: 8_000,
             workspace_notes_topic_max_chars: 40_000,
             workspace_notes_core_max_lines: 120,
-            workspace_notes_search_max_results: 15,
+            workspace_notes_search_max_results: 15,            workspace_history_enabled: true,
+            tool_workspace_multi_edit_enabled: false,
+            tool_workspace_apply_patch_enabled: false,
+            tool_workspace_file_history_enabled: true,
+            tool_workspace_file_restore_enabled: false,
+            workspace_history_dir: ".harness".to_owned(),
+            workspace_history_subdir: "file-history".to_owned(),
+            workspace_history_max_bytes: 32 * 1024 * 1024,
+            workspace_history_list_max: 50,
+            workspace_patch_search_window: 40,
             workspace_notes_family_token_estimate: 600,
             documents_enabled: true,
             documents_import_max_bytes: 26_214_400,

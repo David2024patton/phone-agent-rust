@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## 0.36.84 (build 127) - 2026-12-27
+- File history, rewind, and the patch tools (parity
+  KG24). The workspace family grows from ten tools to
+  fourteen: MultiEdit, ApplyPatch, FileHistory, and
+  FileRestore, in core/25-tools-workspace.
+- Checkpoints: before Write, Edit, MultiEdit, or
+  ApplyPatch changes a file, its current content is
+  saved in the workspace history store (.harness/file-
+  history) as a version with its SHA-256, size, time,
+  and reason, deduped by hash, capped at the new
+  workspace_history_max_bytes setting (32 MiB, the
+  original's cap). FileHistory lists up to
+  workspace_history_list_max versions (50).
+- Rewind: FileRestore restores a missing file by
+  default; overwriting an existing file needs its
+  exact current SHA-256, and the current content is
+  checkpointed before it is replaced, matching the
+  original's WorkspaceFileHistory restore shape.
+- Patch tools: MultiEdit applies ordered fuzzy edits
+  (exact, line ending, then indentation tolerance;
+  ambiguity is an error) atomically. ApplyPatch
+  applies a unified diff atomically across hunks and
+  files, with create and delete sections and a dry
+  run, validated whole before anything is written.
+- New settings: workspace_history_enabled (on),
+  tool_workspace_multi_edit_enabled (off),
+  tool_workspace_apply_patch_enabled (off),
+  tool_workspace_file_history_enabled (on),
+  tool_workspace_file_restore_enabled (off),
+  workspace_history_dir, workspace_history_subdir,
+  workspace_history_max_bytes,
+  workspace_history_list_max, and
+  workspace_patch_search_window (40). The patch tools
+  are world acting and ride the approvals ladder and
+  the BLOCKED floor like the other workspace tools.
+
+
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under

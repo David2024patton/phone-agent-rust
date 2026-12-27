@@ -54,6 +54,34 @@ pub const TOOL_SPECS: &[ToolSpec] = &[
         line: "Change part of a file in the workspace.",
     },
     ToolSpec {
+        name: "MultiEdit",
+        title: "Multi edit",
+        class: "world_acting",
+        description: "Apply multiple edits to one file atomically. Each edit is a string replacement tolerant of whitespace drift; the whole call fails if any edit is missing or ambiguous. Applies edits in order.",
+        line: "Apply several edits to one file at once.",
+    },
+    ToolSpec {
+        name: "ApplyPatch",
+        title: "Apply patch",
+        class: "world_acting",
+        description: "Apply a unified diff to the workspace. The whole patch is validated first: if any hunk fails, nothing is written. Use --- /dev/null to create a file and +++ /dev/null to delete one. Set dry_run to validate only.",
+        line: "Apply a unified diff patch to workspace files.",
+    },
+    ToolSpec {
+        name: "FileHistory",
+        title: "File history",
+        class: "read_only",
+        description: "List saved file versions for one workspace file. A checkpoint is saved before Write, Edit, MultiEdit, and ApplyPatch change a file. Use FileRestore to rewind a file to a saved version.",
+        line: "List the saved versions of a file.",
+    },
+    ToolSpec {
+        name: "FileRestore",
+        title: "File restore",
+        class: "world_acting",
+        description: "Rewind one workspace file to a version from FileHistory. Restores a missing file by default; overwriting an existing file needs its exact current SHA-256 as expected_sha256, and the current version is checkpointed first.",
+        line: "Rewind a file to a saved version.",
+    },
+    ToolSpec {
         name: "Bash",
         title: "Bash",
         class: "world_acting",
@@ -121,7 +149,7 @@ mod tests {
     #[test]
     fn family_has_ten_tools_with_unique_names() {
         assert_eq!(TOOL_FAMILY, "workspace");
-        assert_eq!(TOOL_SPECS.len(), 10);
+        assert_eq!(TOOL_SPECS.len(), 14);
         for (i, spec) in TOOL_SPECS.iter().enumerate() {
             assert!(is_workspace_tool(spec.name));
             assert_eq!(spec_for(spec.name), Some(spec));
@@ -152,6 +180,10 @@ mod tests {
                 "Read",
                 "Write",
                 "Edit",
+                "MultiEdit",
+                "ApplyPatch",
+                "FileHistory",
+                "FileRestore",
                 "Bash",
                 "NoteWrite",
                 "NoteRead",

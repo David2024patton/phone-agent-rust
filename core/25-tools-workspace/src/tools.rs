@@ -99,6 +99,38 @@ fn parameters_for(name: &str) -> (Value, Vec<&'static str>) {
             }),
             vec!["old_string", "new_string"],
         ),
+        "MultiEdit" => (
+            json!({
+                "file_path": file_path.clone(),
+                "path": path_alias.clone(),
+                "edits": {
+                    "type": "array",
+                    "description": "Ordered edits: each has old_string, new_string, and optional replace_all.",
+                    "items": {"type": "object", "properties": {"old_string": {"type": "string"}, "new_string": {"type": "string"}, "replace_all": {"type": "boolean"}}}
+                }
+            }),
+            vec!["edits"],
+        ),
+        "ApplyPatch" => (
+            json!({
+                "patch": string("The complete unified diff text."),
+                "dry_run": {"type": "boolean", "description": "Validate only, write nothing. Optional."}
+            }),
+            vec!["patch"],
+        ),
+        "FileHistory" => (
+            json!({"file_path": file_path.clone(), "path": path_alias.clone()}),
+            vec![],
+        ),
+        "FileRestore" => (
+            json!({
+                "file_path": file_path,
+                "path": path_alias,
+                "version": string("Version id returned by FileHistory for this path."),
+                "expected_sha256": string("Current file SHA-256, or missing (the default).")
+            }),
+            vec!["version"],
+        ),
         "Bash" => (
             json!({
                 "command": string("The shell command to run with the workspace as its working directory."),
@@ -211,6 +243,10 @@ pub fn run_tool(name: &str, arguments: &Value, config: &WorkspaceConfig) -> Work
         "Read" => crate::read::run(config, arguments),
         "Write" => crate::write::run(config, arguments),
         "Edit" => crate::edit::run(config, arguments),
+        "MultiEdit" => crate::multi_edit::run(config, arguments),
+        "ApplyPatch" => crate::patch::run(config, arguments),
+        "FileHistory" => crate::history_tools::run_list(config, arguments),
+        "FileRestore" => crate::history_tools::run_restore(config, arguments),
         "Bash" => crate::bash::run(config, arguments),
         "NoteWrite" => crate::notes_tools::run_write(config, arguments),
         "NoteRead" => crate::notes_tools::run_read(config, arguments),
@@ -246,6 +282,10 @@ mod tests {
                 "Read",
                 "Write",
                 "Edit",
+                "MultiEdit",
+                "ApplyPatch",
+                "FileHistory",
+                "FileRestore",
                 "Bash",
                 "NoteWrite",
                 "NoteRead",
@@ -261,7 +301,14 @@ mod tests {
         };
         assert_eq!(
             names_in(&tool_definitions(&config)),
-            ["Glob", "Read", "NoteRead", "NoteList", "NoteSearch"]
+            [
+                "Glob",
+                "Read",
+                "FileHistory",
+                "NoteRead",
+                "NoteList",
+                "NoteSearch"
+            ]
         );
         // One toggle off omits that tool.
         let mut config = test_config(&ws.root);

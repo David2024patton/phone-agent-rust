@@ -68,5 +68,11 @@ pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
         notes_topic_max_chars: 40_000,
         notes_core_max_lines: 120,
         notes_search_max_results: 15,
+        history_enabled: true,
+        history_dir: ".harness".to_string(),
+        history_subdir: "file-history".to_string(),
+        history_max_bytes: 4_096,
+        history_list_max: 50,
+        patch_search_window: 40,
     }
 }

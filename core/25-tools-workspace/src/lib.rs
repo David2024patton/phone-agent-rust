@@ -18,12 +18,18 @@
 pub mod bash;
 pub mod config;
 pub mod contract;
+pub mod diag;
 pub mod edit;
+pub mod fuzzy;
 pub mod glob;
+pub mod history;
+pub mod history_tools;
 pub mod makepdf;
+pub mod multi_edit;
 pub mod notes;
 pub mod notes_recall;
 pub mod notes_tools;
+pub mod patch;
 pub mod paths;
 pub mod read;
 pub mod snapshot;
@@ -37,6 +43,7 @@ pub use config::WorkspaceConfig;
 pub use contract::{
     class_default_on, is_workspace_tool, spec_for, ToolSpec, TOOL_FAMILY, TOOL_SPECS,
 };
+pub use history::{sha256_hex, FileVersion};
 pub use notes_recall::recall_block;
 pub use paths::{relative_display, resolve_in_workspace};
 pub use snapshot::{snapshot, snapshot_line, WorkspaceSnapshot};
