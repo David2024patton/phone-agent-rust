@@ -145,6 +145,13 @@ crate this release touches. The full workspace suite is
 the one gate not completed in this cycle; the reason is
 server contention, stated plainly, and the coordinator's
 landing run should re-run it on a quieter server.
+Pre-gate update (2026-12-27): the full workspace suite
+is now queued as this release's pre-gate run on
+ubuntu-server (gates-0.36.77-pregate.sh, summary at
+/mnt/alphaflux-data/lulu/gates-0.36.77-pregate/summary.txt).
+Until that summary lands, the gap above stands exactly
+as written; this queued run is the release's first full
+workspace test run.
 
 - cargo test, server, targeted crates on the identical
   tree: pa-config 75 passed, pa-inference 18 passed,
