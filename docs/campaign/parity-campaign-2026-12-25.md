@@ -719,3 +719,10 @@ Context: the server root disk is at 99 percent and the campaign workspace is the
 - Scratch citations updated in the same lane (0.36.65 landing state, pr-body, receipts; 0.36.76 landing state). Finisher follow-ups recorded for the 0.36.65 landing: DRIFT-0.36.65 lines 73, 210, 212, 220 still cite the old ids and must be updated at that landing (line 73 and 220 to -11, line 210 to -09, line 212 to -10).
 - The holds on the fix lanes are lifted with assignments: 0.36.97 files at DA-2026-12-27-13 if its fix proves out; 0.36.99 files at the next free number at its filing moment (expected -14). Both steers are sent and pending application in those lanes.
 - 0.36.92 emulator proof lane dispatched (fixture catalog install and refusal legs). Roster back at 20.
+
+## Update 2026-12-27 14:59 EST (gate sweep round 2: no failures, no gone waiters)
+
+- Round-2 sweep (17 releases) reported: NO red gates in any completed summary and NO gone waiters; every waiter in scope is alive. Notes updated only where something moved (0.36.104, 0.36.96, 0.36.102), per the no-spam rule.
+- 0.36.104: gate RUNNING, test stage GREEN and verified (partial summary, does NOT end ALLDONE yet, not pre-gated): test exit 0, 1,748 passed / 0 failed (re-summed from test.log; the summary's 116 suite count includes 2 individual test-name lines, the re-sum counts 114 suite result lines). Clippy was still running at the check.
+- 0.36.96 rerun is ARMED (new since round 1): waiter pid 3206661 alive, queued at 3 other runs; summary will land at gates-0.36.96-rerun-logs/summary.txt.
+- 0.36.95: gate RUNNING (test.log still in compile). 0.36.90 rerun: queued at 3 (0.36.107, 0.36.95, 0.36.104 running). 0.36.102: first sweep, waiter alive queued at 3. Still queued with no summary: 0.36.68, 0.36.70, 0.36.71, 0.36.73, 0.36.75, 0.36.78 (no proof APK yet either), 0.36.79, 0.36.81, 0.36.86, 0.36.92, 0.36.98, 0.36.103. Several older waiters still count about 20 other scripts under their broader patterns; the counts fall as runs finish. Nothing needs a relaunch.
