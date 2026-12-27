@@ -214,16 +214,79 @@ in this branch's base, by design. The join is:
   dirs), so the full gate set runs on the server
   against a hash-verified identical tree, the accepted
   gate of record for this campaign.
-- Server gates: PENDING at first writing; updated in
-  the records commit when the queued run lands.
+- Server gates (gate of record, tree hash-verified
+  identical to commit 44336e7: 1,085 files, sorted
+  sha256 manifest
+  405a9c9aa87ba1960f0ff99c1094f182b68fc1c545adc9b3b0
+  cc5e76564f25e9): cargo test --workspace exit 0,
+  1,722 passed, 0 failed, 112 suites; cargo clippy
+  --workspace --all-targets exit 0; cargo fmt --all
+  -- --check exit 0; full-tree javac exit 0, 396
+  classes.
+- Server release build from the same tree: APK
+  142,285,136 bytes (cap 146,800,640), sha256
+  058e2ed6181f57eb31da6ac2aa85ca777e49439e15fb36f8
+  48ab2eb27e0fce87, signer SHA-256
+  175b186342955d25f3c7ca77066eec911ab4bc260a2b5b843
+  8f8bd45ec85cb7d unchanged, readelf sweep clean on
+  all 8 native libraries, strings sweep zero hits
+  for AndroidHarness and Sanuu7 across classes.dex
+  and every .so.
 
 ## Proof
 
-PENDING at first writing; updated in the records
-commit. Target: harness93 on ubuntu-server, adb port
-6194: create a workflow with steps on the surface, see
-it listed with its schedule, run it by hand, and read
-the run outcome back step by step in the history.
+Emulator harness93 on ubuntu-server, adb port 6194,
+APK installed over the cloned AVD and verified by
+dumpsys before any capture: versionCode 136,
+versionName 0.36.93. Captures in
+app-captures/captures/kg35-*.png.
+
+- The Scheduled tasks row in the Home tools list
+  opens the Scheduled automations surface
+  (kg35-01: explanation text, New workflow button,
+  empty state).
+- A workflow was created end to end in the real
+  editor: name "Morning", step 1 a prompt step
+  ("Note"), step 2 a check step ("ls", 3 attempts),
+  schedule Daily at 8:00 AM. The saved workflow is
+  listed with its schedule words, its numbered
+  steps, "Last run: Not run yet", "Next due:
+  tomorrow at 8:00 AM", and Run now, Edit, Pause,
+  Delete actions (kg35-02).
+- Run now launched step 1 as an ordinary Code
+  thread through MainActivity (kg35-04: the step
+  thread, provider "stub/crew"). The run record was
+  written before the step launched and the Run
+  history shows it step by step: "Morning - Running
+  - Dec 27, 8:12 PM (by hand)", "1. Prompt: Note:
+  running", "2. Check: ls: pending", and the card's
+  Last run reads Running (kg35-03).
+
+PHONE-PROOF remainder: the emulator's stub provider
+answers "Model failed to load." and never settles
+the step's run record, so the settled step outcome
+(Finished, Failed, or Blocked), the second step
+launching after the first settles, and a scheduled
+(daily) start could not be proven on the emulator.
+End test on the phone, with a working model:
+1. Open Tools, then Scheduled tasks. Confirm the
+   surface and the New workflow button.
+2. Create a workflow with two prompt steps and a
+   Daily schedule one minute ahead of the next app
+   opening; save it and confirm it lists with its
+   schedule and next due.
+3. Tap Run now. Confirm step 1 opens as a Code
+   thread, finishes, and step 2 then opens on its
+   own. Back on Scheduled automations, confirm the
+   Run history shows both steps Finished and the
+   run Finished.
+4. Close the app, wait past the daily time, reopen,
+   and confirm the scheduled run started on opening
+   and its record says it ran late.
+5. Run a workflow whose step needs approval and
+   confirm the step waits for approval on the same
+   ladder as a live run, and the history shows it
+   waiting, then settles after the decision.
 
 ## Honest gaps
 
