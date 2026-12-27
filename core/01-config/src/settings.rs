@@ -3770,14 +3770,11 @@ mod tests {
         // An override file written before this setting
         // existed carries no such key; the container
         // default keeps the switch on for it.
-        let older: Settings =
-            serde_json::from_str("{}").expect("empty override parses");
+        let older: Settings = serde_json::from_str("{}").expect("empty override parses");
         assert!(older.reopen_last_conversation_enabled);
         // The named opt-out parses to off.
-        let off: Settings = serde_json::from_str(
-            "{\"reopen_last_conversation_enabled\": false}",
-        )
-        .expect("opt-out override parses");
+        let off: Settings = serde_json::from_str("{\"reopen_last_conversation_enabled\": false}")
+            .expect("opt-out override parses");
         assert!(!off.reopen_last_conversation_enabled);
     }
 
