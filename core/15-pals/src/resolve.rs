@@ -62,6 +62,14 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Settings tools (find and change settings)",
         },
         KnownFamily {
+            id: "git_tools",
+            display: "Git tools (local repository)",
+        },
+        KnownFamily {
+            id: "shell_tools",
+            display: "Shell tools (background, packages, logcat, doctor)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -188,6 +196,8 @@ mod tests {
                 "actions",
                 "workspace",
                 "settings_tools",
+                "git_tools",
+                "shell_tools",
                 "memory",
                 "skills",
                 "github_read",

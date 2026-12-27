@@ -32,6 +32,8 @@ members = [
   "core/29-github-workspace",
   "core/29-github-provision",
   "core/29-tools-settings",
+  "core/30-tools-git",
+  "core/31-tools-shell",
   "core/29-workspace-config",
   "core/29-brief",
   "core/29-standing-jobs",

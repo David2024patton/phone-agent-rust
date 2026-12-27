@@ -220,6 +220,30 @@ public class AgentRunner {
         "settings_family_token_estimate");
     volatile boolean settingsActive = false;
 
+    /** The git tools family (KG22, 0.36.82): the ten
+     *  local git tools over the workspace repository
+     *  the core serves from pa-tools-git. Its
+     *  FamilyState carries the begin JSON family name
+     *  and its config estimate key; the tools flag
+     *  itself is the plain "git_tools" key, set in
+     *  buildBeginJson. */
+    private final FamilyState gitFam = new FamilyState("git_tools",
+        "git_family_token_estimate");
+    volatile boolean gitActive = false;
+
+    /** The shell tools family (KG22, 0.36.82): the
+     *  shell family remainder (background jobs,
+     *  packages, logcat, device owner shell, SDK
+     *  install, env status, doctor) the core serves
+     *  from pa-tools-shell. Its FamilyState carries
+     *  the begin JSON family name and its config
+     *  estimate key; the tools flag itself is the
+     *  plain "shell_tools" key, set in
+     *  buildBeginJson. */
+    private final FamilyState shellFam = new FamilyState("shell_tools",
+        "shell_family_token_estimate");
+    volatile boolean shellActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -744,6 +768,12 @@ public class AgentRunner {
             settingsFam.active = settingsWanted(lower);
             settingsActive = settingsFam.active || palWantsSettingsTools();
             settingsFam.reset();
+            gitFam.active = gitWanted(lower);
+            gitActive = gitFam.active || palWantsGitTools();
+            gitFam.reset();
+            shellFam.active = shellWanted(lower);
+            shellActive = shellFam.active || palWantsShellTools();
+            shellFam.reset();
             if (resumeBegin) {
                 // A resume begin also reinstates the families
                 // the interrupted run already used, on top of
@@ -943,6 +973,42 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (gitActive) {
+                // The git tools family installs under its
+                // own flag, the chat family shape: the
+                // contract key is the plain "git_tools".
+                o.put("git_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "git_tools");
+                long estimate = familyEstimate(gitFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: git tools family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (shellActive) {
+                // The shell tools family installs under
+                // its own flag, the chat family shape: the
+                // contract key is the plain "shell_tools".
+                o.put("shell_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "shell_tools");
+                long estimate = familyEstimate(shellFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: shell tools family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             o.put("brain_class", brainClassFor(eff));
             // NG14 begin facts: agent runs are never
@@ -1045,6 +1111,16 @@ public class AgentRunner {
                 settingsActive = false;
                 settingsFam.active = false;
                 palRestrictionDiag("settings_tools");
+            }
+            if (gitActive && !allowed.contains("git_tools")) {
+                gitActive = false;
+                gitFam.active = false;
+                palRestrictionDiag("git_tools");
+            }
+            if (shellActive && !allowed.contains("shell_tools")) {
+                shellActive = false;
+                shellFam.active = false;
+                palRestrictionDiag("shell_tools");
             }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set "
@@ -1172,6 +1248,22 @@ public class AgentRunner {
                 settingsActive = true;
                 Core.nativeDiag("agent run: resume reinstated "
                     + "the " + settingsFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!gitActive && definitionsNameAny(
+                    Core.nativeGitToolsJson(), names)) {
+                gitFam.active = true;
+                gitActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + gitFam.name + " tool family from "
+                    + "the interrupted run's tool ledger");
+            }
+            if (!shellActive && definitionsNameAny(
+                    Core.nativeShellToolsJson(), names)) {
+                shellFam.active = true;
+                shellActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + shellFam.name + " tool family "
                     + "from the interrupted run's tool ledger");
             }
         } catch (Throwable t) {
@@ -1306,6 +1398,97 @@ public class AgentRunner {
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set resolution "
                 + "failed, keyword-only workspace tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the git tools' talents: a
+     *  user message mentioning git, a commit, a branch,
+     *  or pushing and pulling installs the git family
+     *  for the run. */
+    private static final String[] GIT_TOOL_KEYWORDS = {
+        "git", "commit", "branch", "checkout", "push",
+        "pull", "merge", "clone", "diff",
+    };
+
+    /** True when the git tools family installs for this
+     *  run: the user message names one of its talents.
+     *  The Pal check is folded into the active flag at
+     *  the selection block, the workspace split. */
+    private boolean gitWanted(String lower) {
+        if (lower != null) {
+            for (String k : GIT_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "git_tools". The palWantsWorkspace
+     *  pattern, guarded the same way. */
+    private boolean palWantsGitTools() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("git_tools");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only git tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the shell tools' talents: a
+     *  user message mentioning background jobs,
+     *  packages, the log, or a health check installs
+     *  the shell family for the run. */
+    private static final String[] SHELL_TOOL_KEYWORDS = {
+        "background", "logcat", "device log", "package",
+        "packages", "install package", "doctor",
+        "environment status", "env status", "sdk",
+        "server", "dev server",
+    };
+
+    /** True when the shell tools family installs for
+     *  this run: the user message names one of its
+     *  talents. The Pal check is folded into the active
+     *  flag at the selection block, the workspace
+     *  split. */
+    private boolean shellWanted(String lower) {
+        if (lower != null) {
+            for (String k : SHELL_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "shell_tools". The palWantsWorkspace
+     *  pattern, guarded the same way. */
+    private boolean palWantsShellTools() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("shell_tools");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only shell tool install: "
                 + t.getClass().getSimpleName());
         }
         return false;
@@ -1794,6 +1977,56 @@ public class AgentRunner {
         return settingsFam.cache;
     }
 
+    /** The git tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativeGitToolsJson. */
+    String gitToolsJson() {
+        if (!gitActive) return null;
+        if (gitFam.tried) return gitFam.cache;
+        gitFam.tried = true;
+        try {
+            String json = Core.nativeGitToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                gitFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: git tools JSON empty, "
+                    + "offering no git tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: git tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return gitFam.cache;
+    }
+
+    /** The shell tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativeShellToolsJson. */
+    String shellToolsJson() {
+        if (!shellActive) return null;
+        if (shellFam.tried) return shellFam.cache;
+        shellFam.tried = true;
+        try {
+            String json = Core.nativeShellToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                shellFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: shell tools JSON empty, "
+                    + "offering no shell tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: shell tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return shellFam.cache;
+    }
+
     /** The perception tools definitions JSON for this run,
      *  fetched once from the core and cached, or null when
      *  the family is not active or the core returns nothing
@@ -1851,6 +2084,12 @@ public class AgentRunner {
             }
             if (settingsActive) {
                 mergeTools(all, settingsToolsJson());
+            }
+            if (gitActive) {
+                mergeTools(all, gitToolsJson());
+            }
+            if (shellActive) {
+                mergeTools(all, shellToolsJson());
             }
             // History hygiene (NG17): read_tool_output is
             // offered on every agent run while its switch

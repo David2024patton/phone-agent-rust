@@ -34,12 +34,14 @@ use crate::actions_jni::ActionsRegistry;
 use crate::azuredevops_jni::AzureToolRegistry;
 use crate::bitbucket_jni::BitbucketToolRegistry;
 use crate::forgejo_jni::ForgejoToolRegistry;
+use crate::git_jni::GitRegistry;
 use crate::github_jni::GithubToolRegistry;
 use crate::gitlab_jni::GitlabToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::memory_jni::MemoryRegistry;
 use crate::perception_jni::PerceptionRegistry;
 use crate::settings_jni::SettingsToolsRegistry;
+use crate::shell_jni::ShellToolsRegistry;
 use crate::skills_jni::SkillsRegistry;
 use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
@@ -83,6 +85,8 @@ struct MultiRegistry {
     sourcehut: Option<SourcehutToolRegistry>,
     workspace: Option<WorkspaceRegistry>,
     settings_tools: Option<SettingsToolsRegistry>,
+    git: Option<GitRegistry>,
+    shell_tools: Option<ShellToolsRegistry>,
 }
 
 impl MultiRegistry {
@@ -103,6 +107,8 @@ impl MultiRegistry {
             || self.sourcehut.is_some()
             || self.workspace.is_some()
             || self.settings_tools.is_some()
+            || self.git.is_some()
+            || self.shell_tools.is_some()
     }
 }
 
@@ -128,7 +134,9 @@ impl ToolRegistry for MultiRegistry {
             || (pa_connector_azuredevops::is_azure_tool(name) && self.azure.is_some())
             || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some())
             || (pa_tools_workspace::is_workspace_tool(name) && self.workspace.is_some())
-            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some());
+            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some())
+            || (pa_tools_git::is_git_tool(name) && self.git.is_some())
+            || (pa_tools_shell::is_shell_tool(name) && self.shell_tools.is_some());
         if matches_installed_family && self.tool_info(name).is_none() {
             return ToolOutcome::error(format!(
                 "The tool {name} did not run: the registry lists it for an installed family but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it."
@@ -187,6 +195,14 @@ impl ToolRegistry for MultiRegistry {
             if let Some(registry) = &self.settings_tools {
                 return registry.lookup(name, arguments);
             }
+        } else if pa_tools_git::is_git_tool(name) {
+            if let Some(registry) = &self.git {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_tools_shell::is_shell_tool(name) {
+            if let Some(registry) = &self.shell_tools {
+                return registry.lookup(name, arguments);
+            }
         }
         EmptyRegistry.lookup(name, arguments)
     }
@@ -235,6 +251,12 @@ impl ToolRegistry for MultiRegistry {
             extend(registry.tool_schemas());
         }
         if let Some(registry) = &self.settings_tools {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.git {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.shell_tools {
             extend(registry.tool_schemas());
         }
         serde_json::Value::Array(merged)
@@ -302,6 +324,16 @@ impl ToolRegistry for MultiRegistry {
             }
         }
         if let Some(registry) = &self.settings_tools {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.git {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.shell_tools {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
             }
@@ -595,6 +627,14 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
             "sourcehut",
             settings.sourcehut_family_token_estimate,
         )
+    } else if pa_tools_git::is_git_tool(name) {
+        ("git_tools", "git_tools", settings.git_family_token_estimate)
+    } else if pa_tools_shell::is_shell_tool(name) {
+        (
+            "shell_tools",
+            "shell_tools",
+            settings.shell_family_token_estimate,
+        )
     } else if pa_tools_settings::is_settings_tool(name) {
         (
             "settings_tools",
@@ -715,6 +755,18 @@ const FAMILY_BEGIN_SHAPES: &[FamilyBeginShape] = &[
         flag: "settings_tools",
         charge_name: "settings_tools",
         family_id: "settings_tools",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "git_tools",
+        charge_name: "git_tools",
+        family_id: "git_tools",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "shell_tools",
+        charge_name: "shell_tools",
+        family_id: "shell_tools",
         extra_keys: &[],
     },
 ];
@@ -1323,6 +1375,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let workspace_tools = begin_flag(&begin_value, "workspace_tools");
     let settings_tools = begin_flag(&begin_value, "settings_tools");
+    let git_tools = begin_flag(&begin_value, "git_tools");
+    let shell_tools = begin_flag(&begin_value, "shell_tools");
     let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
         skills: None,
@@ -1338,6 +1392,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         sourcehut: None,
         workspace: None,
         settings_tools: None,
+        git: None,
+        shell_tools: None,
     };
     if skills_tools && settings.skills_enabled {
         registry.skills = Some(SkillsRegistry);
@@ -1495,6 +1551,32 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     } else if settings_tools {
         state::diag_log(
             "agent: settings tools were asked for but tools_settings_enabled is false, so no settings registry was installed",
+        );
+    }
+    if git_tools && settings.tools_git_enabled {
+        registry.git = Some(GitRegistry::new(
+            crate::git_jni::git_config(&settings),
+            crate::approvals_jni::tier_book(),
+        ));
+        state::diag_log("agent: git tool family installed for this run");
+    } else if git_tools {
+        state::diag_log(
+            "agent: git tools were asked for but tools_git_enabled is false, so no git registry was installed",
+        );
+    }
+    if shell_tools && settings.tools_shell_enabled {
+        let mut config = crate::shell_jni::shell_tools_config(&settings);
+        if !thread_id.is_empty() {
+            config.current_session = Some(thread_id.clone());
+        }
+        registry.shell_tools = Some(ShellToolsRegistry::new(
+            config,
+            crate::approvals_jni::tier_book(),
+        ));
+        state::diag_log("agent: shell tool family installed for this run");
+    } else if shell_tools {
+        state::diag_log(
+            "agent: shell tools were asked for but tools_shell_enabled is false, so no shell registry was installed",
         );
     }
     if registry.any_installed() {
@@ -1777,6 +1859,8 @@ mod tests {
             "sourcehut_token": "tok",
             "workspace_tools": true,
             "settings_tools": true,
+            "git_tools": true,
+            "shell_tools": true,
             "tool_families": [
                 { "name": "skills", "tokens": 1 },
                 { "name": "memory", "tokens": 1 },
@@ -1791,6 +1875,8 @@ mod tests {
                 { "name": "sourcehut", "tokens": 1 },
                 { "name": "workspace", "tokens": 1 },
                 { "name": "settings_tools", "tokens": 1 },
+                { "name": "git_tools", "tokens": 1 },
+                { "name": "shell_tools", "tokens": 1 },
             ],
         });
         if let Some(stored) = pal_tool_set {
@@ -2014,6 +2100,8 @@ mod tests {
             sourcehut: None,
             workspace: None,
             settings_tools: None,
+            git: None,
+            shell_tools: None,
         };
         if begin_flag(&begin_value, "workspace_tools") && settings.tools_workspace_enabled {
             registry.workspace = Some(WorkspaceRegistry::new(
