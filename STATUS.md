@@ -1,5 +1,92 @@
 # STATUS
 
+2026-12-27 (0.36.52 shipped):
+Phase 21 step 2, the morning
+brief, landed through PR #40 on
+the stored credential route:
+judge verdict PASS with receipts
+(comment 8112857214 on PR #40),
+marked ready through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 3942c3d through gh-pr.py,
+branch release/0.36.52 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto 1f94bd4 (0.36.51 STATUS).
+Conflicts were Cargo.toml and
+app-core/Cargo.toml only, each
+resolved as a union of both
+sides' intent: the base's
+core/29-github-workspace,
+core/29-github-provision,
+core/29-tools-settings, and
+core/29-workspace-config members
+stay, and core/29-brief
+(pa-brief) is added beside them.
+Auto-merges and watched seams
+inspected by hand: the brief
+reads the run records and the
+waiting approval surface as they
+stand on the current base;
+RunStore gains only the
+read-only allRecords accessor
+and the brief never writes a run
+record; the brief card is
+inserted as the first card in
+the Assistant home body, changing
+nothing else in HomeActivity.
+settings.rs removes no base pub
+field and adds only the four
+brief named settings. Cargo.lock
+parses clean on the combined
+tree (400 packages, the base's
+399 plus pa-brief). Records by
+rule: VERSION 0.36.52 with
+versionCode 97 (last published
+96); CHANGELOG keeps all entries
+with the 0.36.52 entry corrected
+to build 97; the parity ledger
+keeps the base whole, unchanged,
+because this release closes no
+ledger item, open count stays
+55. Gates on the rebased tree
+(server, synced to
+/mnt/alphaflux-data and verified
+file by file with sha256sum,
+1,074 files all OK, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale, PA_LLAMA_LIB_DIR
+set to the lane's own smoke-libs
+shipped to the server gate area):
+cargo test --workspace 1,699
+passed, 0 failed (110 suites);
+clippy --workspace --all-targets
+exit 0; fmt --check exit 0; javac
+full tree exit 0 with 394
+classes, log read directly.
+Published from the server merged
+tree (fresh private target dir):
+versionCode 97, APK 142,080,336
+bytes, sha256 9055a55c..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries,
+strings sweep zero hits for the
+old names, under the 146,800,640
+byte feed cap. Published with
+release.sh's exact upload and
+verification steps using the
+verified server APK; HTTPS
+read-back of version.json and
+the full APK matched on bytes
+and SHA-256. The recorded
+remainder stands: the spoken
+form of the brief is David's
+phone proof, recorded in
+DRIFT-0.36.52, not a blocker.
+
 2026-12-26 (0.36.51 shipped): KG31,
 project-scoped memory, landed
 through PR #33 on the stored
