@@ -1,5 +1,38 @@
 # CHANGELOG
 
+## 0.36.56 (build 101) - 2026-12-26
+- The master Pro list (Phase 22 addendum two, part 1).
+  Every Pro can now see the roster of all the Pros on
+  the phone: name, avatar, and description only. A Pro's
+  instructions, persona, knowledge, and memory are never
+  on the roster; the roster entry carries no field that
+  could hold them. The roster is the same records the
+  Pro list shows, and it now rides a Pro's prompt context
+  in solo chats, built fresh from the Pro store on every
+  turn, so a Pro knows who exists and can ask for help
+  by name.
+- Crew pull-ins. A Pro in a crew may request that a
+  named outside Pro be pulled into the crew, with a
+  reason. The new named setting crew_pull_in_mode
+  governs the settle: ask (the default) writes the
+  request into the crew thread and waits for your tap;
+  approval seats the Pro and a join note is written into
+  the thread, and a refusal is written into the thread
+  too, so the crew sees the answer. Auto seats the named
+  Pro at once, with the join noted the same way. A
+  pulled-in Pro's memory of the crew reaches from its
+  join note onward; joining never backfills the crew's
+  earlier talk. New named settings beside the mode: the
+  roster switch (crew_roster_enabled), the reason cap,
+  and the pending request cap.
+- The landing join is in: the pull-in machinery runs
+  against the crews core that shipped in 0.36.55, behind
+  the same small crew seam. Crew records ride the real
+  crew store, a seated Pro gains its pull-in join record
+  there, and requests, refusals, and joins are recorded
+  as note messages in the real crew thread. The seam's
+  branch file store retired at this landing. No parity
+  ledger item closes.
 ## 0.36.55 (build 100) - 2026-12-26
 - Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
   is a named group of two or more Pros. The crews list

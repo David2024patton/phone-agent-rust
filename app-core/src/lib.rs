@@ -38,6 +38,14 @@
 //!   workspace screen drives, the settings mapping into
 //!   pa-github-workspace's config, and the publish flow's
 //!   grant state for the life of the app.
+//! - `crew_roster_jni` holds the crew roster and pull-in
+//!   `Crews` JNI exports (Phase 22 addendum two); the
+//!   roster logic lives in pa-pals and the pull-in logic
+//!   in pa-crew-roster.
+//! - `crew_link` is the landing join between the two
+//!   Phase 22 releases: pa-crew-roster's crew seam traits
+//!   implemented over the crews core's crew store and
+//!   the real thread store.
 //! - `github_jni` holds the GitHub connector `Core` JNI
 //!   exports, the ureq `Http` transport the connector runs
 //!   over, and the tool registry that routes GitHub tool
@@ -146,6 +154,8 @@ mod brief_jni;
 mod catalog_jni;
 mod chooser;
 mod core_jni;
+mod crew_link;
+mod crew_roster_jni;
 mod crews_jni;
 mod custom_sections_jni;
 mod documents_jni;

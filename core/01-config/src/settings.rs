@@ -574,6 +574,42 @@ pub struct Settings {
     /// shows no Pals. Java: read through `Core.nativePalsData`
     /// by the Pals store face.
     pub pals_enabled: bool,
+    /// Crews (Phase 22 addendum two): how a Pro's request to
+    /// pull an outside Pro into its crew is settled. Two
+    /// values: "ask" (the default: the request is written
+    /// into the crew thread and raised to David for a tap;
+    /// approval seats the Pro, refusal is recorded in the
+    /// thread) and "auto" (the named Pro joins at once and
+    /// the join is noted in the thread). Any other stored
+    /// value reads as "ask": an unknown value never seats a
+    /// Pro without David's tap. Core: read by the pull-in
+    /// module in core/29-crew-roster; the shell surfaces it
+    /// through the crew roster config JSON.
+    pub crew_pull_in_mode: String,
+    /// Crews (Phase 22 addendum two): the master switch for
+    /// the master Pro list (the roster). When on (the
+    /// default), every Pro's prompt context carries the
+    /// roster of all Pros: name, avatar, and description
+    /// only, never another Pro's soul, memory, or
+    /// knowledge. Named opt-out is
+    /// `crew_roster_enabled = false` in the settings file;
+    /// when off, no roster block is built and pull-in
+    /// requests cannot be raised (a Pro cannot ask for help
+    /// it cannot see). Core: read by the roster module in
+    /// core/29-crew-roster.
+    pub crew_roster_enabled: bool,
+    /// Crews (Phase 22 addendum two): character cap on the
+    /// reason a pull-in request carries. A longer reason is
+    /// refused in plain words and no request is recorded.
+    /// Core: read by the pull-in module in
+    /// core/29-crew-roster.
+    pub crew_pull_in_reason_max_chars: u32,
+    /// Crews (Phase 22 addendum two): cap on pull-in
+    /// requests still waiting for David's tap in one crew.
+    /// A new request past the cap is refused in plain words
+    /// until a waiting one is settled. Core: read by the
+    /// pull-in module in core/29-crew-roster.
+    pub crew_pull_in_pending_max_per_crew: u32,
     /// Agent loop (Phase 5): the master switch for the Phase 5
     /// agent loop, with `agent_loop_enabled = false` in the
     /// settings file as its named opt-out. When off, chat runs
@@ -2757,14 +2793,6 @@ pub struct Settings {
     /// surface shows ahead of a message addressed to the
     /// whole crew, in the composer.
     pub crew_address_all_label: String,
-    /// Crews (Phase 22 addendum two): how a Pro pull-in
-    /// request is settled. "ask" (the shipped default)
-    /// holds the request for David's tap; "auto" seats the
-    /// named Pro at once. The pull-in machinery itself
-    /// ships in the release after the crews core; the
-    /// setting and its default land here so that release
-    /// needs no config change.
-    pub crew_pull_in_mode: String,
     /// Pro creation (Phase 22 addendum two): how a
     /// Pro-initiated creation proposal is settled. "ask"
     /// (the shipped default) holds the proposal for
@@ -2933,6 +2961,10 @@ impl Default for Settings {
             catalog_snapshot_date: "2026-12-20".to_owned(),
             never_offload_classes: vec!["private".to_owned()],
             pals_enabled: true,
+            crew_pull_in_mode: "ask".to_owned(),
+            crew_roster_enabled: true,
+            crew_pull_in_reason_max_chars: 500,
+            crew_pull_in_pending_max_per_crew: 8,
             agent_loop_enabled: true,
             plan_mode_enabled: true,
             dual_planning_enabled: true,
@@ -3343,7 +3375,6 @@ impl Default for Settings {
             crew_cap_note: "The crew reached the turn cap for one exchange, so the exchange stopped there.".to_owned(),
             crew_david_label: "You".to_owned(),
             crew_address_all_label: "Whole crew".to_owned(),
-            crew_pull_in_mode: "ask".to_owned(),
             pro_creation_mode: "ask".to_owned(),
         }
     }
@@ -3524,6 +3555,18 @@ mod tests {
         assert!(!s.crew_cap_note.is_empty());
         assert_eq!(s.crew_pull_in_mode, "ask");
         assert_eq!(s.pro_creation_mode, "ask");
+    }
+
+    #[test]
+    fn crew_pull_in_defaults_match_phase22_addendum_two() {
+        // Phase 22 addendum two: pull-ins settle by asking
+        // David (the default), the roster ships on, and the
+        // pull-in caps carry their shipped values.
+        let s = Settings::default();
+        assert_eq!(s.crew_pull_in_mode, "ask");
+        assert!(s.crew_roster_enabled);
+        assert_eq!(s.crew_pull_in_reason_max_chars, 500);
+        assert_eq!(s.crew_pull_in_pending_max_per_crew, 8);
     }
 
     #[test]
