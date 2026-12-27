@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## 0.36.48 (build 93) - 2026-12-26
+- The agent can now find and change settings by key.
+  A new settings catalog is generated from the real
+  settings registry: every named setting with its
+  key, its kind, and its current value. The
+  app_settings_find tool searches the catalog by
+  words; the app_settings_change tool sets a keyed
+  setting with type checking, and answers unknown
+  keys and bad values with the original's refusal
+  wordings.
+- The change tool is world-acting and rides the
+  approvals ladder like the other world-acting
+  tools: it ships off in the tool defaults, and
+  every change is written to the run record with
+  its before and after values. A Settings tools
+  section in Tools settings carries the master
+  switch, the per-tool switches, and the agent
+  settings access choice (off, ask first, allowed)
+  from the original.
+- Catalog caps and labels are named settings:
+  the find result cap, the value display cap, the
+  per-call change cap, the text value cap, and the
+  page label. Credential-shaped values are never
+  shown to the agent and can only be changed by
+  the user. Structured settings (lists, maps, and
+  nested values) are listed in the catalog and
+  read-only for the agent by design.
+- Custom sections (NG31) join the same catalog by
+  registration: every keyed value in a section you
+  made is findable and changeable through the same
+  tools. See docs/DRIFT-0.36.48.md.
+
 ## 0.36.47 (build 92) - 2026-12-26
 - Your own settings sections. The New section button
   in Settings now creates a real section with your
