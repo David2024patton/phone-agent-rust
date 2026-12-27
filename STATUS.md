@@ -1,5 +1,105 @@
 # STATUS
 
+2026-12-26 (0.36.45 shipped): NG29,
+GitHub token provisioning into the
+local toolchain, landed through
+PR #39 on the stored credential
+route: judge verdict PASS with
+receipts (comment 8107260438 on
+PR #39), marked ready through the
+GraphQL markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 6cf4176 through gh-pr.py,
+branch release/0.36.45 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto d182f67 (0.36.44 STATUS). The
+watched seams were the forge auth
+and toolchain file paths this
+branch writes (the 0600 files and
+the KeyVault seam) against the
+base's NG28 workspace UI: the
+workspace member list and the
+app-core dependency list carry
+core/29-github-workspace and
+core/29-github-provision side by
+side, lib.rs declares both JNI
+modules, Core.java declares both
+natives, and core/01-config gains
+the NG29 provisioning settings
+block beside the NG28 workspace
+block, with the NG30 groundwork
+rows untouched. Records resolved
+by rule: VERSION takes 0.36.45
+with versionCode 90 (codes
+assigned at landing in landing
+order; last published was 89),
+CHANGELOG keeps all entries with
+the 0.36.45 entry corrected to
+build 90, and the ledger keeps
+the base whole plus the NG29
+CLOSED flip. One defect surfaced
+in the first gate run on the
+combined tree and was fixed in
+the build commit before the green
+run: the union resolution of
+Cargo.lock had dropped the
+[[package]] separator ahead of
+the pa-github-provision entry, so
+the lock failed to parse; the
+separator is restored and the
+lock parses clean. Full gates on
+the rebased tree (server run,
+tree synced to /mnt/alphaflux-data
+and verified file by file with
+sha256sum, 1,009 files all OK,
+private CARGO_TARGET_DIR,
+CARGO_BUILD_JOBS 2, UTF-8 locale):
+cargo test --workspace 1,599
+passed, 0 failed (103 suites);
+clippy --workspace --all-targets
+exit 0; fmt --check exit 0; javac
+full tree exit 0 with 387 classes,
+logs read directly. Published
+from the server merged tree
+(fresh private target dir):
+versionCode 90, APK 140,634,448
+bytes, sha256 00c6677a..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries,
+strings sweep over classes.dex
+and every native library returned
+zero hits for the old project
+names, under the 146,800,640 byte
+feed cap. Both new JNI symbols
+(nativeGithubProvision and
+nativeGithubWorkspace) are
+exported from libphoneagent.so.
+Published with release.sh's exact
+upload and verification steps
+using the verified server APK;
+HTTPS read-back of version.json
+and the full APK matched on byte
+count and SHA-256. Recorded gaps
+(not landing blockers): this
+release provisions credential
+files only and no git binary, so
+the NG28 on-device clone gap
+recorded at 0.36.44 stands
+unchanged (the static glibc git
+is killed by the app seccomp
+policy and a bionic NDK git
+segfaults at the end of clone);
+the lane's own gap also stands,
+that its emulator had no git
+binary and host git consumed the
+device-pulled gitconfig. The live
+write to a real GitHub repository
+stays David's end test. Ledger:
+NG29 CLOSED, open count 61.
+
 2026-12-26 (0.36.44 shipped): NG28,
 GitHub workspace import, connect,
 and publish UI, landed through
