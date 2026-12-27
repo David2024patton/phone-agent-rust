@@ -123,10 +123,10 @@ fn live_store() -> Option<LiveBackupStore> {
 /// settings (switch, file naming, and the two surface
 /// wordings), as one JSON document.
 #[no_mangle]
-pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupConfigJson(
-    mut env: JNIEnv,
-    _class: JClass,
-) -> JString {
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupConfigJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
     let settings = state::settings_or_default();
     let doc = json!({
         "enabled": settings.backup_enabled,
@@ -143,11 +143,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupConfigJson(
 /// `{ok, text, chats, messages, stripped}` or
 /// `{ok:false, error}` with the plain refusal.
 #[no_mangle]
-pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupExport(
-    mut env: JNIEnv,
-    _class: JClass,
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupExport<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
     now_ms: jlong,
-) -> JString {
+) -> JString<'local> {
     let out = match live_store() {
         Some(store) => {
             let settings = state::settings_or_default();
@@ -217,11 +217,11 @@ fn report_doc(report: &pa_backup::RestoreReport) -> Value {
 /// `Core.nativeBackupPreview`: validate a package text
 /// and report what a restore would do, writing nothing.
 #[no_mangle]
-pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupPreview(
-    mut env: JNIEnv,
-    _class: JClass,
-    text: JString,
-) -> JString {
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupPreview<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+) -> JString<'local> {
     let text = jstring_to_string(&mut env, &text);
     let out = match live_store() {
         Some(store) => {
@@ -243,11 +243,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupPreview(
 /// whole, then apply it. On success the restored settings
 /// are saved into state and to the settings file.
 #[no_mangle]
-pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupRestore(
-    mut env: JNIEnv,
-    _class: JClass,
-    text: JString,
-) -> JString {
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeBackupRestore<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+) -> JString<'local> {
     let text = jstring_to_string(&mut env, &text);
     let out = match live_store() {
         Some(mut store) => {
