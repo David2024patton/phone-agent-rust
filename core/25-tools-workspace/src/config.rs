@@ -34,6 +34,13 @@ pub struct WorkspaceConfig {
     /// until it exits or the run is stopped, never
     /// until a clock kills it.
     pub bash_notice_ms: u64,
+    /// How often the Bash poll loop wakes, in
+    /// milliseconds: it checks for the command's exit
+    /// and for a run stop (KG17) on every wake, so this
+    /// is the granularity of a mid command stop. The
+    /// shell passes the named 01-config setting
+    /// `workspace_bash_poll_ms` in.
+    pub bash_poll_ms: u64,
     /// Cap on combined Bash output, in bytes.
     pub bash_max_output_bytes: u32,
     /// The shell Bash runs commands through, called with
@@ -134,6 +141,7 @@ impl Default for WorkspaceConfig {
             write_max_bytes: 524_288,
             glob_max_results: 200,
             bash_notice_ms: 30_000,
+            bash_poll_ms: 10,
             bash_max_output_bytes: 65_536,
             shell_path: "/bin/sh".to_string(),
             snapshot_max_entries: 5000,

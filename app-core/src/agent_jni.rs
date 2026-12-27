@@ -1323,6 +1323,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let workspace_tools = begin_flag(&begin_value, "workspace_tools");
     let settings_tools = begin_flag(&begin_value, "settings_tools");
+    // A new run starts from a clear workspace stop latch
+    // (KG17): a stop pressed against an earlier run can
+    // never cut this run's first tool step.
+    pa_tools_workspace::clear_run_cancel();
     let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
         skills: None,

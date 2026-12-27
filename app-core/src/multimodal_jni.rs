@@ -65,6 +65,7 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeLoadMultimodal
     let step = |text: &str| state::set_step(text);
     match Session::load_multimodal(&model_text, &mmproj_text, &settings, &step) {
         Ok(session) => {
+            state::GENERATE_CANCEL.set(Some(session.cancel_token()));
             *state::SESSION.lock() = Some(session);
             JNI_TRUE
         }

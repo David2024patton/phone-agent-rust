@@ -30,6 +30,12 @@ pub const GRAMMAR_ROOT: &str = "root";
 /// unconstrained.
 pub const GRAMMAR_REFUSAL_STEP: &str = "grammar could not be built; the step was refused";
 
+/// The step text written when a generate is cut mid step
+/// by a cancel (KG17). The generate returns false, exactly
+/// like a failed generate, and `last_generate_cancelled`
+/// is what tells the two apart.
+pub const CANCELLED_STEP: &str = "generate cancelled, stopped mid step";
+
 /// Why a model load failed. The variants name the stage that
 /// refused, in plain words, for the diagnostics log.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +74,14 @@ pub struct Session {
     /// was filtered inside the session. The bridge ORs this
     /// into its own filter's thought record.
     pub(crate) last_prefill_thought: bool,
+    /// The mid step cut for this session (KG17): the shell
+    /// holds a clone of this token outside the session lock
+    /// and cancels through it, and the generate loops check
+    /// it once per token and once per prompt chunk.
+    pub(crate) cancel_token: crate::cancel::CancelToken,
+    /// Whether the last generate ended because the cancel
+    /// token was set, as opposed to finishing or failing.
+    pub(crate) last_generate_cancelled: bool,
 }
 
 impl Session {
@@ -110,7 +124,29 @@ impl Session {
             mtmd: std::ptr::null_mut(),
             last_media_tokens: 0,
             last_prefill_thought: false,
+            cancel_token: crate::cancel::CancelToken::new(),
+            last_generate_cancelled: false,
         })
+    }
+
+    /// A clone of this session's cancel token (KG17). The
+    /// clone shares the session's latch, so the holder can
+    /// cancel a running generate without touching the
+    /// session, which the generate itself has locked.
+    pub fn cancel_token(&self) -> crate::cancel::CancelToken {
+        self.cancel_token.clone()
+    }
+
+    /// Ask the running generate on this session to stop at
+    /// its next token check. Safe from any thread.
+    pub fn request_cancel(&self) {
+        self.cancel_token.cancel();
+    }
+
+    /// Whether the last generate ended on a cancel rather
+    /// than finishing or failing on its own.
+    pub fn last_generate_cancelled(&self) -> bool {
+        self.last_generate_cancelled
     }
 
     /// Token count media chunks took in the last
@@ -222,6 +258,12 @@ impl Session {
         step: &dyn Fn(&str),
         on_piece: &mut dyn FnMut(&[u8]),
     ) -> bool {
+        // A cancel pressed against an earlier step must
+        // never poison this one (KG17): the latch resets
+        // as the generate starts, and only a cancel that
+        // lands from here on cuts this generate.
+        self.cancel_token.reset();
+        self.last_generate_cancelled = false;
         let formatted =
             crate::prompt::format_prompt_thinking(self.model, user_text, settings, enable_thinking);
         let prompt: &[u8] = if formatted.is_empty() {
@@ -292,6 +334,12 @@ impl Session {
         // token asks for logits.
         let mut i = 0;
         while i < tokens.len() {
+            if self.cancel_token.is_cancelled() {
+                unsafe { sys::llama_batch_free(batch) };
+                self.last_generate_cancelled = true;
+                step(CANCELLED_STEP);
+                return false;
+            }
             batch.n_tokens = 0;
             let chunk = batch_size.min(tokens.len() - i);
             for j in 0..chunk {
@@ -337,7 +385,12 @@ impl Session {
             s
         };
 
+        let mut cancelled = false;
         for k in 0..max_tokens {
+            if self.cancel_token.is_cancelled() {
+                cancelled = true;
+                break;
+            }
             if settings.step_pulse_tokens > 0 && k % settings.step_pulse_tokens == 0 {
                 step(&format!("generating, token {k}"));
             }
@@ -362,6 +415,15 @@ impl Session {
             if unsafe { sys::llama_decode(self.ctx, batch) } != 0 {
                 break;
             }
+        }
+        if cancelled {
+            unsafe {
+                sys::llama_sampler_free(smpl);
+                sys::llama_batch_free(batch);
+            }
+            self.last_generate_cancelled = true;
+            step(CANCELLED_STEP);
+            return false;
         }
         if let Some(mut f) = prefilter {
             let tail = f.flush();
@@ -438,7 +500,12 @@ pub(crate) fn batch_push(
 
 #[cfg(test)]
 mod tests {
-    use super::{GRAMMAR_REFUSAL_STEP, GRAMMAR_ROOT};
+    use super::{CANCELLED_STEP, GRAMMAR_REFUSAL_STEP, GRAMMAR_ROOT};
+
+    #[test]
+    fn cancelled_step_says_the_generate_stopped_mid_step() {
+        assert_eq!(CANCELLED_STEP, "generate cancelled, stopped mid step");
+    }
 
     #[test]
     fn grammar_root_is_the_pinned_start_symbol() {

@@ -457,6 +457,7 @@ public class RemoteProvider implements Provider {
      */
     public void cancel() {
         cancelled = true;
+        Core.nativePulse("generate_cancel_requested");
         HttpURLConnection conn = inFlight;
         if (conn != null) {
             try { conn.disconnect(); } catch (Throwable ignored) {}
@@ -1034,6 +1035,16 @@ public class RemoteProvider implements Provider {
             byte[] buf = new byte[CHUNK_BYTES];
             int n;
             while ((n = in.read(buf)) != -1) {
+                // A cancel that lands mid stream (KG17)
+                // settles this generate as cancelled, never
+                // as a success: the disconnect in cancel()
+                // can end the read cleanly, so the flag is
+                // checked per chunk and again after the
+                // loop, and a set flag throws into the
+                // caller's cancelled handling.
+                if (cancelled) {
+                    throw new IOException("cancelled");
+                }
                 if (n == 0) continue;
                 byte[] chunk = new byte[n];
                 System.arraycopy(buf, 0, chunk, 0, n);
@@ -1043,6 +1054,9 @@ public class RemoteProvider implements Provider {
                         && l != null) {
                     l.onPiece(visible);
                 }
+            }
+            if (cancelled) {
+                throw new IOException("cancelled");
             }
             lastThought = Core.nativeProviderStreamThought(handle);
             Core.nativeDiag("remote generate thought=" + lastThought);

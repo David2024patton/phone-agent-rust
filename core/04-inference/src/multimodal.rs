@@ -144,6 +144,11 @@ impl Session {
         on_piece: &mut dyn FnMut(&[u8]),
     ) -> bool {
         self.last_media_tokens = 0;
+        // Same latch contract as the text path (KG17): a
+        // media generate resets the token as it starts and
+        // honors a cancel that lands while it runs.
+        self.cancel_token.reset();
+        self.last_generate_cancelled = false;
         if media.is_empty() {
             return self.generate_thinking(
                 user_text,
@@ -365,7 +370,12 @@ impl Session {
             s
         };
         let mut batch = unsafe { sys::llama_batch_init(settings.n_batch as i32, 0, 1) };
+        let mut cancelled = false;
         for k in 0..max_tokens {
+            if self.cancel_token.is_cancelled() {
+                cancelled = true;
+                break;
+            }
             let pos = n_past + k as sys::LlamaPos;
             if settings.step_pulse_tokens > 0 && k % settings.step_pulse_tokens == 0 {
                 step(&format!("generating, token {k}"));
@@ -390,6 +400,15 @@ impl Session {
             if unsafe { sys::llama_decode(self.ctx, batch) } != 0 {
                 break;
             }
+        }
+        if cancelled {
+            unsafe {
+                sys::llama_sampler_free(smpl);
+                sys::llama_batch_free(batch);
+            }
+            self.last_generate_cancelled = true;
+            step(crate::session::CANCELLED_STEP);
+            return false;
         }
         if let Some(mut f) = prefilter {
             let tail = f.flush();

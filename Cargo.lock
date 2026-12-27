@@ -2055,6 +2055,7 @@ dependencies = [
 name = "pa-tools-workspace"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "pa-documents",
  "serde",
  "serde_json",
