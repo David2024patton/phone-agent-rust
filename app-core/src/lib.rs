@@ -112,6 +112,10 @@
 //!   JNI exports (Phase 17): the completed assistant text
 //!   filter wire over pa-output-rules, plus the two
 //!   output rule switch saves and their state reads.
+//! - `custom_sections_jni` holds the custom settings
+//!   sections `Core` JNI exports (NG31): the list read,
+//!   the validated bulk apply, and the keyed get, set,
+//!   and remove access over pa-config custom_sections.
 //! - `documents_jni` holds the documents `Core` JNI
 //!   exports: the PDF extract wire (classify, extract,
 //!   and OCR when a models dir is given) and the PDF
@@ -134,6 +138,7 @@ mod bridge_jni;
 mod catalog_jni;
 mod chooser;
 mod core_jni;
+mod custom_sections_jni;
 mod documents_jni;
 mod download_jni;
 mod forgejo_jni;

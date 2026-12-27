@@ -147,6 +147,13 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Custom sections (NG31) can change on their own
+        // screen, so the list is rebuilt on return.
+        if (listHost != null) {
+            sections.clear();
+            buildSections();
+            rebuildList("");
+        }
         refreshUpdatesRow();
         updatesPoller.removeCallbacks(updatesPollTick);
         updatesPoller.postDelayed(updatesPollTick, UpdatePrompt.POLL_MS);
@@ -309,9 +316,9 @@ public class SettingsActivity extends Activity {
         return row;
     }
 
-    // The reference "New section" pill. This app has no
-    // user-created section system and no phase in the plan
-    // covers one, so the button opens an honest slot.
+    // The "New section" pill (NG31): asks for a name, then
+    // creates a real custom section in the settings store
+    // and opens it. Caps and validation live in Rust.
     private LinearLayout newSectionButton() {
         LinearLayout btn = new LinearLayout(this);
         btn.setOrientation(LinearLayout.HORIZONTAL);
@@ -340,12 +347,35 @@ public class SettingsActivity extends Activity {
         label.setText("New section");
         btn.addView(label);
 
-        btn.setOnClickListener(view -> SlotActivity.open(this,
-            "New section", NO_PHASE,
-            "User-created settings sections are not in the plan "
-                + "yet. The sections on this screen are the ones "
-                + "the app ships with, in the order the app "
-                + "ships them."));
+        btn.setOnClickListener(view -> {
+            final EditText nameIn = new EditText(this);
+            nameIn.setHint("Section name");
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("New section")
+                .setView(nameIn)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Create", (d, w) -> {
+                    String name = nameIn.getText().toString().trim();
+                    if (name.isEmpty()) {
+                        Toast.makeText(this, "Name is blank",
+                            Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String id = Core.nativeCustomSectionCreate(name, "TUNE");
+                    if (id == null || id.isEmpty()) {
+                        Toast.makeText(this, "Section not created",
+                            Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    Core.nativePulse("custom_section_created");
+                    Core.nativeDiag("custom section created");
+                    sections.clear();
+                    buildSections();
+                    rebuildList("");
+                    CustomSectionActivity.open(this, id);
+                })
+                .show();
+        });
         return btn;
     }
 
@@ -692,6 +722,32 @@ public class SettingsActivity extends Activity {
             "Send the on-device diagnostic log",
             () -> DiagShare.share(this)));
         sections.add(help);
+
+        // Custom sections (NG31): the user's own sections,
+        // from the settings store, beside the built ins.
+        try {
+            org.json.JSONObject all = new org.json.JSONObject(
+                Core.nativeCustomSectionsJson());
+            org.json.JSONArray arr = all.optJSONArray("sections");
+            if (arr != null && arr.length() > 0) {
+                Section yours = new Section("Your sections", true);
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject s = arr.getJSONObject(i);
+                    final String id = s.optString("id");
+                    String name = s.optString("name");
+                    org.json.JSONArray entries = s.optJSONArray("entries");
+                    int n = entries == null ? 0 : entries.length();
+                    yours.rows.add(new RowData(R.drawable.ic_star,
+                        name,
+                        n + (n == 1 ? " entry" : " entries"),
+                        () -> CustomSectionActivity.open(this, id)));
+                }
+                sections.add(yours);
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("settings: custom sections read failed: "
+                + e.getClass().getSimpleName());
+        }
     }
 
     private String aboutBody() {

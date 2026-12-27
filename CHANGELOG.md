@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 0.36.47 (build 92) - 2026-12-26
+- Your own settings sections. The New section button
+  in Settings now creates a real section with your
+  name for it; it appears in a Your sections group
+  beside the built in sections and holds keyed values
+  you add, edit, and delete on its own screen. Delete
+  the section from the same screen when it is done.
+- Sections live in the settings file, so they survive
+  restarts, and every limit is a named setting: 24
+  sections, 40 character names, 60 keys per section.
+- The sections are exposed through the same keyed
+  access (section plus key) the built in settings use,
+  ready for the agent settings tools in the next
+  parity release (NG32). No agent tool ships yet.
+
 ## 0.36.46 (build 91) - 2026-12-26
 - GitHub sign-in gains the original's second road: a
   personal access token form on the connector screen.
