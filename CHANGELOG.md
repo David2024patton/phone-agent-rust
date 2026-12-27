@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 0.36.108 (build 151 placeholder) - 2026-12-27
+- Records only, no code change: parity ledger KG43
+  (version-bound partial downloads) is closed by
+  reading, in DRIFT-0.36.108. The original's updater
+  never resumes a partial download, so it never had
+  the mixing hole that shipped a corrupt update file
+  in 0.31.0. Ours, since the 0.32.0 fix, binds each
+  partial download to its version code and byte
+  count, deletes every other update's leftover part
+  before downloading, refuses an update whose size
+  is unknown, discards a part that is too long,
+  resumes only its own part, and checks the finished
+  file's length, SHA-256 fingerprint, package, and
+  signing certificate before anything installs. The
+  comparison, file by file and behavior by behavior,
+  and the engine tests that pin the resume behavior
+  are recorded in DRIFT-0.36.108.
+
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under
