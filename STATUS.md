@@ -1,5 +1,95 @@
 # STATUS
 
+2026-12-26 (0.36.46 shipped): NG30,
+GitHub PAT fallback and workflow
+scope with refresh rotation, landed
+through PR #49 on the stored
+credential route: judge verdict
+PASS with receipts (comment
+8107913041 on PR #49), marked ready
+through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 90c198d through gh-pr.py,
+branch release/0.36.46 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto e1f2ac6 (0.36.45 STATUS). The
+watched seams were the connector
+screen and the forge auth paths:
+GithubActivity carries the PAT
+form and refreshIfNeeded beside
+the base's NG28 workspace entry
+and NG29 provisioning sync,
+Core.java declares the PAT and
+refresh natives beside the
+workspace and provisioning
+natives, and core/01-config gains
+the github_pat_enabled switch and
+the two refresh timing settings
+beside the NG28 and NG29 blocks.
+Records resolved by rule: VERSION
+takes 0.36.46 with versionCode 91
+(codes assigned at landing in
+landing order; last published was
+90), CHANGELOG keeps all entries
+with the 0.36.46 entry corrected
+to build 91, and the ledger keeps
+the base whole plus the NG30
+CLOSED flip and the U23
+GitHub-half note. Cargo.lock
+parses clean on the combined tree
+(397 packages). Full gates on the
+rebased tree (server run, tree
+synced to /mnt/alphaflux-data and
+verified file by file with
+sha256sum, 1,013 files all OK,
+private CARGO_TARGET_DIR,
+CARGO_BUILD_JOBS 2, UTF-8 locale):
+cargo test --workspace 1,615
+passed, 0 failed (104 suites);
+clippy --workspace --all-targets
+exit 0; fmt --check exit 0; javac
+full tree exit 0 with 387 classes,
+logs read directly. Published
+from the server merged tree
+(fresh private target dir):
+versionCode 91, APK 140,654,928
+bytes, sha256 cf80e02d..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries, strings
+sweep over classes.dex and every
+native library returned zero hits
+for the old project names, under
+the 146,800,640 byte feed cap.
+Both new JNI symbols
+(nativeGithubConnectPat and
+nativeGithubRefresh) are exported
+from libphoneagent.so beside the
+NG28 and NG29 symbols. Published
+with release.sh's exact upload and
+verification steps using the
+verified server APK; HTTPS
+read-back of version.json and the
+full APK matched on byte count
+and SHA-256. Recorded honest
+limit (not a landing blocker):
+offline_access is not a documented
+GitHub scope, and whether the
+registered app returns refresh
+tokens depends on its
+expiring-tokens registration,
+which could not be checked from
+here; the refresh road is
+stub-proven, not live-GitHub-proven.
+This release settles the GitHub
+half of U23; the GitLab half stays
+open and the ledger keeps saying
+so. Ledger: NG30 CLOSED, open
+count 60.
+
 2026-12-26 (0.36.45 shipped): NG29,
 GitHub token provisioning into the
 local toolchain, landed through
