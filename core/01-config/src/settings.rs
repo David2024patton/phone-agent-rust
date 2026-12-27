@@ -603,6 +603,26 @@ pub struct Settings {
     /// that route work off the device. Java: the provider
     /// settings surface reads the class names from here.
     pub never_offload_classes: Vec<String>,
+    /// Handoff (Phase 14 step 2): the master switch for moving
+    /// a run from the phone to the user's own server at a
+    /// tool-result boundary. When off, no handoff is ever
+    /// considered and every run stays on the phone. Named
+    /// opt-out is `handoff_enabled = false` in the settings
+    /// file. Core: read by core/29-handoff.
+    pub handoff_enabled: bool,
+    /// Handoff: cap on the saved-context package that moves to
+    /// the server, in bytes of its JSON form. A package over
+    /// the cap is not sent; the run stays on the phone.
+    /// Core: read by core/29-handoff.
+    pub handoff_context_max_bytes: u64,
+    /// Handoff: cap on saved messages in one context package.
+    /// Core: read by core/29-handoff.
+    pub handoff_context_max_messages: u32,
+    /// Handoff: a handoff is considered only after at least
+    /// this many tool results have landed in the run, so a
+    /// short job never pays the move. Core: read by
+    /// core/29-handoff.
+    pub handoff_min_tool_results: u32,
     /// Pals (Phase 4): the master switch for the Pal presets
     /// feature, with `pals_enabled = false` in the settings file
     /// as its named opt-out. When off, the Pals core exports
@@ -3264,6 +3284,10 @@ impl Default for Settings {
             catalog_window_sanity_max: 10_000_000,
             catalog_snapshot_date: "2026-12-20".to_owned(),
             never_offload_classes: vec!["private".to_owned()],
+            handoff_enabled: true,
+            handoff_context_max_bytes: 262_144,
+            handoff_context_max_messages: 512,
+            handoff_min_tool_results: 1,
             pals_enabled: true,
             crew_pull_in_mode: "ask".to_owned(),
             crew_roster_enabled: true,
@@ -3868,6 +3892,15 @@ mod tests {
         assert_eq!(s.provider_probe_timeout_ms, 20_000);
         assert_eq!(s.provider_probe_max_tokens, 16);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
+    }
+
+    #[test]
+    fn handoff_defaults_match_phase14_step2() {
+        let s = Settings::default();
+        assert!(s.handoff_enabled);
+        assert_eq!(s.handoff_context_max_bytes, 262_144);
+        assert_eq!(s.handoff_context_max_messages, 512);
+        assert_eq!(s.handoff_min_tool_results, 1);
     }
 
     #[test]
