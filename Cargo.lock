@@ -1757,6 +1757,7 @@ dependencies = [
  "pa-tools-chat",
  "pa-tools-settings",
  "pa-tools-workspace",
+ "pa-update-download",
  "pa-virtual-display",
  "pa-voice-in",
  "pa-voice-out",
@@ -2038,6 +2039,15 @@ name = "pa-tools-workspace"
 version = "0.1.0"
 dependencies = [
  "pa-documents",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-update-download"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
  "serde",
  "serde_json",
 ]

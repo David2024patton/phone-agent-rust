@@ -170,8 +170,8 @@ public class Updater {
             .edit().remove(KEY_EXPECTED_SHA256).apply();
     }
 
-    private static void setLive(String phase, String name, int code,
-                                long done, long total) {
+    static void setLive(String phase, String name, int code,
+                        long done, long total) {
         livePhase = phase;
         liveVersionName = name == null ? "" : name;
         liveVersionCode = code;
@@ -298,6 +298,7 @@ public class Updater {
         new Thread(() -> {
             boolean claimed = false;
             boolean started = false;
+            boolean handedOff = false;
             String dlName = "";
             int dlCode = 0;
             long dlBytes = 0;
@@ -423,6 +424,30 @@ public class Updater {
                 // the file against it again at the last gate.
                 stashExpectedSha256(sha256);
                 started = true;
+                if (!resumeVerify && UpdateDownloadService.isEnabled()) {
+                    // Background download (0.36.112): the
+                    // foreground service owns the download
+                    // from here, so it keeps running when
+                    // the user switches to another app. The
+                    // service runs the same native download
+                    // and the same verification, and writes
+                    // the same state record; this thread's
+                    // claim hands over to it, so the finally
+                    // below must not clear the running flag
+                    // the service now owns.
+                    UpdateState.write(activity,
+                        UpdateState.PHASE_DOWNLOADING,
+                        name, versionCode, bytes, "");
+                    long have = UpdateState.deriveDone(activity,
+                        versionCode, bytes, UpdateState.PHASE_DOWNLOADING);
+                    setLive(UpdateState.PHASE_DOWNLOADING, name,
+                        versionCode, have, bytes);
+                    status("Update " + name + " found. Downloading it in the background.");
+                    UpdateDownloadService.start(activity, apkUrl, name,
+                        versionCode, bytes, sha256);
+                    handedOff = true;
+                    return;
+                }
                 String err = "";
                 if (!resumeVerify) {
                     UpdateState.write(activity,
@@ -500,11 +525,89 @@ public class Updater {
                 }
                 status("Update check failed: " + e.getMessage());
             } finally {
-                if (claimed) {
+                if (claimed && !handedOff) {
                     synchronized (DOWNLOAD_LOCK) { downloadRunning = false; }
                 }
             }
         }).start();
+    }
+
+    // The background service's doors back into this class
+    // (0.36.112). The service owns the download's lifetime;
+    // these helpers own the outcome publishing, so a
+    // background completion and an in-app completion land
+    // on the surfaces exactly the same way. When no
+    // activity is bound, the persisted record is the
+    // outcome: the returning card reads it and renders
+    // the finished state, which is the restore the brief
+    // asks for.
+
+    /** Claim or release the one download slot, for the
+     *  service hand-off. */
+    static void setDownloadRunning(boolean running) {
+        synchronized (DOWNLOAD_LOCK) { downloadRunning = running; }
+    }
+
+    /** The download verified: record ready and hand the
+     *  file to the bound owner when one is live. */
+    static void publishReady(android.content.Context ctx, String name,
+                             int versionCode, long bytes) {
+        UpdateState.writePhase(ctx, UpdateState.PHASE_READY, "");
+        setLive(UpdateState.PHASE_READY, name, versionCode, bytes, bytes);
+        Updater o = activeUpdater;
+        if (o != null && o.activity != null) {
+            File apk = UpdateState.finalFile(ctx);
+            o.ui.post(() -> o.cb.onUpdateReady(apk, name));
+        } else {
+            Core.nativeDiag("update ready: no live surface is bound;"
+                + " the ready record stands for the returning card");
+        }
+    }
+
+    /** The downloaded file was refused by verification:
+     *  record it, drop the leftovers, and show the refusal
+     *  when a surface is live. */
+    static void publishRefused(android.content.Context ctx, String name,
+                               int versionCode, long bytes, String problem) {
+        Core.nativeDiag("update file refused: " + problem);
+        deleteLeftovers(ctx);
+        String reason = "The update was refused: " + problem
+            + " Nothing was installed.";
+        UpdateState.write(ctx, UpdateState.PHASE_REFUSED,
+            name, versionCode, bytes, reason);
+        setLive(UpdateState.PHASE_REFUSED, name, versionCode, 0, bytes);
+        Updater o = activeUpdater;
+        if (o != null && o.activity != null) {
+            o.ui.post(() -> UpdatePrompt.showRefused(o.activity, reason));
+        }
+    }
+
+    /** The download failed: record it with its reason, so
+     *  the returning card states why, never a bare failure. */
+    static void publishFailed(android.content.Context ctx, String name,
+                              int versionCode, long bytes, String err) {
+        UpdateState.write(ctx, UpdateState.PHASE_FAILED,
+            name, versionCode, bytes, err);
+        setLive(UpdateState.PHASE_FAILED, name, versionCode,
+            liveDoneBytes, bytes);
+        Updater o = activeUpdater;
+        if (o != null && o.activity != null) {
+            o.ui.post(() -> o.cb.onStatus("Update check failed: " + err));
+        }
+    }
+
+    /** Deletes the finished update file, every leftover
+     *  part file, and the stashed fingerprint, from any
+     *  context. */
+    static void deleteLeftovers(android.content.Context ctx) {
+        ctx.getSharedPreferences(CHECK_PREFS, Activity.MODE_PRIVATE)
+            .edit().remove(KEY_EXPECTED_SHA256).apply();
+        File dir = new File(ctx.getFilesDir(), "updates");
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.getName().startsWith("update")) f.delete();
+        }
     }
 
     /**
@@ -525,6 +628,21 @@ public class Updater {
      */
     private String verifyUpdateFile(File apk, long expectedBytes,
                                     String expectedSha256) {
+        return verifyFile(activity, apk, expectedBytes, expectedSha256);
+    }
+
+    /**
+     * The same verification, callable from any context: the
+     * background download service (0.36.112) runs it from
+     * its service context when the download finishes in
+     * the background, so a download that completes while
+     * the user is in another app is checked exactly the
+     * way an in-app download is checked. Byte count,
+     * SHA-256, package parse, and signer, in this order,
+     * unchanged from the in-app path.
+     */
+    static String verifyFile(android.content.Context ctx, File apk,
+                             long expectedBytes, String expectedSha256) {
         if (!apk.exists()) return "the downloaded file is missing";
         long actual = apk.length();
         if (expectedBytes > 0 && actual != expectedBytes) {
@@ -535,19 +653,19 @@ public class Updater {
             String digestProblem = checkSha256(apk, expectedSha256);
             if (digestProblem != null) return digestProblem;
         }
-        PackageManager pm = activity.getPackageManager();
+        PackageManager pm = ctx.getPackageManager();
         PackageInfo info = pm.getPackageArchiveInfo(apk.getAbsolutePath(),
             PackageManager.GET_SIGNING_CERTIFICATES);
         if (info == null) return "the file does not parse as an app package";
-        if (!activity.getPackageName().equals(info.packageName)) {
+        if (!ctx.getPackageName().equals(info.packageName)) {
             return "the file is for " + info.packageName + ", not this app";
         }
-        return checkSigner(pm, info);
+        return checkSigner(ctx, pm, info);
     }
 
     /** Streams the file through SHA-256 and compares the digest
      *  with the feed's fingerprint, as lowercase hex. */
-    private String checkSha256(File apk, String expectedSha256) {
+    private static String checkSha256(File apk, String expectedSha256) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             try (InputStream in = new FileInputStream(apk)) {
@@ -580,13 +698,19 @@ public class Updater {
      * above) is the only path needed.
      */
     private String checkSigner(PackageManager pm, PackageInfo candidate) {
+        return checkSigner(activity, pm, candidate);
+    }
+
+    private static String checkSigner(android.content.Context ctx,
+                                      PackageManager pm,
+                                      PackageInfo candidate) {
         List<byte[]> candidateCerts = signerCerts(candidate.signingInfo);
         if (candidateCerts.isEmpty()) {
             return "the file's signing certificate could not be read";
         }
         PackageInfo mine;
         try {
-            mine = pm.getPackageInfo(activity.getPackageName(),
+            mine = pm.getPackageInfo(ctx.getPackageName(),
                 PackageManager.GET_SIGNING_CERTIFICATES);
         } catch (Exception e) {
             return "this app's own signing certificate could not be read";
@@ -607,7 +731,7 @@ public class Updater {
     /** Every signing certificate a SigningInfo carries: the
      *  current signers, plus the full signing certificate
      *  history when the package has one signer with a past. */
-    private List<byte[]> signerCerts(SigningInfo signingInfo) {
+    private static List<byte[]> signerCerts(SigningInfo signingInfo) {
         List<byte[]> certs = new ArrayList<>();
         if (signingInfo == null) return certs;
         Signature[] signers = signingInfo.hasMultipleSigners()
@@ -625,13 +749,7 @@ public class Updater {
      *  stashed expected fingerprint goes with them: it belongs
      *  to the refused update only. */
     private void deleteUpdateLeftovers() {
-        clearStashedSha256();
-        File dir = new File(activity.getFilesDir(), "updates");
-        File[] files = dir.listFiles();
-        if (files == null) return;
-        for (File f : files) {
-            if (f.getName().startsWith("update")) f.delete();
-        }
+        deleteLeftovers(activity);
     }
 
     /** True while a download, its verify, or an install is in

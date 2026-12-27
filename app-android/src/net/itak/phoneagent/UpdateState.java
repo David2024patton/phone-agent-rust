@@ -22,12 +22,16 @@ import java.io.File;
  * survives process death. Percent and MB of total are computed
  * by the reader from done and the stored total.
  *
- * Scope honesty: this record does not keep a download running
- * through process death. After a death the phase still says
+ * Scope honesty: since 0.36.112 the download itself runs
+ * in the UpdateDownloadService foreground service, which
+ * keeps it running while the user is in another app. This
+ * record still does not survive process death on its own:
+ * if the process dies anyway, the phase still says
  * downloading while nothing is running; readers pair this
- * record with Updater's live fields, and when the live fields
- * say nothing is running the honest label is a paused download
- * at the part file's byte count, resumable by a fresh check().
+ * record with the live fields (Updater's, and the
+ * service's running flag), and when nothing is running
+ * the honest label is a paused download at the part
+ * file's byte count, resumable by a fresh check().
  */
 public final class UpdateState {
     private UpdateState() {}

@@ -282,6 +282,15 @@ public final class Core {
     public static native String nativeFeedUrl();
     public static native String nativeDownloadUpdate(String apkUrl,
         long expectedBytes, int versionCode, ProgressCallback cb);
+    /** The background update download service configuration
+     *  (0.36.112), as one JSON object from the named settings
+     *  (update_download_*), read by UpdateDownloadService. */
+    public static native String nativeUpdateDownloadServiceJson();
+    /** The update download notification text for one
+     *  progress reading, worded by core/29-update-download
+     *  so the notification and the card agree. */
+    public static native String nativeUpdateDownloadNotification(
+        String phase, String versionName, long doneBytes, long totalBytes);
     /** External provider data layer (see ProviderPresets,
      *  ProviderStore, KeyVault): preset and config JSON, request
      *  building, streaming decode, model list parsing, error
