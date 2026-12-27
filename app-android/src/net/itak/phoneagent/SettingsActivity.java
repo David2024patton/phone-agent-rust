@@ -675,11 +675,8 @@ public class SettingsActivity extends Activity {
         data.rows.add(new RowData(R.drawable.ic_context,
             "Usage",
             "Token usage, costs and activity over time",
-            () -> SlotActivity.open(this, "Usage", NO_PHASE,
-                "A usage screen for tokens, costs, and activity "
-                    + "over time is not in the plan yet. The chat "
-                    + "screen shows the context meter for the "
-                    + "current chat once Phase 4 lands it.")));
+            () -> startActivity(new android.content.Intent(
+                this, UsageActivity.class))));
         sections.add(data);
 
         Section help = new Section("Help & about", false);

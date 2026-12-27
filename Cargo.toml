@@ -34,6 +34,7 @@ members = [
   "core/29-tools-settings",
   "core/29-workspace-config",
   "core/29-brief",
+  "core/30-usage-stats",
   "core/29-standing-jobs",
   "core/29-drafts",
   "core/29-crews",

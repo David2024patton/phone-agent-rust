@@ -207,6 +207,7 @@ mod threads;
 mod threads_jni;
 mod tools_jni;
 mod update_info;
+mod usage_jni;
 mod versions;
 mod versions_jni;
 mod virtual_display_jni;
