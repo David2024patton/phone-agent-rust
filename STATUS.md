@@ -1,5 +1,86 @@
 # STATUS
 
+2026-12-27 (0.36.57 shipped):
+Phase 22 addendum two's third
+item and addendum three, the Pro
+creation skill, landed through
+PR #38 on the stored credential
+route: PASS verdict with receipts
+(comment 8130207823 on PR #38),
+marked ready through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge b26959c through the GraphQL
+mergePullRequest mutation. Final
+head 17b2b1b, force-pushed with
+lease pinned to 8727066,
+ls-remote verified equal. The
+branch was rebased onto the
+landed 0.36.56 base by replaying
+only this release's commits;
+conflicts were mechanical unions
+only (VERSION by rule, CHANGELOG
+with all entries kept and the
+0.36.57 entry at build 102,
+settings.rs dedup of the stub
+pro_creation_mode field, manifest
+and PalsActivity additive unions).
+Records by rule: versionCode 102
+(last published 101 plus one); the
+parity ledger is untouched, open
+count stays 55. Gates on the
+rebased tree (server gate slot
+gate-0.36.57 run4, tree
+hash-verified, 1,189 tracked
+files): cargo test 1,801 passed,
+0 failed, 122 suites; clippy exit
+0; fmt exit 0; javac exit 0 with
+416 classes; Cargo.lock hash
+unchanged across the run.
+Published from the merged tree:
+APK 142,735,696 bytes under the
+146,800,640 cap, versionCode 102
+by badging, signer SHA-256
+175b1863... unchanged, readelf
+sweep clean on all 8 libraries,
+strings sweep zero hits for
+AndroidHarness and Sanuu7 across
+the libraries, the dex, and the
+full unpacked APK. APK SHA-256
+2c6c514a35c498170fdd6c1554162ac7
+b084aa4cdc0f28edebd4c10d5014b3a8.
+Feed read-back over HTTPS matched
+on versionCode, byte count, and
+SHA-256 for version.json and the
+full APK; feed is LIVE at
+versionCode 102. Publish incident
+recorded plain in the landing
+note: the first attempt lost its
+scp when ubuntu-server rebooted
+mid-upload (feed untouched), the
+second attempt's own read-back
+curl failed on a local
+streamed-write quirk, and the
+deciding read-back was then done
+directly over HTTPS to /tmp and
+matched exactly. Gaps carried,
+not hidden (DRIFT-0.36.57): auto
+mode and David's word proven by
+core tests, not an emulator
+drive; the pro_create run-time
+drive against a stub door was
+not driven; David tests
+everything at the end. This
+STATUS commit was written by the
+0.36.59 landing lane because the
+0.36.57 finisher's own STATUS
+commit had not landed when the
+0.36.59 landing started; the feed
+facts above were re-verified by
+that lane's own HTTPS read before
+writing.
+
 2026-12-27 (0.36.56 shipped):
 Phase 22 addendum two, part 1,
 the master Pro list and crew
