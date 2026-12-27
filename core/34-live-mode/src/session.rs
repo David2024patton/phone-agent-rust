@@ -155,17 +155,21 @@ impl LiveSession {
         if self.closed || text.trim().is_empty() {
             return;
         }
-        self.turn_base = self.conversation.len();
         if let Some(last) = self.conversation.last_mut() {
             if last.0 == "user" {
                 last.1 = format!("{}\n\n{}", last.1, text);
-                self.turn_base = self.conversation.len() - 1;
             } else {
                 self.conversation.push(("user".to_owned(), text.to_owned()));
             }
         } else {
             self.conversation.push(("user".to_owned(), text.to_owned()));
         }
+        // The rollback base sits AFTER the utterance
+        // joins the conversation, the original's rule:
+        // a failed or stopped turn drops the tool
+        // rounds that followed, never the words the
+        // user actually said.
+        self.turn_base = self.conversation.len();
         self.asking = Some(text.to_owned());
         self.tool = None;
         self.error = None;
@@ -228,7 +232,6 @@ impl LiveSession {
         self.tool = None;
         self.rollback();
         if !partial_reply.trim().is_empty() {
-            self.conversation.push(("user".to_owned(), user.clone()));
             self.conversation
                 .push(("assistant".to_owned(), partial_reply.trim().to_owned()));
         }
@@ -332,11 +335,13 @@ mod tests {
         s.utterance("first");
         s.reply_done("answer", None, false);
         s.utterance("second");
-        let before = s.conversation.len();
         s.reply_done("", Some("model gone"), false);
         assert_eq!(s.phase, LivePhase::Paused);
         assert_eq!(s.error.as_deref(), Some("model gone"));
-        assert!(s.conversation.len() < before);
+        // The words stay; only the failed turn's
+        // growth past them is gone.
+        assert_eq!(s.conversation.len(), 3);
+        assert_eq!(s.conversation.last().unwrap().1, "second");
         assert_eq!(s.exchanges.len(), 1);
     }
 
