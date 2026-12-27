@@ -108,6 +108,7 @@
             android:foregroundServiceType="microphone" />
         <activity
             android:name=".CaptureConsentActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver
@@ -115,6 +116,7 @@
             android:exported="false" />
         <activity
             android:name=".OnboardingActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- The opening logo (0.36.19): the launcher door.
@@ -127,6 +129,7 @@
              is the only logo a cold start shows. -->
         <activity
             android:name=".OpeningActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@style/OpeningTheme">
             <intent-filter>
@@ -136,86 +139,107 @@
         </activity>
         <activity
             android:name=".HomeActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".MainActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SettingsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CustomSectionActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SignInListActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".MemoryActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SkillsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".JobsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".VoiceActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ProvidersActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ModelsProvidersActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ToolsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".RouterActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".GithubWorkspaceActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".GithubActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".GitlabActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ForgejoActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".BitbucketActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".AzureActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SourcehutActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".OauthCallbackActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
@@ -227,46 +251,57 @@
         </activity>
         <activity
             android:name=".GuideActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SlotActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SavedActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".DraftsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".PalsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".PalEditActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CrewsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CrewEditActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CrewChatActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ApprovalsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".PerceptionActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- Shizuku provider (Phase 8): hands this app its
@@ -287,10 +322,12 @@
              the app only. -->
         <activity
             android:name=".CapsuleActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".HandsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- The workspace config screen (NG33): the
@@ -298,6 +335,7 @@
              fingerprint prompt, and the layered values. -->
         <activity
             android:name=".WorkspaceConfigActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- The hands emergency stop receiver (Phase 8):
