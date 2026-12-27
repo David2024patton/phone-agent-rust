@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 0.36.66 (build 110) - 2026-12-27
+- Edit a sent message and resend (parity KG4). Long
+  press one of your own messages in a plain chat to
+  open the editor, change the text, and confirm: the
+  message and everything after it are deleted, the
+  chat's saved summary is cleared, and the edited
+  message is resent as a fresh turn. Its attachments
+  and attached file content ride the resend unchanged.
+- The confirm step names the deletion before anything
+  is removed, and an empty edit is refused in the
+  editor instead of sending a blank message.
+- New settings: message_edit_enabled (on) and the
+  message_edit_* labels and wordings.
 ## 0.36.65 (build 109) - 2026-12-27
 - Regenerate a reply, with switchable answer versions
   and retry-with-another-model (parity KG3). The latest
@@ -155,8 +168,6 @@
   separate Shizuku install anywhere; the pairing
   happens inside Alpha83, and the end test names
   the reported privilege level.
-
-
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under
