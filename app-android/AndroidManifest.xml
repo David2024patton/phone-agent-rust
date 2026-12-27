@@ -250,6 +250,18 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".CrewsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".CrewEditActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".CrewChatActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".ApprovalsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

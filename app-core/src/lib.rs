@@ -146,6 +146,7 @@ mod brief_jni;
 mod catalog_jni;
 mod chooser;
 mod core_jni;
+mod crews_jni;
 mod custom_sections_jni;
 mod documents_jni;
 mod download_jni;

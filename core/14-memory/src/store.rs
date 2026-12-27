@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS memories (
     source_chat TEXT NOT NULL,
     source_kind TEXT NOT NULL,
     project TEXT NOT NULL DEFAULT '',
+    speaker_pro_id TEXT NOT NULL DEFAULT '',
     text_hash TEXT NOT NULL,
     created_unix INTEGER NOT NULL,
     updated_unix INTEGER NOT NULL,
@@ -168,6 +169,7 @@ pub(crate) type MemoryRow = (
     i64,
     i64,
     String,
+    String,
 );
 
 /// Build a [`Memory`] from one row of the shared column
@@ -195,6 +197,7 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
         last_used,
         uses,
         project,
+        speaker_pro_id,
     ) = row;
     Ok(Memory {
         id: rid as u64,
@@ -219,6 +222,7 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
         last_used_unix: last_used,
         use_count: uses as u64,
         project,
+        speaker_pro_id,
     })
 }
 
@@ -226,7 +230,8 @@ pub(crate) fn memory_from_row(store: &Store, row: MemoryRow) -> Result<Memory, M
 /// the order [`memory_from_row`] expects.
 pub(crate) const MEMORY_COLUMNS: &str = "id, kind, text_cipher, source_chat, source_kind, \
     created_unix, updated_unix, is_summary, consolidated_into, category, folder, pinned, \
-    enabled, keywords, trigger_only, section, agent_id, last_used_unix, use_count, project";
+    enabled, keywords, trigger_only, section, agent_id, last_used_unix, use_count, project, \
+    speaker_pro_id";
 
 /// Read one memory row's plain columns into the tuple
 /// [`memory_from_row`] consumes.
@@ -252,6 +257,7 @@ pub(crate) fn row_tuple(r: &rusqlite::Row<'_>) -> Result<MemoryRow, rusqlite::Er
         r.get::<_, i64>(17)?,
         r.get::<_, i64>(18)?,
         r.get::<_, String>(19)?,
+        r.get::<_, String>(20)?,
     ))
 }
 /// An opened memory store. See the crate docs for the
@@ -289,6 +295,7 @@ impl Store {
         store.migrate_organisation()?;
         store.migrate_sections()?;
         store.migrate_project_scope()?;
+        store.migrate_speaker()?;
         Ok(store)
     }
 
@@ -311,6 +318,29 @@ impl Store {
         if !cols.iter().any(|c| c == "project") {
             self.conn.execute_batch(
                 "ALTER TABLE memories ADD COLUMN project TEXT NOT NULL DEFAULT ''",
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Add the speaker column to a store written before
+    /// Phase 22 Step 4, when it is not already there.
+    /// Existing rows gain the column default, the empty
+    /// string, which is exactly a solo memory: a memory
+    /// saved before crews existed reads back with no
+    /// speaker. Nothing is rewritten or deleted. The
+    /// check is by column name, so this combines cleanly
+    /// with the other migrations.
+    fn migrate_speaker(&self) -> Result<(), MemoryError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name FROM pragma_table_info('memories')")?;
+        let cols: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
+        if !cols.iter().any(|c| c == "speaker_pro_id") {
+            self.conn.execute_batch(
+                "ALTER TABLE memories ADD COLUMN speaker_pro_id TEXT NOT NULL DEFAULT ''",
             )?;
         }
         Ok(())
@@ -409,12 +439,37 @@ impl Store {
         source_kind: &str,
         now_unix: i64,
     ) -> Result<u64, MemoryError> {
+        self.add_with_speaker(kind, text, source_chat, source_kind, "", now_unix)
+    }
+
+    /// Save a memory that records the Pro who spoke it,
+    /// for a memory saved from a crew exchange (Phase 22
+    /// Step 4). `source_chat` carries the crew thread id,
+    /// so the row names both the thread and the speaker.
+    pub fn add_with_speaker(
+        &self,
+        kind: &str,
+        text: &str,
+        source_chat: &str,
+        source_kind: &str,
+        speaker_pro_id: &str,
+        now_unix: i64,
+    ) -> Result<u64, MemoryError> {
         let blob = self.seal(text)?;
         let hash = crypto::text_hash(text);
         self.conn.execute(
             "INSERT INTO memories (kind, text_cipher, source_chat, source_kind, \
-             text_hash, created_unix, updated_unix) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-            params![kind, blob, source_chat, source_kind, hash, now_unix],
+             speaker_pro_id, text_hash, created_unix, updated_unix) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+            params![
+                kind,
+                blob,
+                source_chat,
+                source_kind,
+                speaker_pro_id,
+                hash,
+                now_unix
+            ],
         )?;
         Ok(self.conn.last_insert_rowid() as u64)
     }

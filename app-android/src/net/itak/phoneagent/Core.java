@@ -261,6 +261,14 @@ public final class Core {
      *  id from that same shape. */
     public static native String nativePalsData(int ladderRung);
     public static native boolean nativeSavePalsData(String json);
+    /** Crews (Phase 22): the full Crews state JSON, the
+     *  save for it, and the exchange next-speaker seam. */
+    public static native String nativeCrewsData();
+    public static native boolean nativeSaveCrewsData(String json);
+    public static native String nativeCrewNextSpeaker(
+        String crewJson, String spokenJson, String lastText,
+        String lastSpeaker);
+    public static native String nativeCrewConfigJson();
     public static native String nativeResolveSelection(String savedFileName);
     public static native String nativeDownload(String url, String fileName,
         long expectedBytes, ProgressCallback cb);
@@ -659,6 +667,10 @@ public final class Core {
         String sourceChat, String section, String agentId);
     public static native String nativeMemoryUpdateChecked(long id,
         String text, String previousText);
+    /** Save one memory from a crew exchange, recording
+     *  the speaking Pro's id (Phase 22 Step 4). */
+    public static native long nativeMemoryAddCrew(String text,
+        String sourceChat, String speakerProId);
     public static native boolean nativeMemoryUpdate(long id,
         String text);
     public static native String nativeMemoryForgetPreview(long id);

@@ -99,6 +99,86 @@ pub fn select_recall(
     )
 }
 
+/// Select the recall block for one Pro inside a crew
+/// exchange (Phase 22 Step 4): the same selection as
+/// `select_recall`, but a memory is a candidate only
+/// when `visible` accepts it. The caller builds
+/// `visible` from the crew memory rule (pa-crews
+/// `memory_visible_to`): speaker or seated member only,
+/// so a Pro outside the crew recalls nothing of it and
+/// no Pro absorbs another Pro's solo conversations
+/// through a crew. Solo recall is unchanged: it runs
+/// through `select_recall`, which accepts everything.
+pub fn select_recall_filtered(
+    store: &Store,
+    query: &str,
+    heading: &str,
+    cap_tokens: u64,
+    max_items: u32,
+    visible: &dyn Fn(&Memory) -> bool,
+) -> Result<Recall, MemoryError> {
+    let all: Vec<Memory> = store.list()?.into_iter().filter(|m| visible(m)).collect(); // newest first
+    let query_words = word_set(query);
+
+    let mut scored: Vec<(usize, &Memory)> = all
+        .iter()
+        .map(|m| {
+            let words = word_set(&m.text);
+            let score = query_words.intersection(&words).count();
+            (score, m)
+        })
+        .filter(|(score, _)| *score > 0)
+        .collect();
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.created_unix.cmp(&a.1.created_unix))
+            .then_with(|| b.1.id.cmp(&a.1.id))
+    });
+
+    let candidates: Vec<&Memory> = if scored.is_empty() {
+        // No overlap at all: fall back to the newest few.
+        all.iter().take(3).collect()
+    } else {
+        scored.iter().map(|(_, m)| *m).collect()
+    };
+
+    let mut chosen: Vec<Memory> = Vec::new();
+    let mut block = String::new();
+    for m in candidates {
+        if chosen.len() as u32 >= max_items {
+            break;
+        }
+        let mut trial = String::from(heading);
+        for prev in &chosen {
+            trial.push('\n');
+            trial.push_str(&bullet(prev));
+        }
+        trial.push('\n');
+        trial.push_str(&bullet(m));
+        if estimate_tokens(&trial) > cap_tokens {
+            // Stop at the first that does not fit; never
+            // skip ahead to a smaller later candidate.
+            break;
+        }
+        chosen.push((*m).clone());
+        block = trial;
+    }
+
+    if chosen.is_empty() {
+        return Ok(Recall {
+            memories: Vec::new(),
+            block_text: String::new(),
+            token_estimate: 0,
+        });
+    }
+    let token_estimate = estimate_tokens(&block);
+    Ok(Recall {
+        memories: chosen,
+        block_text: block,
+        token_estimate,
+    })
+}
+
 /// Select the recall block for one scoped viewer (NG25):
 /// only memories the viewer's section may reach and, for
 /// private memories, only the owning Pro's own are
@@ -874,5 +954,48 @@ mod hygiene_tests {
             select_recall_hygiene(&s, "coffee alpha", HEADING, 400, 12, &settings, 100).unwrap();
         assert_eq!(r.memories[0].id, used);
         assert_eq!(r.memories[1].id, unused);
+    }
+
+    #[test]
+    fn crew_speaker_round_trips_and_filtered_recall_scopes() {
+        // Phase 22 Step 4: a crew memory records its
+        // speaker, and the filtered recall reaches it
+        // only for a caller whose visibility accepts it.
+        let s = store();
+        let id = s
+            .add_with_speaker(
+                "fact",
+                "the crew picked the blue door",
+                "crew-thread-1",
+                "crew_exchange",
+                "ada",
+                100,
+            )
+            .unwrap();
+        let got = s.get(id).unwrap().expect("memory exists");
+        assert_eq!(got.speaker_pro_id, "ada");
+        assert_eq!(got.source_chat, "crew-thread-1");
+        // Solo rows carry no speaker.
+        let solo = s
+            .add("fact", "solo note about coffee", "chat-9", "typed", 101)
+            .unwrap();
+        assert_eq!(s.get(solo).unwrap().expect("solo").speaker_pro_id, "");
+        // A member-shaped predicate sees the crew fact; an
+        // outsider-shaped predicate (nothing visible) does
+        // not, while plain solo recall still sees it.
+        let member = select_recall_filtered(&s, "crew blue door", HEADING, 400, 12, &|m| {
+            m.speaker_pro_id == "ada" || m.speaker_pro_id.is_empty()
+        })
+        .unwrap();
+        assert!(
+            member.block_text.contains("blue door"),
+            "{}",
+            member.block_text
+        );
+        let outsider =
+            select_recall_filtered(&s, "crew blue door", HEADING, 400, 12, &|_| false).unwrap();
+        assert!(outsider.memories.is_empty());
+        let plain = select_recall(&s, "crew blue door", HEADING, 400, 12).unwrap();
+        assert!(plain.block_text.contains("blue door"));
     }
 }

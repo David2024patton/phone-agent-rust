@@ -18,6 +18,12 @@ pub struct Memory {
     pub project: String,
     /// The chat the memory was saved from.
     pub source_chat: String,
+    /// The Pro that spoke the words this memory was saved
+    /// from, when the memory came from a crew exchange
+    /// (Phase 22 Step 4). Empty for solo memories. The
+    /// crew memory rule scopes recall by this id together
+    /// with the crew record for `source_chat`'s thread.
+    pub speaker_pro_id: String,
     /// How the memory arrived: typed by David, or the name of
     /// the other source kind the caller recorded.
     pub source_kind: String,

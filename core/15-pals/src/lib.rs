@@ -52,6 +52,7 @@ mod knowledge;
 mod pal;
 mod prompt;
 mod resolve;
+pub mod skill_access;
 mod store;
 mod strictness;
 
@@ -64,6 +65,9 @@ pub use pal::Pal;
 pub use prompt::{agent_tools_json, prompt_block, run_agent_tool};
 pub use resolve::{
     known_families, resolve_tool_set, restriction_for, KnownFamily, ResolvedToolSet,
+};
+pub use skill_access::{
+    access_json, can_load_library_skill, reachable_library_skills, LibrarySkill, SkillRef,
 };
 pub use store::{load, save, state_json, Loaded, MAX_USER_PALS};
 pub use strictness::{effective_strictness, valid_rung};

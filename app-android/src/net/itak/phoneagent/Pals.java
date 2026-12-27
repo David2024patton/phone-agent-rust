@@ -131,6 +131,30 @@ public final class Pals {
         }
     }
 
+    /** Skill access mode: only the chosen library skills
+     *  (the default, and an empty chosen set means
+     *  snapshots only). */
+    public static final String SKILL_ACCESS_CHOSEN = "chosen";
+    /** Skill access mode: the whole live library. */
+    public static final String SKILL_ACCESS_LIBRARY = "library";
+    /** Source words a chosen skill ref may carry. */
+    public static final String[] SKILL_SOURCES = {
+        "built_in", "user", "project"};
+
+    /** One library skill named in a Pro's chosen set,
+     *  keyed by name plus source (Phase 22 addendum one). */
+    public static final class SkillRef {
+        public String name = "";
+        public String source = "";
+
+        public SkillRef() {}
+
+        public SkillRef(String name, String source) {
+            this.name = name == null ? "" : name;
+            this.source = source == null ? "" : source;
+        }
+    }
+
     /** One Pal. Fields are public and mutable so the editor
      *  screen can fill a holder and save it back. */
     public static final class Pal {
@@ -182,6 +206,13 @@ public final class Pals {
         public final List<KnowledgeFile> knowledge = new ArrayList<>();
         /** Skill snapshots, at most six. */
         public final List<SkillSnap> skills = new ArrayList<>();
+        /** Skill access mode (Phase 22 addendum one):
+         *  "chosen" (the default) or "library". */
+        public String skillAccessMode = SKILL_ACCESS_CHOSEN;
+        /** The chosen library skills, name plus source.
+         *  Empty by default, which means snapshots only. */
+        public final List<SkillRef> skillAccessChosen =
+            new ArrayList<>();
         /** When this Pal last changed, epoch millis. */
         public long updatedAt = 0L;
 
@@ -559,6 +590,7 @@ public final class Pals {
         readStringList(o.optJSONArray("starters"), p.starters);
         readKnowledge(o.optJSONArray("knowledge"), p);
         readSkills(o.optJSONArray("skills"), p);
+        readSkillAccess(o.optJSONObject("skillAccess"), p);
         p.updatedAt = o.optLong("updatedAt", 0L);
         return p;
     }
@@ -609,6 +641,29 @@ public final class Pals {
             p.knowledge.add(new KnowledgeFile(
                 k.optString("id", ""), k.optString("name", ""),
                 k.optString("text", "")));
+        }
+    }
+
+    /** Skill access replaces the default only when the
+     *  stored object is present; a Pal written before the
+     *  field existed loads with the default (chosen mode,
+     *  empty set, snapshots only). */
+    private static void readSkillAccess(JSONObject o, Pal p) {
+        p.skillAccessChosen.clear();
+        if (o == null) {
+            p.skillAccessMode = SKILL_ACCESS_CHOSEN;
+            return;
+        }
+        String mode = o.optString("mode", SKILL_ACCESS_CHOSEN);
+        p.skillAccessMode = SKILL_ACCESS_LIBRARY.equals(mode)
+            ? SKILL_ACCESS_LIBRARY : SKILL_ACCESS_CHOSEN;
+        JSONArray chosen = o.optJSONArray("chosen");
+        if (chosen == null) return;
+        for (int i = 0; i < chosen.length(); i++) {
+            JSONObject r = chosen.optJSONObject(i);
+            if (r == null) continue;
+            p.skillAccessChosen.add(new SkillRef(
+                r.optString("name", ""), r.optString("source", "")));
         }
     }
 
@@ -721,6 +776,22 @@ public final class Pals {
             }
         }
         o.put("skills", skills);
+        JSONObject access = new JSONObject();
+        access.put("mode",
+            SKILL_ACCESS_LIBRARY.equals(p.skillAccessMode)
+                ? SKILL_ACCESS_LIBRARY : SKILL_ACCESS_CHOSEN);
+        JSONArray chosen = new JSONArray();
+        if (p.skillAccessChosen != null) {
+            for (SkillRef r : p.skillAccessChosen) {
+                if (r == null) continue;
+                JSONObject ro = new JSONObject();
+                ro.put("name", orEmpty(r.name));
+                ro.put("source", orEmpty(r.source));
+                chosen.put(ro);
+            }
+        }
+        access.put("chosen", chosen);
+        o.put("skillAccess", access);
         o.put("updatedAt", p.updatedAt);
         return o;
     }

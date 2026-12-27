@@ -25,6 +25,15 @@
 //! full record round-trips them untouched through save/load,
 //! as it does any other field.
 //!
+//! Crew threads (Phase 22 Step 3) ride the same store:
+//! a thread record may carry `kind` ("crew"; absent reads
+//! as "chat") and `crewId`, and each message in a crew
+//! thread may carry `speaker`, the speaking Pro's id (or
+//! "david"). The full record round-trips those fields
+//! untouched through save and load like every other
+//! field; summaries carry `kind` and `crewId` with the
+//! defaults above when the keys are absent.
+//!
 //! `list` hands back summaries only (no message bodies beyond
 //! the last text), sorted newest first. A corrupt or unreadable
 //! thread file is skipped by `list`, never fatal, and the skip
@@ -93,6 +102,8 @@ fn summary(thread: &Value) -> Value {
         "modelId": thread.get("modelId").and_then(Value::as_str).unwrap_or(""),
         "searchDepth": thread.get("searchDepth").and_then(Value::as_str).unwrap_or(""),
         "imageFrequency": thread.get("imageFrequency").and_then(Value::as_str).unwrap_or(""),
+        "kind": thread.get("kind").and_then(Value::as_str).unwrap_or("chat"),
+        "crewId": thread.get("crewId").and_then(Value::as_str).unwrap_or(""),
         "messageCount": messages.len(),
         "lastText": last_text,
     })
@@ -541,6 +552,47 @@ mod tests {
         assert_eq!(items[0]["pinned"], false);
         assert_eq!(items[0]["providerId"], "");
         assert_eq!(items[0]["modelId"], "");
+    }
+
+    #[test]
+    fn crew_kind_and_speaker_round_trip() {
+        let root = unique_temp_dir("crewkind");
+        let body = json!({
+            "id": "crew1",
+            "title": "Crew Table",
+            "createdMs": 1000,
+            "updatedMs": 900,
+            "modelFile": "model.gguf",
+            "kind": "crew",
+            "crewId": "c1",
+            "messages": [
+                {"role": "user", "text": "Ada, start", "tsMs": 10, "speaker": "david"},
+                {"role": "assistant", "text": "On it", "tsMs": 20, "speaker": "ada"},
+            ],
+        })
+        .to_string();
+        assert!(save(&root, &body));
+        let loaded = parse(&load(&root, "crew1"));
+        assert_eq!(loaded["kind"], "crew");
+        assert_eq!(loaded["crewId"], "c1");
+        assert_eq!(loaded["messages"][0]["speaker"], "david");
+        assert_eq!(loaded["messages"][1]["speaker"], "ada");
+        let out = parse(&list(&root));
+        assert_eq!(out[0]["kind"], "crew");
+        assert_eq!(out[0]["crewId"], "c1");
+        // A solo thread written before the kind existed
+        // summarizes as a plain chat with no crew.
+        assert!(save(&root, &thread_json("solo", 100, &["hey"])));
+        let out = parse(&list(&root));
+        let solo = out
+            .as_array()
+            .expect("array")
+            .iter()
+            .find(|t| t["id"] == "solo")
+            .expect("solo listed")
+            .clone();
+        assert_eq!(solo["kind"], "chat");
+        assert_eq!(solo["crewId"], "");
     }
 
     #[test]

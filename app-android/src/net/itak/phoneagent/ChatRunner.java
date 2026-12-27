@@ -93,6 +93,18 @@ public class ChatRunner {
     private ChatStore.ThreadData thread;
     private ModelEntry selected;
     private volatile boolean busy = false;
+    /**
+     * Crew turn state (Phase 22 Step 3), set by the crew
+     * exchange driver for one turn at a time: the Pro id
+     * the next stored reply is stamped with as its
+     * speaker, and the crew's id-to-name map the history
+     * builder uses to prefix other Pros' words with their
+     * names. Both stay empty and null in a solo chat, so
+     * solo storage and history are byte for byte what
+     * they were.
+     */
+    private String turnSpeaker = "";
+    private java.util.Map<String, String> crewNames;
 
     public ChatRunner(Context ctx, ChatEngine engine,
                       ChatStore.ThreadData threadOrNull,
@@ -279,6 +291,18 @@ public class ChatRunner {
             if (ROLE_ASSISTANT.equals(m.role)
                     && t.endsWith(FAILED_SUFFIX)) {
                 t = t.substring(0, t.length() - FAILED_SUFFIX.length());
+            }
+            if (crewNames != null && m.speaker != null
+                    && !m.speaker.isEmpty()
+                    && !"david".equals(m.speaker)) {
+                // A crew turn: another Pro's words carry
+                // its name into the history, so the
+                // speaking Pro can tell the table apart.
+                // David's words stay plain user text.
+                String name = crewNames.get(m.speaker);
+                if (name != null && !name.isEmpty()) {
+                    t = name + ": " + t;
+                }
             }
             history.add(new String[]{m.role, t});
         }
@@ -522,7 +546,8 @@ public class ChatRunner {
                 if (thread != null) {
                     thread.messages.add(new ChatStore.Msg(
                         ROLE_ASSISTANT, stored,
-                        System.currentTimeMillis()));
+                        System.currentTimeMillis(), "",
+                        turnSpeaker == null ? "" : turnSpeaker));
                     ChatStore.save(ctx, thread);
                 }
                 busy = false;
@@ -739,6 +764,66 @@ public class ChatRunner {
                 engine.execute(lastUserText, history,
                     newTurnListener());
             }
+        }
+        return true;
+    }
+
+    // ---- Crew turns (Phase 22 Step 3) --------------------------------
+
+    /**
+     * Set the crew context for the turns that follow: the
+     * id-to-name map used to prefix other Pros' words in
+     * the history. A null map clears it (solo behavior).
+     */
+    public void setCrewNames(java.util.Map<String, String> names) {
+        crewNames = names;
+    }
+
+    /**
+     * Run one crew turn for the Pro named by `speakerId`:
+     * the same turn machinery as a send, but no user
+     * message is appended (the message this Pro answers
+     * is already in the thread, from David or from another
+     * Pro), and the stored reply is stamped with the
+     * speaker's Pro id. The caller (the crew exchange
+     * driver) first stamps the speaking Pro onto the
+     * thread the way `Pals.applyPal` does, so the turn
+     * resolves that Pro's brain scope, prompt block, tool
+     * set, and thinking level through the same seams a
+     * solo chat uses. `promptText` is the text of the
+     * message being answered. Returns false, with a
+     * diagnostic, when a turn is already running or the
+     * engine is not ready.
+     */
+    public boolean runCrewTurn(final String speakerId,
+                               final String promptText) {
+        if (busy) {
+            Core.nativeDiag("crew turn refused: a reply is already running");
+            return false;
+        }
+        if (engine == null || !engine.isReady()) {
+            Core.nativeDiag("crew turn refused: model not ready");
+            return false;
+        }
+        if (thread == null) {
+            Core.nativeDiag("crew turn refused: no thread");
+            return false;
+        }
+        turnSpeaker = speakerId == null ? "" : speakerId;
+        final List<String[]> history = buildHistory();
+        busy = true;
+        GenerationState.set(GenerationState.State.WORKING);
+        ui.onReplyStart();
+        ui.onPhase(PHASE_THINKING);
+        engine.setPerChatPinned(ModelScope.hasOverride(thread));
+        refreshThinking();
+        String toolsJson = agentToolsJson();
+        if (!toolsJson.isEmpty()) {
+            new ChatAgentLoop(engine, palSnapshot(),
+                toolsJson, history, newTurnListener()).start();
+        } else {
+            engine.execute(promptText == null ? "" : promptText,
+                history, newTurnListener());
         }
         return true;
     }
