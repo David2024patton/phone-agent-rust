@@ -8,8 +8,9 @@ import org.json.JSONObject;
  * switch, the transcription road and its two door addresses
  * with the one currently active, the recording shape, the
  * speech-out switch, the text-to-speech rate and voice, the
- * word-error ceiling the part two on-device road will be
- * judged against, and the dictation robustness switch.
+ * word-error ceiling the WER grade enforces and the
+ * switch that turns that enforcement on or off, and the
+ * dictation robustness switch.
  * Every value the voice surfaces enforce or show comes from
  * here, never from a literal in the UI code.
  * A failed read reports through diagnostics and falls back to
@@ -34,6 +35,7 @@ public final class VoiceConfig {
     public final double ttsRate;
     public final String ttsVoice;
     public final int werCeilingPercent;
+    public final boolean werEnforcementEnabled;
     public final boolean dictationRobustnessEnabled;
 
     private VoiceConfig(boolean enabled, String road, boolean usePublic,
@@ -41,6 +43,7 @@ public final class VoiceConfig {
                         int sampleRateHz, int maxRecordSeconds,
                         boolean speechOutEnabled, double ttsRate,
                         String ttsVoice, int werCeilingPercent,
+                        boolean werEnforcementEnabled,
                         boolean dictationRobustnessEnabled) {
         this.enabled = enabled;
         this.road = road;
@@ -54,6 +57,7 @@ public final class VoiceConfig {
         this.ttsRate = ttsRate;
         this.ttsVoice = ttsVoice;
         this.werCeilingPercent = werCeilingPercent;
+        this.werEnforcementEnabled = werEnforcementEnabled;
         this.dictationRobustnessEnabled = dictationRobustnessEnabled;
     }
 
@@ -70,7 +74,7 @@ public final class VoiceConfig {
     public static synchronized VoiceConfig get() {
         if (cached != null) return cached;
         VoiceConfig cfg = new VoiceConfig(false, ROAD_SERVER, false,
-            "", "", "", 0, 0, false, 1.0, "", 0, true);
+            "", "", "", 0, 0, false, 1.0, "", 0, false, true);
         try {
             String json = Core.nativeVoiceConfigJson();
             if (json != null && !json.trim().isEmpty()) {
@@ -88,6 +92,7 @@ public final class VoiceConfig {
                     o.optDouble("ttsRate", 1.0),
                     o.optString("ttsVoice", ""),
                     o.optInt("werCeilingPercent", 0),
+                    o.optBoolean("werEnforcementEnabled", false),
                     o.optBoolean("dictationRobustnessEnabled", true));
             } else {
                 Core.nativeDiag("voice config: core returned no config,"

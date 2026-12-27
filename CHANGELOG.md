@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 0.36.107 (placeholder build 150) - 2026-12-27
+- WER ceiling enforcement (ledger U28): the word error
+  rate ceiling for the voice path is enforced now, not
+  just carried. A new grade in core/05-voice-in measures
+  a transcript against words that are known to be right
+  (a graded clip, a calibration check, the gate a
+  transcription road must pass) and compares the rate
+  with the named ceiling setting. A grade over the
+  ceiling is flagged in plain words on the diag channel
+  and in the grade reply, and the transcript is kept:
+  a breach never drops the user's words. A transcription
+  road whose measured rate breaches the ceiling is
+  refused at the WER road gate, in plain words naming
+  both numbers. Enforcement has a named opt-out,
+  voice_wer_enforcement_enabled; with it off the grade
+  still measures and reports. Live dictation has no
+  known right words, so it is not graded and nothing
+  claims it is. The shell reaches the grade through
+  nativeVoiceWerGradeJson and the VoiceWer consumer.
 ## 0.36.55 (build 100) - 2026-12-26
 - Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
   is a named group of two or more Pros. The crews list

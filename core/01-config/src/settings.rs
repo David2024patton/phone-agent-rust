@@ -1841,12 +1841,26 @@ pub struct Settings {
     /// core/05-voice-in.
     pub voice_memory_fit_min_free_mb: u64,
     /// Voice (Phase 13 part two): the word error rate
-    /// ceiling, in percent, that the on-device Whisper
-    /// road must beat at its part-two gate. Named here
-    /// per the plan; nothing measures against it in
-    /// this release. Core: read by the part-two gate in
-    /// core/05-voice-in when that road lands.
+    /// ceiling, in percent, that a transcription graded
+    /// against a known reference must not pass. Enforced
+    /// by the WER grade in core/05-voice-in (module
+    /// `wer`): a grade over the ceiling is a breach,
+    /// flagged in plain words on the diag channel, and
+    /// the road gate built on the grade refuses a road
+    /// whose measured rate breaches it. Core: read by
+    /// the WER grade and the road gate in
+    /// core/05-voice-in, and by the grade wire in
+    /// app-core.
     pub voice_wer_ceiling_percent: u32,
+    /// Voice (Phase 13 part two): the master switch for
+    /// WER ceiling enforcement, with
+    /// `voice_wer_enforcement_enabled = false` in the
+    /// settings file as its named opt-out. When off, the
+    /// WER grade in core/05-voice-in still measures and
+    /// reports the rate, but a breach is not flagged and
+    /// the road gate does not refuse on it. Core: read
+    /// by the WER grade in core/05-voice-in.
+    pub voice_wer_enforcement_enabled: bool,
     /// Voice out (Phase 13 part one): character cap on
     /// the first spoken chunk of a reply, kept small so
     /// the first sound comes fast. Core: read by the
@@ -3189,6 +3203,7 @@ impl Default for Settings {
             voice_vad_full_scale_rms: 4000,
             voice_memory_fit_min_free_mb: 256,
             voice_wer_ceiling_percent: 10,
+            voice_wer_enforcement_enabled: true,
             voice_speech_first_chunk_chars: 60,
             voice_speech_max_chunk_chars: 240,
             voice_tts_rate: 1.0,
@@ -4118,6 +4133,7 @@ mod tests {
         assert_eq!(s.voice_vad_full_scale_rms, 4000);
         assert_eq!(s.voice_memory_fit_min_free_mb, 256);
         assert_eq!(s.voice_wer_ceiling_percent, 10);
+        assert!(s.voice_wer_enforcement_enabled);
         assert_eq!(s.voice_speech_first_chunk_chars, 60);
         assert_eq!(s.voice_speech_max_chunk_chars, 240);
         assert_eq!(s.voice_tts_rate, 1.0);
@@ -4142,6 +4158,7 @@ mod tests {
             voice_vad_full_scale_rms: 8000,
             voice_memory_fit_min_free_mb: 512,
             voice_wer_ceiling_percent: 5,
+            voice_wer_enforcement_enabled: false,
             voice_speech_first_chunk_chars: 40,
             voice_speech_max_chunk_chars: 120,
             voice_tts_rate: 1.25,
