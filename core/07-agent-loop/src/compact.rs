@@ -149,7 +149,7 @@ pub fn compaction_limits(
 /// The text of one message for the transcript: the plain
 /// content string, or the text parts of a content array
 /// joined. Anything else reads as empty.
-fn message_text(message: &Value) -> String {
+pub(crate) fn message_text(message: &Value) -> String {
     match message.get("content") {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(parts)) => parts

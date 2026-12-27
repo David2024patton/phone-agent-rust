@@ -106,6 +106,20 @@ public class ChatRunner {
     private String turnSpeaker = "";
     private java.util.Map<String, String> crewNames;
 
+    /** The plain compaction note of the turn now settling
+     *  (U9): set when a fallback trim landed ahead of the
+     *  turn, read by the turn listener when the engine
+     *  carries no notice of its own, and cleared as it is
+     *  read, so it can never ride a later turn. */
+    private String pendingPlainNote = "";
+
+    /** The plain compaction failure of the turn now
+     *  settling (U9): set when a compaction failed plainly
+     *  before any provider ran, read by the turn listener
+     *  when the engine carries no failure of its own, and
+     *  cleared as it is read. */
+    private String pendingPlainFailure = "";
+
     public ChatRunner(Context ctx, ChatEngine engine,
                       ChatStore.ThreadData threadOrNull,
                       ModelEntry selected, RunnerUi ui) {
@@ -530,6 +544,13 @@ public class ChatRunner {
                                String finalText) {
                 String failure = ok || engine == null
                     ? "" : engine.lastFailureMessage();
+                if (!ok && (failure == null || failure.isEmpty())
+                        && !pendingPlainFailure.isEmpty()) {
+                    failure = pendingPlainFailure;
+                }
+                pendingPlainFailure = "";
+                final String plainNote = pendingPlainNote;
+                pendingPlainNote = "";
                 String stored;
                 if (ok) {
                     // The output rules filter runs here, on the
@@ -542,6 +563,10 @@ public class ChatRunner {
                     String filtered = filterAssistantText(finalText);
                     String notice = engine == null
                         ? "" : engine.lastTurnNotice();
+                    if ((notice == null || notice.isEmpty())
+                            && !plainNote.isEmpty()) {
+                        notice = plainNote;
+                    }
                     if (notice != null && !notice.isEmpty()) {
                         stored = notice + NOTICE_SEPARATOR + filtered;
                     } else {
@@ -579,6 +604,41 @@ public class ChatRunner {
                 ui.onReplyDone(stored, ok, durationMs);
             }
         };
+    }
+
+    /**
+     * Runs one plain turn (U9): the history first passes
+     * the plain compaction check, and the turn runs on the
+     * history the compactor hands back. A plain compaction
+     * failure fails the turn through the shared turn
+     * listener with the core's plain reason, so the stored
+     * failure reads exactly like a provider failure and
+     * the thread's stored messages stay exactly as they
+     * were. The caller has already set the busy state, the
+     * generation state, and the screen's thinking phase;
+     * compaction summary calls stream nothing to the
+     * screen, so the turn simply stays in its thinking
+     * phase until the answer starts.
+     */
+    private void runPlainTurn(final String text,
+                              final List<String[]> history,
+                              final ChatEngine.ExecListener listener) {
+        PlainChatCompactor.prepare(ctx, engine, history,
+            new PlainChatCompactor.Done() {
+                @Override
+                public void onReady(List<String[]> ready,
+                                    String note) {
+                    pendingPlainNote = note == null ? "" : note;
+                    engine.execute(text, ready, listener);
+                }
+
+                @Override
+                public void onFailed(String reason) {
+                    pendingPlainFailure =
+                        reason == null ? "" : reason;
+                    listener.onDone(false, 0, "");
+                }
+            });
     }
 
     /**
@@ -694,7 +754,7 @@ public class ChatRunner {
                 new ChatAgentLoop(engine, palSnapshot(),
                     toolsJson, history, newTurnListener()).start();
             } else {
-                engine.execute(storedText, history, newTurnListener());
+                runPlainTurn(storedText, history, newTurnListener());
             }
         }
         return true;
@@ -784,8 +844,7 @@ public class ChatRunner {
                 new ChatAgentLoop(engine, palSnapshot(),
                     toolsJson, history, newTurnListener()).start();
             } else {
-                engine.execute(lastUserText, history,
-                    newTurnListener());
+                runPlainTurn(lastUserText, history, newTurnListener());
             }
         }
         return true;

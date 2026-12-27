@@ -855,6 +855,14 @@ pub struct Settings {
     /// file. Core: read by the Phase 5 agent loop in
     /// app-core.
     pub compaction_no_progress_limit: u32,
+    /// Plain-chat compaction (U9): the character cap on the
+    /// history transcript a local plain turn packs into its
+    /// one prompt, after plain compaction has folded the
+    /// history to the local window. Older messages past the
+    /// cap are left out only under the folded marker, never
+    /// silently. Core: read by the plain compaction module
+    /// in core/07-agent-loop.
+    pub plain_compaction_local_prompt_max_chars: u32,
     /// Overflow window learning (NG13): how many times one
     /// run may recover from a door's "the request is too
     /// long for this model" rejection by compacting and
@@ -3079,6 +3087,7 @@ impl Default for Settings {
             compaction_max_reduction_rounds: 8,
             compaction_keep_recent_messages: 6,
             compaction_no_progress_limit: 3,
+            plain_compaction_local_prompt_max_chars: 12_000,
             overflow_max_recoveries: 2,
             overflow_min_limit_tokens: 4096,
             overflow_max_estimate_scale: 4.0,
@@ -3710,6 +3719,7 @@ mod tests {
         assert_eq!(s.compaction_max_reduction_rounds, 8);
         assert_eq!(s.compaction_keep_recent_messages, 6);
         assert_eq!(s.compaction_no_progress_limit, 3);
+        assert_eq!(s.plain_compaction_local_prompt_max_chars, 12_000);
         assert_eq!(s.overflow_max_recoveries, 2);
         assert_eq!(s.overflow_min_limit_tokens, 4096);
         assert_eq!(s.overflow_max_estimate_scale, 4.0);

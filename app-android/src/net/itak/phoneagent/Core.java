@@ -413,6 +413,22 @@ public final class Core {
      *  from it). No session handle: these are the loaded
      *  settings, not one run's state. */
     public static native String nativeAgentConfigJson();
+    /** Plain-chat compaction (U9, see PlainChatCompactor):
+     *  start checks one plain history against one window
+     *  and returns the first step JSON, report feeds one
+     *  summary call outcome back and returns the next
+     *  step, end drops a plan unsettled, and the local
+     *  prompt packer turns a history into the local
+     *  provider's system plus prompt. All compaction logic
+     *  lives in Rust; the Java side only drives the
+     *  summary calls and acts on the step it gets back. */
+    public static native String nativePlainCompactStart(
+        String historyJson, long windowTokens);
+    public static native String nativePlainCompactReport(long handle,
+        boolean ok, String text, String finishReason,
+        boolean hasToolCalls);
+    public static native void nativePlainCompactEnd(long handle);
+    public static native String nativePlainLocalPrompt(String historyJson);
     /** The read_tool_output tool definition (history
      *  hygiene) as a tools array JSON; the agent session
      *  executes that tool itself against stored history. */

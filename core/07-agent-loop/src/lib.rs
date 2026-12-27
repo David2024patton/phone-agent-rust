@@ -27,6 +27,7 @@ pub mod grouping;
 pub mod hygiene;
 pub mod nudges;
 pub mod overflow;
+pub mod plain_compact;
 pub mod plan;
 pub mod policy;
 pub mod registry;
@@ -56,6 +57,11 @@ pub use overflow::{
     format_token_count, is_overflow, reported_limit, reported_tokens, ContextBudget, Recovery,
 };
 pub use pa_approvals::{StandingAnswer, StandingAnswers, TierBook};
+pub use plain_compact::{
+    history_tokens as plain_history_tokens, local_prompt as plain_local_prompt, LocalPrompt,
+    PlainCompaction, PlainStart, PlainStep, FALLBACK_NOTE as PLAIN_FALLBACK_NOTE,
+    TOO_LARGE_LINE as PLAIN_TOO_LARGE_LINE,
+};
 pub use plan::{Plan, PlanStep, Proof};
 pub use policy::{
     action_class, app_package, decide_call, interim_ask_reason, non_waivable_for,
