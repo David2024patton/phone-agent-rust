@@ -120,6 +120,33 @@
   polls inside a ten minute window). The code, expiry,
   and matching rules are the original's.
 
+## Emulator proof outcome
+
+Port 6134 was verified free on ubuntu-server
+(2026-12-27). The server was oversubscribed at the time
+(load average about 465 from sibling lanes): SSH banner
+exchanges timed out and the tree rsync for the release
+build was closed by the server twice. Under the lane
+instructions the proof is therefore recorded as
+PHONE-PROOF below instead of blocking. The stub door
+shapes themselves are proven on the host by the crate
+tests: poll_once_pulls_and_ingests (a stub getUpdates
+batch with one allowlisted and one foreign update
+ingests one and refuses one), allowlisted_plain_
+message_reaches_the_agent_path, help_command_answers_
+without_the_agent, and delivery_sends_and_marks_sent.
+The stub door script for the emulator run is
+scratch/telegram-stub-0.36.87.py in the landing scratch:
+serve it on the server, point telegram_base_url at
+http://10.0.2.2:<stub port> in the app, seed its updates
+file with one allowlisted prompt (update_id 1, private
+chat 424242) and one foreign prompt (update_id 2,
+private chat 777), pair owner 424242 with a fake token
+(123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11), and tap
+Poll once: the screen must show 1 ingested, 1 refused,
+the allowlisted request QUEUED, and the stub's sent log
+must hold no reply for the foreign sender.
+
 ## PHONE-PROOF: the real-bot end test
 
 A live Telegram account was not used for this release
