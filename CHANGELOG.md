@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 0.36.73 (build 116) - 2026-12-27
+- Global proxy for provider traffic (parity KG13).
+  The Providers screen's Global proxy row now opens a
+  real editor instead of a "Not built yet" slot: System
+  default, Direct, or one Custom HTTP or SOCKS5 proxy
+  for every provider connection, with optional HTTP
+  credentials. The password is kept in the encrypted
+  key vault, never in preferences or logs.
+- Provider traffic honors the setting: chat requests,
+  connection probes, and provider model lists all open
+  through the one GlobalProxy door. A proxy that fails
+  validation refuses the connection in plain words;
+  traffic never falls back to direct behind your back.
+- Precedence: a provider with its own proxy set
+  (per-provider proxy, KG9) keeps its own; the global
+  proxy covers the rest. Validation is the core's rule
+  (pa-global-proxy), asked through
+  nativeGlobalProxyError, so the editor and the core
+  refuse the same drafts.
+- New settings: global_proxy_enabled (on),
+  global_proxy_default_port (8080),
+  global_proxy_host_max_chars (253),
+  global_proxy_username_max_chars (1024), and
+  global_proxy_password_max_chars (4096).
 ## 0.36.52 (build 97) - 2026-12-26
 - Phase 21 step 2: the morning brief. Once a day, after
   the time in the new assistant_brief_time setting
