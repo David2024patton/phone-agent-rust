@@ -56,7 +56,7 @@ fn now_unix() -> i64 {
 /// loaded settings. The catalog and the pins are loaded
 /// fresh from those paths on every call, so no answer is
 /// ever built from a stale copy.
-struct SkillsCore {
+pub(crate) struct SkillsCore {
     /// The folder holding the owner's own playbooks.
     user_root: PathBuf,
     /// The pins file path.
@@ -68,7 +68,7 @@ struct SkillsCore {
 impl SkillsCore {
     /// Build the core from the open slot. `None` when the
     /// skills store is not open.
-    fn from_slot() -> Option<SkillsCore> {
+    pub(crate) fn from_slot() -> Option<SkillsCore> {
         let guard = state::SKILLS.lock();
         let slot = guard.as_ref()?;
         Some(SkillsCore {
@@ -107,7 +107,7 @@ impl SkillsCore {
     /// project folder merged by precedence, with each
     /// winner's enabled stamp set from the persisted
     /// disabled-names setting.
-    fn catalog(&self) -> Catalog {
+    pub(crate) fn catalog(&self) -> Catalog {
         let mut catalog = pa_skills::load_catalog(
             &self.user_root,
             self.project_root().as_deref(),
@@ -125,7 +125,7 @@ impl SkillsCore {
     }
 
     /// The pin store at the slot's path, loaded fresh.
-    fn pins(&self) -> PinStore {
+    pub(crate) fn pins(&self) -> PinStore {
         PinStore::load(&self.pins_path)
     }
 
@@ -136,7 +136,7 @@ impl SkillsCore {
 
     /// Whether a playbook may load: built in, or pinned by
     /// the owner to its current text.
-    fn usable(pins: &PinStore, skill: &Skill) -> bool {
+    pub(crate) fn usable(pins: &PinStore, skill: &Skill) -> bool {
         matches!(
             Self::state_of(pins, skill),
             PinState::BuiltIn | PinState::Approved

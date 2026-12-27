@@ -2462,6 +2462,32 @@ pub struct Settings {
     /// total, ending in "...". Rust-only. Core: read
     /// by the Phase 10 skills module in core/13-skills.
     pub skill_catalog_description_max_chars: u64,
+    /// Skill attach (KG32): cap on rows the chat skill
+    /// picker sheet lists at once. Skills past the cap
+    /// stay reachable through the sheet's search, which
+    /// filters before the cap applies. Rust-only. Core:
+    /// read by the skill attach module in
+    /// core/35-skill-attach through app-core.
+    pub skill_attach_picker_cap: u32,
+    /// Skill attach (KG32): cap on rows the composer's
+    /// slash list shows at once, best matches first.
+    /// Rust-only. Core: read by the skill attach module
+    /// in core/35-skill-attach through app-core.
+    pub skill_attach_slash_cap: u32,
+    /// Skill attach (KG32): cap on the slash token's
+    /// length, in characters, for the composer's slash
+    /// list to treat it as a skill name being typed.
+    /// The original's menuQuery cap. Rust-only. Core:
+    /// read by the skill attach module in
+    /// core/35-skill-attach through app-core.
+    pub skill_attach_token_max_chars: u32,
+    /// Skill attach (KG32): cap on a skill description
+    /// as the picker sheet and the slash list show it,
+    /// in characters. A longer description is cut to
+    /// this many characters total, ending in "...".
+    /// Rust-only. Core: read by the skill attach module
+    /// in core/35-skill-attach through app-core.
+    pub skill_attach_description_max_chars: u64,
     /// Skills: cap on a whole user SKILL.md file, in
     /// characters, for the create, patch, and editor
     /// roads. Distinct from skill_body_max_bytes,
@@ -3393,6 +3419,10 @@ impl Default for Settings {
             skills_compat_enabled: true,
             skills_command_file_max_bytes: 4_194_304,
             skill_catalog_description_max_chars: 80,
+            skill_attach_picker_cap: 100,
+            skill_attach_slash_cap: 12,
+            skill_attach_token_max_chars: 48,
+            skill_attach_description_max_chars: 120,
             skill_user_max_chars: 20_000,
             skills_disabled_names: Vec::new(),
             tools_workspace_enabled: true,
@@ -4513,6 +4543,11 @@ mod tests {
         assert!(s.skills_compat_enabled);
         assert_eq!(s.skills_command_file_max_bytes, 4_194_304);
         assert_eq!(s.skill_catalog_description_max_chars, 80);
+        // The skill attach caps (KG32, 0.36.90).
+        assert_eq!(s.skill_attach_picker_cap, 100);
+        assert_eq!(s.skill_attach_slash_cap, 12);
+        assert_eq!(s.skill_attach_token_max_chars, 48);
+        assert_eq!(s.skill_attach_description_max_chars, 120);
         assert_eq!(s.skill_user_max_chars, 20_000);
         assert!(s.skills_disabled_names.is_empty());
         // The playbook caps per brain class row.

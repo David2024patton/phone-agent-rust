@@ -137,6 +137,19 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, FileAttach.Ready> pendingFileTexts =
         new java.util.HashMap<>();
     private LinearLayout attachBar;
+    /** The skill attached to this conversation from the
+     *  picker sheet or the slash list (KG32), or null.
+     *  Attaching is composer state only: the send
+     *  composes "/name note" through
+     *  Core.nativeSkillAttachCompose and the existing
+     *  slash loader loads it, the same path a typed
+     *  slash name takes. The chip in the attach bar
+     *  shows "/name" plus the source word, and tapping
+     *  its close clears the attachment. */
+    private String attachedSkill = null;
+    private String attachedSkillSource = "";
+    /** The slash list docked over the composer (KG32). */
+    private SlashSkillList slashList;
     private AgentRunner agentRunner;
     /** The hands emergency stop receiver: a HANDS_STOP
      *  broadcast stops the live run through the same path as
@@ -198,6 +211,10 @@ public class MainActivity extends Activity {
     private final PlusSheet.Host plusHost = new PlusSheet.Host() {
         @Override public void onAttach(String kind) {
             launchAttachPicker(kind);
+        }
+        @Override public void onAttachSkill() {
+            SkillAttachSheet.show(MainActivity.this,
+                name -> attachSkill(name));
         }
         @Override public ChatStore.ThreadData openThread() {
             if (runner != null && runner.thread() != null) {
@@ -919,6 +936,15 @@ public class MainActivity extends Activity {
         attachBar.setVisibility(View.GONE);
         attachBar.setPadding(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
         composerCol.addView(attachBar);
+        // The slash list docks over the composer, above
+        // the attach bar (KG32): it renders while a slash
+        // word is typed and hides on a pick or a send.
+        slashList = new SlashSkillList(this, (name, leftover) -> {
+            attachSkill(name);
+            input.setText(leftover);
+            input.setSelection(leftover.length());
+        });
+        composerCol.addView(slashList.view());
         composerCol.addView(buildComposer());
         root.addView(composerCol);
 
@@ -1289,6 +1315,27 @@ public class MainActivity extends Activity {
         input.setPadding(UiTheme.dp(this, 8), 0, 0, 0);
         bar.addView(input, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // The slash list follows the composer (KG32):
+        // while no skill is attached, every change asks
+        // the core what the menu should show at the
+        // cursor. While one is attached the menu stays
+        // down, the original's rule.
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,
+                    int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s,
+                    int start, int before, int count) {}
+            @Override public void afterTextChanged(
+                    android.text.Editable s) {
+                if (slashList == null) return;
+                if (attachedSkill != null) {
+                    slashList.hide();
+                    return;
+                }
+                slashList.update(s.toString(),
+                    input.getSelectionStart());
+            }
+        });
 
         voiceController = new VoiceController(this, input,
             new VoiceController.Callbacks() {
@@ -2066,11 +2113,98 @@ public class MainActivity extends Activity {
      * with a close icon that drops the file from the next
      * message and deletes its draft copy.
      */
+    /** Attach a skill to this conversation (KG32): the
+     *  picker sheet and the slash list both land here.
+     *  The source word is read back from the picker's
+     *  own answer for the name, so the chip identifies
+     *  the skill the way the rest of the app does, by
+     *  name plus source. */
+    private void attachSkill(String name) {
+        if (name == null || name.trim().isEmpty()) return;
+        attachedSkill = name.trim();
+        attachedSkillSource = "";
+        try {
+            String json = Core.nativeSkillAttachPickerJson(attachedSkill);
+            org.json.JSONObject doc = new org.json.JSONObject(json);
+            org.json.JSONArray groups = doc.optJSONArray("groups");
+            if (groups != null) {
+                for (int g = 0; g < groups.length()
+                        && attachedSkillSource.isEmpty(); g++) {
+                    org.json.JSONArray skills =
+                        groups.getJSONObject(g).optJSONArray("skills");
+                    if (skills == null) continue;
+                    for (int i = 0; i < skills.length(); i++) {
+                        org.json.JSONObject row = skills.getJSONObject(i);
+                        if (attachedSkill.equals(row.optString("name"))) {
+                            attachedSkillSource =
+                                row.optString("source", "");
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            diag("skill attach: source lookup failed: " + e);
+        }
+        if (slashList != null) slashList.hide();
+        if (input != null) input.setHint("Add a note or send");
+        refreshAttachBar();
+    }
+
+    /** Clear the attached skill, on the chip's close
+     *  tap or after a send carried it. */
+    private void clearAttachedSkill(boolean pulse) {
+        if (attachedSkill == null) return;
+        attachedSkill = null;
+        attachedSkillSource = "";
+        if (pulse) {
+            try { Core.nativePulse("skill_attach_cleared"); }
+            catch (Throwable ignored) {}
+        }
+        if (input != null) input.setHint("Message\u2026");
+        refreshAttachBar();
+    }
+
     private void refreshAttachBar() {
         if (attachBar == null) return;
         attachBar.removeAllViews();
         attachBar.setVisibility(pendingMedia.isEmpty()
-            ? View.GONE : View.VISIBLE);
+            && attachedSkill == null ? View.GONE : View.VISIBLE);
+        if (attachedSkill != null) {
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setBackground(UiTheme.rounded(this, UiTheme.COLOR_SURFACE,
+                UiTheme.RADIUS_BUBBLE));
+            int h = UiTheme.dp(this, 8);
+            int v = UiTheme.dp(this, 4);
+            chip.setPadding(h, v, h, v);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            clp.leftMargin = UiTheme.dp(this, 4);
+            chip.setLayoutParams(clp);
+            chip.addView(UiTheme.iconView(this, R.drawable.ic_bolt,
+                UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+            TextView label = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_TEXT, false);
+            label.setText(" /" + attachedSkill
+                + (attachedSkillSource.isEmpty()
+                    ? "" : " \u00b7 " + attachedSkillSource));
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setMaxWidth(UiTheme.dp(this, 200));
+            chip.addView(label);
+            ImageView drop = UiTheme.iconView(this, R.drawable.ic_close,
+                UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED);
+            drop.setContentDescription(
+                "Remove skill " + attachedSkill);
+            int dp = UiTheme.dp(this, 4);
+            drop.setPadding(dp, dp, dp, dp);
+            drop.setOnClickListener(vw -> clearAttachedSkill(true));
+            chip.addView(drop);
+            attachBar.addView(chip);
+        }
         for (final MediaItems.Item item : pendingMedia) {
             LinearLayout chip = new LinearLayout(this);
             chip.setOrientation(LinearLayout.HORIZONTAL);
@@ -2116,7 +2250,23 @@ public class MainActivity extends Activity {
     // ---- Send ---------------------------------------------------------------------
 
     private void sendMessage() {
-        String text = input.getText().toString().trim();
+        // An attached skill composes into the sent text
+        // (KG32): "/name note", or "/name" alone, through
+        // the core's compose step, so the send rides the
+        // one slash load path. With nothing attached the
+        // typed text sends as it always has.
+        String text;
+        if (attachedSkill != null) {
+            try {
+                text = Core.nativeSkillAttachCompose(attachedSkill,
+                    input.getText().toString());
+            } catch (Throwable t) {
+                diag("skill attach: compose failed: " + t);
+                text = input.getText().toString().trim();
+            }
+        } else {
+            text = input.getText().toString().trim();
+        }
         if (!pendingMedia.isEmpty()) {
             if (runner == null) return;
             if (isCodeSend()) {
@@ -2150,6 +2300,7 @@ public class MainActivity extends Activity {
                 pendingMedia.clear();
                 pendingFileTexts.clear();
                 refreshAttachBar();
+                sentAttachedSkill();
                 input.setText("");
             }
             return;
@@ -2157,12 +2308,25 @@ public class MainActivity extends Activity {
         if (text.isEmpty()) return;
         if (isCodeSend()) {
             if (startAgentRun(text)) {
+                sentAttachedSkill();
                 input.setText("");
             }
             return;
         }
         if (runner != null && runner.send(text)) {
+            sentAttachedSkill();
             input.setText("");
         }
+    }
+
+    /** A send carried the attached skill: pulse the
+     *  event and clear the attachment, the original's
+     *  send behavior. No attachment, nothing happens. */
+    private void sentAttachedSkill() {
+        if (attachedSkill == null) return;
+        try { Core.nativePulse("skill_attach_sent"); }
+        catch (Throwable ignored) {}
+        clearAttachedSkill(false);
+        if (slashList != null) slashList.hide();
     }
 }

@@ -1,5 +1,43 @@
 # CHANGELOG
 
+## 0.36.90 (build 133) - 2026-12-27
+- Attach a skill from chat (parity KG32). The chat
+  gains the two discoverable surfaces the original
+  has: a skill picker sheet and a slash list. The
+  picker opens from the composer's plus sheet
+  ("Attach a skill"), lists the attachable skills
+  grouped by category with a Search skills field,
+  each row "/name" with its source word (bundled,
+  yours, workspace) and description, and the
+  original's empty texts. Typing a slash in the
+  composer brings the slash list docked over the
+  composer: skills ranked exact, prefix, contains,
+  then description, filtered by what was typed, the
+  first row highlighted, the "Nothing matches"
+  note when none do, and a hint row once a whole
+  skill word is followed by text.
+- Picking on either surface attaches the skill: a
+  chip showing "/name" and its source word stands
+  over the composer, the hint reads "Add a note or
+  send", and Send composes "/name note" (or "/name"
+  alone) through the new module core/35-skill-attach
+  and the existing slash loader loads it, the same
+  one load path a typed slash name takes. There is
+  no second skill engine, and attaching grants
+  nothing: a skill's allowed-tools list stays data
+  and every tool call still rides the approvals
+  ladder. Only skills the loader may load (enabled,
+  user-invocable, built in or pinned) appear on
+  either surface.
+- Caps are named settings: skill_attach_picker_cap
+  (100), skill_attach_slash_cap (12),
+  skill_attach_token_max_chars (48, the original's
+  menu token cap), and
+  skill_attach_description_max_chars (120). Beacon
+  pulses carry the skill_attach_* event names and
+  counts only, never skill text or queries.
+- This release closes parity ledger item KG32.
+
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under

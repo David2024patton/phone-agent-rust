@@ -821,6 +821,21 @@ public final class Core {
         String outcome);
     public static native String nativeJobsBriefJson(long nowMs,
         long utcOffsetSecs);
+    /* Skill attach (KG32, core/35-skill-attach): the chat
+     * skill picker sheet's grouped rows for one search
+     * query, the composer's slash list state for the text
+     * at the cursor, the slash pick decision, and the
+     * compose step that turns an attached skill plus the
+     * typed note into the "/name note" text the existing
+     * slash loader loads. These wires never load a skill
+     * themselves; they are doors into the one loader. */
+    public static native String nativeSkillAttachPickerJson(String query);
+    public static native String nativeSkillAttachSlashJson(String text,
+        int cursor);
+    public static native String nativeSkillAttachPickJson(String name,
+        String text, int start, int end);
+    public static native String nativeSkillAttachCompose(String attached,
+        String typed);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

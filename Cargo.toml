@@ -40,6 +40,7 @@ members = [
   "core/29-crew-roster",
   "core/29-pro-creation",
   "core/29-privilege-bridge",
+  "core/35-skill-attach",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",
