@@ -576,6 +576,17 @@ public final class Core {
     public static native String nativeApprovalsStateJson();
     public static native String nativeClassifyAppsJson(String packagesJson);
     public static native String nativeApprovalsCommand(String commandJson);
+    /** Drafts held for a tap (Phase 21 step 4, see
+     *  DraftsActivity): read the drafts surface JSON
+     *  (switch, label, empty text, open count, and every
+     *  draft) and run one drafts command (hold, edit,
+     *  discard, approve, finish) returning its result
+     *  JSON. All drafts logic lives in Rust (pa-drafts);
+     *  approval of a draft runs through pa-approvals in
+     *  the core, never around it. The Java side only
+     *  moves strings across this seam. */
+    public static native String nativeDraftsJson();
+    public static native String nativeDraftsCommand(String commandJson);
     /** Perception (Phase 8, see the perception settings
      *  sheet and the accessibility service): read the
      *  toggle-filtered perception tool definitions, read

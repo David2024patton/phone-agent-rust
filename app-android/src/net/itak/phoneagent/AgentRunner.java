@@ -2094,6 +2094,16 @@ public class AgentRunner {
      *  decision word passes through unchanged. */
     public void answerToolAsk(String decision, long atUnixSeconds) {
         if (!active || handle == 0) return;
+        // Phase 21 step 4: a refused, expired, or
+        // deferred ask for an outward action holds its
+        // prepared work as a draft before the decision
+        // goes to the session, so no prepared work is
+        // lost at the ask.
+        if (pendingToolAsk != null) {
+            DraftsCapture.hold(ctx, pendingToolAsk, decision,
+                recordId, atUnixSeconds);
+            pendingToolAsk = null;
+        }
         JSONObject ans = null;
         try {
             JSONObject c = new JSONObject();
@@ -2359,7 +2369,14 @@ public class AgentRunner {
         });
     }
 
+    /** The parked tool ask currently waiting for an
+     *  answer (Phase 21 step 4): kept so a refusal, an
+     *  expiry, or a deferral can hold its prepared work
+     *  as a draft. Cleared when the answer is sent. */
+    JSONObject pendingToolAsk = null;
+
     void fireToolAsk(final JSONObject action) {
+        pendingToolAsk = action;
         if (cb == null) return;
         ui.post(new Runnable() {
             @Override public void run() { cb.onToolAsk(action); }

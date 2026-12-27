@@ -193,6 +193,72 @@ public final class HomeSurface {
         return chip;
     }
 
+    /**
+     * The Assistant home's Drafts row (Phase 21 step 4):
+     * a chip in the savedRow shape carrying the drafts
+     * label from the core's named setting and the live
+     * count of drafts held for a tap, sitting beside
+     * where the morning brief card will live, above the
+     * starters. Like the Saved row, it only exists while
+     * something is held, so it returns null at zero (and
+     * when drafts are switched off) and the caller adds
+     * it only when non-null. The count is read from the
+     * core at build time, and the surface rebuilds on
+     * resume, so the count stays live. Tapping opens
+     * DraftsActivity.
+     */
+    public static View draftsRow(final Activity act) {
+        String label = "Drafts";
+        int count = 0;
+        try {
+            JSONObject json = new JSONObject(Core.nativeDraftsJson());
+            if (!json.optBoolean("enabled", true)) return null;
+            label = json.optString("label", label);
+            count = json.optInt("open_count", 0);
+        } catch (Throwable ignored) {
+            return null;
+        }
+        if (count == 0) return null;
+        LinearLayout chip = new LinearLayout(act);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(UiTheme.pill(act, UiTheme.COLOR_SEG_SELECTED));
+        int h = UiTheme.dp(act, SAVED_CHIP_PAD_H);
+        chip.setPadding(h, 0, h, 0);
+        chip.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            UiTheme.dp(act, SAVED_CHIP_H)));
+        chip.addView(UiTheme.iconView(act, R.drawable.ic_compose,
+            SAVED_ICON, UiTheme.COLOR_TEXT));
+        TextView labelView = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        labelView.setText(label);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        llp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        labelView.setLayoutParams(llp);
+        chip.addView(labelView);
+        TextView countView = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, false);
+        countView.setText(String.valueOf(count));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.leftMargin = UiTheme.dp(act, UiTheme.GAP);
+        countView.setLayoutParams(clp);
+        chip.addView(countView);
+        chip.setContentDescription(label + ", " + count + " waiting");
+        chip.setOnClickListener(v ->
+            act.startActivity(new Intent(act, DraftsActivity.class)));
+        // Center the chip in its row.
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.addView(chip);
+        return row;
+    }
+
     private static ImageView lockIcon;
     private static View lockBtn;
 
@@ -289,6 +355,13 @@ public final class HomeSurface {
         subtitle.setText(subtitleText);
         subtitle.setGravity(Gravity.CENTER);
         root.addView(subtitle, gapLp(act, 6));
+        if (chat) {
+            // The Drafts list lives in the Assistant home
+            // beside the brief: a held drafts row shows
+            // here while any draft waits for a tap.
+            View drafts = draftsRow(act);
+            if (drafts != null) root.addView(drafts, gapLp(act, UiTheme.GAP));
+        }
         root.addView(starters, gapLp(act, SECTION_GAP));
         View spacer = new View(act);
         root.addView(spacer, new LinearLayout.LayoutParams(
