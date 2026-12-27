@@ -24,10 +24,13 @@ import java.util.Locale;
  * Harness card), plus a Your providers section listing the real
  * saved records from ProviderStore; tapping one opens the edit
  * form. Provider counts come from the catalog, switch and chip
- * states from ProviderSettings. Proxy support, bulk selection,
- * and cross provider model search are not built yet, so those
- * links open slot pages that say so plainly; local model
- * downloads live on their own screen and are not provider rows.
+ * states from ProviderSettings. The Global proxy row opens the
+ * real proxy editor (GlobalProxyActivity, KG13) and provider
+ * traffic honors the saved setting through GlobalProxy. Bulk
+ * selection and cross provider model search are not built yet,
+ * so those links open slot pages that say so plainly; local
+ * model downloads live on their own screen and are not
+ * provider rows.
  * All colors and sizes come from UiTheme.
  */
 public class ProvidersActivity extends Activity {
@@ -214,18 +217,16 @@ public class ProvidersActivity extends Activity {
         return top;
     }
 
-    // First row under the header: two slot links for controls
-    // that are not built yet.
+    // First row under the header: the Global proxy editor
+    // link (KG13) and the Select providers slot link.
     private LinearLayout linkRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView proxy = link("Global proxy");
-        proxy.setOnClickListener(v -> SlotActivity.open(this,
-            "Global proxy", "Not built yet",
-            "Proxy support is not built yet. Provider connections "
-                + "go direct today; a single proxy for every "
-                + "connection arrives in a later phase."));
+        proxy.setOnClickListener(v -> startActivity(
+            new android.content.Intent(this,
+                GlobalProxyActivity.class)));
         row.addView(proxy, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView select = link("Select providers");

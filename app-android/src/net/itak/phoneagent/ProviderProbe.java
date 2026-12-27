@@ -60,7 +60,7 @@ public final class ProviderProbe {
         // First road: the model list.
         boolean tryCompletion = false;
         try {
-            HttpURLConnection conn = open(baseUrl, "models", key);
+            HttpURLConnection conn = open(ctx, baseUrl, "models", key);
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(timeout);
             conn.setReadTimeout(timeout);
@@ -121,7 +121,7 @@ public final class ProviderProbe {
                 String body = Core.nativeProviderBuildRequestJson(
                     messagesJson, modelHint, maxTokens, "", "");
                 HttpURLConnection conn =
-                    open(baseUrl, "chat/completions", key);
+                    open(ctx, baseUrl, "chat/completions", key);
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(timeout);
                 conn.setReadTimeout(timeout);
@@ -240,11 +240,13 @@ public final class ProviderProbe {
         return baseUrl == null ? "" : baseUrl;
     }
 
-    private static HttpURLConnection open(String baseUrl, String path,
-                                          String key) throws IOException {
+    private static HttpURLConnection open(Context ctx, String baseUrl,
+                                          String path, String key)
+            throws IOException {
         URL url = new URL(RemoteProvider.joinUrl(baseUrl, path));
-        HttpURLConnection conn =
-            (HttpURLConnection) url.openConnection();
+        HttpURLConnection conn = ctx != null
+            ? GlobalProxy.open(ctx, url)
+            : (HttpURLConnection) url.openConnection();
         if (key != null && !key.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + key);
         }

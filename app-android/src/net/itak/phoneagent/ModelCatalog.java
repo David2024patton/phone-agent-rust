@@ -423,9 +423,8 @@ public final class ModelCatalog {
                     // the chat and responses wires keep the
                     // bearer shape they have always used.
                     String token = RemoteProvider.wireToken(rec);
-                    conn = (HttpURLConnection) new URL(base + "/"
-                        + RemoteProvider.modelsPath(token))
-                        .openConnection();
+                    conn = GlobalProxy.open(appCtx, new URL(base + "/"
+                        + RemoteProvider.modelsPath(token)));
                     conn.setRequestMethod("GET");
                     conn.setConnectTimeout(ProviderPresets.configInt(
                         ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS,

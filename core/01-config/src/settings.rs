@@ -343,6 +343,21 @@ pub struct Settings {
     /// a probe costs almost nothing.
     /// Java: read through `Core.nativeProviderConfigJson`.
     pub provider_probe_max_tokens: u32,
+    /// Global proxy (KG13): the feature switch. When false the
+    /// saved global proxy is ignored and provider traffic goes
+    /// by the per-provider setting alone. Java: read through
+    /// `GlobalProxy` in the shell, which mirrors these values.
+    pub global_proxy_enabled: bool,
+    /// Global proxy: port a fresh custom proxy starts with,
+    /// matching the original's ProviderProxy default.
+    pub global_proxy_default_port: u32,
+    /// Global proxy: longest host the editor accepts, matching
+    /// the original's validation bound.
+    pub global_proxy_host_max_chars: u32,
+    /// Global proxy: longest username the editor accepts.
+    pub global_proxy_username_max_chars: u32,
+    /// Global proxy: longest password the editor accepts.
+    pub global_proxy_password_max_chars: u32,
     /// Harness pool: the pooled free provider door (NG9) is on.
     /// The named opt-out: set false and the harness preset
     /// stops pooling free routes.
@@ -2774,6 +2789,11 @@ impl Default for Settings {
             provider_read_timeout_ms: 120_000,
             provider_probe_timeout_ms: 20_000,
             provider_probe_max_tokens: 16,
+            global_proxy_enabled: true,
+            global_proxy_default_port: 8080,
+            global_proxy_host_max_chars: 253,
+            global_proxy_username_max_chars: 1024,
+            global_proxy_password_max_chars: 4096,
             harness_enabled: true,
             harness_zen_base_url: "https://opencode.ai/zen/v1".to_owned(),
             harness_kilo_base_url: "https://api.kilo.ai/api/gateway".to_owned(),

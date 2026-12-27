@@ -1740,6 +1740,7 @@ dependencies = [
  "pa-downloader",
  "pa-github-provision",
  "pa-github-workspace",
+ "pa-global-proxy",
  "pa-inference",
  "pa-memory",
  "pa-model-store",
@@ -1884,6 +1885,14 @@ dependencies = [
  "pa-connector-github",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pa-global-proxy"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
+ "serde",
 ]
 
 [[package]]

@@ -259,11 +259,12 @@ public class RemoteProvider implements Provider {
      *  x-goog-api-key, and the chat and responses wires take
      *  the bearer header the plain road has always sent.
      *  A null or empty key sends no key header on any wire. */
-    static HttpURLConnection openForWire(String token, String url,
-                                         String key)
+    HttpURLConnection openForWire(String token, String url,
+                                  String key)
             throws IOException {
-        HttpURLConnection conn =
-            (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection conn = appCtx != null
+            ? GlobalProxy.open(appCtx, new URL(url))
+            : (HttpURLConnection) new URL(url).openConnection();
         boolean hasKey = key != null && !key.isEmpty();
         if ("anthropic".equals(token)) {
             if (hasKey) conn.setRequestProperty("x-api-key", key);
@@ -996,7 +997,9 @@ public class RemoteProvider implements Provider {
      *  base plus path joins. */
     private HttpURLConnection openAbsolute(String url)
             throws IOException {
-        return (HttpURLConnection) new URL(url).openConnection();
+        return appCtx != null
+            ? GlobalProxy.open(appCtx, new URL(url))
+            : (HttpURLConnection) new URL(url).openConnection();
     }
 
     @Override
@@ -1090,8 +1093,9 @@ public class RemoteProvider implements Provider {
     private HttpURLConnection open(String path, String key)
             throws IOException {
         URL url = new URL(joinUrl(rec.baseUrl, path));
-        HttpURLConnection conn =
-            (HttpURLConnection) url.openConnection();
+        HttpURLConnection conn = appCtx != null
+            ? GlobalProxy.open(appCtx, url)
+            : (HttpURLConnection) url.openConnection();
         if (key != null && !key.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + key);
         }
