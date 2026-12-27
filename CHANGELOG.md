@@ -1,5 +1,48 @@
 # CHANGELOG
 
+## 0.36.89 (build 132) - 2026-12-27
+- Live Mode and the floating assistant panel
+  (parity KG29, with U17), in core/34-live-mode
+  (pa-live-mode): the hands-free voice conversation
+  beside the chat and the panel over other apps are
+  code now, not slots.
+- Live Mode: the system prompt per access level
+  (Talk, Read, Read and start tasks; default Read),
+  short plain spoken replies, the start_task tool
+  gated to its level and to an explicit go-ahead,
+  the session phase machine (starting, listening,
+  thinking, speaking, paused) with the failure
+  rollback and the partial-reply record, and the
+  conversation saved into the chat as one transcript
+  message in the original's exact saved form.
+  Settings mirror the original: off by default,
+  speak replies on, quiet time 1200 ms inside 600
+  to 3000, the chat's own model unless a live model
+  is saved, transcript cap 60,000 characters, reply
+  cap 2,048 tokens.
+- The floating panel is a VoiceInteractionSession
+  window while this app is the chosen digital
+  assistant, never a draw-over-other-apps overlay:
+  no overlay permission is requested. Its services
+  (assistant, session, and the declining recognizer
+  Android requires) are declared, and the
+  availability check (active, unsupported, other
+  profile, pick, pick on Samsung) with its plain
+  report runs on the Live surface.
+- Voice routing (U17) is a tested contract: the
+  same saved TTS engine and the saved or default
+  voice speak every Live reply; nothing changes
+  per turn. Transcription follows the saved voice
+  engine, the cloud whisper road unless the engine
+  is the inbuilt one.
+- Honest gaps, in DRIFT-0.36.89: the in-surface
+  streaming reply rides the chat door in this
+  release (utterances, speaking, and the transcript
+  run on the Live surface; Send plan hands the
+  conversation to the chat), and the microphone,
+  the assistant role grant, and spoken replies on
+  a real phone are PHONE-PROOF.
+
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under

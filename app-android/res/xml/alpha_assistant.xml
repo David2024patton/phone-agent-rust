@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The digital assistant declaration (parity KG29):
+     names the session service and the recognition
+     service for the floating panel, mirroring the
+     original's harness_assistant.xml. -->
+<voice-interaction-service
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="net.itak.phoneagent.AssistantPanelSessionService"
+    android:recognitionService="net.itak.phoneagent.AssistantRecognitionService"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

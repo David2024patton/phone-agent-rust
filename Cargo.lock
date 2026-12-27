@@ -1744,6 +1744,7 @@ dependencies = [
  "pa-github-provision",
  "pa-github-workspace",
  "pa-inference",
+ "pa-live-mode",
  "pa-memory",
  "pa-model-store",
  "pa-output-rules",
@@ -1921,6 +1922,14 @@ name = "pa-inference"
 version = "0.1.0"
 dependencies = [
  "pa-config",
+]
+
+[[package]]
+name = "pa-live-mode"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

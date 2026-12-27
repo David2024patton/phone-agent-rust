@@ -181,6 +181,43 @@ public final class Core {
      *  starters, empty} or {show:false, reason}. A stored
      *  brief for today is served as stored; a fresh one
      *  is assembled only once the brief time is crossed. */
+    /** Live Mode settings (parity KG29) as one JSON
+     *  document: {enabled, access, speakReplies,
+     *  silenceMs, providerId, model, maxTranscriptChars,
+     *  maxOutputTokens, speechStartTimeoutMs,
+     *  panelEnabled}. */
+    public static native String nativeLiveSettingsJson();
+    /** Save the Live Mode settings from one JSON
+     *  document in the nativeLiveSettingsJson shape;
+     *  false when the document or the save is refused. */
+    public static native boolean nativeLiveSaveSettingsJson(
+        String json);
+    /** The Live Mode system prompt and the start_task
+     *  schema for one access level (talk, read, or
+     *  start_tasks), plus whether a session may start. */
+    public static native String nativeLivePromptJson(
+        String access);
+    /** Format {exchanges} into the one saved Live
+     *  transcript message, or parse {text} back into
+     *  exchanges. */
+    public static native String nativeLiveTranscriptJson(
+        String json);
+    /** One step of the Live session phase machine:
+     *  {session, action, text, reply, failure, speak}
+     *  in, the new wire state and a counts-only diag
+     *  note out. */
+    public static native String nativeLiveSessionJson(
+        String json);
+    /** The floating panel availability verdict and
+     *  plain report from device facts, plus one panel
+     *  state step (parity KG29). */
+    public static native String nativeLivePanelJson(
+        String json);
+    /** The voice route for one Live turn (parity
+     *  U17): the saved engine and the saved or default
+     *  voice, the same for every turn. */
+    public static native String nativeLiveVoiceRouteJson(
+        String json);
     public static native String nativeBriefJson(String inputJson);
     /** The named reassembly action for the morning
      *  brief: assemble a fresh brief from the current
