@@ -33,6 +33,15 @@
 
 use crate::config::PrivilegeConfig;
 
+/// The honest limit line every surface states: the
+/// server does not survive a reboot. (This constant
+/// lived in the 0.36.59 starter module before the
+/// landing join folded the two starter builders into
+/// this one; it stays stated here, beside the one
+/// surviving builder.)
+pub const REBOOT_LIMIT_LINE: &str = "The Alpha83 privilege server stops when the phone restarts. \
+It has to be started again inside Alpha83 after a restart.";
+
 /// Which road a start runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartRoad {

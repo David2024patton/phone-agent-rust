@@ -69,7 +69,7 @@ public final class PrivilegeFlow {
         JSONObject facts = new JSONObject();
         try {
             SharedPreferences p = prefs(ctx);
-            facts.put("server_alive", PrivilegeProbe.serverAlive());
+            facts.put("server_alive", PrivilegeProbe.serverAlive(ctx));
             facts.put("pairing_stored",
                 p.getBoolean(KEY_PAIRED, false));
             facts.put("boot_count", ShizukuShim.bootCount(ctx));
@@ -136,7 +136,7 @@ public final class PrivilegeFlow {
             int pairedBoot = p.getInt(KEY_PAIRED_BOOT, 0);
             if (p.getBoolean(KEY_PAIRED, false)
                     && pairedBoot > 0 && boot > pairedBoot
-                    && !PrivilegeProbe.serverAlive()) {
+                    && !PrivilegeProbe.serverAlive(ctx)) {
                 return step(ctx, "reboot_noticed");
             }
         } catch (Throwable ignored) {}

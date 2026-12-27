@@ -3,25 +3,30 @@ package net.itak.phoneagent;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONObject;
+
 /**
  * The level check seam between this release's start
  * flow and the 0.36.59 privileged server.
  *
  * One job: answer two questions for the flow's
  * facts, is the server answering, and what level
- * did it report. The server is 0.36.59's work; it
- * speaks through the same binder shape the existing
- * ShizukuShim guards (0.36.59 retargets the control
- * path to Alpha83's own server), so the probe reads
- * aliveness through the shim and reports the shell
- * level when the server answers and permission is
- * held, or the root level when the last start ran
- * on the root road and the server answers.
+ * did it report.
  *
- * When 0.36.59's own level check lands, this class
- * is the one file that retargets to it; the flow,
- * the policy, and the surface do not change. The
- * join is recorded in DRIFT-0.36.60.
+ * Landing join (0.36.60): this class is retargeted
+ * onto 0.36.59's pinned launch check,
+ * Alpha83PrivilegeAutoStart.checkJson, exactly as
+ * DRIFT-0.36.60 recorded. Every answer below is
+ * read out of that one check: the server counts as
+ * answering when the check measured a server uid,
+ * ready when the check reads up (a privileged
+ * level with permission granted), and the reported
+ * level word maps the check's measured level onto
+ * the flow's words (ROOT to "root", ADB_SHELL and
+ * SYSTEM to "shell", anything else to "none"). The
+ * probe no longer reads the ShizukuShim binder
+ * shape at all; the flow, the policy, and the
+ * surface did not change.
  *
  * Nothing here throws and nothing here logs a
  * value: callers get plain booleans and level words.
@@ -42,41 +47,49 @@ public final class PrivilegeProbe {
 
     private PrivilegeProbe() {}
 
+    /** The pinned launch check, or null when it
+     *  cannot run. The one measurement every answer
+     *  in this class reads. */
+    private static JSONObject check(Context ctx) {
+        try {
+            return Alpha83PrivilegeAutoStart.checkJson(ctx);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** True when Alpha83's privileged server
-     *  answers right now. */
-    public static boolean serverAlive() {
-        try {
-            return ShizukuShim.isAlive();
-        } catch (Throwable t) {
-            return false;
-        }
+     *  answers right now: the launch check measured
+     *  a server uid for it. */
+    public static boolean serverAlive(Context ctx) {
+        JSONObject check = check(ctx);
+        return check != null && check.optInt("server_uid", -1) >= 0;
     }
 
-    /** True when the server answers and this app
-     *  holds its permission. */
-    public static boolean serverReady() {
-        try {
-            return ShizukuShim.isReady();
-        } catch (Throwable t) {
-            return false;
-        }
+    /** True when the launch check reads up: the
+     *  server answers at a privileged level and
+     *  this app holds its permission. */
+    public static boolean serverReady(Context ctx) {
+        JSONObject check = check(ctx);
+        return check != null && check.optBoolean("up", false);
     }
 
-    /** The level word the facts carry: "root" when
-     *  the last start was the root road and the
-     *  server answers, "shell" when the server
-     *  answers on the wireless road, "none" when no
-     *  server answers. */
+    /** The level word the facts carry, mapped from
+     *  the launch check's measured level: "root"
+     *  for ROOT, "shell" for ADB_SHELL and SYSTEM,
+     *  "none" when the server did not answer at a
+     *  privileged level. */
     public static String reportedLevelWord(Context ctx) {
-        if (!serverAlive()) return "none";
-        try {
-            SharedPreferences prefs = ctx.getSharedPreferences(
-                PREFS, Context.MODE_PRIVATE);
-            if (ROAD_ROOT.equals(prefs.getString(KEY_LAST_ROAD, ""))) {
-                return "root";
-            }
-        } catch (Throwable ignored) {}
-        return "shell";
+        JSONObject check = check(ctx);
+        if (check == null || check.optInt("server_uid", -1) < 0) {
+            return "none";
+        }
+        String level = check.optString("level", "");
+        if ("ROOT".equals(level)) return "root";
+        if ("ADB_SHELL".equals(level) || "SYSTEM".equals(level)) {
+            return "shell";
+        }
+        return "none";
     }
 
     /** Record which road a start ran on, for the

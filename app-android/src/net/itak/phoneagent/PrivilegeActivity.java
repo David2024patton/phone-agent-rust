@@ -293,7 +293,7 @@ public class PrivilegeActivity extends Activity {
             // server is off, which is exactly when the
             // automatic raise has failed or not run.
             restartButton.setEnabled(
-                !working && !PrivilegeProbe.serverAlive());
+                !working && !PrivilegeProbe.serverAlive(this));
         }
     }
 

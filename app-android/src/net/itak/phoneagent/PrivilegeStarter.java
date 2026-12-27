@@ -99,7 +99,7 @@ public final class PrivilegeStarter {
         }
         PrivilegeProbe.recordRoad(ctx, PrivilegeProbe.ROAD_WIRELESS);
         Alpha83PrivilegeAutoStart.recordServerStarted(ctx);
-        return awaitServer();
+        return awaitServer(ctx);
     }
 
     /** Start the server on the root road. */
@@ -136,7 +136,7 @@ public final class PrivilegeStarter {
                 PrivilegeProbe.recordRoad(ctx,
                     PrivilegeProbe.ROAD_ROOT);
                 Alpha83PrivilegeAutoStart.recordServerStarted(ctx);
-                return awaitServer();
+                return awaitServer(ctx);
             }
             return new Result(false, "starter_no_marker");
         } catch (Throwable t) {
@@ -162,9 +162,9 @@ public final class PrivilegeStarter {
 
     /** Poll the probe briefly: the server needs a
      *  moment to come up after the starter runs. */
-    private static Result awaitServer() {
+    private static Result awaitServer(Context ctx) {
         for (int i = 0; i < 10; i++) {
-            if (PrivilegeProbe.serverAlive()) {
+            if (PrivilegeProbe.serverAlive(ctx)) {
                 return new Result(true, "server_answering");
             }
             try { Thread.sleep(500); } catch (Throwable ignored) {}

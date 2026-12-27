@@ -69,7 +69,6 @@ pub mod host;
 pub mod launch;
 pub mod level;
 pub mod policy;
-pub mod starter;
 pub mod transport;
 
 pub use client::{CallOutcome, TX_CHECK_PERMISSION, TX_EXEC, TX_GET_UID, TX_INPUT, TX_PING};
@@ -79,5 +78,5 @@ pub use host::BridgeFacts;
 pub use launch::{DownReason, LaunchCheck};
 pub use level::{LevelReport, PrivilegeLevel};
 pub use policy::{step_policy, Step};
-pub use starter::{adb_command, server_command, REBOOT_LIMIT_LINE};
+pub use flow::starter::REBOOT_LIMIT_LINE;
 pub use transport::{choose, PrivilegeTransport, TransportFacts};

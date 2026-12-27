@@ -360,3 +360,31 @@ dumpsys reading versionCode 103 and versionName
 VERSION_NAME 0.36.60, VERSION_CODE 103 on this
 branch as the placeholder; the coordinator assigns
 the final code at landing in landing order.
+
+## Landing join (finisher-prep, 2026-12-27)
+
+Restacked onto the 0.36.59 finisher-prep head 96833e7
+(build d8841d7, records 66afd8c before this join commit).
+Both join steps from the map above are now done and
+verified by reading the code:
+
+- Starter builder dedup: core/29-privilege-bridge/src/
+  starter.rs (0.36.59's string builder, server_command
+  and adb_command) is deleted. The one surviving
+  builder is flow/starter.rs (wireless_command,
+  root_command, shell_line), the builder the JNI seam
+  already used. REBOOT_LIMIT_LINE moved into
+  flow/starter.rs and is re-exported from the crate
+  root from there. The config keeps both entry names
+  (server_entry and server_main_class, same value),
+  per the config merge; only the builder is deduped.
+- PrivilegeProbe retarget: PrivilegeProbe.java now
+  reads every answer from
+  Alpha83PrivilegeAutoStart.checkJson (the pinned
+  0.36.59 LaunchCheck shape): serverAlive is a
+  measured server_uid, serverReady is the check's
+  up flag, and reportedLevelWord maps ROOT to root,
+  ADB_SHELL and SYSTEM to shell, anything else to
+  none. The probe no longer touches ShizukuShim.
+  Call sites in PrivilegeFlow, PrivilegeActivity,
+  and PrivilegeStarter now pass their Context.
