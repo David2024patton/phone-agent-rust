@@ -195,7 +195,16 @@ public class SettingsActivity extends Activity {
         root.addView(listHost);
         rebuildList("");
 
-        setContentView(scroll);
+        // The bottom navigation bar (0.36.116) is a sibling
+        // under the scroll area, never an overlay on it.
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(SettingsPalette.COLOR_BG);
+        shell.addView(scroll, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        shell.addView(BottomNav.attach(this,
+            BottomNav.Section.SETTINGS).view());
+        setContentView(shell);
     }
 
     private LinearLayout guideCard() {

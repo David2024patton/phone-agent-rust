@@ -89,7 +89,16 @@ public class PalsActivity extends Activity {
         listHost.setOrientation(LinearLayout.VERTICAL);
         root.addView(withGap(listHost));
 
-        setContentView(scroll);
+        // The bottom navigation bar (0.36.116) is a sibling
+        // under the scroll area, never an overlay on it.
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(UiTheme.COLOR_BG);
+        shell.addView(scroll, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        shell.addView(BottomNav.attach(this,
+            BottomNav.Section.PROS).view());
+        setContentView(shell);
     }
 
     @Override

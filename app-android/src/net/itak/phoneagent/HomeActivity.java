@@ -35,6 +35,11 @@ import java.util.List;
  */
 public class HomeActivity extends Activity {
     private static final int REQ_ONBOARDING = 7;
+    // Bottom navigation (0.36.116): a section opened from
+    // another screen names itself and, for the two home
+    // modes, the mode it wants, through these extras.
+    public static final String EXTRA_NAV_SECTION = "nav_section";
+    public static final String EXTRA_NAV_MODE = "nav_mode";
     private static final int HEADER_ICON = 36;
     private static final int PRIMARY_H = 56;
     // The harness New chat button corner: a 20 dp rounded
@@ -47,6 +52,9 @@ public class HomeActivity extends Activity {
     private static final int COLLAPSE_ICON = 22;
 
     private FrameLayout root;
+    private LinearLayout shell;
+    private BottomNav bottomNav;
+    private BottomNav.Section navSection = BottomNav.Section.CHATS;
     private LinearLayout surfaceView;
     private LinearLayout drawer;
     private View scrim;
@@ -110,8 +118,25 @@ public class HomeActivity extends Activity {
         if (lastStep.startsWith("CRASH")) diag("previous run: " + lastStep);
         models.addAll(ModelCatalog.load(this));
         mode = UiSettings.homeMode(this);
+        // Bottom navigation arrival (0.36.116): a section
+        // tap on another screen names the section, and the
+        // Assistant and Code sections name their home mode.
+        if (getIntent() != null) {
+            if (getIntent().hasExtra(EXTRA_NAV_MODE)) {
+                mode = getIntent().getIntExtra(EXTRA_NAV_MODE, mode);
+                UiSettings.setHomeMode(this, mode);
+            }
+            String navName = getIntent().getStringExtra(EXTRA_NAV_SECTION);
+            if (navName != null) {
+                try {
+                    navSection = BottomNav.Section.valueOf(navName);
+                } catch (IllegalArgumentException e) {
+                    diag("bottom nav: unknown section " + navName);
+                }
+            }
+        }
         buildUi();
-        setContentView(root);
+        setContentView(shell);
         if (!UiSettings.onboardingDone(this) && !hasAnyModel()
                 && !onboardingLaunched) {
             onboardingLaunched = true;
@@ -371,6 +396,40 @@ public class HomeActivity extends Activity {
             Gravity.LEFT));
         drawer.setTranslationX(-drawerWidthPx);
         drawer.setVisibility(View.INVISIBLE);
+        // The bottom navigation bar (0.36.116) is a sibling
+        // under the whole home frame, never an overlay: the
+        // frame takes the space above it, so the bar cannot
+        // cover the workspace surface or its composer.
+        shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(UiTheme.COLOR_BG);
+        shell.addView(root, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        bottomNav = BottomNav.attach(this, navSection);
+        shell.addView(bottomNav.view());
+    }
+
+    /** Bottom navigation (0.36.116): the Assistant and Code
+     *  sections switch the home mode in place and move the
+     *  bar's active mark to match. */
+    public void bottomNavGoMode(int newMode) {
+        navSection = newMode == UiSettings.MODE_CODE
+            ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT;
+        if (mode != newMode) {
+            setMode(newMode);
+        }
+        if (bottomNav != null) bottomNav.setActive(navSection);
+        closeDrawer();
+        diag("bottom nav: home mode "
+            + (newMode == UiSettings.MODE_CODE ? "Code" : "Assistant"));
+    }
+
+    /** Bottom navigation (0.36.116): the Chats section is
+     *  this surface itself; only the mark moves. */
+    public void bottomNavGoChats() {
+        navSection = BottomNav.Section.CHATS;
+        if (bottomNav != null) bottomNav.setActive(navSection);
+        closeDrawer();
     }
 
     // The drawer column: the old full-screen home column, now
@@ -529,6 +588,12 @@ public class HomeActivity extends Activity {
         primaryLabel.setText(newMode == UiSettings.MODE_CODE ? "New Code chat" : "New chat");
         buildModeSeg();
         rebuildBody();
+        // The bottom bar's mark follows the mode segment
+        // (0.36.116): the two never disagree about which
+        // home section is showing.
+        navSection = newMode == UiSettings.MODE_CODE
+            ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT;
+        if (bottomNav != null) bottomNav.setActive(navSection);
     }
 
     private LinearLayout buildPrimary() {

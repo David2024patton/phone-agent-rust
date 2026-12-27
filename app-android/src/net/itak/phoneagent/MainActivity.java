@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private TextView modelName;
     private ChatLog chatLog;
+    private BottomNav bottomNav;
     private TextView currentReply;
     private EditText input;
     private View sendBtn;
@@ -922,6 +923,20 @@ public class MainActivity extends Activity {
         composerCol.addView(buildComposer());
         root.addView(composerCol);
 
+        // The bottom navigation bar (0.36.116) takes its own
+        // space under the composer column: it is the last
+        // child of the root, so it can never cover the
+        // composer. A thread screen belongs to its mode's
+        // section; the mark is corrected below once the
+        // thread's Code flag is resolved. Section switches
+        // never finish this activity, so unsent composer
+        // text and any in-flight run survive them.
+        boolean codeGuess = getIntent() != null
+            && getIntent().getBooleanExtra(EXTRA_CODE_THREAD, false);
+        bottomNav = BottomNav.attach(this, codeGuess
+            ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT);
+        root.addView(bottomNav.view());
+
         setContentView(root);
 
         if (lastStep.startsWith("CRASH")) {
@@ -946,6 +961,10 @@ public class MainActivity extends Activity {
             && getIntent().getBooleanExtra(EXTRA_CODE_THREAD, false);
         if (!codeThread && thread != null) {
             codeThread = RunStore.isCodeThread(this, thread.id);
+        }
+        if (bottomNav != null) {
+            bottomNav.setActive(codeThread
+                ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT);
         }
         if (getIntent() != null) {
             pendingRunText = getIntent().getStringExtra(EXTRA_RUN_TEXT);
