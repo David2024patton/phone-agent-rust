@@ -5,10 +5,15 @@ Codeberg all run the same API (the Gitea API, which Forgejo
 kept), so the only difference between talking to Codeberg
 and talking to a Gitea server in someone's closet is one
 setting: `forgejo_instance_url`, the instance address. It
-defaults to `https://codeberg.org`. Point it at any Gitea
-or Forgejo address and the same code, the same tools, and
-the same sign-in work there. The API root is the instance
-address plus `/api/v1`.
+ships empty: Forgejo is self-hosted, so the instance is
+the user's own and no third party instance is baked in.
+Point it at any Gitea or Forgejo address and the same
+code, the same tools, and the same sign-in work there.
+The API root is the instance address plus `/api/v1`. The
+`oauth_setup` module in the crate checks the setup before
+any sign-in: missing instance, invalid instance, missing
+client ID, or ready, with the registration steps for the
+user's own instance.
 
 ## What it does
 

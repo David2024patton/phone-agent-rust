@@ -494,6 +494,11 @@ public final class Core {
     public static native String nativeForgejoHealth(String token,
         String instanceUrl);
     public static native String nativeForgejoToolsJson();
+    /** The Forgejo OAuth setup check: pure, no network;
+     *  says whether the browser sign-in can start and
+     *  what is missing when it cannot. */
+    public static native String nativeForgejoSetup(String instanceUrl,
+        String clientId);
     /** Bitbucket connector (see BitbucketActivity): a
      *  health check for an Atlassian API token plus the
      *  account email, and the read tool definitions. There

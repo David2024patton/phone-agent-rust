@@ -16,7 +16,7 @@ use crate::tools::NOT_CONNECTED_TEXT;
 
 /// Check the sign-in by asking the instance who the token
 /// belongs to. `instance_url` is the instance address, for
-/// example "https://codeberg.org".
+/// example "https://forgejo.example.invalid".
 pub fn check_health(http: &dyn Http, instance_url: &str, token: &str) -> HealthReport {
     if token.trim().is_empty() {
         return HealthReport {

@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.36.109 (build 152 placeholder) - 2026-12-27
+- KG37 Forgejo OAuth, built to the decision point: the
+  baked-in Codeberg default instance is removed, so
+  forgejo_instance_url ships empty and the Forgejo
+  screen asks for the address of your own instance
+  before either door can run. A new oauth_setup module
+  checks the setup (missing instance, invalid instance,
+  missing client ID, or ready) and carries the steps
+  for registering an OAuth application on your own
+  instance; the exchange, refresh, and health wires run
+  the same check before any call. The one open decision,
+  public client with PKCE or confidential client with a
+  secret, is stated exactly in DRIFT-0.36.109; KG37
+  stays open on that decision and the phone proof.
 ## 0.36.55 (build 100) - 2026-12-26
 - Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
   is a named group of two or more Pros. The crews list
@@ -73,7 +87,6 @@
 - Every drafts value is a named setting: the switch,
   the open cap, the content cap, the list preview
   size, the list label, and the empty text.
-
 ## 0.36.53 (build 98) - 2026-12-27
 - Standing jobs (Phase 21 step 3): the Assistant can now
   do a named thing on a schedule, in the MyCo shape. Say

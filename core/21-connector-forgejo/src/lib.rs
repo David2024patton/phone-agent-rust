@@ -13,6 +13,10 @@
 //! - `http`: the transport seam. The app shell owns the real
 //!   HTTP stack; this crate only says what it needs from it.
 //! - `pkce`: the RFC 7636 proof key helpers.
+//! - `oauth_setup`: the readiness check for the browser
+//!   sign-in (instance supplied by the user, client id
+//!   registered on that instance), plus the registration
+//!   steps the connect screen shows.
 //! - `auth_code`: the OAuth authorization code flow with
 //!   PKCE, request building and reply parsing. This family
 //!   has no device flow and no OAuth scopes.
@@ -38,6 +42,7 @@ mod read_tools;
 mod tools;
 
 pub mod auth_code;
+pub mod oauth_setup;
 pub mod pkce;
 
 pub use auth_code::{

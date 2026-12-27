@@ -34,7 +34,8 @@ import java.security.SecureRandom;
  * Tokens live only in KeyVault, under the records "forgejo"
  * and "forgejo_refresh". The instance (pref key
  * forgejo_instance, seeded from the config value
- * forgejo_instance_url), the client ID (pref key
+ * forgejo_instance_url, which ships empty because the
+ * instance is the user's own), the client ID (pref key
  * forgejo_client_id, seeded from config), and the login are
  * plain preferences. The PKCE verifier sits in preferences
  * only between opening the browser and the exchange, and is
@@ -58,8 +59,18 @@ public class ForgejoActivity extends ForgeBaseActivity {
 
     public static final String CONFIG_INSTANCE_KEY = "forgejo_instance_url";
     public static final String CONFIG_CLIENT_ID_KEY = "forgejo_client_id";
-    public static final String DEFAULT_INSTANCE = "https://codeberg.org";
     public static final String REDIRECT_URI = "alphaaide://oauth";
+
+    public static final String REGISTRATION_TEXT =
+        "To register the OAuth application: open your "
+            + "instance, go to your account settings, then "
+            + "Applications, and create a new OAuth2 "
+            + "application with the redirect address "
+            + REDIRECT_URI + ". Leave the confidential "
+            + "client option off: this app signs in as a "
+            + "public client with PKCE and holds no client "
+            + "secret. Then paste the client ID the instance "
+            + "shows into the Client ID field here.";
 
     public static final String HONESTY_LINE =
         "Forgejo, Gitea, and Codeberg have no OAuth scopes. "
@@ -108,8 +119,8 @@ public class ForgejoActivity extends ForgeBaseActivity {
         if (saved != null && !saved.trim().isEmpty()) {
             return trimSlash(saved);
         }
-        return trimSlash(configString(CONFIG_INSTANCE_KEY,
-            DEFAULT_INSTANCE));
+        String configured = configString(CONFIG_INSTANCE_KEY, "");
+        return configured == null ? "" : trimSlash(configured);
     }
 
     public static String savedClientId(Context ctx) {
@@ -265,26 +276,29 @@ public class ForgejoActivity extends ForgeBaseActivity {
         content.addView(bodyText(INTRO_TEXT));
         content.addView(bodyText(HONESTY_LINE));
         content.addView(bodyText(
-            "Instance. Codeberg by default; change it to any "
-                + "Forgejo or Gitea address."));
+            "Instance. No instance ships in the app: enter "
+                + "the address of your own Forgejo or Gitea "
+                + "instance. Nothing can connect until one "
+                + "is set."));
         final EditText instanceInput = field("Instance address", false);
         instanceInput.setText(savedInstance(this));
         content.addView(instanceInput);
         content.addView(bodyText(
-            "Client ID. Register an OAuth app on your "
-                + "instance with the redirect address "
-                + REDIRECT_URI + ", then paste its client ID "
-                + "here. Each instance's registration differs, "
-                + "so no ID ships in the app. The browser door "
-                + "stays off until one is present."));
+            "Client ID. Each instance's registration "
+                + "differs, so no ID ships in the app. The "
+                + "browser door stays off until an instance "
+                + "and a client ID are both present."));
+        content.addView(bodyText(REGISTRATION_TEXT));
         final EditText clientInput = field("Client ID", false);
         clientInput.setText(savedClientId(this));
         content.addView(clientInput);
 
         final TextView browserBtn = primaryBtn("Sign in with browser");
         final boolean hasClient = !savedClientId(this).isEmpty();
-        browserBtn.setEnabled(hasClient);
-        browserBtn.setAlpha(hasClient ? 1f : 0.5f);
+        final boolean hasInstance = !savedInstance(this).isEmpty();
+        final boolean browserReady = hasClient && hasInstance;
+        browserBtn.setEnabled(browserReady);
+        browserBtn.setAlpha(browserReady ? 1f : 0.5f);
         browserBtn.setOnClickListener(v -> {
             saveSettings(ForgejoActivity.this,
                 instanceInput.getText().toString(),
@@ -292,9 +306,11 @@ public class ForgejoActivity extends ForgeBaseActivity {
             startBrowserSignIn();
         });
         content.addView(browserBtn);
-        if (!hasClient) {
-            content.addView(bodyText(
-                "No client ID is set yet, so the browser door "
+        if (!browserReady) {
+            content.addView(bodyText(!hasInstance
+                ? "No instance is set yet, so both doors are "
+                    + "off. Set your instance address first."
+                : "No client ID is set yet, so the browser door "
                     + "is off. The token door below still works."));
         }
 
@@ -309,6 +325,11 @@ public class ForgejoActivity extends ForgeBaseActivity {
                 instanceInput.getText().toString(),
                 clientInput.getText().toString());
             final String token = tokenInput.getText().toString().trim();
+            if (savedInstance(ForgejoActivity.this).isEmpty()) {
+                tokenStatus.setText("Set your instance address "
+                    + "first. Nothing was connected.");
+                return;
+            }
             if (token.isEmpty()) {
                 tokenStatus.setText("Paste a token first. "
                     + "Nothing was connected.");
@@ -389,6 +410,11 @@ public class ForgejoActivity extends ForgeBaseActivity {
     private void startBrowserSignIn() {
         final String instance = savedInstance(this);
         final String clientId = savedClientId(this);
+        if (instance.isEmpty()) {
+            Toast.makeText(this, "Set your instance address first.",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (clientId.isEmpty()) {
             Toast.makeText(this, "Set a client ID first.",
                 Toast.LENGTH_SHORT).show();

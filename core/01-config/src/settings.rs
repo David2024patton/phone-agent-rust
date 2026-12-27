@@ -1282,9 +1282,17 @@ pub struct Settings {
     /// Forgejo connector: the instance address. Codeberg,
     /// any Gitea server, and any Forgejo server all work by
     /// changing only this address. The API root is this
-    /// address plus `/api/v1`. Core: read by the Forgejo
-    /// connector in app-core.
+    /// address plus `/api/v1`. Empty by default: Forgejo is
+    /// self-hosted, so the instance is the user's own and
+    /// no third party instance ships in the app. Core:
+    /// read by the Forgejo connector in app-core.
     pub forgejo_instance_url: String,
+    /// Forgejo connector: the longest instance address the
+    /// OAuth setup check accepts, in characters. A longer
+    /// value is refused in plain words before any sign-in
+    /// is attempted. Core: read by the Forgejo connector
+    /// in app-core.
+    pub forgejo_instance_url_max_chars: u64,
     /// Forgejo connector: the OAuth application id for the
     /// PKCE sign-in. A user registers an OAuth app on their
     /// own instance and pastes its id here. Empty means the
@@ -3100,7 +3108,8 @@ impl Default for Settings {
             gitlab_request_timeout_ms: 20_000,
             gitlab_family_token_estimate: 1200,
             forgejo_enabled: true,
-            forgejo_instance_url: "https://codeberg.org".to_owned(),
+            forgejo_instance_url: "".to_owned(),
+            forgejo_instance_url_max_chars: 256,
             forgejo_client_id: "".to_owned(),
             forgejo_redirect_uri: "alphaaide://oauth".to_owned(),
             forgejo_request_timeout_ms: 20_000,
@@ -3831,7 +3840,10 @@ mod tests {
     fn forgejo_defaults_match_spec() {
         let s = Settings::default();
         assert!(s.forgejo_enabled);
-        assert_eq!(s.forgejo_instance_url, "https://codeberg.org");
+        // No instance ships: the user supplies the address
+        // of their own Forgejo or Gitea instance.
+        assert_eq!(s.forgejo_instance_url, "");
+        assert_eq!(s.forgejo_instance_url_max_chars, 256);
         // No OAuth app id ships: a user registers an OAuth
         // app on their own instance and pastes its id in.
         assert_eq!(s.forgejo_client_id, "");
