@@ -2132,6 +2132,47 @@ pub struct Settings {
     /// the Phase 8 virtual display session in
     /// app-core.
     pub vd_session_idle_timeout_secs: u64,
+    /// Privilege bridge (0.36.60): the master switch
+    /// for Alpha83's own privileged server start flow,
+    /// with `privilege_bridge_enabled = false` in the
+    /// settings file as its named opt-out. When off,
+    /// the start flow surface refuses every start.
+    /// Core: read by the privilege bridge policy in
+    /// app-core (module 29-privilege-bridge).
+    pub privilege_bridge_enabled: bool,
+    /// Privilege bridge (0.36.60): how long one
+    /// wireless debugging connect attempt may run, in
+    /// milliseconds, before the flow reports it as
+    /// failed. Core: read by the privilege bridge
+    /// policy in app-core.
+    pub privilege_connect_timeout_ms: u64,
+    /// Privilege bridge (0.36.60): how long one
+    /// pairing attempt may run, in milliseconds,
+    /// before the flow reports it as failed. Core:
+    /// read by the privilege bridge policy in app-core.
+    pub privilege_pairing_timeout_ms: u64,
+    /// Privilege bridge (0.36.60): how long the
+    /// starter command may run, in milliseconds,
+    /// before the flow reports the start as failed.
+    /// Core: read by the privilege bridge policy in
+    /// app-core.
+    pub privilege_starter_timeout_ms: u64,
+    /// Privilege bridge (0.36.60): the fallback ADB
+    /// port the connect step uses when the wireless
+    /// debugging screen has not reported a port. The
+    /// live port always wins; this is only the named
+    /// default. Core: read by the privilege bridge
+    /// policy in app-core.
+    pub privilege_adb_default_port: u32,
+    /// Privilege bridge (0.36.60): the main class of
+    /// Alpha83's own privileged server, the starter
+    /// entry the start flow launches through the
+    /// shell channel (the seam 0.36.59 builds). It is
+    /// a named setting so the two releases can join
+    /// on one word without a code change on either
+    /// side. Core: read by the privilege bridge
+    /// policy in app-core.
+    pub privilege_server_main_class: String,
     /// Memory (Phase 9): the master switch for the
     /// whole memory module, with `memory_enabled =
     /// false` in the settings file as its named
@@ -3334,6 +3375,13 @@ impl Default for Settings {
             hands_emergency_stop_enabled: true,
             virtual_display_enabled: true,
             vd_session_idle_timeout_secs: 600,
+            privilege_bridge_enabled: true,
+            privilege_connect_timeout_ms: 15_000,
+            privilege_pairing_timeout_ms: 120_000,
+            privilege_starter_timeout_ms: 20_000,
+            privilege_adb_default_port: 5555,
+            privilege_server_main_class:
+                "net.itak.phoneagent.Alpha83PrivilegeServer".to_owned(),
             memory_enabled: true,
             personalization_enabled: true,
             memory_recall_heading:

@@ -646,6 +646,20 @@ public final class Core {
     public static native void nativeHandsReset();
     public static native String nativeVirtualDisplayStep(
         String state, String event, String factsJson);
+    /** Privilege bridge (0.36.60, see PrivilegeActivity
+     *  and the Privilege* flow classes): step the start
+     *  flow policy for Alpha83's own privileged server,
+     *  read the flow config out of the named settings,
+     *  and build the starter command for one road. All
+     *  flow logic lives in Rust (pa-privilege-bridge);
+     *  the Java side only moves strings across this
+     *  seam. The pairing code never crosses this seam:
+     *  it is not a fact and no method here takes it. */
+    public static native String nativePrivilegeStep(
+        String state, String event, String factsJson);
+    public static native String nativePrivilegeConfigJson();
+    public static native String nativePrivilegeStarterJson(
+        String roadWord, String apkPath, String token);
     /** Memory (Phase 9, see MemoryActivity and MemoryKey):
      *  open and close the encrypted memory store with the
      *  key the shell holds in KeyVault, the memory screen

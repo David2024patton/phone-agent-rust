@@ -1,5 +1,54 @@
 # CHANGELOG
 
+## 0.36.60 (build 104) - 2026-12-26
+- The built-in privilege bridge, part 2: the in-app
+  start flow for Alpha83's own privileged server
+  (0.36.59), usable with no computer and no separate
+  app. This closes NG35.
+- Auto-start is the normal path (David's order,
+  2026-12-26, overruling the one-tap design): when
+  Alpha83 starts, the privileged server is raised on
+  its own from the persisted wireless debugging
+  pairing, and a tiny check verifies it is on and
+  reports the level it reached (ADB shell or root).
+  Alpha83PrivilegeAutoStart.onAppLaunch is the
+  launch entry, called from App.onCreate, and its
+  checkJson is the verification the surfaces read.
+- When the auto-start check fails, a plain popup
+  says the hands server did not start, with the
+  reason, and gives one button that runs the
+  manual start (David's refinement, 2026-12-26:
+  "It needs to notify the user it didn't start and
+  give them a button. I would rather it all be
+  auto though."). When the check passes, no prompt
+  or button appears at all.
+- The manual flow is the recovery path only, and
+  the new Privilege bridge settings screen says so
+  in those words: pair inside Alpha83 (turn on
+  wireless debugging, open its pair screen, type
+  the pairing code into Alpha83), connect, run the
+  starter, or start with root where root exists.
+  The pairing code is a credential: it is wiped
+  after every attempt and never logged, pulsed, or
+  stored.
+- After a reboot the server is stopped, but the
+  next Alpha83 start raises it again from the saved
+  pairing; a new pairing is needed only when the
+  pairing itself is gone or refused. The settings
+  surface carries those honest limits and the
+  server's measured level, never a stronger claim.
+- New core module 29-privilege-bridge: the flow
+  policy and its one-job flow files (pairing,
+  connect, starter, restart), with ports, timeouts,
+  the server entry, and the server process name as
+  named settings in 01-config, and Beacon telemetry
+  as event names only.
+- U15 stays PHONE-PROOF with rewritten steps: no
+  separate Shizuku install anywhere; the pairing
+  happens inside Alpha83, and the end test names
+  the reported privilege level.
+
+
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under

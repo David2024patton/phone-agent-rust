@@ -2,6 +2,15 @@
 //! the shell from core/01-config. This crate never reads
 //! 01-config itself; the defaults here mirror the
 //! `privilege_*` settings there, value for value.
+//!
+//! The struct is the joined shape of the two halves of
+//! the bridge: the server half (0.36.59) and the start
+//! flow half (0.36.60). Every field is a named setting
+//! on one side or the other; the two fields the halves
+//! share (`server_process_name`, and the server entry
+//! carried as both `server_entry` and
+//! `server_main_class`) carry the same values on both
+//! sides.
 
 /// The settings the privilege bridge runs under.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -27,6 +36,34 @@ pub struct PrivilegeConfig {
     pub ping_timeout_ms: u64,
     /// Cap on output from one privileged command, chars.
     pub max_output_chars: u32,
+    /// Master switch for the whole start flow, mapped
+    /// from the 01-config setting
+    /// `privilege_bridge_enabled`. When off, every
+    /// start is refused with a plain line.
+    pub enabled: bool,
+    /// How long one wireless debugging connect attempt
+    /// may run, in milliseconds, mapped from
+    /// `privilege_connect_timeout_ms`.
+    pub connect_timeout_ms: u64,
+    /// How long one pairing attempt may run, in
+    /// milliseconds, mapped from
+    /// `privilege_pairing_timeout_ms`.
+    pub pairing_timeout_ms: u64,
+    /// How long the starter command may run, in
+    /// milliseconds, mapped from
+    /// `privilege_starter_timeout_ms`.
+    pub starter_timeout_ms: u64,
+    /// The fallback ADB port, mapped from
+    /// `privilege_adb_default_port`. The port the
+    /// wireless debugging screen reports always wins.
+    pub adb_default_port: u32,
+    /// The main class of Alpha83's own privileged
+    /// server, the starter entry the flow launches,
+    /// mapped from `privilege_server_main_class`. This
+    /// is the seam the 0.36.59 server release joins on:
+    /// its entry class, Alpha83PrivilegeServer. It
+    /// carries the same value as `server_entry` above.
+    pub server_main_class: String,
 }
 
 impl Default for PrivilegeConfig {
@@ -42,6 +79,12 @@ impl Default for PrivilegeConfig {
             command_timeout_ms: 30_000,
             ping_timeout_ms: 2_000,
             max_output_chars: 4_000,
+            enabled: true,
+            connect_timeout_ms: 15_000,
+            pairing_timeout_ms: 120_000,
+            starter_timeout_ms: 20_000,
+            adb_default_port: 5555,
+            server_main_class: "net.itak.phoneagent.Alpha83PrivilegeServer".to_owned(),
         }
     }
 }
@@ -58,5 +101,20 @@ mod tests {
         assert!(c.permission_name.starts_with("net.itak.phoneagent."));
         assert!(c.binder_descriptor.starts_with("net.itak.phoneagent."));
         assert_eq!(c.transport, "AUTO");
+    }
+
+    #[test]
+    fn defaults_mirror_the_config_settings() {
+        let config = PrivilegeConfig::default();
+        assert!(config.enabled);
+        assert_eq!(config.connect_timeout_ms, 15_000);
+        assert_eq!(config.pairing_timeout_ms, 120_000);
+        assert_eq!(config.starter_timeout_ms, 20_000);
+        assert_eq!(config.adb_default_port, 5555);
+        assert_eq!(
+            config.server_main_class,
+            "net.itak.phoneagent.Alpha83PrivilegeServer"
+        );
+        assert_eq!(config.server_process_name, "alpha83_privilege_server");
     }
 }

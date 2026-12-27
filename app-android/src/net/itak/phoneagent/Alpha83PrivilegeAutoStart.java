@@ -15,44 +15,63 @@ import org.json.JSONObject;
  * path; this class is the entry it stands on.
  *
  * onAppLaunch(ctx) is the programmatic start entry:
- * no UI, no tap, callable from App.onCreate. It uses
- * the persisted pairing (the start token and the
- * started flag in prefs file "privilege-bridge", written
- * by Alpha83PrivilegeStarter.newToken and
- * recordServerStarted below), and it either raises the
- * server carriage or reports why it cannot:
+ * no UI, no tap, callable from App.onCreate. It runs
+ * the tiny verification first (checkJson: one ping, one
+ * getUid, one checkPermission, all local binder calls,
+ * no network, no waiting), and it either finds the
+ * server already up or raises what it can:
  *
  *   - A live privileged binder is already held: the
  *     check returns up, nothing is raised.
  *   - No binder, or a dead one, or an app-level one:
  *     the local carriage service is (re)started so the
- *     binder seam is live at once, the check is measured
- *     again, and the result says plainly what level that
- *     reached and why it is not privileged yet. Raising
- *     the server to shell identity from inside the app
- *     still needs the persisted shell road; wiring that
- *     road into this entry is 0.36.60's work, and the
- *     down reason NEVER_STARTED versus NO_BINDER tells
- *     it which case it is in.
+ *     binder seam is live at once, and the check is
+ *     measured again.
+ *   - Still down after the carriage raise: the
+ *     shell-identity raise from the persisted pairing
+ *     (0.36.60's road: discover the wireless debugging
+ *     connect port, run the starter, verify again)
+ *     runs on its own thread, once per process, so a
+ *     slow raise never blocks the app starting. When
+ *     no pairing is stored, or the raise ends down,
+ *     the failure notice is offered with the check's
+ *     plain user line; the manual flow on the
+ *     Privilege bridge screen is the recovery path,
+ *     and pairing is needed only when the pairing
+ *     itself is gone or refused.
+ *
+ * The persisted state rides the prefs file
+ * "privilege-bridge": the start token and the started
+ * flag (written by Alpha83PrivilegeStarter.newToken
+ * and recordServerStarted below), plus the last level
+ * and last down reason the check measured, so a
+ * surface can read the launch result without
+ * re-measuring.
  *
  * check(ctx) and checkJson(ctx) are the tiny
- * verification: one ping, one getUid, one
- * checkPermission, all local binder calls, no network,
- * no waiting. The JSON shape is pinned in the core
+ * verification. The JSON shape is pinned in the core
  * (core/29-privilege-bridge launch.rs LaunchCheck):
  * up, level, server_uid, permission_granted,
  * down_reason (empty when up), user_line.
  *
- * Nothing here throws and nothing here blocks on a
- * timer: a missing binder answers at once.
+ * Nothing here throws. The synchronous half never
+ * blocks on a timer: a missing binder answers at
+ * once. Nothing here logs a value beyond the policy's
+ * own diag lines, and the pairing code never reaches
+ * this class: the raise rides the stored pairing,
+ * not a code.
  */
 public final class Alpha83PrivilegeAutoStart {
     private Alpha83PrivilegeAutoStart() {}
 
     static final String PREFS = "privilege-bridge";
     static final String KEY_STARTED = "server_started_once";
+    /** The same flag under the start flow's name. */
+    public static final String KEY_STARTED_ONCE = "server_started_once";
     static final String KEY_LAST_LEVEL = "last_level";
     static final String KEY_LAST_REASON = "last_down_reason";
+    /** The same key under the start flow's name. */
+    public static final String KEY_LAST_DOWN_REASON = "last_down_reason";
 
     /** Down reason words, mirroring DownReason in the
      *  core launch.rs. */
@@ -62,6 +81,8 @@ public final class Alpha83PrivilegeAutoStart {
     public static final String REASON_PERMISSION_DENIED =
         "PERMISSION_DENIED";
     public static final String REASON_NEVER_STARTED = "NEVER_STARTED";
+
+    private static volatile boolean raiseAttempted;
 
     private static void diag(String msg) {
         try {
@@ -77,12 +98,16 @@ public final class Alpha83PrivilegeAutoStart {
 
     /** Marks that a privileged server start succeeded
      *  once, so later launches can tell NEVER_STARTED
-     *  from a server that ran and stopped. Called by
-     *  the starter road (0.36.60) when a start lands. */
+     *  from a server that ran and stopped, and records
+     *  the boot count it landed on. Called by the
+     *  starter road when a start lands. */
     public static void recordServerStarted(Context ctx) {
         try {
-            prefs(ctx).edit().putBoolean(KEY_STARTED, true)
-                .apply();
+            SharedPreferences.Editor edit = prefs(ctx).edit();
+            edit.putBoolean(KEY_STARTED, true);
+            int boot = ShizukuShim.bootCount(ctx);
+            if (boot > 0) edit.putInt("started_boot_count", boot);
+            edit.apply();
         } catch (Throwable ignored) {}
     }
 
@@ -182,9 +207,14 @@ public final class Alpha83PrivilegeAutoStart {
      * when the check is already up, nothing is raised;
      * when it is down, the local carriage is started so
      * the seam is live, and the returned check states
-     * the level reached and the plain down reason. The
-     * shell-identity raise from the persisted pairing is
-     * 0.36.60's road into this same entry.
+     * the level reached and the plain down reason. When
+     * the carriage raise is not enough, the
+     * shell-identity raise from the persisted pairing
+     * is handed to its own thread (see
+     * raiseFromPairing) and this entry returns the
+     * check it has; the raise verifies again when it
+     * lands and offers the failure notice if it ends
+     * down.
      */
     public static JSONObject onAppLaunch(Context ctx) {
         JSONObject check = checkJson(ctx);
@@ -196,12 +226,76 @@ public final class Alpha83PrivilegeAutoStart {
             pulse("privilege_launch_raise");
             diag("privilege bridge: launch auto start raised"
                 + " the local carriage; the privileged raise"
-                + " rides the persisted shell road (0.36.60)");
+                + " rides the persisted shell road");
         } catch (Throwable t) {
             diag("privilege bridge: launch auto start could"
                 + " not raise the carriage ("
                 + t.getClass().getSimpleName() + ")");
         }
-        return checkJson(ctx);
+        check = checkJson(ctx);
+        if (!check.optBoolean("up", false)) {
+            raiseFromPairing(ctx, check);
+        }
+        return check;
+    }
+
+    /**
+     * The shell-identity raise from the persisted
+     * pairing, on its own thread, at most once per
+     * process: discover the wireless debugging connect
+     * port, run the starter, verify again. Guarded so
+     * a failure never blocks the app starting: a failed
+     * raise is a recorded state and an offered failure
+     * notice, not a crash.
+     */
+    private static void raiseFromPairing(final Context ctx,
+                                         final JSONObject check) {
+        if (raiseAttempted) return;
+        raiseAttempted = true;
+        final Context app = ctx.getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (!PrivilegeFlow.pairingStored(app)) {
+                    PrivilegeFlow.step(app, "verified_down");
+                    PrivilegeLaunchNotice.offerFailure(
+                        check.optString("user_line", ""), true);
+                    return;
+                }
+                PrivilegeFlow.step(app, "auto_start_requested");
+                pulse("privilege_launch_raise");
+                int port = PrivilegeDiscovery.discoverPort(app,
+                    PrivilegeDiscovery.TYPE_CONNECT, 4000);
+                if (port <= 0) {
+                    port = fallbackPort(app);
+                }
+                JSONObject step = PrivilegeFlow.startWireless(app, port);
+                JSONObject after = checkJson(app);
+                pulse("privilege_launch_check");
+                if (after.optBoolean("up", false)) {
+                    PrivilegeFlow.step(app, "verified_up");
+                } else {
+                    PrivilegeFlow.step(app, "verified_down");
+                    PrivilegeLaunchNotice.offerFailure(
+                        after.optString("user_line", ""), false);
+                    diag("privilege bridge: launch raise ended in "
+                        + "state "
+                        + step.optString("state", "unknown"));
+                }
+            } catch (Throwable t) {
+                diag("privilege bridge: launch auto-start failed ("
+                    + t.getClass().getSimpleName() + ")");
+            }
+        }).start();
+    }
+
+    private static int fallbackPort(Context ctx) {
+        try {
+            String text = Core.nativePrivilegeConfigJson();
+            if (text != null) {
+                return new JSONObject(text)
+                    .optInt("adb_default_port", 5555);
+            }
+        } catch (Throwable ignored) {}
+        return 5555;
     }
 }

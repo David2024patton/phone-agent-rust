@@ -80,6 +80,19 @@ public class App extends Application {
             Core.nativeDiag("github provision: start at app start "
                 + "failed: " + t.getClass().getSimpleName());
         }
+        // Auto-start the privilege bridge (0.36.60,
+        // David's order of 2026-12-26: the start is
+        // auto triggered when Alpha83 starts, with a
+        // tiny check to verify it is on). Guarded like
+        // the opens above: the launch entry runs on
+        // its own thread and a failed raise is a
+        // recorded state, never a blocked start.
+        try {
+            Alpha83PrivilegeAutoStart.onAppLaunch(this);
+        } catch (Throwable t) {
+            Core.nativeDiag("privilege bridge: launch entry "
+                + "failed: " + t.getClass().getSimpleName());
+        }
         CatalogStore.refreshIfStale(this);
         RunStore.sweepInterrupted(this);
         // Track the activity in front inside this app so the
@@ -90,6 +103,17 @@ public class App extends Application {
                 @Override
                 public void onActivityResumed(Activity activity) {
                     CurrentActivity.set(activity);
+                    // The privilege launch notice
+                    // (0.36.60): when the auto-start
+                    // check failed and no screen was in
+                    // front when it landed, the popup is
+                    // offered to the first screen that
+                    // comes forward. When the check
+                    // passed, nothing is pending and
+                    // nothing shows.
+                    try {
+                        PrivilegeLaunchNotice.maybeShow(activity);
+                    } catch (Throwable ignored) {}
                 }
 
                 @Override

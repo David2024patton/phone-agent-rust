@@ -1749,6 +1749,7 @@ dependencies = [
  "pa-output-rules",
  "pa-pals",
  "pa-perception",
+ "pa-privilege-bridge",
  "pa-pro-creation",
  "pa-provider-router",
  "pa-reasoning-cel",
