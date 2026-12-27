@@ -159,16 +159,67 @@ every output checked.
 
 ## Gates
 
-GATES PENDING: filled in by the receipts comment and
-the landing note when the server gate run of record
-finishes.
+Server gate run of record, on a tree verified
+identical to this branch by a per-file sha256 manifest
+(1,077 files, all OK; build tree
+/mnt/alphaflux-data/lulu/build-0.36.95-tree, gates
+queued behind the serialized gate queue): cargo test
+--workspace 1,716 passed, 0 failed, across 111 suites;
+cargo clippy --workspace --all-targets exit 0; cargo
+fmt --all -- --check exit 0; full-tree javac exit 0
+with 394 classes, log read directly.
+
+Local runs: the two touched crates' suites passed in
+full (pa-connector-github, including the 17 door
+tests, and pa-config), and local clippy, fmt, and
+javac (exit 0, 394 classes) are green. The local full
+workspace test run did not finish: rustc was OOM
+killed compiling an unrelated dependency (oxidize-pdf)
+under this VM's memory limit, exit 101 with no test
+failure recorded. The server run above is the gate of
+record for the full workspace.
+
+Server release build from the same tree: APK
+142,145,872 bytes, under the 146,800,640 cap;
+sha256 67648d7d8cc772bb583d18061e6f2be9e98bc91548
+a1b600d2883ccdadebfc0a; versionCode 138, versionName
+0.36.95; signer SHA-256
+175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438
+f8bd45ec85cb7d unchanged; readelf sweep clean on all
+8 native libraries; strings sweep zero hits for
+AndroidHarness and zero for Sanuu7 across classes.dex
+and every library.
 
 ## Proof
 
-PROOF PENDING: filled in by the receipts comment and
-the landing note. The live GitHub leg is PHONE-PROOF
-by design: no lane makes a live call with David's real
-credential.
+Emulator proof on ubuntu-server, instance harness95
+(cloned from an existing harness AVD, lock files
+removed), adb port 6214: the server-built APK
+installed clean, dumpsys read versionCode 138 and
+versionName 0.36.95 before any capture, and the app
+launched to its Home surface, which renders the
+Assistant home with the 83 emblem and starters
+(captures cap95-home.png and cap95-main.png in
+app-captures/captures/).
+
+The stub-door tool proof is the fixture integration
+suite: the 17 tests in api_door_tests.rs run both
+tools against a stub GitHub door through the same
+Http seam the app ships, with a fixture token only: a
+github_api read returns the stub's shaped, capped
+response; a write without the grant is refused with
+its reason and zero HTTP calls; a granted write runs
+once; DELETE is refused outright; github_search
+returns shaped results for repositories and issues,
+with the limit clamped and an unlisted kind refused.
+Those tests are part of the green server gate run
+above.
+
+An in-app agent drive of the two tools was not run:
+the emulator clone carries no model, so no agent run
+can call a tool there. That leg, and any live GitHub
+call with David's real credential, stays PHONE-PROOF
+below. Nothing here fakes it.
 
 ## PHONE-PROOF remainder: the live end test
 
