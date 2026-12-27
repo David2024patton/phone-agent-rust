@@ -1,5 +1,73 @@
 # STATUS
 
+2026-12-27 (0.36.56 shipped):
+Phase 22 addendum two, part 1,
+the master Pro list and crew
+pull-ins, landed through PR #43
+on the stored credential route:
+PASS verdict with receipts
+(comment 8128452227 on PR #43),
+marked ready through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 346cc5d through gh-pr.py.
+No replacement PR was needed.
+The branch was rebased onto
+85d7b57 (0.36.55 finisher
+records) by replaying only this
+release's commits; conflicts
+were mechanical unions only
+(VERSION by rule, the lib.rs
+module doc, CHANGELOG with all
+entries kept and the 0.36.56
+entry at build 101). Records by
+rule: versionCode 101 (last
+published 100 plus one); the
+parity ledger is untouched, open
+count stays 55. The landing join
+is in: app-core crew_link
+implements the crew seam traits
+over the landed crews core (crew
+records on the real crew store
+with pull_in join records,
+pull-in events as note messages
+in the real crew thread,
+ChatStore round-tripping the
+event fields, the settled
+speaker passed through
+resolve_addressee), and
+JsonCrewStore retired. Gates on
+the rebased tree (server,
+1,170 files hash-verified):
+cargo test 1,787 passed, 0
+failed; clippy exit 0; fmt exit
+0; javac exit 0 with 413
+classes. Published from the
+merged tree: APK 142,629,200
+bytes under the 146,800,640 cap,
+versionCode 101 by badging,
+signer SHA-256 175b1863...
+unchanged, readelf sweep clean
+on all 8 libraries, strings
+sweep zero hits for
+AndroidHarness and Sanuu7. APK
+SHA-256
+49b7fe2a9d0984d0fa4672963202
+cbba9aa520f32ed28fbd74816a611333e351.
+Feed read-back over HTTPS
+matched on versionCode, byte
+count, and SHA-256 for
+version.json and the full APK.
+Gap carried, not hidden
+(DRIFT-0.36.56): the pull-in
+drive through taps is
+PHONE-PROOF, because no shell
+surface calls the pull-in face
+yet; the seam-level flow is
+proven end to end in the gate
+run over the real stores.
+
 2026-12-27 (0.36.55 shipped):
 Phase 22 crews core landed
 through PR #47 on the stored
