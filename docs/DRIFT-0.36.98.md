@@ -147,11 +147,42 @@ landing.
 
 ## Gates and proof
 
-Filled at park time in the landing note and the PR
-receipts comment: cargo test, clippy, fmt, javac
-counts, the server APK numbers, and the emulator walk
-on harness98 (port 6244). Anything the emulator
-cannot prove is listed as PHONE-PROOF below.
+Gates ran on the server against a hash-verified
+identical tree (git archive of 671bc13, 1,085 files,
+per-file sha256 sets equal; the local full run could
+not finish under the campaign load, so the server run
+is the gate of record): cargo test 1,706 passed, 0
+failed, across 113 suites; cargo clippy exit 0; cargo
+fmt exit 0; full-tree javac exit 0 with 397 classes
+(the local javac run also passed at 397 classes, log
+read directly).
+
+Server release build from the same tree: APK
+142,117,200 bytes (under the 146,800,640 cap),
+sha256 aeecb649..., versionCode 141, signer SHA-256
+175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d
+unchanged, readelf clean on all 8 native libraries,
+strings sweep zero hits for AndroidHarness and
+Sanuu7 across classes.dex and every library.
+
+Emulator proof on harness98 (ubuntu-server, adb port
+6244, fresh install with app data cleared, dumpsys
+versionCode 141 verified before any capture): the
+notification ask landed over the welcome step; the
+welcome showed both cards; tapping Restore from a
+backup led to the storage step ("Step 2 of 8", All
+files access and Audio access cards with Allow,
+"Skip for now" pill), then the restore step ("Step 3
+of 8", Restore chats and Restore settings with
+Choose a file and the plain pending wording), then
+Model (4), Provider (5), PowerUps ("Step 6 of 8": all
+five rows, Notifications in its done state from the
+welcome grant, Shizuku with Refresh and the honest
+not-installed body, Microphone with Allow, Battery
+optimization with Fix), Privacy (7), and the summary
+("Step 8 of 8", "Power-ups: 1 of 5 on", "Notifications
+on"). Captures kg42-01 through kg42-10 in
+app-captures/captures.
 
 ## PHONE-PROOF remainder
 
