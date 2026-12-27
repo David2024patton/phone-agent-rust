@@ -448,7 +448,16 @@ public class MainActivity extends Activity {
                     AnswerVersions.setCurrent(MainActivity.this,
                         doneThread.id, latestGroupKey(doneThread),
                         finalText, lastReplyStamp, info.saveAnsweredMs);
-                }
+                if (doneThread != null) {
+                    for (int fi = doneThread.messages.size() - 1; fi >= 0; fi--) {
+                        ChatStore.Msg fm = doneThread.messages.get(fi);
+                        if (ChatRunner.ROLE_ASSISTANT.equals(fm.role)) {
+                            info.forkThreadId = doneThread.id;
+                            info.forkIndex = fi;
+                            break;
+                        }
+                    }
+                }                }
                 fillVersionInfo(info, doneThread);
                 chatLog.addMeta(info);
                 setStatus(READY_TEXT);
@@ -1144,6 +1153,9 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Close", null)
                     .show();
             }
+            @Override public void onFork(String threadId, int messageIndex) {
+                requestFork(threadId, messageIndex);
+            }
         });
         root.addView(chatLog.view(), new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -1719,88 +1731,8 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    private void renderThread(ChatStore.ThreadData thread) {
-        JSONObject runRecord = RunStore.forThread(this, thread.id);
-        int lastAssistantIdx = -1;
-        // KG3: the latest reply overall, whose meta row
-        // carries the version actions and whose stamp the
-        // version record owns.
-        int lastReplyIdx = -1;
-        for (int i = thread.messages.size() - 1; i >= 0; i--) {
-            ChatStore.Msg mm = thread.messages.get(i);
-            if (mm != null && !ChatRunner.ROLE_USER.equals(mm.role)) {
-                lastReplyIdx = i;
-                break;
-            }
-        }
-        if (runRecord != null) {
-            for (int i = thread.messages.size() - 1; i >= 0; i--) {
-                ChatStore.Msg mm = thread.messages.get(i);
-                if (mm != null && !ChatRunner.ROLE_USER.equals(mm.role)) {
-                    lastAssistantIdx = i;
-                    break;
-                }
-            }
-        }
-        for (int idx = 0; idx < thread.messages.size(); idx++) {
-            ChatStore.Msg m = thread.messages.get(idx);
-            if (m == null) continue;
-            if (ChatRunner.ROLE_USER.equals(m.role)) {
-                chatLog.addUser(m.text,
-                    m.hasMedia() ? m.mediaJson : "", idx);
-            } else {
-                TextView v = chatLog.addAssistant();
-                // Restored replies get the same rich rendering
-                // a reply gets when it completes live.
-                chatLog.renderReply(v, m.text);
-                String time = timeText(m.tsMs);
-                ChatLog.MetaInfo info = new ChatLog.MetaInfo();
-                // Restored messages store no duration, so the
-                // meta line stays time only and no duration pill
-                // renders: nothing is invented for an old reply.
-                info.timeLine = time;
-                // The restored stamp is the message's own
-                // recorded stamp, the model that produced that
-                // reply. A message stored before stamps existed
-                // carries none, and renders no model line: the
-                // thread's recorded model is not shown in its
-                // place, because a thread's replies were not
-                // all produced by that one model (that borrow
-                // was the 0.36.61 defect).
-                info.modelLine = m.modelLine == null
-                    ? "" : m.modelLine;
-                info.detail = replyDetail(
-                    info.modelLine.isEmpty()
-                        ? "Unknown model" : info.modelLine,
-                    time, null, m.text);
-                info.copyText = m.text;
-                info.saveThreadId = thread.id;
-                info.saveThreadTitle = thread.title;
-                info.saveAnsweredMs = m.tsMs;
-                if (idx == lastReplyIdx) {
-                    // KG3: the latest reply's stamp comes
-                    // from its own answer version record
-                    // when one is stored for this message,
-                    // so a version produced by another
-                    // model renders that model's stamp
-                    // after a switch or a restart, never
-                    // the thread's or the screen's current
-                    // model. No record (a reply from before
-                    // versions existed) keeps the thread
-                    // title line it has always rendered.
-                    AnswerVersions.Version current =
-                        AnswerVersions.current(
-                            this, thread.id, latestGroupKey(thread));
-                    if (current != null
-                            && current.answeredMs == m.tsMs
-                            && current.stamp != null
-                            && !current.stamp.isEmpty()) {
-                        info.modelLine = current.stamp;
-                    }
-                    lastReplyStamp = info.modelLine;
-                    fillVersionInfo(info, thread);
-                }
-                chatLog.addMeta(info);
+                info.forkThreadId = thread.id;
+                info.forkIndex = idx;                chatLog.addMeta(info);
                 if (runRecord != null && idx == lastAssistantIdx) {
                     View thoughts = RunRender.thoughtsRow(this, runRecord);
                     if (thoughts != null) chatLog.addRunView(thoughts);

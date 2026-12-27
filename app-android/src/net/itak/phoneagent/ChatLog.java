@@ -59,6 +59,15 @@ public class ChatLog {
         public String saveThreadTitle;
         public long saveAnsweredMs;
         /**
+         * Fork identity for this reply (KG5), set by
+         * MainActivity alongside the save identity: the owning
+         * thread's id and this message's index within the
+         * thread. Left unset (null id or negative index) the
+         * meta row renders no Fork action.
+         */
+        public String forkThreadId;
+        public int forkIndex = -1;
+        /**
          * Optional second row pill text, left aligned. Set only
          * when the value is a number we truly have for this reply
          * (a measured duration); leave null when it is not, for
@@ -92,6 +101,9 @@ public class ChatLog {
         /** Speak this reply aloud: the reply's own text. */
         void onSpeak(String text);
         void onDetails(String detail);
+        /** Fork this reply's thread at this message index
+         *  into a new session (KG5). */
+        void onFork(String threadId, int messageIndex);
     }
 
     /** The answer version actions of the latest reply's
@@ -600,6 +612,16 @@ public class ChatLog {
                 metaListener.onDetails(info.detail == null ? "" : info.detail);
             }
         }));
+        if (info.forkThreadId != null && !info.forkThreadId.isEmpty()
+                && info.forkIndex >= 0) {
+            View forkBtn = metaButton(R.drawable.ic_branch, v -> {
+                if (metaListener != null) {
+                    metaListener.onFork(info.forkThreadId, info.forkIndex);
+                }
+            });
+            forkBtn.setContentDescription("Fork conversation from here");
+            row.addView(forkBtn);
+        }
         if (info.saveThreadId != null && !info.saveThreadId.isEmpty()
                 && info.saveAnsweredMs > 0) {
             row.addView(saveButton(info));

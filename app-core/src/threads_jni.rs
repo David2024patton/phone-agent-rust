@@ -21,6 +21,7 @@ use jni::JNIEnv;
 
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::state;
+use crate::thread_fork;
 use crate::threads;
 
 /// The threads root from the global state, or `None` before
@@ -170,4 +171,38 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativePrepareMessageEdit<'l
         }
     }
     string_to_jstring(&mut env, &out.to_string())
-}
+/// `nativeForkThread(String parentId, int targetIndex,
+/// String newId, long nowMs)`: fork the parent thread at the
+/// assistant message `targetIndex` into a new thread with id
+/// `newId` (see `crate::thread_fork::fork_thread`). Returns
+/// the new thread id, or "" when the fork was refused; the
+/// reason is in the diag log. The title prefix and the fork
+/// switch come from the named settings.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeForkThread<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    parent_id: JString<'local>,
+    target_index: jint,
+    new_id: JString<'local>,
+    now_ms: jni::sys::jlong,
+) -> JString<'local> {
+    let parent_text = jstring_to_string(&mut env, &parent_id);
+    let new_text = jstring_to_string(&mut env, &new_id);
+    let settings = state::settings_or_default();
+    let index = usize::try_from(target_index).unwrap_or(usize::MAX);
+    let created = threads_root().and_then(|root| {
+        match thread_fork::fork_thread(
+            &root,
+            &parent_text,
+            index,
+            &new_text,
+            now_ms,
+            &settings.thread_fork_title_prefix,
+            settings.thread_fork_enabled,
+        ) {
+            thread_fork::ForkOutcome::Created(id) => Some(id),
+            _ => None,
+        }
+    });
+    string_to_jstring(&mut env, &created.unwrap_or_default())}

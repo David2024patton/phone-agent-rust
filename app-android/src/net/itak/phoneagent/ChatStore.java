@@ -163,6 +163,12 @@ public final class ChatStore {
          *  global chat_image_frequency setting. */
         public String imageFrequency = "";
         public String summaryOverride = "";
+        /** KG5 fork provenance: the parent thread id this
+         *  thread was forked from, or "" when not a fork. */
+        public String forkedFrom = "";
+        /** KG5: the message index in the parent the fork
+         *  carried up to, or -1 when not a fork. */
+        public long forkedFromIndex = -1;
         public long contextAfterMs = 0;
         /** NG15 task budget limits for this chat, set in
          *  the Context sheet's Limits tab. Zero means
@@ -400,6 +406,8 @@ public final class ChatStore {
         t.searchDepth = o.optString("searchDepth", "");
         t.imageFrequency = o.optString("imageFrequency", "");
         t.summaryOverride = o.optString("summaryOverride", "");
+        t.forkedFrom = o.optString("forkedFrom", "");
+        t.forkedFromIndex = o.optLong("forkedFromIndex", -1);
         t.contextAfterMs = o.optLong("contextAfterMs", 0);
         t.taskLimitTokens = o.optLong("taskLimitTokens", 0);
         t.taskLimitCostUsd = o.optDouble("taskLimitCostUsd", 0.0);
@@ -432,8 +440,7 @@ public final class ChatStore {
         try {
             String json = Core.nativeLoadThread(id);
             if (json == null || json.trim().isEmpty()) return null;
-            return parseFull(new JSONObject(json.trim()));
-        } catch (Exception e) {
+            return parseFull(new JSONObject(json.trim()));        } catch (Exception e) {
             Core.nativeDiag("threads: load failed for " + id + ": " + e);
             return null;
         }
@@ -472,6 +479,8 @@ public final class ChatStore {
             t.imageFrequency == null ? "" : t.imageFrequency);
         o.put("summaryOverride",
             t.summaryOverride == null ? "" : t.summaryOverride);
+        o.put("forkedFrom", t.forkedFrom == null ? "" : t.forkedFrom);
+        o.put("forkedFromIndex", t.forkedFromIndex);
         o.put("contextAfterMs", t.contextAfterMs);
         o.put("taskLimitTokens", t.taskLimitTokens);
         o.put("taskLimitCostUsd", t.taskLimitCostUsd);
@@ -507,8 +516,7 @@ public final class ChatStore {
     /** Serialize and store one thread through the Rust core. */
     public static void save(Context ctx, ThreadData t) {
         try {
-            if (!Core.nativeSaveThread(toJson(t))) {
-                Core.nativeDiag("threads: save failed for " + t.id);
+            if (!Core.nativeSaveThread(toJson(t))) {                Core.nativeDiag("threads: save failed for " + t.id);
             }
         } catch (Exception e) {
             Core.nativeDiag("threads: save failed for " + t.id + ": " + e);
@@ -525,6 +533,35 @@ public final class ChatStore {
             Core.nativeDiag("threads: delete failed for " + id + ": " + e);
         }
         AnswerVersions.deleteThread(ctx, id);
+    }
+
+    /**
+     * Fork a thread at one assistant message into a new
+     * session (KG5): the Rust fork module copies the parent
+     * record with the history up to and including the message
+     * at targetIndex, under a fresh id and the fork title.
+     * The parent is never written. Returns the new thread id,
+     * or null when the fork was refused (the reason is in the
+     * diag log).
+     */
+    public static String fork(Context ctx, String parentId,
+                              int targetIndex) {
+        try {
+            long now = System.currentTimeMillis();
+            String newId = "t" + now + "f" + targetIndex;
+            String created = Core.nativeForkThread(
+                parentId, targetIndex, newId, now);
+            if (created == null || created.trim().isEmpty()) {
+                Core.nativeDiag("thread_fork: fork refused for "
+                    + parentId + " at " + targetIndex);
+                return null;
+            }
+            return created;
+        } catch (Exception e) {
+            Core.nativeDiag("thread_fork: fork failed for "
+                + parentId + ": " + e);
+            return null;
+        }
     }
 
     /**
@@ -604,6 +641,8 @@ public final class ChatStore {
         t.messageCount = o.optInt("messageCount", 0);
         t.searchDepth = o.optString("searchDepth", "");
         t.imageFrequency = o.optString("imageFrequency", "");
+        t.forkedFrom = o.optString("forkedFrom", "");
+        t.forkedFromIndex = o.optLong("forkedFromIndex", -1);
         return t;
     }
 
