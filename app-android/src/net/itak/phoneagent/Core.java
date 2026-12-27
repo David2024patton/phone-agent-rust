@@ -181,6 +181,42 @@ public final class Core {
      *  starters, empty} or {show:false, reason}. A stored
      *  brief for today is served as stored; a fresh one
      *  is assembled only once the brief time is crossed. */
+    /** Telegram settings (KG27) as one JSON document:
+     *  switches, mode, bot username, paired state, and the
+     *  named Bot API door. Never the bot token: the token
+     *  lives in KeyVault only, under the
+     *  telegram_connection record. */
+    public static native String nativeTelegramSettingsJson();
+    /** Save the non secret Telegram settings from one
+     *  JSON document (KG27). A document carrying a token
+     *  field is refused whole. */
+    public static native boolean nativeTelegramSaveSettingsJson(
+        String json);
+    /** Validate a bot token against the named door
+     *  (KG27): format check, then getMe. The answer
+     *  carries the bot id and username or the plain
+     *  problem word; the token never appears in it. */
+    public static native String nativeTelegramValidateJson(
+        String token, String baseUrl);
+    /** One pairing scan (KG27): look in the updates at
+     *  the offset for the pairing code from a private
+     *  account that owns its chat. */
+    public static native String nativeTelegramPairScanJson(
+        String token, String baseUrl, String code, long offset);
+    /** One gateway step (KG27): poll, process, deliver,
+     *  with the token handed in from KeyVault. The answer
+     *  counts what happened and lists the prompts queued
+     *  for the agent path. */
+    public static native String nativeTelegramStepJson(
+        String token);
+    /** The agent path's answer for one queued Telegram
+     *  request (KG27): {requestId, text} or
+     *  {requestId, error}. */
+    public static native boolean nativeTelegramCompleteJson(
+        String json);
+    /** The gateway store rows for the Telegram screen
+     *  (KG27): request ids, status words, previews. */
+    public static native String nativeTelegramRequestsJson();
     public static native String nativeBriefJson(String inputJson);
     /** The named reassembly action for the morning
      *  brief: assemble a fresh brief from the current

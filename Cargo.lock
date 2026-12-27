@@ -1754,6 +1754,7 @@ dependencies = [
  "pa-reasoning-cel",
  "pa-skills",
  "pa-standing-jobs",
+ "pa-telegram",
  "pa-telemetry",
  "pa-tools-chat",
  "pa-tools-settings",
@@ -2020,6 +2021,15 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pa-telegram"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

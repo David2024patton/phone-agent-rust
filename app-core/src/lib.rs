@@ -116,6 +116,13 @@
 //!   hands a state word, an event word, and the shell's
 //!   measured facts to pa-virtual-display's session
 //!   policy and hands its step back as JSON.
+//! - `telegram_jni` holds the Telegram remote control
+//!   `Core` JNI exports (KG27): the settings read and
+//!   save, the token validation wire, the pairing scan,
+//!   and the gateway step (poll, process, deliver) over
+//!   pa-telegram (core/32-telegram), with the bot token
+//!   handed in from KeyVault by the shell one call at a
+//!   time and never logged or stored here.
 //! - `output_rules_jni` holds the output rules `Core`
 //!   JNI exports (Phase 17): the completed assistant text
 //!   filter wire over pa-output-rules, plus the two
@@ -189,6 +196,7 @@ mod skills_jni;
 mod sourcehut_jni;
 mod state;
 mod step_mirror;
+mod telegram_jni;
 mod threads;
 mod threads_jni;
 mod tools_jni;

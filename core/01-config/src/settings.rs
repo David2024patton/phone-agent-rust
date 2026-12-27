@@ -2863,6 +2863,71 @@ pub struct Settings {
     /// surface shows ahead of a message addressed to the
     /// whole crew, in the composer.
     pub crew_address_all_label: String,
+    /// Telegram (KG27): the master switch for the Telegram
+    /// remote control bridge (core/32-telegram), with
+    /// `telegram_enabled = false` in the settings file as
+    /// its named opt-out. When off, no poll step runs and
+    /// the Telegram screen explains that it is off. Core:
+    /// read by app-core's telegram_jni.
+    pub telegram_enabled: bool,
+    /// Telegram (KG27): whether the runtime is switched on.
+    /// Ships off: pairing leaves it off and the owner turns
+    /// it on deliberately, the original's shape.
+    pub telegram_runtime_enabled: bool,
+    /// Telegram (KG27): the mode word, ACT or PLAN.
+    pub telegram_mode: String,
+    /// Telegram (KG27): the paired bot's username, public
+    /// information shown on the Telegram screen. The bot
+    /// token is NOT a setting: it lives in KeyVault only
+    /// under the telegram_connection record, never in this
+    /// file, never in a backup of it.
+    pub telegram_bot_username: String,
+    /// Telegram (KG27): the paired owner's chat id, 0 when
+    /// unpaired. This one chat is the whole allowlist: a
+    /// message from any other chat does nothing and says
+    /// nothing. The id is a routing value the owner pairs
+    /// themselves; it never rides telemetry.
+    pub telegram_owner_chat_id: i64,
+    /// Telegram (KG27): the selected project id.
+    pub telegram_project_id: String,
+    /// Telegram (KG27): the selected chat (session) id.
+    pub telegram_session_id: String,
+    /// Telegram (KG27): the Bot API base URL, a named
+    /// endpoint setting, spelled `telegram_base_url`. A
+    /// stub door can stand in for Telegram in tests by
+    /// naming its address here.
+    pub telegram_base_url: String,
+    /// Telegram (KG27): the gateway store file name under
+    /// the files dir's telegram folder.
+    pub telegram_gateway_file_name: String,
+    /// Telegram (KG27): most characters one inbound text
+    /// may carry. The original's cap is 12,000.
+    pub telegram_text_max_chars: u32,
+    /// Telegram (KG27): most prompts waiting in the queue.
+    pub telegram_queue_max: u32,
+    /// Telegram (KG27): characters per outbound chunk.
+    pub telegram_chunk_chars: u32,
+    /// Telegram (KG27): choices one menu page shows.
+    pub telegram_menu_page_size: u32,
+    /// Telegram (KG27): milliseconds a button action stays
+    /// live. The original's window is ten minutes.
+    pub telegram_action_expiry_ms: i64,
+    /// Telegram (KG27): milliseconds a pairing code stays
+    /// live. The original's window is ten minutes.
+    pub telegram_pairing_validity_ms: i64,
+    /// Telegram (KG27): terminal request rows kept.
+    pub telegram_terminal_kept: u32,
+    /// Telegram (KG27): sent delivery rows kept.
+    pub telegram_sent_kept: u32,
+    /// Telegram (KG27): long poll timeout seconds.
+    pub telegram_poll_timeout_seconds: u32,
+    /// Telegram (KG27): first reconnect backoff seconds.
+    pub telegram_backoff_base_seconds: u32,
+    /// Telegram (KG27): largest reconnect backoff seconds.
+    pub telegram_backoff_cap_seconds: u32,
+    /// Telegram (KG27): pause between deliveries, in
+    /// milliseconds, staying under Telegram's rate limit.
+    pub telegram_delivery_pause_ms: u32,
 }
 
 impl Settings {
@@ -3458,6 +3523,27 @@ impl Default for Settings {
             crew_cap_note: "The crew reached the turn cap for one exchange, so the exchange stopped there.".to_owned(),
             crew_david_label: "You".to_owned(),
             crew_address_all_label: "Whole crew".to_owned(),
+            telegram_enabled: true,
+            telegram_runtime_enabled: false,
+            telegram_mode: "ACT".to_owned(),
+            telegram_bot_username: String::new(),
+            telegram_owner_chat_id: 0,
+            telegram_project_id: String::new(),
+            telegram_session_id: String::new(),
+            telegram_base_url: "https://api.telegram.org".to_owned(),
+            telegram_gateway_file_name: "gateway.json".to_owned(),
+            telegram_text_max_chars: 12_000,
+            telegram_queue_max: 100,
+            telegram_chunk_chars: 3_000,
+            telegram_menu_page_size: 12,
+            telegram_action_expiry_ms: 600_000,
+            telegram_pairing_validity_ms: 600_000,
+            telegram_terminal_kept: 200,
+            telegram_sent_kept: 200,
+            telegram_poll_timeout_seconds: 20,
+            telegram_backoff_base_seconds: 1,
+            telegram_backoff_cap_seconds: 30,
+            telegram_delivery_pause_ms: 1_100,
         }
     }
 }
