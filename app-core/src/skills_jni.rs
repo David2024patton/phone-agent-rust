@@ -1893,6 +1893,28 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSkillsValidateUser<'l
     string_to_jstring(&mut env, &json)
 }
 
+/// The invocable skill slash names, for the snippets
+/// expansion in `crate::snippets_jni`: a usable skill
+/// keeps its slash word ahead of a snippet of the same
+/// name, the original's precedence. Empty when the
+/// skills store is not open.
+pub(crate) fn invocable_skill_names() -> Vec<String> {
+    match SkillsCore::from_slot() {
+        Some(core) => {
+            let catalog = core.catalog();
+            let pins = core.pins();
+            let usable: Vec<Skill> = catalog
+                .skills
+                .iter()
+                .filter(|skill| SkillsCore::usable(&pins, skill))
+                .cloned()
+                .collect();
+            pa_skills::slash_names(&usable)
+        }
+        None => Vec::new(),
+    }
+}
+
 /// `nativeSkillsSlashNames()`: the names the chat composer
 /// offers after a slash: the winning skills the owner can
 /// invoke (enabled, approved, user-invocable), as a JSON

@@ -181,6 +181,31 @@ public final class Core {
      *  starters, empty} or {show:false, reason}. A stored
      *  brief for today is served as stored; a fresh one
      *  is assembled only once the brief time is crossed. */
+    /** Every snippet in the snippets store (KG33) as
+     *  {snippets: [{id, name, body, hint, takesArgument}]},
+     *  sorted by name: the Snippets surface's list. */
+    public static native String nativeSnippetsListJson();
+    /** Create a snippet (blank id) or edit the one
+     *  holding id (KG33). Answers {ok:true, id} or
+     *  {ok:false, error} with the validation refusal in
+     *  plain words. */
+    public static native String nativeSnippetsSaveJson(
+        String id, String name, String body);
+    /** Delete the snippet holding id (KG33); true when
+     *  one was removed. */
+    public static native boolean nativeSnippetsDelete(String id);
+    /** The one snippet expansion the composer send runs
+     *  (KG33): a leading slash word naming a snippet
+     *  becomes the snippet's body (words after the name
+     *  fill its $ARG markers); a word a usable skill owns
+     *  and anything else go back exactly as typed. */
+    public static native String nativeSnippetsExpand(String text);
+    /** The snippets slash list state for the composer
+     *  text at the cursor (KG33): {show:false}, or
+     *  {show:true, start, end, rows} with the ranked
+     *  snippet rows for the slash word being typed. */
+    public static native String nativeSnippetsSlashJson(
+        String text, int cursor);
     public static native String nativeBriefJson(String inputJson);
     /** The named reassembly action for the morning
      *  brief: assemble a fresh brief from the current

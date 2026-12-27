@@ -1750,6 +1750,7 @@ dependencies = [
  "pa-provider-router",
  "pa-reasoning-cel",
  "pa-skills",
+ "pa-snippets",
  "pa-standing-jobs",
  "pa-telemetry",
  "pa-tools-chat",
@@ -1976,6 +1977,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "pa-snippets"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
