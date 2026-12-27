@@ -1743,6 +1743,7 @@ dependencies = [
  "pa-drafts",
  "pa-github-provision",
  "pa-github-workspace",
+ "pa-image-text",
  "pa-inference",
  "pa-memory",
  "pa-model-store",
@@ -1912,6 +1913,14 @@ version = "0.1.0"
 dependencies = [
  "pa-approvals",
  "pa-connector-github",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-image-text"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]

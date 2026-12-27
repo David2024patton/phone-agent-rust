@@ -136,6 +136,13 @@
 //!   launch wire, the run link and outcome wires, and
 //!   the morning brief read, all thin wires over
 //!   pa-standing-jobs (core/29-standing-jobs).
+//! - `image_text_jni` holds the image text `Core` JNI
+//!   exports (KG28): the Read text in images settings
+//!   wires, the one-image read wire (cache beside the
+//!   image, the documents OCR engine behind the
+//!   pa-image-text recognizer seam), and the
+//!   view_image_ocr tool wire, all thin wires over
+//!   pa-image-text (core/33-image-text).
 //! - `voice_config` builds the voice config JSON from
 //!   pa-config settings, `voice_config_jni` holds its
 //!   `Core` JNI exports plus the voice setting saves and
@@ -167,6 +174,7 @@ mod github_provision_jni;
 mod github_workspace_jni;
 mod gitlab_jni;
 mod hub_jni;
+mod image_text_jni;
 mod jobs_jni;
 mod json_help;
 mod library;

@@ -2863,6 +2863,30 @@ pub struct Settings {
     /// surface shows ahead of a message addressed to the
     /// whole crew, in the composer.
     pub crew_address_all_label: String,
+    /// Image text (KG28): the Read text in images
+    /// switch, spelled `image_text_enabled`. On, a
+    /// model that cannot see images gets the text read
+    /// from a picture or screenshot on the device
+    /// instead of the picture, and the view_image_ocr
+    /// tool can run. The original's setting defaults
+    /// on, and so does this one. Core: read by
+    /// pa-image-text (core/33-image-text) through
+    /// app-core's image_text_jni.
+    pub image_text_enabled: bool,
+    /// Image text (KG28): cap on the long edge of a
+    /// decoded image, in pixels, spelled
+    /// `image_text_max_edge`. The original's value is
+    /// 2400: large enough for small print on a phone
+    /// screenshot, small enough to read quickly. Core:
+    /// carried by pa-image-text's config; the shell's
+    /// decoder honors it.
+    pub image_text_max_edge: u32,
+    /// Image text (KG28): the name of the folder beside
+    /// the images that holds the read-once text cache,
+    /// spelled `image_text_cache_dir_name`. The
+    /// original's layout is a `text` folder inside the
+    /// images folder, one `<name>.txt` per image.
+    pub image_text_cache_dir_name: String,
 }
 
 impl Settings {
@@ -3458,6 +3482,9 @@ impl Default for Settings {
             crew_cap_note: "The crew reached the turn cap for one exchange, so the exchange stopped there.".to_owned(),
             crew_david_label: "You".to_owned(),
             crew_address_all_label: "Whole crew".to_owned(),
+            image_text_enabled: true,
+            image_text_max_edge: 2400,
+            image_text_cache_dir_name: "text".to_owned(),
         }
     }
 }
@@ -3851,6 +3878,17 @@ mod tests {
         // the settings file.
         assert!(s.output_rules_enabled);
         assert!(s.output_rule_no_em_dash);
+    }
+
+    #[test]
+    fn image_text_defaults_match_kg28() {
+        let s = Settings::default();
+        // The original's Read text in images setting
+        // defaults on, its decode edge cap is 2400, and
+        // its text cache folder is named text.
+        assert!(s.image_text_enabled);
+        assert_eq!(s.image_text_max_edge, 2400);
+        assert_eq!(s.image_text_cache_dir_name, "text");
     }
 
     #[test]
