@@ -69,8 +69,8 @@ mod kilo_catalog;
 mod models;
 mod presets;
 mod prices;
-mod provider_order;
 mod prices_table;
+mod provider_order;
 mod reasoning_defaults;
 mod reasoning_store;
 mod redact;
@@ -110,13 +110,13 @@ pub use harness_pool::{
 pub use kilo_catalog::filter_kilo_free_models;
 pub use models::{parse_models, parse_reported_models, ReportedModel};
 pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
-pub use provider_order::{
-    apply_order, config_json as provider_order_config_json, decode_order, encode_order, move_order,
-    OrderDiag,
-};
 pub use prices::{
     cost_for, deepseek_off_peak, estimate, estimate_at, estimate_split, estimate_with,
     is_local_model, Cost, PriceRoad, LOCAL_MODEL_PREFIX,
+};
+pub use provider_order::{
+    apply_order, config_json as provider_order_config_json, decode_order, encode_order, move_order,
+    OrderDiag,
 };
 pub use reasoning_defaults::{inherited_expression, native_patch};
 pub use reasoning_store::ReasoningConfigStore;
