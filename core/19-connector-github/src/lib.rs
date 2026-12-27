@@ -22,6 +22,13 @@
 //!   an approval record from pa-approvals, and only offered
 //!   when the caller says writes are enabled.
 //! - `health`: the signed-in check against `GET /user`.
+//! - `pat`: the personal access token fallback road
+//!   (0.36.46, NG30): paste shape check and validation
+//!   of a pasted token against `GET /user`.
+//! - `refresh`: refresh token redemption with rotation
+//!   (0.36.46, NG30): the refresh request builder, the
+//!   reply reader, the due check, and the failure
+//!   throttle, following the Forgejo crate's pattern.
 //!
 //! Account values (client id, scopes, API base, token) arrive
 //! as parameters from the caller, who reads them from pa-config.
@@ -33,8 +40,10 @@ mod device_flow;
 mod errors;
 mod health;
 mod http;
+mod pat;
 mod prepared;
 mod read_tools;
+mod refresh;
 mod reply;
 mod tools;
 mod write_tools;
@@ -46,8 +55,13 @@ pub use device_flow::{
 };
 pub use health::check_health;
 pub use http::{Http, WRITE_NOT_SUPPORTED_TEXT};
+pub use pat::{clean_pat, validate_pat, PatIdentity, PAT_FORMAT_REFUSAL};
 pub use prepared::{FileChange, PreparedChange, PreparedState, PreparedStore};
 pub use read_tools::run_read_tool;
+pub use refresh::{
+    build_refresh_request, expiry_at_ms, parse_refresh_response, redeem_refresh, refresh_due,
+    refresh_outcome_from, RefreshGrant, RefreshOutcome, RefreshThrottle, REFRESH_TOKEN_GRANT_TYPE,
+};
 pub use reply::{parse_reply_fields, FailureKind, ReplyFields};
 pub use tools::{is_github_tool, tool_definitions, ReadToolOutcome, NOT_CONNECTED_TEXT};
 pub use write_tools::{

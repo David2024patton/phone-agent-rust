@@ -893,12 +893,20 @@ pub struct Settings {
     /// GitHub connector: base URL for GitHub API requests.
     /// Core: read by the GitHub connector in app-core.
     pub github_api_base: String,
-    /// GitHub connector: the scope set requested at sign-in.
-    /// Honesty note: GitHub has no read-only repo scope for
-    /// OAuth apps, so `repo` covers write at GitHub's side;
-    /// the app's fence is that it builds no write tools until
-    /// the approvals stage. Core: read by the GitHub
-    /// connector in app-core.
+    /// GitHub connector: the scope set requested at sign-in,
+    /// the original's set since 0.36.46 (NG30): `repo`,
+    /// `workflow`, and `offline_access`. Honesty notes:
+    /// GitHub has no read-only repo scope for OAuth apps, so
+    /// `repo` covers write at GitHub's side; the app's fence
+    /// is that it builds no write tools until the approvals
+    /// stage. `offline_access` is the original's name for the
+    /// refresh road: GitHub is not documented to grant it as
+    /// a scope, and issues the refresh token only when the
+    /// OAuth app has expiring user tokens turned on, so the
+    /// word rides the request in the original's shape and
+    /// the refresh road engages only when a refresh token
+    /// actually arrives (see docs/DRIFT-0.36.46.md). Core:
+    /// read by the GitHub connector in app-core.
     pub github_scopes: Vec<String>,
     /// GitHub connector: floor on the Device Flow polling
     /// interval, in seconds. This is GitHub's own minimum
@@ -1075,6 +1083,31 @@ pub struct Settings {
     /// provisioned file, applied from the first byte.
     /// 384 is 0o600: owner read and write only.
     pub github_provision_file_mode: u32,
+    /// GitHub connector: switch for the personal access
+    /// token fallback sign-in road (0.36.46, NG30), the
+    /// original's second door beside the device flow. When
+    /// on, the connector screen offers a token form; the
+    /// pasted token is validated against the API before it
+    /// is stored, and it is stored in the KeyVault only.
+    /// The named opt-out is `github_pat_enabled = false` in
+    /// the settings file. Core: read by the GitHub
+    /// connector screen in the shell and by app-core.
+    pub github_pat_enabled: bool,
+    /// GitHub connector: how close to access token expiry,
+    /// in seconds, the stored refresh token is redeemed,
+    /// the original's 60 second skew. A stored OAuth
+    /// sign-in whose access token expires within this
+    /// window is refreshed (with rotation) before use.
+    /// Core: read by the GitHub connector in app-core and
+    /// mirrored by the shell's fallback constant.
+    pub github_refresh_before_expiry_seconds: u64,
+    /// GitHub connector: after a refresh attempt fails, how
+    /// long, in seconds, before another attempt is made,
+    /// the original's 60 second failure throttle. Keeps a
+    /// dead refresh token from being hammered on every
+    /// screen open. Core: read by the GitHub connector
+    /// screen in the shell.
+    pub github_refresh_failure_throttle_seconds: u64,
     /// GitLab connector: the master switch for the whole
     /// GitLab connector, with `gitlab_enabled = false` in
     /// the settings file as its named opt-out. When off, no
@@ -2631,7 +2664,7 @@ impl Default for Settings {
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
             github_token_url: "https://github.com/login/oauth/access_token".to_owned(),
             github_api_base: "https://api.github.com".to_owned(),
-            github_scopes: vec!["repo".to_owned(), "read:user".to_owned()],
+            github_scopes: vec!["repo".to_owned(), "workflow".to_owned(), "offline_access".to_owned()],
             github_poll_interval_floor_seconds: 5,
             github_poll_max_consecutive_errors: 6,
             github_device_code_lifetime_seconds: 900,
@@ -2662,6 +2695,9 @@ impl Default for Settings {
             github_provision_git_user_name: "Android Harness".to_owned(),
             github_provision_git_user_email: "harness@android.local".to_owned(),
             github_provision_file_mode: 0o600,
+            github_pat_enabled: true,
+            github_refresh_before_expiry_seconds: 60,
+            github_refresh_failure_throttle_seconds: 60,
             gitlab_enabled: true,
             gitlab_client_id:
                 "2b0ce25b8e42079dde9f9f1b099da596d5c065b827e7e2ad9853b68ab9ef0408"
@@ -3236,8 +3272,18 @@ mod tests {
         assert_eq!(s.github_api_base, "https://api.github.com");
         assert_eq!(
             s.github_scopes,
-            vec!["repo".to_owned(), "read:user".to_owned()]
+            vec![
+                "repo".to_owned(),
+                "workflow".to_owned(),
+                "offline_access".to_owned()
+            ]
         );
+        // The PAT fallback road ships on (0.36.46, NG30);
+        // the named opt-out is github_pat_enabled = false.
+        assert!(s.github_pat_enabled);
+        // The original's refresh skew and failure throttle.
+        assert_eq!(s.github_refresh_before_expiry_seconds, 60);
+        assert_eq!(s.github_refresh_failure_throttle_seconds, 60);
         assert_eq!(s.github_poll_interval_floor_seconds, 5);
         assert_eq!(s.github_poll_max_consecutive_errors, 6);
         assert_eq!(s.github_device_code_lifetime_seconds, 900);

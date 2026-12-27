@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -42,6 +44,26 @@ public class GithubActivity extends Activity {
     public static final String PREF_HEALTH_OK = "health_ok";
     public static final String PREF_HEALTH_DETAIL = "health_detail";
     public static final String PREF_HEALTH_MS = "health_ms";
+    public static final String PREF_OAUTH = "oauth";
+    public static final String PREF_EXPIRES_MS = "expires_ms";
+    public static final String PREF_REFRESH_EXPIRES_MS = "refresh_expires_ms";
+    public static final String PREF_REFRESH_FAILED_MS = "refresh_failed_ms";
+
+    /** Fallback copies of the github_refresh_before_expiry_seconds
+     *  and github_refresh_failure_throttle_seconds settings
+     *  defaults (60 seconds each), used by the shell's refresh
+     *  due and throttle checks. The Rust refresh module owns
+     *  the rule; these mirror its default values. */
+    static final long REFRESH_SKEW_MS = 60_000L;
+    static final long REFRESH_THROTTLE_MS = 60_000L;
+
+    public static final String PAT_INTRO_TEXT =
+        "Or use a personal access token: paste one from "
+            + "github.com/settings/tokens. The token is checked "
+            + "with GitHub before anything is stored, and it is "
+            + "stored only in this phone's key vault.";
+    public static final String PAT_HINT = "Paste your personal access token";
+    public static final String PAT_BUTTON = "Connect with token";
 
     public static final String HONESTY_LINE =
         "GitHub grants one repo scope that covers reading and writing. "
@@ -59,9 +81,12 @@ public class GithubActivity extends Activity {
     public static final String SCOPES_TEXT =
         "Scopes requested, in plain words: repo means the app can "
             + "read your repositories, including private ones. "
-            + "read:user means the app can read your account name "
-            + "and profile, so it can show which account is "
-            + "connected. No other scopes are requested.";
+            + "workflow means the app can read and update GitHub "
+            + "Actions workflow files. offline access means GitHub "
+            + "may hand back a refresh token, so the sign-in can be "
+            + "renewed without asking you to sign in again; GitHub "
+            + "only sends one when this app's registration allows "
+            + "expiring tokens. No other scopes are requested.";
 
     public static final String DISCONNECT_NOTE =
         "Disconnecting deletes the copy of the sign-in stored on "
@@ -99,6 +124,25 @@ public class GithubActivity extends Activity {
         if (login != null) e.putString(PREF_LOGIN, login);
         if (scopes != null) e.putString(PREF_SCOPES, scopes);
         e.apply();
+    }
+
+    /** Saves the OAuth grant deadlines after a device flow
+     *  sign-in or a refresh: which road signed in, when the
+     *  access token expires, and when the refresh token
+     *  expires, all in ordinary preferences (instants, never
+     *  token values). A zero lifetime clears that deadline. */
+    static void saveGrant(Context ctx, boolean oauth,
+                          long expiresInSecs, long refreshExpiresInSecs) {
+        long now = System.currentTimeMillis();
+        prefs(ctx).edit()
+            .putBoolean(PREF_OAUTH, oauth)
+            .putLong(PREF_EXPIRES_MS,
+                expiresInSecs > 0 ? now + expiresInSecs * 1000L : 0)
+            .putLong(PREF_REFRESH_EXPIRES_MS,
+                refreshExpiresInSecs > 0
+                    ? now + refreshExpiresInSecs * 1000L : 0)
+            .remove(PREF_REFRESH_FAILED_MS)
+            .apply();
     }
 
     static void saveHealth(Context ctx, boolean ok, String detail) {
@@ -155,6 +199,7 @@ public class GithubActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshIfNeeded();
         refresh();
     }
 
@@ -184,6 +229,151 @@ public class GithubActivity extends Activity {
         connect.setOnClickListener(v ->
             GithubSignInSheet.show(this, this::refresh));
         content.addView(connect);
+
+        content.addView(bodyText(PAT_INTRO_TEXT));
+        final EditText patInput = patField();
+        content.addView(patInput);
+        final TextView patStatus = bodyText("");
+        TextView patConnect = UiTheme.secondaryButton(this, PAT_BUTTON);
+        patConnect.setContentDescription(PAT_BUTTON);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        patConnect.setLayoutParams(plp);
+        patConnect.setOnClickListener(v ->
+            runPatConnect(patInput, patStatus));
+        content.addView(patConnect);
+        content.addView(patStatus);
+    }
+
+    /** The PAT form's token field, in the ProviderForm style:
+     *  a masked single line field. The value is never logged. */
+    private EditText patField() {
+        EditText input = new EditText(this);
+        input.setBackground(UiTheme.roundedEdge(this,
+            UiTheme.COLOR_SURFACE, UiTheme.COLOR_EDGE,
+            UiTheme.RADIUS_INPUT, false));
+        input.setTextColor(UiTheme.COLOR_TEXT);
+        input.setHintTextColor(UiTheme.COLOR_MUTED);
+        input.setHint(PAT_HINT);
+        input.setSingleLine(true);
+        input.setTextSize(UiTheme.TEXT_BODY);
+        input.setInputType(InputType.TYPE_CLASS_TEXT
+            | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        int h = UiTheme.dp(this, UiTheme.PAD_CARD);
+        int v = UiTheme.dp(this, UiTheme.GAP);
+        input.setPadding(h, v, h, v);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = UiTheme.dp(this, UiTheme.GAP + 6);
+        input.setLayoutParams(lp);
+        return input;
+    }
+
+    /** Validates the pasted token through the core, and on an
+     *  ok answer stores it in KeyVault only, clears any OAuth
+     *  refresh state (a PAT has no refresh road), saves the
+     *  login, and rebuilds. On a refusal the plain detail
+     *  shows under the form and nothing is stored. */
+    private void runPatConnect(final EditText input,
+                               final TextView status) {
+        final String token = input.getText().toString();
+        status.setText("Checking the token with GitHub...");
+        new Thread(() -> {
+            boolean ok = false;
+            String detail = "";
+            String login = "";
+            try {
+                String out = Core.nativeGithubConnectPat(token);
+                JSONObject o = new JSONObject(out == null ? "" : out);
+                ok = o.optBoolean("ok", false);
+                detail = o.optString("detail", "");
+                login = o.optString("login", "");
+            } catch (Throwable t) {
+                diag("github: PAT validation failed: "
+                    + t.getClass().getSimpleName());
+                detail = "The check could not run on this phone.";
+            }
+            if (ok) {
+                KeyVault.put(GithubActivity.this, TOKEN_RECORD, token.trim());
+                KeyVault.remove(GithubActivity.this, REFRESH_RECORD);
+                saveIdentity(GithubActivity.this,
+                    login.isEmpty() ? null : login, "");
+                saveGrant(GithubActivity.this, false, 0, 0);
+                saveHealth(GithubActivity.this, true, detail);
+                pulse("github_pat_ok");
+                diag("github: connected with a personal access token");
+                runOnUiThread(this::refresh);
+            } else {
+                pulse("github_pat_fail");
+                diag("github: PAT validation refused");
+                final String shown = detail;
+                runOnUiThread(() -> status.setText(shown));
+            }
+        }, "github-pat").start();
+    }
+
+    /** The refresh road (0.36.46, NG30): when the stored
+     *  sign-in is an OAuth one whose access token expires
+     *  inside the skew window and a refresh token is stored,
+     *  redeem it and rotate the stored pair. A failure is
+     *  throttled for the throttle window and never signs
+     *  the user out by itself; the health check remains
+     *  the surface that reports a dead sign-in. */
+    private void refreshIfNeeded() {
+        SharedPreferences p = prefs(this);
+        if (!p.getBoolean(PREF_OAUTH, false)) return;
+        long expires = p.getLong(PREF_EXPIRES_MS, 0);
+        long now = System.currentTimeMillis();
+        if (expires <= 0 || expires > now + REFRESH_SKEW_MS) return;
+        long failed = p.getLong(PREF_REFRESH_FAILED_MS, 0);
+        if (failed > 0 && now - failed < REFRESH_THROTTLE_MS) return;
+        final String refresh = KeyVault.get(this, REFRESH_RECORD);
+        if (refresh == null || refresh.isEmpty()) return;
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                String out = Core.nativeGithubRefresh(refresh);
+                JSONObject o = new JSONObject(out == null ? "" : out);
+                if ("done".equals(o.optString("status", ""))) {
+                    String access = o.optString("access_token", "");
+                    String rotated = o.optString("refresh_token", "");
+                    if (!access.isEmpty()) {
+                        KeyVault.put(GithubActivity.this,
+                            TOKEN_RECORD, access);
+                        if (!rotated.isEmpty()) {
+                            KeyVault.put(GithubActivity.this,
+                                REFRESH_RECORD, rotated);
+                        }
+                        String scope = o.optString("scope", "");
+                        if (!scope.isEmpty()) {
+                            saveIdentity(GithubActivity.this, null, scope);
+                        }
+                        saveGrant(GithubActivity.this, true,
+                            o.optLong("expires_in", 0),
+                            o.optLong("refresh_token_expires_in", 0));
+                        ok = true;
+                    }
+                }
+            } catch (Throwable t) {
+                diag("github: refresh call failed: "
+                    + t.getClass().getSimpleName());
+            }
+            if (ok) {
+                pulse("github_refresh_ok");
+                diag("github: refresh redeemed, tokens rotated");
+                runOnUiThread(this::refresh);
+            } else {
+                prefs(GithubActivity.this).edit()
+                    .putLong(PREF_REFRESH_FAILED_MS,
+                        System.currentTimeMillis())
+                    .apply();
+                pulse("github_refresh_fail");
+                diag("github: refresh failed, will retry after the throttle");
+            }
+        }, "github-refresh").start();
     }
 
     private void buildSignedIn() {

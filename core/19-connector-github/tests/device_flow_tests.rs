@@ -83,6 +83,8 @@ fn poll_success_with_refresh_token() {
             access_token: "gho_exampletoken".to_string(),
             refresh_token: Some("ghr_examplerefresh".to_string()),
             scope: "repo,read:user".to_string(),
+            expires_in: Some(28800),
+            refresh_token_expires_in: Some(15897600),
         }
     );
 }
@@ -100,6 +102,8 @@ fn poll_success_without_refresh_token() {
             access_token: "gho_exampletoken".to_string(),
             refresh_token: None,
             scope: "repo".to_string(),
+            expires_in: None,
+            refresh_token_expires_in: None,
         }
     );
 }
@@ -183,6 +187,8 @@ fn poll_form_encoded_success() {
             access_token: "gho_exampletoken".to_string(),
             refresh_token: Some("ghr_examplerefresh".to_string()),
             scope: "repo,read:user".to_string(),
+            expires_in: None,
+            refresh_token_expires_in: None,
         }
     );
 }

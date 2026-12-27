@@ -1,5 +1,34 @@
 # CHANGELOG
 
+## 0.36.46 (build 91) - 2026-12-26
+- GitHub sign-in gains the original's second road: a
+  personal access token form on the connector screen.
+  The pasted token is checked with GitHub before
+  anything is stored, a token GitHub cannot name an
+  owner for is refused in plain words, and a good
+  token is stored only in the phone's key vault.
+- The device flow now asks for the original's scope
+  set: repo, workflow, and offline access, each
+  explained in plain words on the connector screen.
+  Offline access is GitHub's refresh road: GitHub
+  hands back a refresh token only when the app's
+  registration allows expiring tokens, and the
+  request now carries the word in the original's
+  shape.
+- Stored refresh tokens are redeemed now. When a
+  GitHub OAuth sign-in nears its expiry, the app
+  trades the stored refresh token for a fresh pair
+  and stores the new refresh token in place of the
+  spent one, so the sign-in renews without asking
+  you to sign in again. A failed renewal waits a
+  minute before trying again, and never signs you
+  out by itself.
+- The new roads are named settings: the token form
+  can be switched off, and the refresh timing (how
+  close to expiry to renew, and the wait after a
+  failed renewal) can be changed in the settings
+  file.
+
 ## 0.36.45 (build 90) - 2026-12-26
 - GitHub sign-in now reaches the local toolchain
   (NG29). On every app start and every sign-in state

@@ -402,6 +402,15 @@ public final class Core {
      *  seam only into the provisioned 0600 files; it is
      *  never logged and never rides the reply JSON. */
     public static native String nativeGithubProvision(String token);
+    /** The personal access token fallback road (0.36.46,
+     *  NG30): validates a pasted token against the API and
+     *  returns who it belongs to; the shell stores it in
+     *  KeyVault only after an ok answer. */
+    public static native String nativeGithubConnectPat(String token);
+    /** Refresh redemption with rotation (0.36.46, NG30):
+     *  trades the stored refresh token for a fresh token
+     *  pair; the shell replaces the stored pair on done. */
+    public static native String nativeGithubRefresh(String refreshToken);
     /** GitLab connector (see GitlabActivity and
      *  GitlabSignInSheet): Device Flow sign-in against the
      *  base address in the shell preference (gitlab.com or a
