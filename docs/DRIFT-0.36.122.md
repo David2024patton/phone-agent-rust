@@ -83,17 +83,76 @@ proof below.
 - docs/PARITY-LEDGER.md: untouched. This release flips no
   ledger row.
 
+## Gates
+
+Server run (build-0.36.122-tree on the RAID, gate script
+scratch/gates-0.36.122.sh, explicit speed-up values from
+the lane brief, private CARGO_TARGET_DIR
+target-0.36.122, PA_LLAMA_LIB_DIR smoke-libs-0.36.52,
+TMPDIR on the RAID, waiter counting only real gate
+scripts): wall clock 1,020 seconds including the wait.
+
+- cargo test --workspace: 1,816 passed, 0 failed, 122
+  suites, TEST_EXIT=0 (counts re-summed from the log).
+- cargo clippy --workspace --all-targets: exit 0.
+- cargo fmt --all -- --check: exit 0, empty log.
+- Full-tree javac: exit 0, 430 classes, log read directly.
+- Seam harness (scratch/seam-0.36.122, run over the gate
+  javac classes): PASS remote-active, PASS local-active,
+  PASS nothing-selected-fallback, PASS nothing-at-all,
+  SEAM_ALL_PASS.
+
+Server release build: APK 142,862,672 bytes (cap
+146,800,640), sha256
+6a7d8314755a64bac2d34b5dc103d3d24a1bddb82267077e051f85364762df5a,
+signer SHA-256
+175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45
+ec85cb7d unchanged, readelf clean on all 8 native
+libraries, strings sweep zero for "AndroidHarness" and
+"Sanuu7" across classes.dex and every .so. dumpsys
+versionCode 165, versionName 0.36.122, verified before
+captures.
+
 ## Proof
 
-Filled in at proof time in the landing note
-(scratch/0.36.122-landing-state.md): emulator harness122
-on port 6484, local pill, remote pill on home and chat,
-and the switch back to local.
+Emulator harness122 on ubuntu-server, adb port 6484
+(cloned from harness115, so it inherited that proof's
+downloaded local model and its fixture provider with the
+remote model kilo-auto/free, no real key). Captures in
+app-captures/captures/122-*:
+
+- 122-home-local.png and 122-chat-local.png: with the
+  local model picked in the HOME picker, the home pill
+  and the chat pill both read the local entry (on this
+  base's label rule: "Qwen3.5-0.8B Q4_K_M · Local").
+- 122-home-api-picked.png and 122-chat-api-picked.png:
+  with kilo-auto/free picked in the HOME picker, the home
+  pill reads "kilo-auto/free · API" and the chat pill
+  reads the same. This is the exact step that could not
+  be shown before this release. 122-home-api.png and
+  122-chat-api.png show the same pair for the remote
+  selection the clone inherited at first launch.
+- 122-home-local-restored.png: picking the local model
+  again in the home picker restores the home pill to the
+  local entry.
+
+Label wording note, stated plainly: this base predates
+the 0.36.115 landing, so the pill text here is composed
+by the base label rule (name, quant, "· Local" or
+"· API"). The 0.36.115 clean-name rule is untouched by
+this release and lands ahead of it in landing order;
+once both are in, the same resolved entries render as
+"Qwen3.5-Local" and "kilo-auto/free-API". What this
+release proves is the ENTRY each header resolves, which
+was the defect.
 
 ## PHONE-PROOF remainder
 
-Filled in at proof time. Anything the emulator cannot
-prove stays listed here with exact steps for David's
-phone: select an API model in the picker, return Home,
-and read the home pill; it should name the remote model
-with the API word, matching the chat header.
+None for the entry resolution: all three drive steps
+were proven on the emulator above. The standing phone
+check at landing is the combined one: after 0.36.115 and
+this release have both landed, on David's phone select
+an API model, open Home, and confirm the home pill reads
+the remote clean name plus API, matching the chat
+header; then pick the local model and confirm the home
+pill returns to the local clean name plus Local.
