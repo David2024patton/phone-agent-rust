@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 0.36.77 (build 120) - 2026-12-27
+- Mid-step cancellation (parity KG17). The Stop button
+  now lands inside a running step instead of waiting
+  for the step to finish on its own, on every path:
+  a local generate is cut mid stream through a cancel
+  token the inference session checks once per token,
+  a remote step's in-flight request is aborted and
+  settles as cancelled (never as a success with partial
+  text), and a running Bash command is killed with its
+  whole process group, settling the step as stopped
+  with "[stopped by the user]" in the result. The run
+  record settles as stopped in every case. This also
+  closes the DRIFT-0.36.11 remainder (a stop did not
+  cut an in-flight Bash command; a sleep 45 ran its
+  full 45 seconds).
+- New setting: workspace_bash_poll_ms (default 10),
+  the Bash poll interval the stop lands within.
+- Diagnostics and telemetry: generate_cancel_requested
+  and generate_cancelled pulses (event names only),
+  plus plain diag lines at each cancel and settle.
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under
