@@ -110,6 +110,27 @@ study clone), as its own Java module (PerfTab.java):
   landing note and the PR receipts comment; anything the
   emulator cannot prove is listed there as PHONE-PROOF
   with exact end-test steps.
+- Emulator proof (harness74, port 6004, dumpsys
+  versionCode 117 verified before captures; captures
+  app-captures/captures/74-1 through 74-6): the
+  Performance tab renders real values on the emulator
+  (device header and Live line, Memory 40 percent in
+  use with 1.5 GB available of 2.6 GB total, Storage,
+  the Benchmark button, CPU ranchu with 4 cores and a
+  3.9 percent system reading, the GPU card and its Not
+  installed engine state, the Neural accelerators card
+  reporting none, Thermal None with 25.0 C battery and
+  100 percent charge, Local engine No model loaded,
+  and the Device specs expander with real Build
+  values). The Safetensors tab renders its explanation
+  and the honest F16 note, and the full import flow
+  ran on the emulator: a tiny qwen2 fixture folder
+  (the same shape as the Rust test fixture) was picked
+  through the system folder picker, planned (arch
+  qwen2, 2 tensors, 20 parameters), converted on the
+  device to a 1,328 byte GGUF v3 file, and registered
+  in My models as safetensors-model; the app diag log
+  carries the plan, convert, and register lines.
 
 ## PHONE-PROOF owed
 
