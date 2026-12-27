@@ -87,6 +87,13 @@ pub struct BeginInput {
     /// content is impossible by construction: no text,
     /// no tokens offered, nothing charged.
     pub memory_recall: String,
+    /// The workspace notes block text itself, from the
+    /// "workspace_notes" begin key: the core notes of the
+    /// run's own workspace plus its topic names, prepared
+    /// by the shell from that workspace's files only.
+    /// Like `memory_recall`, the session derives its
+    /// token offer from the content itself.
+    pub workspace_notes: String,
     /// The playbook block text itself, from the
     /// "playbook" begin key. Like `memory_recall`, the
     /// session derives its token offer from the content
@@ -249,6 +256,7 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         skills_index: str_field(&v, "skills_index"),
         tool_families,
         memory_recall: str_field(&v, "memory_recall"),
+        workspace_notes: str_field(&v, "workspace_notes"),
         playbook: str_field(&v, "playbook"),
         playbook_names: str_array_field(&v, "playbook_names"),
         pins: str_field(&v, "pins"),

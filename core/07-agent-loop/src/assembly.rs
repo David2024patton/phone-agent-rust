@@ -33,6 +33,10 @@ pub struct AssemblyInput {
     pub tool_families: Vec<(String, u64)>,
     /// Memory recall tokens on offer.
     pub memory_recall_tokens: u64,
+    /// Workspace notes tokens on offer: the core notes
+    /// of the run's own workspace. A second memory
+    /// system beside memory recall, with its own cap.
+    pub workspace_notes_tokens: u64,
     /// The memory ids on offer for recall. They ride the
     /// report only when some recall actually loads; ids
     /// are logged, never memory text.
@@ -263,6 +267,13 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         loaded: memory_loaded,
         cap: caps.memory_recall,
     });
+    let workspace_notes_loaded = input.workspace_notes_tokens.min(caps.workspace_notes);
+    parts.push(PartReport {
+        name: "workspace_notes".to_owned(),
+        requested: input.workspace_notes_tokens,
+        loaded: workspace_notes_loaded,
+        cap: caps.workspace_notes,
+    });
     let playbook_loaded = input.playbook_tokens.min(caps.playbook);
     parts.push(PartReport {
         name: "playbook".to_owned(),
@@ -336,6 +347,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         + skills_loaded
         + tool_loaded_total
         + memory_loaded
+        + workspace_notes_loaded
         + playbook_loaded
         + perception_loaded;
 
@@ -375,7 +387,25 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         }
     }
     if over > 0 {
-        // 3. Playbook shrinks next.
+        // 3. Workspace notes shrink next, after memory
+        // recall: they are the workspace's own standing
+        // notes, shed before playbook bodies.
+        if let Some(p) = part_mut(&mut parts, "workspace_notes") {
+            let cut = p.loaded.min(over);
+            if cut > 0 {
+                let from = p.loaded;
+                p.loaded -= cut;
+                standing_total -= cut;
+                over -= cut;
+                shed.push(format!(
+                    "workspace notes shed {cut} tokens (from {from} to {}) so the standing load fits the window",
+                    p.loaded
+                ));
+            }
+        }
+    }
+    if over > 0 {
+        // 4. Playbook shrinks next.
         if let Some(p) = part_mut(&mut parts, "playbook") {
             let cut = p.loaded.min(over);
             if cut > 0 {
@@ -391,7 +421,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
         }
     }
     if over > 0 {
-        // 4. The tool family narrows last, from the last
+        // 5. The tool family narrows last, from the last
         // loaded family backwards.
         let mut cut_total: u64 = 0;
         for p in parts.iter_mut().rev() {
@@ -402,6 +432,7 @@ pub fn assemble(input: &AssemblyInput, settings: &Settings) -> AssemblyReport {
                 || p.name == "environment"
                 || p.name == "skills_index"
                 || p.name == "memory_recall"
+                || p.name == "workspace_notes"
                 || p.name == "playbook"
                 || p.name == "perception"
             {
@@ -509,6 +540,7 @@ mod tests {
             tool_family: 1200,
             memory_recall: 250,
             playbook: 1000,
+            workspace_notes: 500,
             perception: 300,
             reserve_conversation: 512,
             reserve_answer: 256,
@@ -535,6 +567,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            workspace_notes_tokens: 0,
             memory_ids: vec![],
             playbook_tokens: 0,
             playbook_names: vec![],
@@ -561,6 +594,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![("files".to_owned(), 5000)],
             memory_recall_tokens: 250,
+            workspace_notes_tokens: 0,
             memory_ids: vec![7, 9],
             playbook_tokens: 0,
             playbook_names: vec![],
@@ -623,6 +657,7 @@ mod tests {
             skills_index: text_of_tokens(10),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            workspace_notes_tokens: 0,
             memory_ids: vec![],
             playbook_tokens: 0,
             playbook_names: vec![],
@@ -652,6 +687,7 @@ mod tests {
             skills_index: text_of_tokens(10),
             tool_families: vec![],
             memory_recall_tokens: 100,
+            workspace_notes_tokens: 0,
             memory_ids: vec![4, 8],
             playbook_tokens: 0,
             playbook_names: vec![],
@@ -673,6 +709,7 @@ mod tests {
         // ids are emptied, even when some were offered.
         let input = AssemblyInput {
             memory_recall_tokens: 0,
+            workspace_notes_tokens: 0,
             ..input.clone()
         };
         let report = assemble(&input, &settings);
@@ -703,6 +740,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![("files".to_owned(), 5000)],
             memory_recall_tokens: 250,
+            workspace_notes_tokens: 0,
             memory_ids: vec![7, 9],
             playbook_tokens: 0,
             playbook_names: vec![],
@@ -730,6 +768,7 @@ mod tests {
             skills_index: text_of_tokens(10),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            workspace_notes_tokens: 0,
             memory_ids: vec![],
             playbook_tokens: 5000,
             playbook_names: vec!["morning routine".to_owned(), "gate check".to_owned()],
@@ -793,6 +832,7 @@ mod tests {
             skills_index: text_of_tokens(10),
             tool_families: vec![],
             memory_recall_tokens: 100,
+            workspace_notes_tokens: 0,
             memory_ids: vec![],
             playbook_tokens: 200,
             playbook_names: vec!["morning routine".to_owned()],
@@ -833,6 +873,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            workspace_notes_tokens: 0,
             memory_ids: vec![],
             playbook_tokens: 0,
             playbook_names: vec![],
@@ -868,6 +909,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![("files".to_owned(), 1200)],
             memory_recall_tokens: 0,
+            workspace_notes_tokens: 0,
             memory_ids: vec![],
             playbook_tokens: 0,
             playbook_names: vec![],
@@ -904,6 +946,7 @@ mod tests {
                 skills_index: text_of_tokens(150),
                 tool_families: vec![("files".to_owned(), 1200)],
                 memory_recall_tokens: 0,
+                workspace_notes_tokens: 0,
                 memory_ids: vec![],
                 playbook_tokens: 0,
                 playbook_names: vec![],
@@ -941,6 +984,7 @@ mod tests {
             skills_index: text_of_tokens(150),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            workspace_notes_tokens: 0,
             memory_ids: vec![],
             playbook_tokens: 0,
             playbook_names: vec![],
@@ -968,6 +1012,7 @@ mod tests {
             skills_index: text_of_tokens(10),
             tool_families: vec![],
             memory_recall_tokens: 0,
+            workspace_notes_tokens: 0,
             memory_ids: vec![],
             playbook_tokens: 0,
             playbook_names: vec![],

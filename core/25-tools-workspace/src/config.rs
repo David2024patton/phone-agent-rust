@@ -81,6 +81,29 @@ pub struct WorkspaceConfig {
     /// so the gh CLI in the workspace authenticates with
     /// the signed-in account.
     pub gh_config_dir: Option<PathBuf>,
+    /// Workspace notes master switch: when false, the
+    /// four note tools refuse and no notes are recalled.
+    /// Mirrors the 01-config `workspace_notes_enabled`
+    /// default; the shell passes the live value in.
+    pub notes_enabled: bool,
+    /// The notes folder inside the workspace, relative to
+    /// the root. The original's `.harness`.
+    pub notes_dir: String,
+    /// The core note file name inside the notes folder.
+    pub notes_core_file: String,
+    /// The topic folder name inside the notes folder.
+    pub notes_topics_dir: String,
+    /// Cap on the core note file, in chars: the original's
+    /// MemoryNotes MAX_CHARS.
+    pub notes_core_max_chars: u32,
+    /// Cap on one topic file, in chars: the original's
+    /// MemoryTopics MAX_TOPIC_CHARS.
+    pub notes_topic_max_chars: u32,
+    /// Cap on the core note lines kept on write and on
+    /// the prompt load: the original's config maxLines.
+    pub notes_core_max_lines: u32,
+    /// Cap on matches one NoteSearch call returns.
+    pub notes_search_max_results: u32,
 }
 
 impl WorkspaceConfig {
@@ -121,6 +144,14 @@ impl Default for WorkspaceConfig {
             skill_folders: Vec::new(),
             git_config_global: None,
             gh_config_dir: None,
+            notes_enabled: true,
+            notes_dir: ".harness".to_string(),
+            notes_core_file: "memory.md".to_string(),
+            notes_topics_dir: "memory".to_string(),
+            notes_core_max_chars: 8_000,
+            notes_topic_max_chars: 40_000,
+            notes_core_max_lines: 120,
+            notes_search_max_results: 15,
         }
     }
 }

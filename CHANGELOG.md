@@ -420,6 +420,34 @@
   post-answer nudges that read the budget and the
   frequency land in 0.36.35, the second half of
   NG18.
+## 0.36.50 (build 95) - 2026-12-26
+- Workspace notes: the workspace now has its own
+  memory system, separate from your saved memories,
+  closing parity item KG30. Notes live as plain
+  files you can see in the workspace: a core notes
+  file at .harness/memory.md and one file per topic
+  under .harness/memory/.
+- Four new workspace tools ride the workspace tool
+  family: NoteWrite writes the core notes or a
+  topic note (append or replace), and NoteRead,
+  NoteList, and NoteSearch read them back. Writing
+  a note is a world-acting action, so it follows
+  the same approval rungs as writing a file, and
+  its switch ships off like the other writing
+  tools; the three reading tools ship on.
+- When a run works in the workspace, the core
+  notes ride into its context automatically, with
+  the topic names listed; a topic's full text
+  loads only when the run reads or searches for
+  it. Chats outside the workspace never see the
+  notes, and one workspace's notes never appear
+  in another.
+- The core notes are capped at 8,000 characters
+  and 120 lines, topic notes at 40,000 characters,
+  and every cap, folder name, and switch is a
+  named setting, including the new
+  workspace_notes context cap.
+
 ## 0.36.33 (build 77) - 2026-12-25
 - History hygiene before every model request. The
   copy of the conversation sent to the model is

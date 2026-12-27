@@ -45,6 +45,10 @@ fn tool_toggle(settings: &Settings, name: &str) -> bool {
         "Edit" => settings.tool_workspace_edit_enabled,
         "Bash" => settings.tool_workspace_bash_enabled,
         "MakePdf" => settings.tool_workspace_make_pdf_enabled,
+        "NoteWrite" => settings.tool_workspace_note_write_enabled,
+        "NoteRead" => settings.tool_workspace_note_read_enabled,
+        "NoteList" => settings.tool_workspace_note_list_enabled,
+        "NoteSearch" => settings.tool_workspace_note_search_enabled,
         _ => false,
     }
 }
@@ -60,6 +64,10 @@ fn set_tool_toggle(settings: &mut Settings, name: &str, value: bool) -> bool {
         "Edit" => settings.tool_workspace_edit_enabled = value,
         "Bash" => settings.tool_workspace_bash_enabled = value,
         "MakePdf" => settings.tool_workspace_make_pdf_enabled = value,
+        "NoteWrite" => settings.tool_workspace_note_write_enabled = value,
+        "NoteRead" => settings.tool_workspace_note_read_enabled = value,
+        "NoteList" => settings.tool_workspace_note_list_enabled = value,
+        "NoteSearch" => settings.tool_workspace_note_search_enabled = value,
         _ => return false,
     }
     true
@@ -110,6 +118,14 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
                 .parent()
                 .map(|parent| parent.to_path_buf())
         },
+        notes_enabled: settings.workspace_notes_enabled,
+        notes_dir: settings.workspace_notes_dir.clone(),
+        notes_core_file: settings.workspace_notes_core_file.clone(),
+        notes_topics_dir: settings.workspace_notes_topics_dir.clone(),
+        notes_core_max_chars: settings.workspace_notes_core_max_chars,
+        notes_topic_max_chars: settings.workspace_notes_topic_max_chars,
+        notes_core_max_lines: settings.workspace_notes_core_max_lines,
+        notes_search_max_results: settings.workspace_notes_search_max_results,
     }
 }
 

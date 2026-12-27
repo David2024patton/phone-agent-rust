@@ -106,6 +106,27 @@ fn parameters_for(name: &str) -> (Value, Vec<&'static str>) {
             }),
             vec!["command"],
         ),
+        "NoteWrite" => (
+            json!({
+                "content": string("Text to write."),
+                "mode": string("'append' (default) adds to the file; 'replace' overwrites it."),
+                "topic": string("Optional topic name (already lowercase a-z, 0-9, '-' or '_'; anything else is refused, not renamed). Writes to .harness/memory/<topic>.md instead of the core note file.")
+            }),
+            vec!["content"],
+        ),
+        "NoteRead" => (
+            json!({
+                "topic": string("Optional topic file (as listed by the run context or a no-argument call).")
+            }),
+            vec![],
+        ),
+        "NoteList" => (json!({}), vec![]),
+        "NoteSearch" => (
+            json!({
+                "query": string("Text to search for (case-insensitive).")
+            }),
+            vec!["query"],
+        ),
         "MakePdf" => (
             json!({
                 "file_path": file_path,
@@ -179,12 +200,22 @@ pub fn run_tool(name: &str, arguments: &Value, config: &WorkspaceConfig) -> Work
     if !config.master_enabled || !config.enabled(name) {
         return WorkspaceToolOutcome::refused(format!("The {} tool is turned off.", spec.name));
     }
+    if name.starts_with("Note") && !config.notes_enabled {
+        return WorkspaceToolOutcome::refused(format!(
+            "The {} tool is turned off: workspace notes are switched off.",
+            spec.name
+        ));
+    }
     match name {
         "Glob" => crate::glob::run(config, arguments),
         "Read" => crate::read::run(config, arguments),
         "Write" => crate::write::run(config, arguments),
         "Edit" => crate::edit::run(config, arguments),
         "Bash" => crate::bash::run(config, arguments),
+        "NoteWrite" => crate::notes_tools::run_write(config, arguments),
+        "NoteRead" => crate::notes_tools::run_read(config, arguments),
+        "NoteList" => crate::notes_tools::run_list(config, arguments),
+        "NoteSearch" => crate::notes_tools::run_search(config, arguments),
         "MakePdf" => crate::makepdf::run(config, arguments),
         _ => WorkspaceToolOutcome::refused(format!("Unknown workspace tool \"{name}\".")),
     }
@@ -210,14 +241,28 @@ mod tests {
         let config = test_config(&ws.root);
         assert_eq!(
             names_in(&tool_definitions(&config)),
-            ["Glob", "Read", "Write", "Edit", "Bash", "MakePdf"]
+            [
+                "Glob",
+                "Read",
+                "Write",
+                "Edit",
+                "Bash",
+                "NoteWrite",
+                "NoteRead",
+                "NoteList",
+                "NoteSearch",
+                "MakePdf"
+            ]
         );
         // Class defaults alone give only the read tools.
         let config = WorkspaceConfig {
             root: ws.root.clone(),
             ..WorkspaceConfig::default()
         };
-        assert_eq!(names_in(&tool_definitions(&config)), ["Glob", "Read"]);
+        assert_eq!(
+            names_in(&tool_definitions(&config)),
+            ["Glob", "Read", "NoteRead", "NoteList", "NoteSearch"]
+        );
         // One toggle off omits that tool.
         let mut config = test_config(&ws.root);
         config.enabled.insert("Bash".to_string(), false);

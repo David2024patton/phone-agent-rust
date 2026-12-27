@@ -729,6 +729,7 @@ impl AgentSession {
                 // the assembly cannot charge for content
                 // that is not there.
                 memory_recall_tokens: estimate_tokens(&input.memory_recall),
+                workspace_notes_tokens: estimate_tokens(&input.workspace_notes),
                 memory_ids: input.memory_ids.clone(),
                 playbook_tokens: estimate_tokens(&input.playbook),
                 playbook_names: input.playbook_names.clone(),
@@ -798,6 +799,24 @@ impl AgentSession {
                     ));
                 }
                 memory_recall = cut;
+            }
+        }
+        let mut workspace_notes = input.workspace_notes.clone();
+        {
+            let loaded = loaded_of("workspace_notes");
+            let cut = apply_shed(&workspace_notes, loaded);
+            if cut != workspace_notes {
+                if cut.is_empty() {
+                    session.log(&format!(
+                        "standing context: the workspace notes content was dropped because the assembly loaded 0 of its {} offered tokens, so none of it rides",
+                        estimate_tokens(&workspace_notes)
+                    ));
+                } else {
+                    session.log(&format!(
+                        "standing context: the workspace notes content was cut to fit its loaded budget of {loaded} tokens, so only the part that loaded rides"
+                    ));
+                }
+                workspace_notes = cut;
             }
         }
         let mut playbook = input.playbook.clone();
@@ -878,6 +897,9 @@ impl AgentSession {
             }
             if !memory_recall.is_empty() {
                 parts.push(("memory recall", memory_recall.as_str()));
+            }
+            if !workspace_notes.is_empty() {
+                parts.push(("workspace notes", workspace_notes.as_str()));
             }
             if !playbook.is_empty() {
                 parts.push(("playbook", playbook.as_str()));
@@ -2452,6 +2474,17 @@ impl AgentSession {
             };
             if let Some(id_word) = id_word {
                 self.log(&format!("memory: forgot memory {id_word}"));
+            }
+        }
+        // Workspace notes trail and pulses (KG30): event
+        // names and status words only, never note text.
+        if result.proof == "executed" {
+            match call.name.as_str() {
+                "NoteWrite" => self.pulse("workspace_note_written"),
+                "NoteRead" => self.pulse("workspace_note_read"),
+                "NoteList" => self.pulse("workspace_note_listed"),
+                "NoteSearch" => self.pulse("workspace_note_searched"),
+                _ => {}
             }
         }
         // Circle detection: the same name plus arguments

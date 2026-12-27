@@ -21,6 +21,9 @@ pub mod contract;
 pub mod edit;
 pub mod glob;
 pub mod makepdf;
+pub mod notes;
+pub mod notes_recall;
+pub mod notes_tools;
 pub mod paths;
 pub mod read;
 pub mod snapshot;
@@ -34,6 +37,7 @@ pub use config::WorkspaceConfig;
 pub use contract::{
     class_default_on, is_workspace_tool, spec_for, ToolSpec, TOOL_FAMILY, TOOL_SPECS,
 };
+pub use notes_recall::recall_block;
 pub use paths::{relative_display, resolve_in_workspace};
 pub use snapshot::{snapshot, snapshot_line, WorkspaceSnapshot};
 pub use tools::{run_tool, tool_definitions, WorkspaceToolOutcome};
