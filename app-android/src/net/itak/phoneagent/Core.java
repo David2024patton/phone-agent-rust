@@ -56,6 +56,22 @@ public final class Core {
     public static native void nativePulse(String event);
     public static native boolean nativePulseIsOn();
     public static native void nativePulseSetOn(boolean on);
+    /** The reopen last conversation switch (0.36.114): the
+     *  named core setting reopen_last_conversation_enabled,
+     *  on by default. Read by the Settings switch row and
+     *  written by its toggle, through the core's settings
+     *  save road. */
+    public static native boolean nativeReopenLastConversationEnabled();
+    public static native boolean nativeSetReopenLastConversationEnabled(
+        boolean on);
+    /** The cold start reopen decision (0.36.114) as one
+     *  JSON object: {"route":"thread","threadId":...} or
+     *  {"route":"home","reason":...}. The shell supplies
+     *  the remembered thread id and whether that thread
+     *  still exists; the core decides. Reason names only,
+     *  never thread content. */
+    public static native String nativeReopenDecisionJson(
+        String lastThreadId, boolean threadExists);
     public static native long nativeHeartbeatMs();
     /** The run record heartbeat interval in milliseconds: how
      *  often a live run rewrites its record heartbeat and

@@ -179,6 +179,8 @@ mod pals_jni;
 mod perception_jni;
 mod poster;
 mod provider_jni;
+mod reopen;
+mod reopen_jni;
 mod router_jni;
 mod saved;
 mod saved_jni;

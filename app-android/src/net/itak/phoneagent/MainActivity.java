@@ -953,6 +953,12 @@ public class MainActivity extends Activity {
                 EXTRA_FROM_EXPLORE_CARD, false);
         }
         openThreadData = thread;
+        // Remember this conversation as the last one open
+        // (0.36.114), on the same UiSettings road the home
+        // open paths write, so a cold start can reopen it.
+        if (thread != null) {
+            UiSettings.setLastOpenedThread(this, thread.id);
+        }
         // Carried B: resolve the thread's own model pick
         // before the runner is constructed and the thread is
         // rendered, so both start from this chat's effective
@@ -1117,6 +1123,23 @@ public class MainActivity extends Activity {
                     + "interrupted job was thrown away.");
             })
             .show();
+    }
+
+    @Override
+    @Override
+    protected void onPause() {
+        // Remember the conversation in front of the user
+        // (0.36.114): a fresh chat only gains its thread when
+        // the runner creates it on first send, after every
+        // onCreate write has passed, so the pause records
+        // the runner's thread too. The id only, never any
+        // content, on the UiSettings road.
+        ChatStore.ThreadData t = runner != null ? runner.thread() : null;
+        if (t == null) t = openThreadData;
+        if (t != null && t.id != null && !t.id.isEmpty()) {
+            UiSettings.setLastOpenedThread(this, t.id);
+        }
+        super.onPause();
     }
 
     @Override

@@ -68,25 +68,34 @@ public class SettingsActivity extends Activity {
         final Runnable action;
         final boolean isPulse;
         final boolean isUpdates;
+        final boolean isReopen;
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action) {
-            this(iconRes, title, subtitle, action, false, false);
+            this(iconRes, title, subtitle, action, false, false, false);
         }
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action, boolean isPulse) {
-            this(iconRes, title, subtitle, action, isPulse, false);
+            this(iconRes, title, subtitle, action, isPulse, false, false);
         }
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action, boolean isPulse, boolean isUpdates) {
+            this(iconRes, title, subtitle, action, isPulse, isUpdates,
+                false);
+        }
+
+        RowData(int iconRes, String title, String subtitle,
+                Runnable action, boolean isPulse, boolean isUpdates,
+                boolean isReopen) {
             this.iconRes = iconRes;
             this.title = title;
             this.subtitle = subtitle;
             this.action = action;
             this.isPulse = isPulse;
             this.isUpdates = isUpdates;
+            this.isReopen = isReopen;
         }
 
         boolean matches(String query) {
@@ -126,6 +135,7 @@ public class SettingsActivity extends Activity {
     private final List<Section> sections = new ArrayList<>();
     private LinearLayout listHost;
     private TextView pulseState;
+    private TextView reopenState;
     private Updater updater;
     // The Updates row's live state views, held as fields the
     // way the pulse row holds its state view, so the row can be
@@ -440,8 +450,15 @@ public class SettingsActivity extends Activity {
                     + "assistant remembers is under Memory. Image "
                     + "handling (read text in images, photos and "
                     + "audio) is under Models & providers. There "
-                    + "is no startup behavior setting: the app "
-                    + "opens on its home screen.")));
+                    + "is one startup behavior setting, the "
+                    + "Reopen last conversation switch directly "
+                    + "below: on, the app opens back onto the "
+                    + "conversation you were last in.")));
+        assistant.rows.add(new RowData(R.drawable.ic_chat,
+            "Reopen last conversation",
+            "Open back onto the conversation you were last "
+                + "in when the app starts",
+            this::toggleReopen, false, false, true));
         assistant.rows.add(new RowData(R.drawable.ic_person,
             "Pros",
             "Named presets: brain, prompt and strictness for new chats",
@@ -777,6 +794,7 @@ public class SettingsActivity extends Activity {
         if (listHost == null) return;
         listHost.removeAllViews();
         pulseState = null;
+        reopenState = null;
         updatesSub = null;
         updatesState = null;
         updatesBar = null;
@@ -899,6 +917,13 @@ public class SettingsActivity extends Activity {
                 SettingsPalette.COLOR_TEXT, true);
             pulseState.setText(Core.nativePulseIsOn() ? "ON" : "OFF");
             card.addView(pulseState);
+        } else if (row.isReopen) {
+            reopenState = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                SettingsPalette.COLOR_TEXT, true);
+            reopenState.setText(
+                Core.nativeReopenLastConversationEnabled()
+                    ? "ON" : "OFF");
+            card.addView(reopenState);
         } else {
             card.addView(UiTheme.iconView(this,
                 R.drawable.ic_chev_right, UiTheme.ICON_GLYPH,
@@ -907,6 +932,26 @@ public class SettingsActivity extends Activity {
 
         card.setOnClickListener(view -> row.action.run());
         return card;
+    }
+
+    // The reopen last conversation switch (0.36.114): the
+    // pulse toggle shape over the named core setting
+    // reopen_last_conversation_enabled. A refused save
+    // leaves the shown state at the core's value and says
+    // so, never the other way around.
+    private void toggleReopen() {
+        boolean want = !Core.nativeReopenLastConversationEnabled();
+        boolean saved =
+            Core.nativeSetReopenLastConversationEnabled(want);
+        boolean on = Core.nativeReopenLastConversationEnabled();
+        Core.nativeDiag("reopen switch set to " + on
+            + (saved ? "" : " (save refused)"));
+        if (reopenState != null) {
+            reopenState.setText(on ? "ON" : "OFF");
+        }
+        Toast.makeText(this,
+            "Reopen last conversation: " + (on ? "ON" : "OFF"),
+            Toast.LENGTH_SHORT).show();
     }
 
     private void togglePulse() {
