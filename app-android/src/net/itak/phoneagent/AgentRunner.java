@@ -220,6 +220,16 @@ public class AgentRunner {
         "settings_family_token_estimate");
     volatile boolean settingsActive = false;
 
+    /** The subagent family (KG26, 0.36.86): the task tool
+     *  and its three control tools, served by the core
+     *  from the child run records. Its FamilyState carries
+     *  the begin JSON family name and its config estimate
+     *  key; the tools flag itself is the plain
+     *  "subagent_tools" key, set in buildBeginJson. */
+    private final FamilyState subagentsFam = new FamilyState("subagents",
+        "subagents_family_token_estimate");
+    volatile boolean subagentsActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -744,6 +754,9 @@ public class AgentRunner {
             settingsFam.active = settingsWanted(lower);
             settingsActive = settingsFam.active || palWantsSettingsTools();
             settingsFam.reset();
+            subagentsFam.active = subagentsWanted(lower);
+            subagentsActive = subagentsFam.active || palWantsSubagents();
+            subagentsFam.reset();
             if (resumeBegin) {
                 // A resume begin also reinstates the families
                 // the interrupted run already used, on top of
@@ -943,6 +956,58 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (subagentsActive) {
+                // The subagent family installs under its
+                // own flag, the chat family shape: the
+                // contract key is the plain "subagent_tools".
+                o.put("subagent_tools", true);
+                // The child door keys ride the begin like
+                // the forge tokens: the door of the U6
+                // override provider when one is set in the
+                // subagent settings, otherwise the parent
+                // run's own provider. The key is never
+                // logged and never shown.
+                try {
+                    String subSettings = Core.nativeSubagentSettingsJson();
+                    String overridePid = subSettings == null ? ""
+                        : new JSONObject(subSettings)
+                            .optString("model_override_provider_id", "");
+                    ProviderStore.Record doorRec = null;
+                    if (!overridePid.isEmpty()) {
+                        doorRec = ProviderStore.get(ctx, overridePid);
+                    }
+                    if (doorRec == null && eff != null
+                            && eff.providerId != null
+                            && !eff.providerId.isEmpty()) {
+                        doorRec = ProviderStore.get(ctx, eff.providerId);
+                    }
+                    if (doorRec != null && doorRec.baseUrl != null
+                            && !doorRec.baseUrl.isEmpty()) {
+                        o.put("subagent_door_base_url", doorRec.baseUrl);
+                        String doorKey = KeyVault.get(ctx, doorRec.id);
+                        if (doorKey != null && !doorKey.isEmpty()) {
+                            o.put("subagent_door_api_key", doorKey);
+                        }
+                    }
+                } catch (Throwable t) {
+                    Core.nativeDiag("agent run: subagent door "
+                        + "keys skipped: "
+                        + t.getClass().getSimpleName());
+                }
+                JSONObject fam = new JSONObject();
+                fam.put("name", "subagents");
+                long estimate = familyEstimate(
+                    subagentsFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: subagents family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             o.put("brain_class", brainClassFor(eff));
             // NG14 begin facts: agent runs are never
@@ -1045,6 +1110,11 @@ public class AgentRunner {
                 settingsActive = false;
                 settingsFam.active = false;
                 palRestrictionDiag("settings_tools");
+            }
+            if (subagentsActive && !allowed.contains("subagents")) {
+                subagentsActive = false;
+                subagentsFam.active = false;
+                palRestrictionDiag("subagents");
             }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set "
@@ -1172,6 +1242,14 @@ public class AgentRunner {
                 settingsActive = true;
                 Core.nativeDiag("agent run: resume reinstated "
                     + "the " + settingsFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!subagentsActive && definitionsNameAny(
+                    Core.nativeSubagentToolsJson(), names)) {
+                subagentsFam.active = true;
+                subagentsActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + subagentsFam.name + " tool family "
                     + "from the interrupted run's tool ledger");
             }
         } catch (Throwable t) {
@@ -1354,6 +1432,85 @@ public class AgentRunner {
                 + t.getClass().getSimpleName());
         }
         return false;
+    }
+
+    /** Keyword set covering the subagent tools' talents:
+     *  a user message naming delegation installs the
+     *  subagent family for the run. */
+    private static final String[] SUBAGENT_TOOL_KEYWORDS = {
+        "subagent", "sub-agent", "sub agent", "delegate",
+        "another agent", "child agent", "spawn an agent",
+        "background task",
+    };
+
+    /** True when the subagent family installs for this
+     *  run: the user message names delegation, or the
+     *  active Pal's resolved families include it. */
+    private boolean subagentsWanted(String lower) {
+        if (lower != null) {
+            for (String k : SUBAGENT_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return palWantsSubagents();
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "subagents". The palWantsSettingsTools
+     *  pattern, guarded the same way. */
+    private boolean palWantsSubagents() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("subagents");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only subagent install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** The child run id for one task tool event: the
+     *  "task_id sub-..." token in a background spawn's
+     *  result text, or, for a foreground task, the newest
+     *  child record this thread parents in the core's
+     *  runs export. Null when neither names one. */
+    private String childIdForTaskEvent(JSONObject ev) {
+        String result = ev.optString("result", "");
+        int at = result.indexOf("task_id ");
+        if (at >= 0) {
+            String tail = result.substring(at + "task_id ".length());
+            int end = 0;
+            while (end < tail.length()
+                    && !Character.isWhitespace(tail.charAt(end))
+                    && tail.charAt(end) != '.') {
+                end++;
+            }
+            if (end > 0) return tail.substring(0, end);
+        }
+        try {
+            JSONObject root = new JSONObject(Core.nativeSubagentRunsJson());
+            JSONArray runs = root.optJSONArray("runs");
+            if (runs == null || thread == null) return null;
+            for (int i = 0; i < runs.length(); i++) {
+                JSONObject run = runs.optJSONObject(i);
+                if (run != null && thread.id.equals(
+                        run.optString("parent_run_id", ""))) {
+                    return run.optString("id", "");
+                }
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: child id lookup failed: "
+                + t.getClass().getSimpleName());
+        }
+        return null;
     }
 
     /** Keyword set covering the perception tools' talents: a
@@ -1794,6 +1951,31 @@ public class AgentRunner {
         return settingsFam.cache;
     }
 
+    /** The subagent tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The settingsToolsJson pattern over
+     *  Core.nativeSubagentToolsJson. */
+    String subagentToolsJson() {
+        if (!subagentsActive) return null;
+        if (subagentsFam.tried) return subagentsFam.cache;
+        subagentsFam.tried = true;
+        try {
+            String json = Core.nativeSubagentToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                subagentsFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: subagent tools JSON empty, "
+                    + "offering no subagent tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: subagent tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return subagentsFam.cache;
+    }
+
     /** The perception tools definitions JSON for this run,
      *  fetched once from the core and cached, or null when
      *  the family is not active or the core returns nothing
@@ -1851,6 +2033,9 @@ public class AgentRunner {
             }
             if (settingsActive) {
                 mergeTools(all, settingsToolsJson());
+            }
+            if (subagentsActive) {
+                mergeTools(all, subagentToolsJson());
             }
             // History hygiene (NG17): read_tool_output is
             // offered on every agent run while its switch
@@ -2210,6 +2395,41 @@ public class AgentRunner {
                     JSONObject ev = events.optJSONObject(i);
                     if (ev == null) continue;
                     stored.put(ev);
+                    // KG26: a task tool event links the
+                    // child run into the parent record's
+                    // children array (the RunStore shape
+                    // has carried the field since the run
+                    // record landed; this is its first
+                    // writer).
+                    if ("task".equals(ev.optString("name",
+                            ev.optString("tool", "")))) {
+                        try {
+                            String childId = childIdForTaskEvent(ev);
+                            if (childId != null
+                                    && !childId.isEmpty()) {
+                                JSONArray children =
+                                    record.optJSONArray("children");
+                                if (children == null) {
+                                    children = new JSONArray();
+                                }
+                                boolean held = false;
+                                for (int c = 0; c < children.length();
+                                        c++) {
+                                    if (childId.equals(
+                                            children.optString(c, ""))) {
+                                        held = true;
+                                    }
+                                }
+                                if (!held) {
+                                    children.put(childId);
+                                    record.put("children", children);
+                                }
+                            }
+                        } catch (Exception e) {
+                            Core.nativeDiag("agent run: child link "
+                                + "stamp failed: " + e);
+                        }
+                    }
                     // One diag line per stored event, proof
                     // only: no argument values ever land in
                     // the diagnostics.

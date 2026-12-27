@@ -71,6 +71,28 @@ public class ToolsActivity extends Activity {
             + "the value before and after.";
     public static final String ST_ACCESS_PREFIX =
         "Agent settings changes: ";
+    public static final String SA_MASTER_TITLE = "Subagents";
+    public static final String SA_MASTER_LINE =
+        "The assistant can delegate a task to a subagent with "
+            + "its own context and get back only the final "
+            + "answer. Every delegate is a child run with its "
+            + "own record, linked to the run that spawned it.";
+    public static final String SA_BACKGROUND_TITLE =
+        "Allow background delegation";
+    public static final String SA_BACKGROUND_LINE =
+        "A task can run in the background and return a task "
+            + "id at once. Background delegates are read-only.";
+    public static final String SA_ACTION_TITLE =
+        "Subagent action tools";
+    public static final String SA_ACTION_LINE =
+        "A foreground delegate may also use action tools, "
+            + "under the parent run's own tool classes. A "
+            + "delegate never gains a tool the parent lacks.";
+    public static final String SA_PROVIDER_HINT =
+        "Subagent provider id (blank: the run's provider)";
+    public static final String SA_MODEL_HINT =
+        "Subagent model (blank: provider default)";
+    public static final String SA_RUNS_TITLE = "Subagent runs";
 
     public static final String WS_FOOTER_LINE =
         "Files live in the app workspace folder. Nothing outside "
@@ -89,6 +111,10 @@ public class ToolsActivity extends Activity {
     // (NG32), kept separate like the workspace one: the
     // family loads and saves through its own core call.
     private JSONObject stSettings;
+    // The working copy of the subagent settings JSON
+    // (KG26), kept separate like the others: the family
+    // loads and saves through its own core call.
+    private JSONObject saSettings;
     // True while a switch is being set from code (a revert),
     // so the change listener does not save a second time.
     private boolean syncing;
@@ -154,6 +180,19 @@ public class ToolsActivity extends Activity {
                 root.addView(withGapView(stToolsCard(stTools)));
             }
             root.addView(withGapView(stAccessCard()));
+        }
+
+        // The Subagents section (KG26), loaded and saved
+        // separately like the settings tools section.
+        saSettings = loadSubagentSettings();
+        if (saSettings != null) {
+            root.addView(withGapView(saMasterCard()));
+            JSONArray saTools = saSettings.optJSONArray("tools");
+            if (saTools != null && saTools.length() > 0) {
+                root.addView(withGapView(saToolsCard(saTools)));
+            }
+            root.addView(withGapView(saOverrideCard()));
+            root.addView(withGapView(saRunsCard()));
         }
         setContentView(scroll);
     }
@@ -390,6 +429,237 @@ public class ToolsActivity extends Activity {
             UiTheme.COLOR_TEXT, false);
         line.setText(ST_ACCESS_PREFIX
             + stSettings.optString("agent_settings_access", "ALLOWED"));
+        line.setLineSpacing(0, 1.3f);
+        card.addView(line);
+        return card;
+    }
+
+    /** The subagent settings JSON from the core, or null
+     *  when it cannot be read or does not parse. The
+     *  loadSettingsToolsSettings pattern. */
+    private JSONObject loadSubagentSettings() {
+        try {
+            String json = Core.nativeSubagentSettingsJson();
+            if (json == null || json.isEmpty()) {
+                Core.nativeDiag("subagent settings: load failed, empty reply");
+                return null;
+            }
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("subagent settings: load failed ("
+                + t.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    /**
+     * Saves the subagent settings through the core. The
+     * payload is built fresh from the current states held
+     * in saSettings, the saveSettingsToolsSettings pattern.
+     */
+    private boolean saveSubagentSettings(String what) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("master_enabled",
+                saSettings.optBoolean("master_enabled", false));
+            payload.put("background_allowed",
+                saSettings.optBoolean("background_allowed", false));
+            payload.put("action_tools_allowed",
+                saSettings.optBoolean("action_tools_allowed", false));
+            JSONArray tools = new JSONArray();
+            JSONArray current = saSettings.optJSONArray("tools");
+            if (current != null) {
+                for (int i = 0; i < current.length(); i++) {
+                    JSONObject tool = current.optJSONObject(i);
+                    if (tool == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("name", tool.optString("name", ""));
+                    entry.put("enabled",
+                        tool.optBoolean("enabled", false));
+                    tools.put(entry);
+                }
+            }
+            payload.put("tools", tools);
+            payload.put("model_override_provider_id",
+                saSettings.optString("model_override_provider_id", ""));
+            payload.put("model_override",
+                saSettings.optString("model_override", ""));
+            boolean ok = Core.nativeSaveSubagentSettings(
+                payload.toString());
+            if (!ok) {
+                Core.nativeDiag("subagent settings: save refused for "
+                    + what);
+            }
+            return ok;
+        } catch (Throwable t) {
+            Core.nativeDiag("subagent settings: save failed for "
+                + what + " (" + t.getClass().getSimpleName() + ")");
+            return false;
+        }
+    }
+
+    // One switch row wired to a boolean key of saSettings,
+    // with the revert-on-refusal shape every section uses.
+    private LinearLayout saSwitchRow(String title, String line,
+                                     final String key) {
+        LinearLayout row = switchRow(title, line, null,
+            saSettings.optBoolean(key, false));
+        final Switch toggle = (Switch) row.getTag();
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = saSettings.optBoolean(key, false);
+            try { saSettings.put(key, on); }
+            catch (Exception ignored) {}
+            if (!saveSubagentSettings(key)) {
+                try { saSettings.put(key, old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("subagent settings: " + key
+                    + " set to " + on);
+            }
+        });
+        return row;
+    }
+
+    // The subagent master card: the family switch, then
+    // the background and action switches divided under it.
+    private LinearLayout saMasterCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        card.addView(saSwitchRow(SA_MASTER_TITLE, SA_MASTER_LINE,
+            "master_enabled"));
+        card.addView(divider());
+        card.addView(saSwitchRow(SA_BACKGROUND_TITLE,
+            SA_BACKGROUND_LINE, "background_allowed"));
+        card.addView(divider());
+        card.addView(saSwitchRow(SA_ACTION_TITLE, SA_ACTION_LINE,
+            "action_tools_allowed"));
+        return card;
+    }
+
+    // One card holding every subagent tool row, divided.
+    // The stToolsCard pattern over the subagent tools array.
+    private LinearLayout saToolsCard(JSONArray tools) {
+        LinearLayout card = UiTheme.rowCard(this);
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject tool = tools.optJSONObject(i);
+            if (tool == null) continue;
+            if (i > 0) card.addView(divider());
+            card.addView(saToolRow(tool));
+        }
+        return card;
+    }
+
+    private LinearLayout saToolRow(final JSONObject tool) {
+        String name = tool.optString("name", "");
+        LinearLayout row = switchRow(tool.optString("title", name),
+            tool.optString("description", ""), null,
+            tool.optBoolean("enabled", false));
+        final Switch toggle = (Switch) row.getTag();
+        toggle.setContentDescription(tool.optString("title", name));
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = tool.optBoolean("enabled", false);
+            try { tool.put("enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveSubagentSettings("subagent tool " + name)) {
+                try { tool.put("enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("subagent settings: " + name
+                    + " set to " + on);
+            }
+        });
+        return row;
+    }
+
+    // The U6 override card: the provider id and model
+    // every subagent runs on, blank for no override. The
+    // webCard field pattern over saSettings.
+    private LinearLayout saOverrideCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        title.setText("Subagent model override");
+        card.addView(title);
+        final EditText provider = field(SA_PROVIDER_HINT,
+            saSettings.optString("model_override_provider_id", ""));
+        card.addView(provider);
+        saCommitOnDone(provider, "model_override_provider_id");
+        final EditText model = field(SA_MODEL_HINT,
+            saSettings.optString("model_override", ""));
+        card.addView(model);
+        saCommitOnDone(model, "model_override");
+        return card;
+    }
+
+    private void saCommitOnDone(final EditText input,
+                                final String key) {
+        input.setOnEditorActionListener((v, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                saCommitField(input, key);
+                return true;
+            }
+            return false;
+        });
+        input.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus) saCommitField(input, key);
+        });
+    }
+
+    private void saCommitField(EditText input, String key) {
+        String value = input.getText().toString().trim();
+        String old = saSettings.optString(key, "");
+        if (value.equals(old)) return;
+        try { saSettings.put(key, value); }
+        catch (Exception ignored) {}
+        if (!saveSubagentSettings(key)) {
+            try { saSettings.put(key, old); }
+            catch (Exception ignored) {}
+            input.setText(old);
+            Toast.makeText(this, "That change could not be saved.",
+                Toast.LENGTH_LONG).show();
+        } else {
+            Core.nativeDiag("subagent settings: " + key + " saved");
+        }
+    }
+
+    // The child runs card: every child run record the
+    // core holds, newest first, one plain line each with
+    // its parent link. This is the visible record surface
+    // for the family; an empty store says so plainly.
+    private LinearLayout saRunsCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        title.setText(SA_RUNS_TITLE);
+        card.addView(title);
+        StringBuilder body = new StringBuilder();
+        try {
+            JSONObject root = new JSONObject(Core.nativeSubagentRunsJson());
+            JSONArray runs = root.optJSONArray("runs");
+            if (runs == null || runs.length() == 0) {
+                body.append("No subagent runs yet.");
+            } else {
+                for (int i = 0; i < runs.length(); i++) {
+                    JSONObject run = runs.optJSONObject(i);
+                    if (run == null) continue;
+                    if (body.length() > 0) body.append("\n");
+                    body.append(run.optString("name", "Subagent"))
+                        .append(" [").append(run.optString("id", ""))
+                        .append("]: ").append(run.optString("status", ""))
+                        .append(" on ").append(run.optString("model", ""))
+                        .append(", parent ")
+                        .append(run.optString("parent_run_id", ""));
+                }
+            }
+        } catch (Throwable t) {
+            body.append("The subagent runs could not be read.");
+        }
+        TextView line = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        line.setText(body.toString());
         line.setLineSpacing(0, 1.3f);
         card.addView(line);
         return card;

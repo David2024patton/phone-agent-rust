@@ -36,6 +36,7 @@ members = [
   "core/29-brief",
   "core/29-standing-jobs",
   "core/29-drafts",
+  "core/31-subagents",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

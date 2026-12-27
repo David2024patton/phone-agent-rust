@@ -62,6 +62,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Settings tools (find and change settings)",
         },
         KnownFamily {
+            id: "subagents",
+            display: "Subagents (delegate tasks to child agents)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -188,6 +192,7 @@ mod tests {
                 "actions",
                 "workspace",
                 "settings_tools",
+                "subagents",
                 "memory",
                 "skills",
                 "github_read",

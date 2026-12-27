@@ -43,6 +43,7 @@ use crate::settings_jni::SettingsToolsRegistry;
 use crate::skills_jni::SkillsRegistry;
 use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
+use crate::subagent_jni::SubagentRegistry;
 use crate::tools_jni::ChatToolsRegistry;
 use crate::workspace_jni::WorkspaceRegistry;
 
@@ -336,6 +337,90 @@ impl ToolRegistry for MultiRegistry {
     }
 }
 
+/// The subagent family's inner tools seam (KG26): a
+/// child agent runs its tools through the parent run's
+/// own composite registry, so the child holds exactly
+/// the parent's schemas, classifications, and lookups.
+/// pa-subagents filters that set down to the child's
+/// shape; nothing here adds a tool.
+impl pa_subagents::InnerTools for MultiRegistry {
+    fn schemas(&self) -> Vec<serde_json::Value> {
+        match self.tool_schemas() {
+            serde_json::Value::Array(rows) => rows,
+            _ => Vec::new(),
+        }
+    }
+
+    fn class_of(&self, name: &str) -> Option<String> {
+        self.tool_info(name)
+            .map(|info| info.class.as_str().to_owned())
+    }
+
+    fn call(&self, name: &str, arguments: &serde_json::Value) -> (String, bool) {
+        let outcome = self.lookup(name, arguments);
+        (outcome.text, outcome.is_error)
+    }
+}
+
+/// The root registry installed on a run that asked for
+/// the subagent family: the subagent tools route to the
+/// subagent registry, and every other name routes to the
+/// parent composite exactly as before. When no subagent
+/// registry is installed this is a transparent wrapper
+/// over the composite alone.
+struct RootRegistry {
+    inner: std::sync::Arc<MultiRegistry>,
+    subagents: Option<SubagentRegistry>,
+}
+
+impl ToolRegistry for RootRegistry {
+    fn lookup(&self, name: &str, arguments: &serde_json::Value) -> ToolOutcome {
+        if pa_subagents::is_subagent_tool(name) {
+            if let Some(registry) = &self.subagents {
+                return registry.lookup(name, arguments);
+            }
+        }
+        self.inner.lookup(name, arguments)
+    }
+
+    fn tool_schemas(&self) -> serde_json::Value {
+        let mut merged: Vec<serde_json::Value> = Vec::new();
+        if let serde_json::Value::Array(rows) = self.inner.tool_schemas() {
+            merged.extend(rows);
+        }
+        if let Some(registry) = &self.subagents {
+            if let serde_json::Value::Array(rows) = registry.tool_schemas() {
+                merged.extend(rows);
+            }
+        }
+        serde_json::Value::Array(merged)
+    }
+
+    fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        if let Some(registry) = &self.subagents {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        self.inner.tool_info(name)
+    }
+
+    fn note_tool_approval(
+        &self,
+        name: &str,
+        arguments: &serde_json::Value,
+        rung: u32,
+        at_unix: i64,
+    ) {
+        self.inner
+            .note_tool_approval(name, arguments, rung, at_unix);
+    }
+
+    fn search_budget_snapshot(&self) -> Option<serde_json::Value> {
+        self.inner.search_budget_snapshot()
+    }
+}
+
 /// Read a bool flag out of the begin JSON. Absent or not
 /// a bool counts as false.
 fn begin_flag(begin_value: &serde_json::Value, key: &str) -> bool {
@@ -595,6 +680,12 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
             "sourcehut",
             settings.sourcehut_family_token_estimate,
         )
+    } else if pa_subagents::is_subagent_tool(name) {
+        (
+            "subagent_tools",
+            "subagents",
+            settings.subagents_family_token_estimate,
+        )
     } else if pa_tools_settings::is_settings_tool(name) {
         (
             "settings_tools",
@@ -716,6 +807,12 @@ const FAMILY_BEGIN_SHAPES: &[FamilyBeginShape] = &[
         charge_name: "settings_tools",
         family_id: "settings_tools",
         extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "subagent_tools",
+        charge_name: "subagents",
+        family_id: "subagents",
+        extra_keys: &["subagent_door_base_url", "subagent_door_api_key"],
     },
 ];
 
@@ -1323,6 +1420,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let workspace_tools = begin_flag(&begin_value, "workspace_tools");
     let settings_tools = begin_flag(&begin_value, "settings_tools");
+    let subagent_tools = begin_flag(&begin_value, "subagent_tools");
     let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
         skills: None,
@@ -1497,8 +1595,59 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
             "agent: settings tools were asked for but tools_settings_enabled is false, so no settings registry was installed",
         );
     }
-    if registry.any_installed() {
-        session.set_registry(Box::new(registry));
+    // The subagent family (KG26) wraps the composite: its
+    // registry needs the composite itself as the child's
+    // inner tools seam, so the composite moves into an
+    // Arc and a RootRegistry routes between the two. The
+    // door keys ride the begin like the forge tokens: the
+    // shell names the door of the provider serving the
+    // child (the U6 override provider when one is set,
+    // otherwise the parent run's provider).
+    let any_families = registry.any_installed();
+    if subagent_tools && settings.subagents_enabled {
+        let inner = std::sync::Arc::new(registry);
+        let door = crate::subagent_jni::HttpDoor::from_begin(
+            &settings,
+            begin_string(&begin_value, "subagent_door_base_url"),
+            begin_string(&begin_value, "subagent_door_api_key"),
+        );
+        let subagents = SubagentRegistry::new(
+            &settings,
+            inner.clone(),
+            door,
+            thread_id.clone(),
+            begin_string(&begin_value, "model").unwrap_or_default(),
+            begin_string(&begin_value, "provider_id").unwrap_or_default(),
+        );
+        match subagents {
+            Some(registry) => {
+                state::diag_log("agent: subagent tool family installed for this run");
+                session.set_registry(Box::new(RootRegistry {
+                    inner,
+                    subagents: Some(registry),
+                }));
+            }
+            None => {
+                state::diag_log(
+                    "agent: subagent tools were asked for but the child run records could not be opened, so no subagent registry was installed",
+                );
+                if any_families {
+                    session.set_registry(Box::new(RootRegistry {
+                        inner,
+                        subagents: None,
+                    }));
+                }
+            }
+        }
+    } else {
+        if subagent_tools {
+            state::diag_log(
+                "agent: subagent tools were asked for but subagents_enabled is false, so no subagent registry was installed",
+            );
+        }
+        if any_families {
+            session.set_registry(Box::new(registry));
+        }
     }
     // The approvals fence for this run: the tier book
     // (bundled floor and tables plus David's persisted
@@ -1777,6 +1926,9 @@ mod tests {
             "sourcehut_token": "tok",
             "workspace_tools": true,
             "settings_tools": true,
+            "subagent_tools": true,
+            "subagent_door_base_url": "https://door.example",
+            "subagent_door_api_key": "tok",
             "tool_families": [
                 { "name": "skills", "tokens": 1 },
                 { "name": "memory", "tokens": 1 },
@@ -1791,6 +1943,7 @@ mod tests {
                 { "name": "sourcehut", "tokens": 1 },
                 { "name": "workspace", "tokens": 1 },
                 { "name": "settings_tools", "tokens": 1 },
+                { "name": "subagents", "tokens": 1 },
             ],
         });
         if let Some(stored) = pal_tool_set {

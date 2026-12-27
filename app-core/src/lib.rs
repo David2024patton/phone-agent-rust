@@ -177,6 +177,7 @@ mod skills_jni;
 mod sourcehut_jni;
 mod state;
 mod step_mirror;
+mod subagent_jni;
 mod threads;
 mod threads_jni;
 mod tools_jni;

@@ -551,6 +551,11 @@ public final class Core {
      *  sheet. All settings tools logic lives in Rust;
      *  the Java side only moves strings across this
      *  seam. */
+    public static native String nativeSubagentToolsJson();
+    public static native String nativeSubagentSettingsJson();
+    public static native boolean nativeSaveSubagentSettings(
+        String json);
+    public static native String nativeSubagentRunsJson();
     public static native String nativeSettingsToolsJson();
     public static native String nativeSettingsCatalogJson();
     public static native String nativeSettingsToolsSettingsJson();
