@@ -136,6 +136,10 @@
 //!   launch wire, the run link and outcome wires, and
 //!   the morning brief read, all thin wires over
 //!   pa-standing-jobs (core/29-standing-jobs).
+//! - `settings_search_jni` holds the settings search
+//!   depth `Core` JNI export (0.36.96, KG40): the named
+//!   config values the Java settings search index and
+//!   anchor landing run on, as one JSON reply.
 //! - `voice_config` builds the voice config JSON from
 //!   pa-config settings, `voice_config_jni` holds its
 //!   `Core` JNI exports plus the voice setting saves and
@@ -184,6 +188,7 @@ mod router_jni;
 mod saved;
 mod saved_jni;
 mod settings_jni;
+mod settings_search_jni;
 mod skill_command;
 mod skills_jni;
 mod sourcehut_jni;

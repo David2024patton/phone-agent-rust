@@ -560,6 +560,12 @@ public final class Core {
      *  the Java side only moves strings across this
      *  seam. */
     public static native String nativeSettingsToolsJson();
+    /** Settings search depth (KG40, 0.36.96): the named
+     *  config values the settings search index and the
+     *  anchor landing run on (deep index switch, highlight
+     *  duration, scroll margin, tint strength, settle
+     *  attempts), as one JSON object. */
+    public static native String nativeSettingsSearchConfigJson();
     public static native String nativeSettingsCatalogJson();
     public static native String nativeSettingsToolsSettingsJson();
     public static native boolean nativeSaveSettingsToolsSettings(

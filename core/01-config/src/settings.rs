@@ -289,6 +289,44 @@ pub struct Settings {
     /// hard-coded GitHub blob base in UpdateDialog.
     pub update_release_base_url: String,
 
+    /// Settings search depth (0.36.96, KG40): the master
+    /// switch for the deep settings search index, with
+    /// `settings_search_enabled = false` in the settings
+    /// file as its named opt-out. When off, the settings
+    /// search falls back to filtering the top-level rows by
+    /// title and subtitle, the pre-KG40 behavior. Java:
+    /// read through `Core.nativeSettingsSearchConfigJson`
+    /// by `SettingsSearchIndex`.
+    pub settings_search_enabled: bool,
+    /// Settings search depth (0.36.96, KG40): how long a
+    /// landed-on anchor keeps its highlight tint before it
+    /// clears, in milliseconds. The original's value: its
+    /// settings screen clears the highlight 2,600 ms after
+    /// the page opens. Java: `SettingsAnchorLand`.
+    pub settings_search_highlight_ms: u64,
+    /// Settings search depth (0.36.96, KG40): how far below
+    /// the top of the viewport a landed-on anchor is
+    /// scrolled to, in dp. The original's value: its anchor
+    /// scroll margin is 72 dp, so the target lands near the
+    /// top instead of at the bottom edge. Java:
+    /// `SettingsAnchorLand`.
+    pub settings_search_scroll_margin_dp: u32,
+    /// Settings search depth (0.36.96, KG40): the highlight
+    /// tint strength on a landed-on anchor, as a percent of
+    /// full opacity. The original's value: its anchor tint
+    /// is the accent container color at 0.55 alpha. Java:
+    /// `SettingsAnchorLand`.
+    pub settings_search_highlight_alpha_percent: u32,
+    /// Settings search depth (0.36.96, KG40): how many
+    /// times the landing retries while it waits for the
+    /// anchor's position to settle (sections above it may
+    /// still be opening, and pages that rebuild on resume
+    /// replace their rows). The original waits up to about
+    /// 1,200 ms for the anchor to stop moving; the Java
+    /// landing spreads this many attempts over a similar
+    /// window. Java: `SettingsAnchorLand`.
+    pub settings_search_settle_attempts: u32,
+
     /// Inference context size, in tokens.
     /// Java: `nativeLoad(path, 4096, 4)` in `MainActivity`.
     pub n_ctx: u32,
@@ -2963,6 +3001,12 @@ impl Default for Settings {
             update_foreground_success_cooldown_ms: 60_000,
             update_release_base_url: "https://pulse.itak.live/feed/".to_owned(),
 
+            settings_search_enabled: true,
+            settings_search_highlight_ms: 2600,
+            settings_search_scroll_margin_dp: 72,
+            settings_search_highlight_alpha_percent: 55,
+            settings_search_settle_attempts: 8,
+
             n_ctx: 4096,
             n_threads: 4,
             n_batch: 512,
@@ -3535,6 +3579,16 @@ mod tests {
         assert_eq!(s.update_foreground_retry_delays_ms, vec![0, 10_000, 30_000]);
         assert_eq!(s.update_foreground_success_cooldown_ms, 60_000);
         assert_eq!(s.update_release_base_url, "https://pulse.itak.live/feed/");
+    }
+
+    #[test]
+    fn settings_search_defaults_match_the_original() {
+        let s = Settings::default();
+        assert!(s.settings_search_enabled);
+        assert_eq!(s.settings_search_highlight_ms, 2600);
+        assert_eq!(s.settings_search_scroll_margin_dp, 72);
+        assert_eq!(s.settings_search_highlight_alpha_percent, 55);
+        assert_eq!(s.settings_search_settle_attempts, 8);
     }
 
     #[test]
