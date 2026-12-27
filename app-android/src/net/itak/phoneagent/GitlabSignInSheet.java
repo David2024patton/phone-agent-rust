@@ -486,6 +486,9 @@ public final class GitlabSignInSheet {
         if (!refresh.isEmpty()) {
             KeyVault.put(activity, GitlabActivity.REFRESH_RECORD, refresh);
         }
+        GitlabActivity.saveGrant(activity,
+            poll.optLong("expires_in", 0),
+            poll.optLong("refresh_token_expires_in", 0));
         String login = "";
         boolean healthOk = false;
         String healthDetail = "";

@@ -1341,6 +1341,22 @@ pub struct Settings {
     /// at roughly 150 tokens per tool, is 8 * 150 = 1200
     /// tokens. Core: read by the Phase 5 context assembly
     /// in app-core.
+    /// GitLab connector: how close to access token expiry,
+    /// in seconds, the stored refresh token is redeemed,
+    /// the original's 60 second skew (0.36.105, U23). A
+    /// stored OAuth sign-in whose access token expires
+    /// within this window is refreshed (with rotation)
+    /// before use. Core: read by the GitLab connector in
+    /// app-core and mirrored by the shell's fallback
+    /// constant.
+    pub gitlab_refresh_before_expiry_seconds: u64,
+    /// GitLab connector: after a refresh attempt fails,
+    /// how long, in seconds, before another attempt is
+    /// made, the original's 60 second failure throttle.
+    /// Keeps a dead refresh token from being hammered on
+    /// every screen open. Core: read by the GitLab
+    /// connector screen in the shell.
+    pub gitlab_refresh_failure_throttle_seconds: u64,
     pub gitlab_family_token_estimate: u64,
     /// Forgejo connector: the master switch for the whole
     /// Forgejo, Gitea, and Codeberg connector, with
@@ -3167,6 +3183,8 @@ impl Default for Settings {
             gitlab_poll_max_consecutive_errors: 6,
             gitlab_device_code_lifetime_seconds: 900,
             gitlab_request_timeout_ms: 20_000,
+            gitlab_refresh_before_expiry_seconds: 60,
+            gitlab_refresh_failure_throttle_seconds: 60,
             gitlab_family_token_estimate: 1200,
             forgejo_enabled: true,
             forgejo_instance_url: "https://codeberg.org".to_owned(),
@@ -3919,6 +3937,8 @@ mod tests {
         assert_eq!(s.gitlab_poll_max_consecutive_errors, 6);
         assert_eq!(s.gitlab_device_code_lifetime_seconds, 900);
         assert_eq!(s.gitlab_request_timeout_ms, 20_000);
+        assert_eq!(s.gitlab_refresh_before_expiry_seconds, 60);
+        assert_eq!(s.gitlab_refresh_failure_throttle_seconds, 60);
         // Eight read tools at roughly 150 tokens per tool.
         assert_eq!(s.gitlab_family_token_estimate, 1200);
     }

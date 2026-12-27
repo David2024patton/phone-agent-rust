@@ -118,6 +118,8 @@ fn poll_success_with_refresh_token() {
             access_token: "glpat-access-token".to_string(),
             refresh_token: Some("glpat-refresh-token".to_string()),
             scope: "read_api read_user".to_string(),
+            expires_in: Some(7200),
+            refresh_token_expires_in: None,
         }
     );
 }
@@ -135,6 +137,8 @@ fn poll_success_without_refresh_token() {
             access_token: "glpat-access-token".to_string(),
             refresh_token: None,
             scope: "read_api".to_string(),
+            expires_in: None,
+            refresh_token_expires_in: None,
         }
     );
 }
@@ -220,6 +224,8 @@ fn poll_form_encoded_success() {
             access_token: "glpat-access-token".to_string(),
             refresh_token: Some("glpat-refresh-token".to_string()),
             scope: "read_api read_user".to_string(),
+            expires_in: Some(7200),
+            refresh_token_expires_in: None,
         }
     );
 }
