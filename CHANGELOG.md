@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## 0.36.82 (build 125) - 2026-12-27
+- Local git tools (parity KG22). The original's ten
+  git tools now exist as core/30-tools-git, one module
+  per tool: git_status, git_diff, git_log, git_show,
+  and git_branch read on their own; git_commit,
+  git_branch_manage, git_checkout, git_push, and
+  git_pull act on the world and ride the approvals
+  ladder. Command shapes are the original's: the
+  safe.directory and no-auto-maintenance arguments on
+  every segment, commits excluding the app's .harness
+  runtime folder at any depth, the identity
+  auto-configure flow, the index lock retry, the
+  dubious ownership self-heal, and the push upstream
+  self-heal. Honest remainder: no git binary runs
+  under the app on device yet (the NG28 and NG29
+  finding), so on a phone the tools answer with the
+  original's git-not-available sentence until a
+  working binary is provisioned; the family is proven
+  against the real git on the host.
+- Shell tools remainder (parity KG22). The eleven
+  shell family tools beyond foreground Bash now exist
+  as core/31-tools-shell, one module per tool:
+  shell_background, bg_list, and bg_kill over a file
+  store in the workspace .harness folder; pkg_install,
+  pkg_search, and pkg_list on a package backend seam
+  (no backend is provisioned in this build, so they
+  answer with the original's environment-not-ready
+  sentence); read_logcat; device_owner_shell, which
+  refuses plainly because no device owner route is
+  enrolled; android_sdk_install, which plans the
+  original's package set and rides the same seam;
+  env_status; and doctor.
+- Both families are named settings end to end: master
+  switches, per-tool switches (read tools on, acting
+  tools off, until allowed), caps, and labels in the
+  app settings file, with Git tools and Shell tools
+  sections in Chat tools, and Pal families git_tools
+  and shell_tools.
+
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under
