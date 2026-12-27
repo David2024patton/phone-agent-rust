@@ -648,12 +648,9 @@ public class SettingsActivity extends Activity {
         Section data = new Section("Data & sync", false);
         data.rows.add(new RowData(R.drawable.ic_archive,
             "Backups",
-            "Encrypted settings and chat backups",
-            () -> SlotActivity.open(this, "Backups", NO_PHASE,
-                "Encrypted backups of settings and chats are "
-                    + "not in the plan yet. Chats and settings "
-                    + "live on this phone today, with no backup "
-                    + "copy.")));
+            "Settings and chat backup and restore",
+            () -> startActivity(new Intent(this,
+                BackupsActivity.class))));
         data.rows.add(new RowData(R.drawable.ic_branch,
             "FTP / SFTP sync",
             "Preview uploads and downloads between a local "

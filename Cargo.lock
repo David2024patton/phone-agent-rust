@@ -1726,6 +1726,7 @@ dependencies = [
  "pa-actions",
  "pa-agent-loop",
  "pa-approvals",
+ "pa-backup",
  "pa-brief",
  "pa-cloud-brain",
  "pa-config",
@@ -1772,6 +1773,15 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pa-backup"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

@@ -148,6 +148,7 @@ mod actions_jni;
 mod agent_jni;
 mod approvals_jni;
 mod azuredevops_jni;
+mod backup_jni;
 mod bitbucket_jni;
 mod bridge_jni;
 mod brief_jni;

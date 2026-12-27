@@ -187,6 +187,31 @@ public final class Core {
      *  stores and save it over today's. Same answer shape
      *  as nativeBriefJson. */
     public static native String nativeBriefRebuildJson(String inputJson);
+    /** Backup and restore (KG41): the Backups screen's
+     *  named settings as JSON: {enabled, extension,
+     *  prefix, includedNote, exclusionNote}. The notes are
+     *  the plain words the screen shows about what a
+     *  backup holds and what it never holds. */
+    public static native String nativeBackupConfigJson();
+    /** Backup and restore (KG41): build one backup
+     *  package from the live settings and every chat.
+     *  Answers {ok:true, text, chats, messages, stripped}
+     *  or {ok:false, error} with a plain refusal. The
+     *  package never carries credential fields; stripped
+     *  counts the fields left out. */
+    public static native String nativeBackupExport(long nowMs);
+    /** Backup and restore (KG41): validate a package
+     *  text whole and report what a restore would do,
+     *  writing nothing. Answers {ok:true, restoredChats,
+     *  restoredMessages, skippedChats,
+     *  skippedCredentialFields, settingsRestored, report}
+     *  or {ok:false, error}. */
+    public static native String nativeBackupPreview(String text);
+    /** Backup and restore (KG41): validate a package
+     *  text whole, then apply it: chats merge (existing
+     *  chats are kept, never overwritten) and settings
+     *  are replaced. Same answer shape as the preview. */
+    public static native String nativeBackupRestore(String text);
     /** Set the morning brief switch (Phase 21 step 2)
      *  and persist the settings; false when the save
      *  failed. */
