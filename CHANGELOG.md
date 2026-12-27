@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.36.65 (build 109) - 2026-12-27
+- Regenerate a reply, with switchable answer versions
+  and retry-with-another-model (parity KG3). The latest
+  reply's meta row gains a version row: Regenerate
+  answers the latest question again, and the answer it
+  replaces is archived instead of lost. A switcher
+  (previous and next around a Version n of N label)
+  browses the turn's versions and swaps the picked one
+  back into the thread; switching is lossless both ways.
+- Retry with another model runs that one turn on the
+  picked model, pinned against routing so the answer
+  really comes from that model, and restores the chat's
+  own model when the turn settles. The thread's recorded
+  model is never written, and the global selection is
+  restored to what it was before the pick.
+- Every version carries the stamp of the model that
+  actually produced it, captured when the version was
+  produced (the 0.36.61 stamp law): versions produced
+  by different models show their own stamps in the
+  switcher and after a restart.
+- New settings: answer_versions_enabled (on),
+  answer_versions_max_per_turn (10), and the row labels
+  answer_versions_regenerate_label,
+  answer_versions_retry_model_label,
+  answer_versions_count_format,
+  answer_versions_previous_label, and
+  answer_versions_next_label.
 ## 0.36.64 (build 108) - 2026-12-27
 - Projects and thread folders (parity KG2). The Code
   mode Projects tab now lists real projects instead of
