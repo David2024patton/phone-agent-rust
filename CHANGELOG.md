@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## 0.36.83 (build 126) - 2026-12-27
+- File transfer tool families (parity KG23). A new
+  family, transfer_tools (core/30-tools-transfer),
+  with nine agent tools in the original's shape:
+  transfer_sync_preview and transfer_sync_apply (FTP
+  and SFTP sync: SHA-256 preview first, replacements
+  only with the replace flag, the destination
+  rechecked before every publish, nothing ever
+  deleted, 512 MB per file and 1 GB or 10,000 entries
+  per sync, generated and version control folders
+  skipped), transfer_share_start,
+  transfer_share_status, and transfer_share_stop (a
+  passive-only FTP server over the workspace: login
+  required, no active mode, no shell commands, no
+  symbolic links, read only unless a writable share
+  is asked for, loopback unless the local network is
+  asked for), and remote_stat, remote_list,
+  remote_read, and remote_write (an SFTP remote
+  workspace in the original's SshFs shape: pinned
+  SHA256 host key, path containment, 32 MiB read cap,
+  staged write published by rename).
+- FTP sync and the FTP server are real network code.
+  SFTP rides a transport seam: this build bundles no
+  SSH library, so SFTP sync and the remote workspace
+  tools answer with a plain not-provisioned sentence
+  until an SSH backend is provisioned. The seam, the
+  containment rules, and the atomic write flow are
+  proven with a fake backend. FTP sends passwords and
+  files unencrypted, and the Tools screen says so.
+- Every limit, port, and toggle is a named setting
+  (tools_transfer_enabled, the per-tool switches, and
+  the transfer_* caps in core/01-config). The world
+  acting tools ride the existing approvals ladder
+  through their class; no second gate was built. The
+  Tools screen gains a Transfer tools section with
+  the master switch and one switch per tool.
+
 ## 0.36.67 (build 111) - 2026-12-27
 - Fork a turn into a new session (parity KG5). Every
   assistant reply's action row now carries a fork

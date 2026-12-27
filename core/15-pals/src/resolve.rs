@@ -62,6 +62,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Settings tools (find and change settings)",
         },
         KnownFamily {
+            id: "transfer_tools",
+            display: "Transfer tools (FTP and SFTP sync, FTP sharing, remote workspaces)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -188,6 +192,7 @@ mod tests {
                 "actions",
                 "workspace",
                 "settings_tools",
+                "transfer_tools",
                 "memory",
                 "skills",
                 "github_read",

@@ -220,6 +220,16 @@ public class AgentRunner {
         "settings_family_token_estimate");
     volatile boolean settingsActive = false;
 
+    /** The transfer tools family (KG23, 0.36.83): FTP
+     *  and SFTP sync, the FTP share server, and remote
+     *  workspaces. Its FamilyState carries the begin
+     *  JSON family name and its config estimate key; the
+     *  tools flag itself is the plain "transfer_tools"
+     *  key, set in buildBeginJson. */
+    private final FamilyState transferFam = new FamilyState("transfer_tools",
+        "transfer_family_token_estimate");
+    volatile boolean transferActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -750,6 +760,9 @@ public class AgentRunner {
             settingsFam.active = settingsWanted(lower);
             settingsActive = settingsFam.active || palWantsSettingsTools();
             settingsFam.reset();
+            transferFam.active = transferWanted(lower);
+            transferActive = transferFam.active || palWantsTransferTools();
+            transferFam.reset();
             if (resumeBegin) {
                 // A resume begin also reinstates the families
                 // the interrupted run already used, on top of
@@ -949,6 +962,25 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (transferActive) {
+                // The transfer tools family installs under
+                // its own flag, the settings family shape:
+                // the contract key is the plain
+                // "transfer_tools".
+                o.put("transfer_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "transfer_tools");
+                long estimate = familyEstimate(transferFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: transfer tools family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             // 0.36.63: live availability for the core's
             // truthful capability line. Each flag is a
@@ -1094,6 +1126,11 @@ public class AgentRunner {
                 settingsFam.active = false;
                 palRestrictionDiag("settings_tools");
             }
+            if (transferActive && !allowed.contains("transfer_tools")) {
+                transferActive = false;
+                transferFam.active = false;
+                palRestrictionDiag("transfer_tools");
+            }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set "
                 + "restriction failed, family selection left "
@@ -1220,6 +1257,14 @@ public class AgentRunner {
                 settingsActive = true;
                 Core.nativeDiag("agent run: resume reinstated "
                     + "the " + settingsFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!transferActive && definitionsNameAny(
+                    Core.nativeTransferToolsJson(), names)) {
+                transferFam.active = true;
+                transferActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + transferFam.name + " tool family "
                     + "from the interrupted run's tool ledger");
             }
         } catch (Throwable t) {
@@ -1378,6 +1423,52 @@ public class AgentRunner {
             for (String k : SETTINGS_TOOL_KEYWORDS) {
                 if (lower.contains(k)) return true;
             }
+        }
+        return false;
+    }
+
+    /** Keyword set covering the transfer tools'
+     *  talents: a user message mentioning ftp, sftp,
+     *  syncing files, sharing files, or a remote
+     *  workspace installs the transfer tools family for
+     *  the run. */
+    private static final String[] TRANSFER_TOOL_KEYWORDS = {
+        "ftp", "sftp", "sync", "synced", "syncing",
+        "share files", "file sharing", "remote workspace",
+        "remote server", "upload to", "download from",
+    };
+
+    /** True when the transfer tools family installs for
+     *  this run: the user message names one of its
+     *  talents. The settingsWanted pattern. */
+    private boolean transferWanted(String lower) {
+        if (lower != null) {
+            for (String k : TRANSFER_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "transfer_tools". The
+     *  palWantsSettingsTools pattern, guarded the same
+     *  way. */
+    private boolean palWantsTransferTools() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("transfer_tools");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only transfer tool install: "
+                + t.getClass().getSimpleName());
         }
         return false;
     }
@@ -1842,6 +1933,31 @@ public class AgentRunner {
         return settingsFam.cache;
     }
 
+    /** The transfer tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The settingsToolsJson pattern over
+     *  Core.nativeTransferToolsJson. */
+    String transferToolsJson() {
+        if (!transferActive) return null;
+        if (transferFam.tried) return transferFam.cache;
+        transferFam.tried = true;
+        try {
+            String json = Core.nativeTransferToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                transferFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: transfer tools JSON empty, "
+                    + "offering no transfer tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: transfer tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return transferFam.cache;
+    }
+
     /** The perception tools definitions JSON for this run,
      *  fetched once from the core and cached, or null when
      *  the family is not active or the core returns nothing
@@ -1899,6 +2015,9 @@ public class AgentRunner {
             }
             if (settingsActive) {
                 mergeTools(all, settingsToolsJson());
+            }
+            if (transferActive) {
+                mergeTools(all, transferToolsJson());
             }
             // History hygiene (NG17): read_tool_output is
             // offered on every agent run while its switch
