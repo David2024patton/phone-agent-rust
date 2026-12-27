@@ -457,7 +457,8 @@ public class MainActivity extends Activity {
                             break;
                         }
                     }
-                }                }
+                }
+                }
                 fillVersionInfo(info, doneThread);
                 chatLog.addMeta(info);
                 setStatus(READY_TEXT);
@@ -1731,8 +1732,191 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    /**
+     * The display name of the model a thread recorded for
+     * itself, for restored history. The record is the per-chat
+     * (providerId, modelId) pair the picker writes (ModelScope
+     * is its one reader), not the thread's modelFile: that field
+     * names the model the chat was created with and is never
+     * updated when the chat is re-pinned, so reading it showed
+     * the old model, and a remote re-pin never matched a local
+     * file name at all. The pair resolves through ModelScope
+     * into the same entries the picker offers (a local library
+     * entry by file name, a provider entry rebuilt from its
+     * provider record). When the named entry is gone, the
+     * recorded model id itself is shown in readable form rather
+     * than a blank verdict, and "Unknown model" remains only
+     * for a thread that recorded nothing.
+     */
+    private String modelTitleFor(ChatStore.ThreadData thread) {
+        if (thread == null) return "Unknown model";
+        if (ModelScope.hasOverride(thread)) {
+            ModelEntry e = ModelScope.entryFor(this, thread, models);
+            if (e != null && e.title != null && !e.title.isEmpty()) {
+                return e.title;
+            }
+            String recorded = readableModelId(thread.modelId);
+            if (!recorded.isEmpty()) return recorded;
+        }
+        String fileName = thread.modelFile;
+        if (fileName != null && !fileName.isEmpty()) {
+            for (ModelEntry e : models) {
+                if (e != null && fileName.equals(e.fileName)) {
+                    return e.title;
+                }
+            }
+            return readableModelId(fileName);
+        }
+        String recorded = readableModelId(thread.modelId);
+        if (!recorded.isEmpty()) return recorded;
+        return "Unknown model";
+    }
+
+    /** A recorded model id in readable form: the id itself,
+     *  with a local file name's .gguf ending dropped. */
+    private static String readableModelId(String recorded) {
+        if (recorded == null) return "";
+        String s = recorded.trim();
+        if (s.toLowerCase(Locale.US).endsWith(".gguf")) {
+            s = s.substring(0, s.length() - ".gguf".length());
+        }
+        return s;
+    }
+
+    // ---- Fork a turn (KG5) ------------------------------------
+
+    private static final String FORK_PREFS = "thread_fork";
+    private static final String FORK_PROMO_SEEN = "fork_promo_seen";
+
+    /**
+     * Fork entry from a reply's meta row. The first fork shows
+     * the one-time promo dialog (the original's shape); later
+     * forks run directly. The promo seen flag lives in its own
+     * prefs file, set on both confirm and cancel.
+     */
+    private void requestFork(final String threadId, final int messageIndex) {
+        boolean seen = getSharedPreferences(FORK_PREFS, MODE_PRIVATE)
+            .getBoolean(FORK_PROMO_SEEN, false);
+        if (seen) {
+            doFork(threadId, messageIndex);
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Fork conversation from here")
+            .setMessage("Forking branches this chat into a new"
+                + " session carrying the history up to this turn."
+                + " The original chat stays untouched.")
+            .setPositiveButton("Fork chat", (d, w) -> {
+                markForkPromoSeen();
+                doFork(threadId, messageIndex);
+            })
+            .setNegativeButton("Cancel", (d, w) -> markForkPromoSeen())
+            .show();
+    }
+
+    private void markForkPromoSeen() {
+        getSharedPreferences(FORK_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(FORK_PROMO_SEEN, true).apply();
+    }
+
+    /** Run the fork through the Rust store and open the new
+     *  session; a refusal toasts plainly and stays here. */
+    private void doFork(String threadId, int messageIndex) {
+        String newId = ChatStore.fork(this, threadId, messageIndex);
+        if (newId == null) {
+            android.widget.Toast.makeText(this, "Fork failed",
+                android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent i = new Intent(this, MainActivity.class);
+        i.putExtra(EXTRA_THREAD_ID, newId);
+        startActivity(i);
+    }
+
+    private void renderThread(ChatStore.ThreadData thread) {
+        JSONObject runRecord = RunStore.forThread(this, thread.id);
+        int lastAssistantIdx = -1;
+        // KG3: the latest reply overall, whose meta row
+        // carries the version actions and whose stamp the
+        // version record owns.
+        int lastReplyIdx = -1;
+        for (int i = thread.messages.size() - 1; i >= 0; i--) {
+            ChatStore.Msg mm = thread.messages.get(i);
+            if (mm != null && !ChatRunner.ROLE_USER.equals(mm.role)) {
+                lastReplyIdx = i;
+                break;
+            }
+        }
+        if (runRecord != null) {
+            for (int i = thread.messages.size() - 1; i >= 0; i--) {
+                ChatStore.Msg mm = thread.messages.get(i);
+                if (mm != null && !ChatRunner.ROLE_USER.equals(mm.role)) {
+                    lastAssistantIdx = i;
+                    break;
+                }
+            }
+        }
+        for (int idx = 0; idx < thread.messages.size(); idx++) {
+            ChatStore.Msg m = thread.messages.get(idx);
+            if (m == null) continue;
+            if (ChatRunner.ROLE_USER.equals(m.role)) {
+                chatLog.addUser(m.text,
+                    m.hasMedia() ? m.mediaJson : "", idx);
+            } else {
+                TextView v = chatLog.addAssistant();
+                // Restored replies get the same rich rendering
+                // a reply gets when it completes live.
+                chatLog.renderReply(v, m.text);
+                String time = timeText(m.tsMs);
+                ChatLog.MetaInfo info = new ChatLog.MetaInfo();
+                // Restored messages store no duration, so the
+                // meta line stays time only and no duration pill
+                // renders: nothing is invented for an old reply.
+                info.timeLine = time;
+                // The restored stamp is the message's own
+                // recorded stamp, the model that produced that
+                // reply. A message stored before stamps existed
+                // carries none, and renders no model line: the
+                // thread's recorded model is not shown in its
+                // place, because a thread's replies were not
+                // all produced by that one model (that borrow
+                // was the 0.36.61 defect).
+                info.modelLine = m.modelLine == null
+                    ? "" : m.modelLine;
+                info.detail = replyDetail(
+                    info.modelLine.isEmpty()
+                        ? "Unknown model" : info.modelLine,
+                    time, null, m.text);
+                info.copyText = m.text;
+                info.saveThreadId = thread.id;
+                info.saveThreadTitle = thread.title;
+                info.saveAnsweredMs = m.tsMs;
+                if (idx == lastReplyIdx) {
+                    // KG3: the latest reply's stamp comes
+                    // from its own answer version record
+                    // when one is stored for this message,
+                    // so a version produced by another
+                    // model renders that model's stamp
+                    // after a switch or a restart, never
+                    // the thread's or the screen's current
+                    // model. No record (a reply from before
+                    // versions existed) keeps the thread
+                    // title line it has always rendered.
+                    AnswerVersions.Version current =
+                        AnswerVersions.current(
+                            this, thread.id, latestGroupKey(thread));
+                    if (current != null
+                            && current.answeredMs == m.tsMs
+                            && current.stamp != null
+                            && !current.stamp.isEmpty()) {
+                        info.modelLine = current.stamp;
+                    }
+                    lastReplyStamp = info.modelLine;
+                    fillVersionInfo(info, thread);
+                }
                 info.forkThreadId = thread.id;
-                info.forkIndex = idx;                chatLog.addMeta(info);
+                info.forkIndex = idx;
+                chatLog.addMeta(info);
                 if (runRecord != null && idx == lastAssistantIdx) {
                     View thoughts = RunRender.thoughtsRow(this, runRecord);
                     if (thoughts != null) chatLog.addRunView(thoughts);

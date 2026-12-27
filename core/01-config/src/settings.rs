@@ -1593,7 +1593,8 @@ pub struct Settings {
     /// Fork a turn (KG5): the one-time promo dialog body.
     pub thread_fork_promo_body: String,
     /// Fork a turn (KG5): the promo confirm button label.
-    pub thread_fork_promo_confirm_label: String,    /// Nudges (NG18 part 2): how many times one turn
+    pub thread_fork_promo_confirm_label: String,
+    /// Nudges (NG18 part 2): how many times one turn
     /// may be nudged for ending with thinking but no
     /// visible answer (the ANSWER nudge cap). Core:
     /// read by the agent loop's nudge checks.
@@ -3415,7 +3416,8 @@ impl Default for Settings {
             thread_fork_action_label: "Fork".to_owned(),
             thread_fork_promo_title: "Fork conversation from here".to_owned(),
             thread_fork_promo_body: "Forking branches this chat into a new session carrying the history up to this turn. The original chat stays untouched.".to_owned(),
-            thread_fork_promo_confirm_label: "Fork chat".to_owned(),            nudge_max_answer: 1,
+            thread_fork_promo_confirm_label: "Fork chat".to_owned(),
+            nudge_max_answer: 1,
             nudge_max_research: 2,
             nudge_max_image: 1,
             nudge_max_image_reminders_per_turn: 2,

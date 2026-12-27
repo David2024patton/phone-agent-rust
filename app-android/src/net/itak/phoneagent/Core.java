@@ -248,7 +248,8 @@ public final class Core {
     public static native boolean nativeCreateFolder(String projectId, String folderId, String name, long nowMs);
     public static native boolean nativeRenameFolder(String projectId, String folderId, String name, long nowMs);
     public static native boolean nativeDeleteFolder(String projectId, String folderId);
-    public static native String nativeForkThread(String parentId, int targetIndex, String newId, long nowMs);    public static native String nativeLoadThread(String id);
+    public static native String nativeForkThread(String parentId, int targetIndex, String newId, long nowMs);
+    public static native String nativeLoadThread(String id);
     public static native String nativePrepareMessageEdit(
         String threadJson, int index, String newText);
     public static native boolean nativeSaveThread(String json);

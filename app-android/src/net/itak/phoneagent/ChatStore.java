@@ -440,7 +440,8 @@ public final class ChatStore {
         try {
             String json = Core.nativeLoadThread(id);
             if (json == null || json.trim().isEmpty()) return null;
-            return parseFull(new JSONObject(json.trim()));        } catch (Exception e) {
+            return parseFull(new JSONObject(json.trim()));
+        } catch (Exception e) {
             Core.nativeDiag("threads: load failed for " + id + ": " + e);
             return null;
         }
@@ -516,7 +517,8 @@ public final class ChatStore {
     /** Serialize and store one thread through the Rust core. */
     public static void save(Context ctx, ThreadData t) {
         try {
-            if (!Core.nativeSaveThread(toJson(t))) {                Core.nativeDiag("threads: save failed for " + t.id);
+            if (!Core.nativeSaveThread(toJson(t))) {
+                Core.nativeDiag("threads: save failed for " + t.id);
             }
         } catch (Exception e) {
             Core.nativeDiag("threads: save failed for " + t.id + ": " + e);

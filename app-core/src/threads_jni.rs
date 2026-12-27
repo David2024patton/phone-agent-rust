@@ -171,6 +171,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativePrepareMessageEdit<'l
         }
     }
     string_to_jstring(&mut env, &out.to_string())
+}
+
 /// `nativeForkThread(String parentId, int targetIndex,
 /// String newId, long nowMs)`: fork the parent thread at the
 /// assistant message `targetIndex` into a new thread with id
@@ -205,4 +207,5 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeForkThread<'local>(
             _ => None,
         }
     });
-    string_to_jstring(&mut env, &created.unwrap_or_default())}
+    string_to_jstring(&mut env, &created.unwrap_or_default())
+}
