@@ -78,17 +78,19 @@
   is settings and naming only, and it holds as long as
   0.36.117 lands in its parked shape.
 - 0.36.118 (step 2, the handoff rule and its context
-  package): NOT PARKED when this lane built (no landing
-  note, no branch). The return package was designed as
-  the context package's companion from the plan spec
-  alone: run id and thread id are the join keys both
-  packages must share, and settlement assumes the
-  handoff recorded those same two ids when the job went
-  out. PRE-GATE OBLIGATION: read 0.36.118's parked
-  package shape and confirm the join keys and the run id
-  minting match; if 0.36.118 names them differently,
-  align this crate's field names to its shape in the
-  pre-gate, not after landing.
+  package): still building when this lane started, but
+  its build commit 9ea341a (core/29-handoff) landed on
+  release/0.36.118 while this lane ran, and this lane
+  read its context.rs before parking. SEAM VERIFIED:
+  its ContextPackage carries thread_id and run_id, the
+  exact join keys this release's ReturnPackage uses,
+  with the same names and meanings, and its placement
+  vocabulary is the server placement this return stamps.
+  Remaining pre-gate obligation: recheck the keys once
+  more against 0.36.118's final parked head, since that
+  lane was still in flight; if its shape moved, align
+  this crate's field names to its shape in the pre-gate,
+  not after landing.
 - The shell caller: nativeServerReturnSettleJson has no
   Java caller yet, by design. The transport that will
   feed it (the step 2 handoff's return leg, and the
