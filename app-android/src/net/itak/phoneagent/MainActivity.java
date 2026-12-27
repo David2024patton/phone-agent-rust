@@ -1126,7 +1126,6 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    @Override
     protected void onPause() {
         // Remember the conversation in front of the user
         // (0.36.114): a fresh chat only gains its thread when
