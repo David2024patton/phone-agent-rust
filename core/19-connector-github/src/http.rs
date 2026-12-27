@@ -63,4 +63,33 @@ pub trait Http {
     ) -> Result<String, String> {
         Err(WRITE_NOT_SUPPORTED_TEXT.to_string())
     }
+
+    /// Send one request with an explicit method, for the
+    /// generic API door (0.36.95, KG38). `body` is the
+    /// JSON body for a write method, or None for a read.
+    ///
+    /// The default dispatches over the verbs above, so an
+    /// existing transport keeps working: GET reads, POST
+    /// and PUT send JSON, DELETE sends its JSON verb (the
+    /// door itself refuses DELETE before ever calling
+    /// this), and any other method (PATCH is the one the
+    /// door allows that has no verb here) answers with
+    /// the not-supported text. A transport that can send
+    /// PATCH overrides this.
+    fn request_json(
+        &self,
+        method: &str,
+        url: &str,
+        bearer: Option<&str>,
+        body: Option<&serde_json::Value>,
+    ) -> Result<String, String> {
+        let empty = serde_json::Value::Object(serde_json::Map::new());
+        match method {
+            "GET" => self.get(url, bearer),
+            "POST" => self.post_json(url, bearer, body.unwrap_or(&empty)),
+            "PUT" => self.put_json(url, bearer, body.unwrap_or(&empty)),
+            "DELETE" => self.delete_json(url, bearer, body.unwrap_or(&empty)),
+            _ => Err(WRITE_NOT_SUPPORTED_TEXT.to_string()),
+        }
+    }
 }

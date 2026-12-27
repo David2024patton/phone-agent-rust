@@ -1046,6 +1046,56 @@ pub struct Settings {
     /// first write when he wants it. Core: read by the
     /// GitHub connector in app-core.
     pub github_write_tools_enabled: bool,
+    /// GitHub generic door (0.36.95, KG38): the master
+    /// switch for the `github_api` generic door and the
+    /// `github_search` tool, with
+    /// `github_api_door_enabled = false` in the settings
+    /// file as its named opt-out. When off, neither tool
+    /// is offered. Core: read by the GitHub connector in
+    /// app-core, which builds the door from these settings.
+    pub github_api_door_enabled: bool,
+    /// GitHub generic door (0.36.95, KG38): the HTTP
+    /// methods the generic door may send, named here so
+    /// the door's method rules are a setting, not a
+    /// literal in the door. The shipped set is GET (a
+    /// read, rides the stored credential), POST, PUT, and
+    /// PATCH (writes, each riding the same approval grant
+    /// rule as the fenced write tools). DELETE is refused
+    /// outright by the door even when a settings edit
+    /// lists it here: agents never hard-delete anything,
+    /// on any door. Core: read by the GitHub connector in
+    /// app-core.
+    pub github_api_allowed_methods: Vec<String>,
+    /// GitHub generic door (0.36.95, KG38): cap on the
+    /// characters of a door reply handed to the model,
+    /// with a truncation note past the cap. The original's
+    /// value. Core: read by the GitHub connector in
+    /// app-core.
+    pub github_api_max_output_chars: u32,
+    /// GitHub generic door (0.36.95, KG38): cap on the
+    /// characters of a door request body, counted on its
+    /// JSON text. A larger body is refused before any
+    /// grant is looked up and before any call leaves the
+    /// device. Core: read by the GitHub connector in
+    /// app-core.
+    pub github_api_max_body_chars: u32,
+    /// GitHub search (0.36.95, KG38): how many results a
+    /// `github_search` call returns when the call names no
+    /// limit. The original's value. Core: read by the
+    /// GitHub connector in app-core.
+    pub github_search_default_results: u32,
+    /// GitHub search (0.36.95, KG38): the most results one
+    /// `github_search` call may ask for; a larger limit in
+    /// the call is clamped to this. The original's value.
+    /// Core: read by the GitHub connector in app-core.
+    pub github_search_max_results: u32,
+    /// GitHub search (0.36.95, KG38): the search kinds
+    /// `github_search` may run, named here so the scope
+    /// list is a setting, not a literal in the tool. The
+    /// shipped set is the original's five: repositories,
+    /// code, issues, commits, users. Core: read by the
+    /// GitHub connector in app-core.
+    pub github_search_kinds: Vec<String>,
     /// GitHub workspace (NG28): the master switch for the
     /// GitHub workspace import, connect, and publish screen,
     /// with `github_workspace_enabled = false` in the
@@ -3061,6 +3111,24 @@ impl Default for Settings {
             github_request_timeout_ms: 20_000,
             github_family_token_estimate: 1200,
             github_write_tools_enabled: false,
+            github_api_door_enabled: true,
+            github_api_allowed_methods: vec![
+                "GET".to_owned(),
+                "POST".to_owned(),
+                "PUT".to_owned(),
+                "PATCH".to_owned(),
+            ],
+            github_api_max_output_chars: 24_000,
+            github_api_max_body_chars: 60_000,
+            github_search_default_results: 10,
+            github_search_max_results: 30,
+            github_search_kinds: vec![
+                "repositories".to_owned(),
+                "code".to_owned(),
+                "issues".to_owned(),
+                "commits".to_owned(),
+                "users".to_owned(),
+            ],
             github_workspace_enabled: true,
             github_workspace_publish_enabled: false,
             github_workspace_git_path: "git".to_owned(),
