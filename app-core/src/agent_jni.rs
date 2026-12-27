@@ -1675,6 +1675,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentConfigJson<'loca
         "overflow_max_estimate_scale": settings.overflow_max_estimate_scale,
         "learned_context_limits": settings.learned_context_limits,
         "tools_chat_enabled": settings.tools_chat_enabled,
+        "chatgpt_usage_url": settings.chatgpt_usage_url,
+        "chatgpt_sign_in_timeout_ms": settings.chatgpt_sign_in_timeout_ms,
         "chat_search_depth": settings.chat_search_depth,
         "chat_image_frequency": settings.chat_image_frequency,
         "research_min_reads_deep": settings.research_min_reads_deep,

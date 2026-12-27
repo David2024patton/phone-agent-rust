@@ -2,7 +2,12 @@
 <!-- Memory store exclusion (Phase 9): the encrypted memory
      store under files/memory/ never rides a full backup.
      The owner's password encrypted export is the move path
-     to a new phone. -->
+     to a new phone.
+     KeyVault exclusion (KG7): the provider_keys shared
+     preferences hold every wrapped credential, including
+     the ChatGPT account store; the original excludes its
+     credential file from backup in the same way. -->
 <full-backup-content>
     <exclude domain="file" path="memory/" />
+    <exclude domain="sharedpref" path="provider_keys.xml" />
 </full-backup-content>

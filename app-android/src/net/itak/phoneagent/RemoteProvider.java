@@ -401,7 +401,7 @@ public class RemoteProvider implements Provider {
                         "The provider record is missing.";
                     Core.nativeDiag("remote load failed: no_provider");
                 } else {
-                    key = KeyVault.get(appCtx, rec.id);
+                    key = keyForRecord();
                     String token = wireToken();
                     HttpURLConnection conn = openForWire(token,
                         joinUrl(rec.baseUrl, modelsPath(token)), key);
@@ -534,7 +534,7 @@ public class RemoteProvider implements Provider {
                         toolsJson, l);
                     return;
                 }
-                key = KeyVault.get(appCtx, rec.id);
+                key = keyForRecord();
                 // The record's own wire (NG10 R3): a chat
                 // record takes the exact road it has always
                 // taken; a typed record builds through the
@@ -866,6 +866,21 @@ public class RemoteProvider implements Provider {
         }
         conn.disconnect();
         return settled;
+    }
+
+    /**
+     * The key for this record at call time. A ChatGPT
+     * account record (KG7) first refreshes its vault
+     * token through the core, which rotates the account
+     * credentials when the token is due; every other
+     * record reads the vault directly. The token value
+     * is never logged here.
+     */
+    private String keyForRecord() {
+        if (ChatGptAccounts.isChatGptProvider(rec.id)) {
+            ChatGptAccounts.refreshVaultToken(appCtx, rec.id);
+        }
+        return KeyVault.get(appCtx, rec.id);
     }
 
     /**

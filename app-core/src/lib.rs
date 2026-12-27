@@ -161,6 +161,7 @@ mod bitbucket_jni;
 mod bridge_jni;
 mod brief_jni;
 mod catalog_jni;
+mod chatgpt_jni;
 mod chooser;
 mod core_jni;
 mod crew_link;

@@ -251,6 +251,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".ChatGptActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".OauthCallbackActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar">

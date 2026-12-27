@@ -1752,6 +1752,7 @@ dependencies = [
  "pa-privilege-bridge",
  "pa-pro-creation",
  "pa-projects",
+ "pa-provider-chatgpt",
  "pa-provider-router",
  "pa-reasoning-cel",
  "pa-skills",
@@ -1995,6 +1996,17 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pa-provider-chatgpt"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "num-bigint",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
