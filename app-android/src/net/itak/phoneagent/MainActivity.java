@@ -1218,9 +1218,9 @@ public class MainActivity extends Activity {
         // chat (the thread override when one is set, resolved
         // through ModelScope at restore and at pick time), so
         // the pill names the model this chat actually runs, in
-        // the pill label's shape: name and quant for a local
-        // model, name alone for a remote one, plus where it
-        // runs (ModelEntry.pillLabel).
+        // the pill label's shape: the clean model name plus
+        // where it runs, Local or API, with no quant and no
+        // size (ModelEntry.pillLabel).
         if (modelName == null) return;
         if (selected == null) {
             modelName.setText("No model");
