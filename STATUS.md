@@ -1,5 +1,71 @@
 # STATUS
 
+2026-12-27 (0.36.54 shipped):
+Phase 21 step 4, drafts held for
+a tap, landed through PR #37 on
+the stored credential route:
+judge verdict PASS with receipts
+(comment 8123733766 on PR #37),
+marked ready through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 962078f through gh-pr.py.
+No replacement PR was needed.
+The branch was rebased onto
+0749d84 (0.36.53 STATUS).
+Conflicts were all mechanical:
+Cargo.toml and app-core/Cargo.toml
+(union: every base crate stays,
+core/29-drafts and pa-drafts added
+beside core/29-standing-jobs),
+app-android/VERSION (rule: 0.36.54,
+versionCode 99, last published 98),
+Cargo.lock (auto-merged union,
+parses clean at 402 packages), and
+CHANGELOG.md (all entries kept,
+the 0.36.54 entry at build 99 on
+top). The parity ledger is
+untouched; open count stays 55.
+Join checks read in the merged
+tree: the Assistant home composes
+the 0.36.52 brief card, the
+0.36.53 standing jobs surfaces
+(due launch on resume, Jobs door),
+and the Drafts row together; the
+brief seam through jobs_jni
+StoreSchedule is byte-identical
+to the base; core/12-approvals is
+byte-identical between the branch
+point and the new base, and the
+drafts execute door was
+re-verified to run its decide at
+the same rung under the same
+BLOCKED floor. Gates on the
+rebased tree (server, synced tree
+sha256 verified): cargo test
+1,735 passed, 0 failed, 116
+suites; clippy exit 0; fmt exit 0;
+javac exit 0 with 398 classes.
+Published from the merged tree:
+APK 142,395,728 bytes, sha256
+6de770a23e949ada542976c0b9fffd61
+fc395b4aa6b0b116f16d48383e9177ef,
+versionCode 99, signer SHA-256
+175b186342955d25f3c7ca77066eec9
+11ab4bc260a2b5b8438f8bd45ec85cb7d
+unchanged, readelf sweep clean on
+all 8 native libraries, strings
+sweep zero hits for AndroidHarness
+and Sanuu7, under the 146,800,640
+byte feed cap. HTTPS read-back of
+version.json and the full APK
+matched on byte count and SHA-256.
+The closing proof (the first real
+approved draft on David's phone)
+stays his phone proof per
+DRIFT-0.36.54.
+
 2026-12-27 (0.36.53 shipped):
 Phase 21 step 3, standing jobs
 and the schedule store, landed
