@@ -1,5 +1,83 @@
 # STATUS
 
+2026-12-27 (0.36.55 shipped):
+Phase 22 crews core landed
+through PR #47 on the stored
+credential route: PASS verdict
+with receipts (comment 8126067565
+on PR #47), marked ready through
+the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge e3f8627 through gh-pr.py.
+No replacement PR was needed.
+The branch was rebased onto
+c81938e (0.36.54 STATUS).
+Conflicts were all mechanical
+unions: CHANGELOG.md (all entries
+kept, the 0.36.55 entry at build
+100 on top), Cargo.toml (union:
+core/29-crews added beside
+core/29-standing-jobs and
+core/29-drafts), app-android/VERSION
+(rule: 0.36.55, versionCode 100,
+last published 99), and
+core/01-config settings.rs
+(standing jobs, drafts, and crews
+settings side by side). Cargo.lock
+auto-merged and parses clean at
+403 packages. The parity ledger
+is untouched; open count stays 55.
+Join checks at this landing, all
+pass: core/14-memory carries the
+base's project scope
+(migrate_project_scope,
+select_recall_project) and this
+branch's speaker scope
+(migrate_speaker, speaker_pro_id,
+select_recall_filtered) side by
+side; the Assistant home keeps
+the brief card, standing jobs,
+and Drafts row undisturbed, with
+brief_jni, jobs_jni, drafts_jni,
+and crews_jni all registered; the
+pre-gate memory test helper fix
+(speaker_pro_id solo default)
+survives. Gates on the rebased
+tree (server, tree byte-identical
+to the worktree, aggregate sha256
+over 1115 tracked files
+3a094e83...): cargo test 1,763
+passed, 0 failed; clippy exit 0;
+fmt exit 0; javac exit 0 with 409
+classes. Published from the
+merged tree: server release build
+in a fresh private target dir on
+/mnt/alphaflux-data, APK
+142,559,568 bytes under the
+146,800,640 cap, versionCode 100
+by badging, signer SHA-256
+175b1863... unchanged, readelf
+sweep clean on all 8 libraries
+(NEEDED siblings plus libm, libdl,
+libc only), strings sweep zero
+hits for AndroidHarness and
+Sanuu7. APK SHA-256
+6150b6235921298cd31348e4bae319fb
+385655281b5c136a9087517b948fecb7.
+Feed read-back over HTTPS matched
+on versionCode, byte count, and
+SHA-256 for version.json and the
+full APK. Gaps carried, not
+hidden (DRIFT-0.36.55):
+ChatRunner's plain recall is
+still unscoped in crew turns
+(filtered recall is core-proven);
+the shell skills prepare path is
+not yet filtered per speaking
+Pro.
+
 2026-12-27 (0.36.54 shipped):
 Phase 21 step 4, drafts held for
 a tap, landed through PR #37 on
