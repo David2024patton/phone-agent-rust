@@ -111,15 +111,70 @@ Ours:
   (a sed rename), fixed in the script and rerun; no
   code was involved.
 
-## Proof (emulator)
+## Proof (emulator): PHONE-PROOF
 
-Held at first write for the ubuntu-server reboot at
-02:00 EST on 2026-12-27, per the lane brief: gates and
-the release build were sequenced before the reboot,
-and the emulator proof runs after the server returns.
-The section is completed in the PR receipts comment;
-anything the emulator cannot prove is recorded here
-as PHONE-PROOF at that time.
+The emulator proof could not be completed in this
+lane and is recorded as PHONE-PROOF. What happened,
+in order: the server reboot advertised for 02:00 EST
+had not fired by 03:15 EST (kernel still 7.0.0-48,
+uptime continuous), and the host sat at load averages
+of 200 to 400 with around 90 sessions from the
+parallel campaign. A harness73 AVD clone (of
+harness51) was created on /mnt/alphaflux-data/lulu/
+emu73 and booted on port 5994 (verified free first).
+The cloned userdata came up without a package
+service (adb reported "Can't find service: package"
+with boot_completed set); after a guest reboot and
+then a full -wipe-data relaunch, zygote ran but the
+package service never registered within about 20
+minutes under that load, so no APK could be installed
+and no surface could be driven. The emulator was shut
+down clean. The stub proxy and stub provider built
+for the proof were verified working from the host
+itself (curl through the stub proxy returned the stub
+provider's models body, and the proxy log recorded
+the absolute-URI request line), so the test rig is
+sound; only the guest was not.
+
+PHONE-PROOF end-test steps, for a phone or a healthy
+emulator, in order:
+
+1. Install the 0.36.73 APK (versionCode 116); confirm
+   dumpsys package net.itak.phoneagent reads
+   versionCode 116 before any capture.
+2. On a host the device can reach, run a logging HTTP
+   proxy (the lane's stub is preserved at
+   /mnt/alphaflux-data/lulu/emu73/stubproxy73.py,
+   port 8899, logging to proxy-log.jsonl in the same
+   folder) in front of any provider door, real or
+   stub (stubprovider73.py, port 8898, answers
+   /v1/models with one model).
+3. In the app: Providers, Global proxy. Pick Custom
+   proxy, HTTP, host = the proxy host (10.0.2.2 on an
+   emulator), port 8899, Save. The editor must save
+   without a refusal.
+4. Add or edit a provider whose base URL is the door
+   behind the proxy (http://10.0.2.2:8898/v1 for the
+   stub) and tap Test connection. The test must pass
+   (the stub answers its model list), and the proxy
+   log must gain a request line in absolute-URI form
+   for that door's /models URL. That log line is the
+   proof the traffic honored the global proxy.
+5. Negative leg: stop the proxy, tap Test connection
+   again. It must fail in plain words and the app must
+   not silently reach the door direct (the stub
+   provider's own log stays silent, since nothing
+   arrived direct either).
+6. Set Global proxy to Direct and repeat step 4: the
+   test passes and the proxy log gains nothing.
+
+What is proven without the emulator: the resolution
+and validation rules by the pa-global-proxy tests
+(10 tests, including per-provider precedence, the
+switch-off case, and the no-fallback refusal), the
+traffic wiring by code inspection of the three
+callers through the single GlobalProxy.open door,
+and the full gates and release build above.
 
 ## Honest gaps
 
