@@ -39,6 +39,7 @@ use crate::gitlab_jni::GitlabToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::memory_jni::MemoryRegistry;
 use crate::perception_jni::PerceptionRegistry;
+use crate::settings_jni::SettingsToolsRegistry;
 use crate::skills_jni::SkillsRegistry;
 use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
@@ -81,6 +82,7 @@ struct MultiRegistry {
     azure: Option<AzureToolRegistry>,
     sourcehut: Option<SourcehutToolRegistry>,
     workspace: Option<WorkspaceRegistry>,
+    settings_tools: Option<SettingsToolsRegistry>,
 }
 
 impl MultiRegistry {
@@ -100,6 +102,7 @@ impl MultiRegistry {
             || self.azure.is_some()
             || self.sourcehut.is_some()
             || self.workspace.is_some()
+            || self.settings_tools.is_some()
     }
 }
 
@@ -124,7 +127,8 @@ impl ToolRegistry for MultiRegistry {
             || (pa_connector_bitbucket::is_bitbucket_tool(name) && self.bitbucket.is_some())
             || (pa_connector_azuredevops::is_azure_tool(name) && self.azure.is_some())
             || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some())
-            || (pa_tools_workspace::is_workspace_tool(name) && self.workspace.is_some());
+            || (pa_tools_workspace::is_workspace_tool(name) && self.workspace.is_some())
+            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some());
         if matches_installed_family && self.tool_info(name).is_none() {
             return ToolOutcome::error(format!(
                 "The tool {name} did not run: the registry lists it for an installed family but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it."
@@ -179,6 +183,10 @@ impl ToolRegistry for MultiRegistry {
             if let Some(registry) = &self.workspace {
                 return registry.lookup(name, arguments);
             }
+        } else if pa_tools_settings::is_settings_tool(name) {
+            if let Some(registry) = &self.settings_tools {
+                return registry.lookup(name, arguments);
+            }
         }
         EmptyRegistry.lookup(name, arguments)
     }
@@ -224,6 +232,9 @@ impl ToolRegistry for MultiRegistry {
             extend(registry.tool_schemas());
         }
         if let Some(registry) = &self.workspace {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.settings_tools {
             extend(registry.tool_schemas());
         }
         serde_json::Value::Array(merged)
@@ -286,6 +297,11 @@ impl ToolRegistry for MultiRegistry {
             }
         }
         if let Some(registry) = &self.workspace {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.settings_tools {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
             }
@@ -579,6 +595,12 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
             "sourcehut",
             settings.sourcehut_family_token_estimate,
         )
+    } else if pa_tools_settings::is_settings_tool(name) {
+        (
+            "settings_tools",
+            "settings_tools",
+            settings.settings_family_token_estimate,
+        )
     } else if pa_tools_workspace::is_workspace_tool(name) {
         (
             "workspace_tools",
@@ -687,6 +709,12 @@ const FAMILY_BEGIN_SHAPES: &[FamilyBeginShape] = &[
         flag: "workspace_tools",
         charge_name: "workspace",
         family_id: "workspace",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "settings_tools",
+        charge_name: "settings_tools",
+        family_id: "settings_tools",
         extra_keys: &[],
     },
 ];
@@ -1255,6 +1283,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let azure_tools = begin_flag(&begin_value, "azure_tools");
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let workspace_tools = begin_flag(&begin_value, "workspace_tools");
+    let settings_tools = begin_flag(&begin_value, "settings_tools");
     let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
         skills: None,
@@ -1269,6 +1298,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         azure: None,
         sourcehut: None,
         workspace: None,
+        settings_tools: None,
     };
     if skills_tools && settings.skills_enabled {
         registry.skills = Some(SkillsRegistry);
@@ -1418,6 +1448,14 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     } else if workspace_tools {
         state::diag_log(
             "agent: workspace_tools flag was requested but the tools_workspace_enabled setting is off, so no workspace tools were installed",
+        );
+    }
+    if settings_tools && settings.tools_settings_enabled {
+        registry.settings_tools = Some(SettingsToolsRegistry::new(&settings));
+        state::diag_log("agent: settings tools family installed for this run");
+    } else if settings_tools {
+        state::diag_log(
+            "agent: settings tools were asked for but tools_settings_enabled is false, so no settings registry was installed",
         );
     }
     if registry.any_installed() {
@@ -1699,6 +1737,7 @@ mod tests {
             "sourcehut_tools": true,
             "sourcehut_token": "tok",
             "workspace_tools": true,
+            "settings_tools": true,
             "tool_families": [
                 { "name": "skills", "tokens": 1 },
                 { "name": "memory", "tokens": 1 },
@@ -1712,6 +1751,7 @@ mod tests {
                 { "name": "azure", "tokens": 1 },
                 { "name": "sourcehut", "tokens": 1 },
                 { "name": "workspace", "tokens": 1 },
+                { "name": "settings_tools", "tokens": 1 },
             ],
         });
         if let Some(stored) = pal_tool_set {
@@ -1934,6 +1974,7 @@ mod tests {
             azure: None,
             sourcehut: None,
             workspace: None,
+            settings_tools: None,
         };
         if begin_flag(&begin_value, "workspace_tools") && settings.tools_workspace_enabled {
             registry.workspace = Some(WorkspaceRegistry::new(

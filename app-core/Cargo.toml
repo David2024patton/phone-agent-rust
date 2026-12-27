@@ -52,5 +52,6 @@ pa-documents = { path = "../core/27-documents" }
 pa-reasoning-cel = { path = "../core/28-reasoning-cel" }
 pa-github-workspace = { path = "../core/29-github-workspace" }
 pa-github-provision = { path = "../core/29-github-provision" }
+pa-tools-settings = { path = "../core/29-tools-settings" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }
