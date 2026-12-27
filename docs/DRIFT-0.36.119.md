@@ -148,6 +148,26 @@
 
 ## Gates
 
-Filled at park time in the PR receipts comment and the
-landing note: cargo test --workspace, clippy, fmt,
-javac counts and the tree hash.
+Green on the exact parked tree (build head eccc51d,
+tree fd1612d), run on ubuntu-server in the RAID lane
+area (build-0.36.119-tree, an archive of the committed
+head; private target dir on the RAID; gate environment
+values set explicitly per the proven fallback, sccache
+shared cache, CARGO_BUILD_JOBS=3):
+
+- cargo test --workspace: exit 0, 1,834 passed,
+  0 failed, 123 suites.
+- cargo clippy --workspace --all-targets: exit 0.
+- cargo fmt --check: exit 0 (also green locally).
+- Full tree javac: exit 0, 416 classes, canonical
+  classpath (android.jar plus the four Shizuku jars)
+  with the aapt2 generated R.java, log read directly.
+
+Local gate attempt note, for the record: the first
+local full run on this VM died on the box's disk quota
+(the home volume carries every lane's target dirs) in
+the doc-test step after 93 suites, and the app-core lib
+suite showed 30 temp-dir failures while /tmp (a 512M
+tmpfs) sat at 100 percent; with TMPDIR redirected the
+same suite passed 73 of 73 locally, and the server run
+above is the gate of record.
