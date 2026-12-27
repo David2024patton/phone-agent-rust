@@ -161,6 +161,7 @@ mod custom_sections_jni;
 mod documents_jni;
 mod download_jni;
 mod drafts_jni;
+mod first_run_jni;
 mod forgejo_jni;
 mod github_jni;
 mod github_provision_jni;

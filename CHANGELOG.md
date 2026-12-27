@@ -1,5 +1,38 @@
 # CHANGELOG
 
+## 0.36.98 (build 141) - 2026-12-27
+- First-run flow shape (parity KG42). The flow gains
+  the three steps the original has and ours did not,
+  in the original's order: a storage step, a restore
+  step, and a PowerUps capability checklist, inserted
+  around our existing welcome, model, provider, and
+  privacy steps and before the closing summary. The
+  step list is live: the restore step joins only when
+  Restore is picked on the welcome screen, and each
+  new step has its own named opt-out in core/01-config
+  (first_run_storage_step_enabled,
+  first_run_restore_step_enabled,
+  first_run_powerups_step_enabled).
+- Welcome gains the Restore from a backup card beside
+  Start fresh. The storage step offers All files
+  access through the system's own settings door and a
+  media grant, each on its own card with its own Allow
+  button; the pill reads Skip for now until a grant
+  lands, and an all-files grant advances the flow on
+  its own. The PowerUps rows are built in the new
+  core/30-first-run crate from capability facts read
+  live off the device (notifications, all files,
+  Shizuku by its real state, microphone, battery),
+  so a row never claims a capability the build does
+  not have; a granted row shows the check and no
+  button, an open row carries its own verb.
+- The restore step is a door into the backup and
+  restore path (KG41): a picked file is recorded by
+  RestoreDoor as the pending restore, plainly worded
+  as pending, and nothing is restored by this release.
+  The wiring task for the 0.36.97 landing finisher is
+  named in DRIFT-0.36.98, and KG42 closes with that
+  part note.
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under

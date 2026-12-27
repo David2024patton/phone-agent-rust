@@ -1741,6 +1741,7 @@ dependencies = [
  "pa-documents",
  "pa-downloader",
  "pa-drafts",
+ "pa-first-run",
  "pa-github-provision",
  "pa-github-workspace",
  "pa-inference",
@@ -1898,6 +1899,15 @@ name = "pa-drafts"
 version = "0.1.0"
 dependencies = [
  "pa-approvals",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-first-run"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
  "serde",
  "serde_json",
 ]

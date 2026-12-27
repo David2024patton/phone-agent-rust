@@ -1076,6 +1076,38 @@ pub struct Settings {
     /// cap fold into the total count line. Core: read by
     /// core/29-brief through app-core.
     pub assistant_brief_max_approval_kinds: u32,
+    /// First-run flow (KG42): the master switch for the
+    /// storage step in the first-run flow, with
+    /// `first_run_storage_step_enabled = false` in the
+    /// settings file as its named opt-out. Default on. When
+    /// off, the flow skips the storage step entirely.
+    /// Core: read by the first-run checklist in
+    /// core/30-first-run through app-core; the shell reads
+    /// it through the same accessor.
+    pub first_run_storage_step_enabled: bool,
+    /// First-run flow (KG42): the master switch for the
+    /// restore step, with `first_run_restore_step_enabled
+    /// = false` in the settings file as its named opt-out.
+    /// Default on. The step only enters the step list when
+    /// the user picks Restore on the welcome screen, and
+    /// only when this switch is on.
+    pub first_run_restore_step_enabled: bool,
+    /// First-run flow (KG42): the master switch for the
+    /// PowerUps capability checklist step, with
+    /// `first_run_powerups_step_enabled = false` in the
+    /// settings file as its named opt-out. Default on.
+    pub first_run_powerups_step_enabled: bool,
+    /// First-run flow (KG42): cap on characters of a
+    /// picked backup file's display name shown on the
+    /// restore step. Longer names are cut with an ellipsis
+    /// marker in the shell, never silently.
+    pub first_run_restore_name_max_chars: u32,
+    /// First-run flow (KG42): the beat, in milliseconds,
+    /// between an all-files grant landing on the storage
+    /// step and the flow advancing on its own, matching
+    /// the original's shape (the badge turns into a check
+    /// first, then the page moves).
+    pub first_run_storage_advance_delay_ms: u64,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -3164,6 +3196,11 @@ impl Default for Settings {
             assistant_brief_time: "07:30".to_owned(),
             assistant_brief_max_runs: 8,
             assistant_brief_max_approval_kinds: 6,
+            first_run_storage_step_enabled: true,
+            first_run_restore_step_enabled: true,
+            first_run_powerups_step_enabled: true,
+            first_run_restore_name_max_chars: 48,
+            first_run_storage_advance_delay_ms: 750,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
@@ -3864,6 +3901,18 @@ mod tests {
         assert_eq!(s.assistant_brief_time, "07:30");
         assert_eq!(s.assistant_brief_max_runs, 8);
         assert_eq!(s.assistant_brief_max_approval_kinds, 6);
+    }
+
+    #[test]
+    fn first_run_defaults_match_kg42() {
+        let s = Settings::default();
+        // All three first-run steps ship on; each has its
+        // own named opt-out in the settings file.
+        assert!(s.first_run_storage_step_enabled);
+        assert!(s.first_run_restore_step_enabled);
+        assert!(s.first_run_powerups_step_enabled);
+        assert_eq!(s.first_run_restore_name_max_chars, 48);
+        assert_eq!(s.first_run_storage_advance_delay_ms, 750);
     }
 
     #[test]
