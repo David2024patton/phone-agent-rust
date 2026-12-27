@@ -70,6 +70,24 @@ pub fn classify(status: u16, body: &str) -> Classified {
             }),
         };
     }
+    // A tool-worded door code keeps the stable tool_error
+    // code whatever the status: the session layer sorts on
+    // the code, and a status-only rewrite (a 400 becoming
+    // bad_request) would bury the tool failure as a plain
+    // failure and fail the whole run instead of feeding
+    // the error back as the call's result (KG16). The
+    // door's own words still carry through as the message.
+    if let Some(code) = door_code(body) {
+        if code.to_lowercase().contains("tool") {
+            return Classified {
+                class: ErrorClass::Failure,
+                code: "tool_error",
+                message: door_message(body).unwrap_or_else(|| {
+                    "A tool call failed at the door and it gave no reason.".to_owned()
+                }),
+            };
+        }
+    }
     match status {
         401 | 403 => Classified {
             class: ErrorClass::Auth,
@@ -106,6 +124,17 @@ pub fn classify(status: u16, body: &str) -> Classified {
                 .unwrap_or_else(|| format!("The door answered with HTTP {status}.")),
         },
     }
+}
+
+/// The door's own error code, when the body carries one:
+/// `{"error": {"code": ...}}`. `None` when the body has
+/// none.
+fn door_code(body: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    v.get("error")
+        .and_then(|e| e.get("code"))
+        .and_then(|c| c.as_str())
+        .map(str::to_owned)
 }
 
 /// The door's own error words, when the body carries them:
@@ -195,6 +224,32 @@ mod tests {
         assert_eq!(c.class, ErrorClass::Failure);
         assert_eq!(c.code, "http_error");
         assert!(c.message.contains("418"));
+    }
+
+    #[test]
+    fn tool_worded_door_code_keeps_the_tool_error_code() {
+        // KG16: whatever the status, a tool-worded door
+        // code reaches the session layer as tool_error so
+        // the failure can be fed back as the call's
+        // result; the door's own words carry through.
+        for status in [400, 500] {
+            let c = classify(
+                status,
+                r#"{"error":{"message":"tool execution failed: the weather service is unreachable","type":"tool_error","code":"tool_call_failed"}}"#,
+            );
+            assert_eq!(c.class, ErrorClass::Failure, "status {status}");
+            assert_eq!(c.code, "tool_error", "status {status}");
+            assert_eq!(
+                c.message,
+                "tool execution failed: the weather service is unreachable"
+            );
+        }
+        // A non-tool code keeps the status mapping.
+        let c = classify(
+            400,
+            r#"{"error":{"message":"nope","code":"invalid_api_key"}}"#,
+        );
+        assert_eq!(c.code, "bad_request");
     }
 
     #[test]
