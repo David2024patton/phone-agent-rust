@@ -269,5 +269,17 @@ fn crew_next_speaker(
     } else {
         Some(last_speaker)
     };
-    pa_crews::next_speaker(&seats, &spoken, last_text, author)
+    let next = pa_crews::next_speaker(&seats, &spoken, last_text, author)?;
+    // The 0.36.56 isolation join: the settled speaker is
+    // passed through pa-crew-roster's addressee rule, so
+    // a name outside this crew can never resolve to a
+    // speaker here. The seats are the crew's members by
+    // construction, so this guard holds by the same fact
+    // stated twice, on purpose.
+    let record = pa_crew_roster::CrewRecord {
+        id: crew.id.clone(),
+        name: crew.name.clone(),
+        member_ids: crew.member_ids.clone(),
+    };
+    pa_crew_roster::resolve_addressee(&record, &next).map(str::to_owned)
 }

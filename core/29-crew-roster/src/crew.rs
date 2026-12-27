@@ -172,10 +172,9 @@ impl CrewEvent {
 }
 
 /// The crew store half of the seam: read one crew, write
-/// one crew back. The crews core's store implements this
-/// at landing; `crate::json_store::JsonCrewStore`
-/// implements it on this branch so the pull-in machinery
-/// is provable end to end at the store level here.
+/// one crew back. The app-core adapter (`crew_link`)
+/// implements this over the crews core's store, so the
+/// pull-in machinery runs against the real crew records.
 ///
 /// Every method returns plain words notes beside its
 /// result; an empty notes vector is a clean run.
@@ -191,12 +190,11 @@ pub trait CrewStore {
 
 /// The crew thread half of the seam: the recorded events
 /// of one crew thread, in append order, and the append
-/// that records a new one. The crews core's thread store
-/// implements this at landing over its speaker-carrying
-/// message records (a pull-in event rides as a thread
-/// note message under the kind names in
-/// `crate::pullin`); `crate::json_store::JsonCrewStore`
-/// implements it on this branch.
+/// that records a new one. The app-core adapter
+/// (`crew_link`) implements this over the real thread
+/// store and its speaker-carrying message records (a
+/// pull-in event rides as a thread note message under
+/// the kind names in `crate::pullin`).
 ///
 /// Appending assigns the event's `seq` (the count of
 /// events already in the thread) and returns the stored

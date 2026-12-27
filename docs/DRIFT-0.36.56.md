@@ -135,6 +135,99 @@ join points are listed below.
    the solo path uses, so the roster block lands in crew prompt
    context with no further wiring.
 
+## Landing addendum (0.36.56 finisher, 2026-12-27)
+
+The join landed on the rebased tree (base 85d7b57, the
+0.36.55 finisher records on top of merge e3f8627). The
+pre-stage claim was verified by hand before the rebase:
+the landed 0.36.55 tree's crews, memory, and pals
+content is byte-identical to the pre-gated tree c5d54c4
+(zero diff in core/29-crews, core/14-memory,
+core/15-pals, crews_jni.rs, memory_jni.rs), so the
+rebase met only mechanical unions (VERSION, the lib.rs
+module doc, CHANGELOG), resolved by rule. Records by
+rule: versionCode 101 (last published 100 plus one),
+the 0.36.56 CHANGELOG entry at build 101, the ledger
+taken whole from the base (this release closes no
+item; open count stays 55).
+
+Join points, as landed:
+
+1. DONE. New app-core module `crew_link`: `CrewLinkStore`
+   implements pa-crew-roster's `CrewStore` and
+   `CrewThreadLog` over the crews core's stores. Crew
+   records ride pa-crews' `crews.json` store; a seam
+   write upserts one crew preserving its join records
+   and creation stamp, and a member seated by the write
+   gains a join record with source "pull_in" and the
+   seating time. Writes pass pa-crews' validated save,
+   so a record the crew rules reject is refused with
+   its reason. `JsonCrewStore` and `crew-link.json` are
+   retired (the module is deleted; the pull-in tests
+   now run against an in-memory seam store, and the
+   adapter carries its own end-to-end tests over the
+   real stores: seed, ask, pending, settle, seat, join
+   record, recall floor).
+2. DONE. Pull-in events ride the real thread store as
+   note messages in the crew thread: role "system" (the
+   crew surface renders the line with no speaker
+   label), the kind under `kind`, the actor under
+   `speaker`, the second Pro under `targetId`, the
+   reason under `reason`. An event's `seq` is its
+   position among the thread's event messages; talk
+   messages carry no `kind` and never enter the
+   numbering. ChatStore round-trips the three event
+   fields, so a Java-side thread save keeps the record
+   whole.
+3. DONE by construction, now stated twice on purpose:
+   the exchange driver's seats are the crew's members
+   only, and `crews_jni`'s next-speaker seam passes the
+   settled speaker through `resolve_addressee`, so a
+   name outside the crew can never resolve.
+4. DONE at the seam level: `nativeRecallFloor` answers
+   from the real thread's events through the adapter,
+   and the crews core's memory rule reads the same join
+   point from the crew record's joins, which the
+   adapter now writes for pull-ins (source "pull_in").
+5. The natives stand (`nativeSettlePullIn` exists and
+   runs the joined seam), but no shell surface calls
+   the pull-in face yet: there is no tap surface for a
+   pending pull-in in the crew thread screen, and no
+   surface raises a request. Building that surface is
+   follow-on work, not part of this release's scope as
+   parked; the end-to-end drive through taps is
+   therefore PHONE-PROOF below.
+6. DONE (unchanged): crew turns ride
+   `ChatRunner.buildHistory`, which already appends the
+   roster block.
+
+Hand verification on the rebased tree: the roster
+entry carries id, name, avatar, and description only
+(the type has no other fields); exactly one
+`crew_pull_in_mode` definition stands in settings.rs
+with the "ask" default (the pre-stage duplicate did
+not return); Crews.java carries both the crews core
+face and the roster face whole.
+
+### PHONE-PROOF: the pull-in drive
+
+Seam-level proof stands in the gate run (the
+`crew_link` adapter tests drive request, pending,
+settle, seating, the join record, and the recall floor
+end to end over the real crew and thread stores). The
+live drive in a crew thread on the phone is owed, and
+needs the tap surface first. End-test steps once a
+surface exists (or for any interim build that wires
+one): open a crew thread with two Pros, have a member
+Pro ask to pull in a third Pro by name with a reason,
+confirm the request line appears in the thread and the
+request waits, tap approve, confirm the join line
+appears, the third Pro speaks in the thread, and its
+recall starts at the join (it cannot quote the talk
+before it). Refusal leg: raise a second request, tap
+refuse, confirm the refusal line is recorded and the
+Pro never speaks.
+
 ## Honest gaps
 
 - No crew UI exists on this branch (crews core is 0.36.55), so

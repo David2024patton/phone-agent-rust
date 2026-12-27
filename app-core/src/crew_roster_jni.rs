@@ -7,12 +7,13 @@
 //! identity basics only, built from the same records the
 //! Pro list surface shows). The pull-in logic lives in
 //! pa-crew-roster (module 29-crew-roster), written
-//! against a small crew seam; on this branch the seam is
-//! backed by that crate's JSON file store rooted at
-//! `crew-link.json` under the app files dir, beside
-//! `pals.json`. At landing, the crews core's store takes
-//! over behind the same seam (see docs/DRIFT-0.36.56.md
-//! for the join points); these exports do not change.
+//! against a small crew seam; the seam is backed by
+//! `crate::crew_link`, the adapter over the crews core's
+//! crew store (`crews.json`) and the real thread store,
+//! which is the landing join between the two Phase 22
+//! releases (see docs/DRIFT-0.36.56.md). The branch's
+//! JSON file store behind the seam retired at that
+//! landing; these exports did not change.
 //!
 //! Gates: everything here sits behind `pals_enabled`
 //! (the Pros feature switch) and the roster exports also
@@ -35,10 +36,11 @@ use serde_json::{json, Value};
 
 use pa_crew_roster::{
     pending_requests, request_pull_in, settle_pull_in, CrewRecord, CrewStore, CrewThreadLog,
-    JsonCrewStore, PullInOutcome,
+    PullInOutcome,
 };
 use pa_pals::RosterEntry;
 
+use crate::crew_link::CrewLinkStore;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::state;
 
@@ -48,9 +50,14 @@ fn pals_path() -> Option<PathBuf> {
     state::with_state(|s| s.files_dir.join("pals.json"))
 }
 
-/// The crew link store file from the global state.
-fn crew_path() -> Option<PathBuf> {
-    state::with_state(|s| s.files_dir.join("crew-link.json"))
+/// The crews core store file from the global state.
+fn crews_path() -> Option<PathBuf> {
+    state::with_state(|s| s.files_dir.join("crews.json"))
+}
+
+/// The thread store root from the global state.
+fn threads_root() -> Option<PathBuf> {
+    state::with_state(|s| s.files_dir.join("threads"))
 }
 
 /// Whether the Pals switch is on in the loaded settings.
@@ -84,9 +91,22 @@ fn full_roster() -> Option<(Vec<RosterEntry>, Vec<String>)> {
     Some((pa_pals::roster_of(&all), notes))
 }
 
-/// The crew link store, or `None` before setup.
-fn crew_store() -> Option<JsonCrewStore> {
-    crew_path().map(JsonCrewStore::new)
+/// The crew seam store: the adapter over the crews
+/// core's crew store and the real thread store, with
+/// the crew limits read from the loaded settings the
+/// same way `crate::crews_jni` reads them. `None`
+/// before setup.
+fn crew_store() -> Option<CrewLinkStore> {
+    let crews = crews_path()?;
+    let threads = threads_root()?;
+    let limits = state::with_state(|s| pa_crews::Limits {
+        min_members: s.settings.crew_min_members as usize,
+        max_members: s.settings.crew_max_members as usize,
+        name_max_chars: s.settings.crew_name_max_chars as usize,
+    })
+    .unwrap_or_default();
+    let max_crews = state::with_state(|s| s.settings.crew_max_crews as usize).unwrap_or(32);
+    Some(CrewLinkStore::new(crews, threads, limits, max_crews))
 }
 
 /// One pull-in outcome in its wire shape. `pulse` names
@@ -225,11 +245,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Crews_nativeCrewRosterConfigJson
 
 /// `Crews.nativeSaveCrewJson(String crewJson)`: upsert
 /// one crew record (`{"id", "name", "members": [...]}`)
-/// in the crew link store. True when the record landed.
-/// On this branch this is the road the surface proof and
-/// tests drive; at landing the crews core's editor writes
-/// the real crew store and this export's backing store is
-/// the seam adapter (see DRIFT-0.36.56).
+/// through the seam. True when the record landed. The
+/// backing store is the crews core's real crew store
+/// behind the `crate::crew_link` adapter (the landing
+/// join, see DRIFT-0.36.56), so a record written here is
+/// the same record the crew editor reads; the crew
+/// store's own validation applies.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Crews_nativeSaveCrewJson(
     mut env: JNIEnv,
@@ -290,9 +311,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Crews_nativeCrewJson<'local>(
 
 /// `Crews.nativeThreadEventsJson(String threadId)`: the
 /// recorded events of one crew thread as
-/// `{"events": [...]}`, oldest first. This is the record
-/// the crew thread surface renders at landing; here it is
-/// the proof surface for requests, refusals, and joins.
+/// `{"events": [...]}`, oldest first, read from the real
+/// thread store through the seam adapter. This is the
+/// proof surface for requests, refusals, and joins; the
+/// crew thread surface renders the same events from the
+/// thread's note messages.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Crews_nativeThreadEventsJson<'local>(
     mut env: JNIEnv<'local>,

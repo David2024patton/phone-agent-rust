@@ -51,12 +51,13 @@ import java.util.List;
  * reaches from its join event onward; {@link #recallFloor}
  * answers that join point as an event sequence.
  *
- * On this branch the crew records and thread events ride
- * the core's seam store (crew-link.json beside
- * pals.json). The crews core (Phase 22 Steps 2 and 3)
- * owns the real crew store and thread store when it
- * lands; the landing finisher points this same face at
- * it behind the core seam, and nothing here changes.
+ * Crew records and thread events ride the crews core's
+ * real crew store and thread store behind the core seam
+ * (the landing join in app-core's crew_link adapter):
+ * pull-ins read and seat members on the same crew
+ * records the editor writes, and their events are note
+ * messages in the real crew thread. Nothing in this
+ * face changed when the seam's backing store swapped.
  * Every native failure logs through the diag channel and
  * reads as an empty result instead of throwing. Pull-in
  * outcomes fire their Beacon pulse event (names only,

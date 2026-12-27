@@ -25,14 +25,14 @@
   earlier talk. New named settings beside the mode: the
   roster switch (crew_roster_enabled), the reason cap,
   and the pending request cap.
-- Honest seam: the crews core (the crew store, crew
-  threads, and the exchange driver, release 0.36.55) is
-  on its own branch and not in this tree. The pull-in
-  machinery here runs against a small crew seam with a
-  file store behind it, proven at the store level; the
-  two combine at landing through the join points named
-  in docs/DRIFT-0.36.56.md. No crew surface ships in
-  this release, and no parity ledger item closes.
+- The landing join is in: the pull-in machinery runs
+  against the crews core that shipped in 0.36.55, behind
+  the same small crew seam. Crew records ride the real
+  crew store, a seated Pro gains its pull-in join record
+  there, and requests, refusals, and joins are recorded
+  as note messages in the real crew thread. The seam's
+  branch file store retired at this landing. No parity
+  ledger item closes.
 ## 0.36.55 (build 100) - 2026-12-26
 - Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
   is a named group of two or more Pros. The crews list

@@ -43,6 +43,21 @@ public final class ChatStore {
          * resend of this message carries the same media again.
          */
         public final String mediaJson;
+        /**
+         * The pull-in event fields (Phase 22 addendum
+         * two, landing join): a crew thread note message
+         * (role "system") may carry the event kind under
+         * {@code kind}, the second Pro under
+         * {@code targetId}, and the reason under
+         * {@code reason}; the actor rides {@link #speaker}.
+         * They round-trip untouched so a save through
+         * this face never strips the pull-in record out
+         * of a crew thread. Empty on ordinary messages,
+         * where the fields are not written at all.
+         */
+        public final String eventKind;
+        public final String eventTarget;
+        public final String eventReason;
 
         public Msg(String role, String text, long tsMs) {
             this(role, text, tsMs, "", "");
@@ -54,11 +69,20 @@ public final class ChatStore {
 
         public Msg(String role, String text, long tsMs, String mediaJson,
                    String speaker) {
+            this(role, text, tsMs, mediaJson, speaker, "", "", "");
+        }
+
+        public Msg(String role, String text, long tsMs, String mediaJson,
+                   String speaker, String eventKind, String eventTarget,
+                   String eventReason) {
             this.role = role;
             this.text = text;
             this.tsMs = tsMs;
             this.mediaJson = mediaJson == null ? "" : mediaJson;
             this.speaker = speaker == null ? "" : speaker;
+            this.eventKind = eventKind == null ? "" : eventKind;
+            this.eventTarget = eventTarget == null ? "" : eventTarget;
+            this.eventReason = eventReason == null ? "" : eventReason;
         }
 
         public boolean hasMedia() {
@@ -359,7 +383,10 @@ public final class ChatStore {
                         m.optString("text", ""),
                         m.optLong("tsMs", 0),
                         media == null ? "" : media.toString(),
-                        m.optString("speaker", "")));
+                        m.optString("speaker", ""),
+                        m.optString("kind", ""),
+                        m.optString("targetId", ""),
+                        m.optString("reason", "")));
                 }
             }
             t.messageCount = t.messages.size();
@@ -416,6 +443,13 @@ public final class ChatStore {
                 mo.put("tsMs", m.tsMs);
                 if (m.speaker != null && !m.speaker.isEmpty()) {
                     mo.put("speaker", m.speaker);
+                }
+                if (m.eventKind != null && !m.eventKind.isEmpty()) {
+                    mo.put("kind", m.eventKind);
+                    mo.put("targetId",
+                        m.eventTarget == null ? "" : m.eventTarget);
+                    mo.put("reason",
+                        m.eventReason == null ? "" : m.eventReason);
                 }
                 if (m.hasMedia()) {
                     mo.put("media", new JSONArray(m.mediaJson));

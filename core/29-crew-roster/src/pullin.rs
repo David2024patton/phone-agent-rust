@@ -489,15 +489,51 @@ pub fn settle_pull_in<S: CrewStore + CrewThreadLog>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crew::CrewRecord;
-    use crate::json_store::JsonCrewStore;
-    use std::path::PathBuf;
+    use crate::crew::{CrewRecord, CrewStore, CrewThreadLog};
+    use std::collections::HashMap;
 
-    fn temp_store(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("pa-pullin-test-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        dir.join("crew-link.json")
+    /// The in-memory seam store the pull-in tests run
+    /// against. The production store is the crews core's
+    /// store behind the app-core adapter (the landing
+    /// join); the rules under test here speak only the
+    /// seam traits, so this stand-in exercises the same
+    /// surface.
+    #[derive(Default)]
+    struct TestStore {
+        crews: HashMap<String, CrewRecord>,
+        threads: HashMap<String, Vec<CrewEvent>>,
+    }
+
+    impl CrewStore for TestStore {
+        fn crew(&self, crew_id: &str) -> (Option<CrewRecord>, Vec<String>) {
+            (self.crews.get(crew_id).cloned(), Vec::new())
+        }
+
+        fn save_crew(&mut self, crew: &CrewRecord) -> (bool, Vec<String>) {
+            self.crews.insert(crew.id.clone(), crew.clone());
+            (true, Vec::new())
+        }
+    }
+
+    impl CrewThreadLog for TestStore {
+        fn events(&self, thread_id: &str) -> (Vec<CrewEvent>, Vec<String>) {
+            (
+                self.threads.get(thread_id).cloned().unwrap_or_default(),
+                Vec::new(),
+            )
+        }
+
+        fn append_event(
+            &mut self,
+            thread_id: &str,
+            event: &CrewEvent,
+        ) -> (Option<CrewEvent>, Vec<String>) {
+            let log = self.threads.entry(thread_id.to_owned()).or_default();
+            let mut stored = event.clone();
+            stored.seq = log.len() as u64;
+            log.push(stored.clone());
+            (Some(stored), Vec::new())
+        }
     }
 
     fn roster() -> Vec<RosterEntry> {
@@ -512,8 +548,8 @@ mod tests {
             .collect()
     }
 
-    fn seeded(tag: &str) -> JsonCrewStore {
-        let mut store = JsonCrewStore::new(temp_store(tag));
+    fn seeded(_tag: &str) -> TestStore {
+        let mut store = TestStore::default();
         let crew = CrewRecord {
             id: "c1".to_owned(),
             name: "Code Table".to_owned(),
