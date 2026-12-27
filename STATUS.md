@@ -1,5 +1,108 @@
 # STATUS
 
+2026-12-26 (0.36.47 shipped): NG31,
+user-created custom settings
+sections, landed through PR #34
+on the stored credential route:
+judge verdict PASS with receipts
+(comment 8108846696 on PR #34),
+marked ready through the GraphQL
+markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge 933f1de through gh-pr.py,
+branch release/0.36.47 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto d3b10b4 (0.36.46 STATUS). The
+watched seams were the settings
+registry and the settings screens:
+core/01-config keeps the base
+chat_experience module beside the
+new custom_sections module,
+SettingsActivity keeps every
+section the base carries and adds
+only the Your sections group
+(section list diffed against the
+base, one addition, zero
+removals), Core.java gains exactly
+the 7 NG31 native declarations,
+the AndroidManifest registers
+CustomSectionActivity, and the
+Settings struct carries the base
+whole plus the custom_sections
+field and the five named cap
+settings. Records resolved by
+rule: VERSION takes 0.36.47 with
+versionCode 92 (codes assigned at
+landing in landing order; last
+published was 91), CHANGELOG
+keeps all entries with the
+0.36.47 entry corrected to build
+92, and the ledger keeps the base
+whole plus the NG31 CLOSED flip.
+Cargo.lock parses clean on the
+combined tree (397 packages).
+Full gates on the rebased tree
+(server run, tree synced to
+/mnt/alphaflux-data and verified
+file by file with sha256sum,
+1,023 files all OK, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test
+--workspace 1,620 passed, 0
+failed (104 suites); clippy
+--workspace --all-targets exit 0;
+fmt --check exit 0; javac full
+tree exit 0 with 388 classes,
+logs read directly. Published
+from the server merged tree
+(fresh private target dir):
+versionCode 92, APK 140,720,464
+bytes, sha256 2370ff30..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries,
+strings sweep over classes.dex
+and every native library returned
+zero hits for the old project
+names, under the 146,800,640 byte
+feed cap. All 7 new JNI symbols
+(nativeCustomSectionsJson,
+nativeCustomSectionsApplyJson,
+nativeCustomSectionCreate,
+nativeCustomSectionDelete,
+nativeCustomSettingGet,
+nativeCustomSettingSet,
+nativeCustomSettingRemove) are
+exported from libphoneagent.so.
+Published with release.sh's exact
+upload and verification steps
+using the verified server APK;
+HTTPS read-back of version.json
+and the full APK matched on byte
+count and SHA-256. NG32 joins
+against this surface exactly as
+built: the pa-config
+custom_sections module with
+CustomSection and CustomEntry
+re-exported at the crate root,
+sections stored on
+Settings.custom_sections in the
+settings file, keyed access
+through custom_setting_get, set,
+and remove plus the validated
+bulk set_custom_sections, and the
+seven Core JNI natives above.
+Recorded gaps stand (not landing
+blockers): the original's live
+catalog controls and sub-sections
+are not built in this branch, and
+neither are the icon picker and
+reordering; the agent settings
+tools are NG32 (0.36.48). Ledger:
+NG31 CLOSED, open count 59.
+
 2026-12-26 (0.36.46 shipped): NG30,
 GitHub PAT fallback and workflow
 scope with refresh rotation, landed
