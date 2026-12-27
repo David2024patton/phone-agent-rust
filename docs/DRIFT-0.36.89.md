@@ -84,6 +84,23 @@
   speech, reply, or transcript content ever rides a
   pulse or a diag line.
 
+## Finisher seam fix (landing prep, on the rebased tree)
+
+- The hand seam trace at landing prep found two
+  places where a surface could move while its
+  switch was off, and both are now gated. The
+  floating panel session reads its named switch
+  (assistant_panel_enabled, off by default) on the
+  settings wire: while the switch is off it builds
+  no content, takes no panel state step, emits no
+  pulse, and finishes the moment it is shown; any
+  read failure reads as off. And on the Live
+  surface, Listen once and Send as utterance now
+  run only after the native session machine has
+  accepted a start, which it refuses while
+  live_mode_enabled is off, so the recognizer never
+  starts with the master switch off.
+
 ## Deliberate differences
 
 - Transcription rides our landed voice-in roads

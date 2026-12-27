@@ -27,20 +27,44 @@ import org.json.JSONObject;
  * the assist data the system hands onShow; reading
  * it into a run is the chat door's work, recorded
  * in DRIFT-0.36.89.
+ *
+ * The panel is gated on its named switch
+ * (assistant_panel_enabled, off by default): while
+ * the switch is off the session builds no content
+ * and finishes the moment it is shown, so the panel
+ * never draws until the user turns it on.
  */
 public class AssistantPanelSession extends VoiceInteractionSession {
 
     private TextView stateView;
     private EditText input;
     private String panelJson = "";
+    private boolean panelOff = false;
 
     public AssistantPanelSession(Context context) {
         super(context);
     }
 
+    // The panel switch, read on the settings wire.
+    // Any failure reads as off: the panel fails
+    // closed, never open.
+    private boolean panelEnabled() {
+        try {
+            JSONObject doc = new JSONObject(
+                Core.nativeLiveSettingsJson());
+            return doc.optBoolean("panelEnabled", false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     @Override
     public View onCreateContentView() {
         Context ctx = getContext();
+        if (!panelEnabled()) {
+            panelOff = true;
+            return new LinearLayout(ctx);
+        }
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.BOTTOM);
@@ -76,6 +100,12 @@ public class AssistantPanelSession extends VoiceInteractionSession {
     @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
+        if (panelOff || !panelEnabled()) {
+            // The switch is off: no panel state step,
+            // no pulse, no draw. Dismiss at once.
+            finish();
+            return;
+        }
         stepPanel("show", "");
         Core.nativePulse("live_panel.shown");
     }

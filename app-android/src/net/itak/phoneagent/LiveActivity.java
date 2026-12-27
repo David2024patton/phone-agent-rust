@@ -62,6 +62,13 @@ public class LiveActivity extends ForgeBaseActivity {
     private String access = "read";
     private String sessionJson = "";
     private SpeechRecognizer recognizer;
+    // True only after the native session machine has
+    // accepted a start (action ready), which it
+    // refuses while the live_mode_enabled master
+    // switch is off. The recognizer and utterances
+    // stay inert until this is set, so the whole Live
+    // surface does nothing with the switch off.
+    private boolean sessionLive = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -222,10 +229,16 @@ public class LiveActivity extends ForgeBaseActivity {
 
     private void startLive() {
         sessionJson = "";
-        step("ready", "", "", "");
+        JSONObject out = step("ready", "", "", "");
+        sessionLive = out.optBoolean("ok", false);
     }
 
     private void utterance() {
+        if (!sessionLive) {
+            phaseView.setText("Live: turn Live Mode on above, Save, "
+                + "then tap Start Live first.");
+            return;
+        }
         String text = draftField.getText().toString().trim();
         if (text.isEmpty()) {
             phaseView.setText("Live: nothing to say yet.");
@@ -237,6 +250,11 @@ public class LiveActivity extends ForgeBaseActivity {
     }
 
     private void listenOnce() {
+        if (!sessionLive) {
+            phaseView.setText("Live: turn Live Mode on above, Save, "
+                + "then tap Start Live first.");
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
@@ -299,6 +317,7 @@ public class LiveActivity extends ForgeBaseActivity {
 
     private void endLive() {
         JSONObject out = step("close", "", "", "");
+        sessionLive = false;
         Core.nativePulse("live_mode.ended");
         showTranscript();
     }
