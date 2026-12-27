@@ -1,5 +1,40 @@
 # CHANGELOG
 
+## 0.36.79 (build 122) - 2026-12-27
+- Loop extras (parity KG19), the whole bundle in one
+  release, one module per extra in core/07-agent-loop,
+  all driven through the agent session's command
+  channel and the new Loop extras screen (Settings).
+- Steering messages between steps: a message sent
+  while a run works queues and joins the next step in
+  auto mode, wrapped so the model knows it arrived
+  mid-task; after-task mode holds messages for the
+  next turn. steering ids carry the steer- prefix.
+- Side questions (/btw): a question is built on the
+  run's live context, answered on the side, and never
+  enters the chat or touches the main task. Only
+  read-only tools may run in one; the named exclusion
+  list (task, subagent controls, network writes,
+  prompts) stays out. Threads keep their newest
+  exchanges under the live prefix.
+- Subagents in the loop: the task family. Spawn,
+  status, report, and stop, bound to the session,
+  capped by the named parallelism setting; a subagent
+  cannot spawn subagents. Every delegate runs under
+  the same approvals ladder and BLOCKED floor as the
+  parent; nothing here widens a permission.
+- Goals with a judge and auto-continue: set a goal and
+  a separate judge model call checks each finished
+  turn (met, continue, blocked, improve), splitting
+  the goal into parts. A continue verdict starts the
+  next turn on its own with the saved continuation
+  message. The judge is a model verdict, never a
+  timer; the only bound is the goal's turn count, a
+  named setting the user can extend. Blocked goals
+  wait for the user.
+- New settings: the loop_steering, loop_side,
+  loop_subagent, and loop_goal families in
+  core/01-config (switches, modes, caps, and labels).
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under
