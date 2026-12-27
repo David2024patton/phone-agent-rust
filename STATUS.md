@@ -1,5 +1,106 @@
 # STATUS
 
+2026-12-26 (0.36.49 shipped): NG33,
+workspace config documents
+(harness.json and harness.jsonc),
+the trust fingerprint flow, and
+secret redaction, landed through
+PR #31 on the stored credential
+route: judge verdict PASS with
+receipts (comment 8110154376 on
+PR #31), marked ready through the
+GraphQL markPullRequestReadyForReview
+mutation (isDraft false confirmed
+in the mutation result), squash
+merge fb840f4 through gh-pr.py,
+branch release/0.36.49 deleted
+local and remote, worktree
+removed. No replacement PR was
+needed. The branch was rebased
+onto 6bf969d (0.36.48 STATUS).
+Conflicts were the root Cargo.toml
+and app-core/Cargo.toml workspace
+member and dependency lists,
+resolved as unions (the base's
+29-github-workspace,
+29-github-provision, and
+29-tools-settings beside the new
+29-workspace-config), plus the
+records files resolved by rule.
+Auto-merges inspected by hand:
+the diff against the base is
+purely additive. core/01-config
+settings.rs gains exactly the ten
+workspace_config_* named settings
+with their defaults and drops
+nothing: all 420 base pub fields
+are present beside the ten new
+ones, so the workspace document
+layer composes with the landed
+settings surface and no landed
+setting vanished. app-core lib.rs
+gains the workspace_config_jni
+module line only; Core.java gains
+the workspace config natives only;
+SettingsActivity gains the
+Workspace config row only; the
+manifest gains the
+WorkspaceConfigActivity entry
+only. Cargo.lock parses clean on
+the combined tree (399 packages,
+the base's 398 plus
+pa-workspace-config). Records by
+rule: VERSION 0.36.49 with
+versionCode 94 (last published
+93); CHANGELOG keeps all entries
+with the 0.36.49 entry corrected
+to build 94; the ledger keeps the
+base whole plus the NG33 flip.
+Gates on the rebased tree
+(server, synced to
+/mnt/alphaflux-data and verified
+file by file with sha256sum,
+1,050 files all OK, private
+CARGO_TARGET_DIR, CARGO_BUILD_JOBS
+2, UTF-8 locale): cargo test
+--workspace 1,673 passed, 0
+failed (108 suites); clippy
+--workspace --all-targets exit 0;
+fmt --check exit 0; javac full
+tree exit 0 with 389 classes,
+logs read directly. Published
+from the server merged tree
+(fresh private target dir):
+versionCode 94, APK 141,785,424
+bytes, sha256 e979bce4..., signer
+175b1863 unchanged, readelf clean
+on all 8 native libraries,
+strings sweep over classes.dex
+and every native library returned
+zero hits for the old project
+names, under the 146,800,640 byte
+feed cap. The new JNI symbols
+(nativeWorkspaceConfigJson and
+nativeWorkspaceConfigApprove) are
+exported from libphoneagent.so.
+Published with release.sh's exact
+upload and verification steps
+using the verified server APK;
+HTTPS read-back of version.json
+and the full APK matched on byte
+count and SHA-256. Recorded gaps
+stand (not landing blockers): one
+workspace root only, and the
+resolved settings are not yet
+wired into the loops. Note for
+later waves: U13 (per-workspace
+tool gating) rides this substrate
+now that it has landed; the
+report's extra map carries
+non-settings document keys,
+trusted documents only. Ledger:
+NG33 CLOSED, open count 57.
+
 2026-12-26 (0.36.48 shipped): NG32,
 agent settings tools and the agent
 settings catalog, landed through
