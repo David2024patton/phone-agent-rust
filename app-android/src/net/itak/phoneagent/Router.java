@@ -86,9 +86,6 @@ public class Router {
         "This conversation is longer than the on-device model's"
         + " window, so it answered from your latest message.";
 
-    /** Served line suffix for a turn the on-device model served. */
-    public static final String SERVED_LOCAL_SUFFIX = "On this phone";
-
     /** Separator inside a served line and inside a candidate key. */
     public static final String SERVED_SEPARATOR = " \u00B7 ";
     public static final String KEY_SEPARATOR = "|";
@@ -523,15 +520,22 @@ public class Router {
         if (engine != null) {
             if (okResult) {
                 if (servedByLocal && servedLocalEntry != null) {
-                    engine.setLastServedLine(servedLocalEntry.title
-                        + SERVED_SEPARATOR + SERVED_LOCAL_SUFFIX);
+                    // The stamp names the actual local model
+                    // (its file identity, through ServedStamp),
+                    // never the entry's tier title: a tier word
+                    // like "Lightweight" is a shelf nickname,
+                    // and stamping it on a reply is what made
+                    // API answers read as local ones in 0.36.60
+                    // and earlier.
+                    engine.setLastServedLine(
+                        ServedStamp.ofEntry(servedLocalEntry));
                 } else if (!servedProviderId.isEmpty()
                         && !(servedProviderId.equals(activeIdAtStart)
                             && servedModelId.equals(activeModelAtStart))) {
                     RouterSettings.setServing(appCtx, servedProviderId,
                         servedModelId);
-                    engine.setLastServedLine(servedModelId
-                        + SERVED_SEPARATOR + servedProviderName);
+                    engine.setLastServedLine(ServedStamp.ofRoutedRemote(
+                        servedModelId, servedProviderName));
                 }
                 if (!turnNotice.isEmpty()) {
                     engine.setLastTurnNotice(turnNotice);

@@ -567,10 +567,20 @@ public class ChatRunner {
                         + FAILED_SUFFIX;
                 }
                 if (thread != null) {
+                    // The stamp binds here, on the stored
+                    // record, from the engine's capture of the
+                    // provider that produced this reply. A turn
+                    // that produced no reply text (a bare
+                    // failure note) is harness wording, not a
+                    // model's reply, and is stored unstamped.
+                    boolean produced = ok || (finalText != null
+                        && !finalText.isEmpty());
+                    String stamp = produced && engine != null
+                        ? engine.lastTurnModelLine() : "";
                     thread.messages.add(new ChatStore.Msg(
                         ROLE_ASSISTANT, stored,
                         System.currentTimeMillis(), "",
-                        turnSpeaker == null ? "" : turnSpeaker));
+                        turnSpeaker == null ? "" : turnSpeaker, stamp));
                     ChatStore.save(ctx, thread);
                 }
                 busy = false;

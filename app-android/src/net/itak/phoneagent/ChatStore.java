@@ -58,6 +58,16 @@ public final class ChatStore {
         public final String eventKind;
         public final String eventTarget;
         public final String eventReason;
+        /**
+         * The per-reply model stamp (ServedStamp): the line
+         * naming the model that actually produced this reply,
+         * recorded by the run layer at the moment the reply
+         * was appended. Empty on user messages, on harness
+         * failure notes no model produced, and on every
+         * message stored before 0.36.61; an empty stamp
+         * renders no model line, never a borrowed one.
+         */
+        public final String modelLine;
 
         public Msg(String role, String text, long tsMs) {
             this(role, text, tsMs, "", "");
@@ -69,12 +79,25 @@ public final class ChatStore {
 
         public Msg(String role, String text, long tsMs, String mediaJson,
                    String speaker) {
-            this(role, text, tsMs, mediaJson, speaker, "", "", "");
+            this(role, text, tsMs, mediaJson, speaker, "", "", "", "");
+        }
+
+        public Msg(String role, String text, long tsMs, String mediaJson,
+                   String speaker, String modelLine) {
+            this(role, text, tsMs, mediaJson, speaker, "", "", "",
+                modelLine);
         }
 
         public Msg(String role, String text, long tsMs, String mediaJson,
                    String speaker, String eventKind, String eventTarget,
                    String eventReason) {
+            this(role, text, tsMs, mediaJson, speaker, eventKind,
+                eventTarget, eventReason, "");
+        }
+
+        public Msg(String role, String text, long tsMs, String mediaJson,
+                   String speaker, String eventKind, String eventTarget,
+                   String eventReason, String modelLine) {
             this.role = role;
             this.text = text;
             this.tsMs = tsMs;
@@ -83,6 +106,7 @@ public final class ChatStore {
             this.eventKind = eventKind == null ? "" : eventKind;
             this.eventTarget = eventTarget == null ? "" : eventTarget;
             this.eventReason = eventReason == null ? "" : eventReason;
+            this.modelLine = modelLine == null ? "" : modelLine;
         }
 
         public boolean hasMedia() {
@@ -386,7 +410,8 @@ public final class ChatStore {
                         m.optString("speaker", ""),
                         m.optString("kind", ""),
                         m.optString("targetId", ""),
-                        m.optString("reason", "")));
+                        m.optString("reason", ""),
+                        m.optString("modelLine", "")));
                 }
             }
             t.messageCount = t.messages.size();
@@ -450,6 +475,9 @@ public final class ChatStore {
                         m.eventTarget == null ? "" : m.eventTarget);
                     mo.put("reason",
                         m.eventReason == null ? "" : m.eventReason);
+                }
+                if (m.modelLine != null && !m.modelLine.isEmpty()) {
+                    mo.put("modelLine", m.modelLine);
                 }
                 if (m.hasMedia()) {
                     mo.put("media", new JSONArray(m.mediaJson));

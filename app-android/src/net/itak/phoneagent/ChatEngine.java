@@ -91,6 +91,19 @@ public class ChatEngine {
     /** The served line of the last routed turn ("model - door"),
      *  or "" when the active selection served the turn itself. */
     private volatile String lastServedLine = "";
+    /**
+     * The per-reply model stamp of the last settled turn,
+     * captured here at generation time from the provider that
+     * actually produced the reply (ServedStamp): the router's
+     * served line when a routed turn switched doors, the
+     * loaded entry's stamp line otherwise. The run layer
+     * stores it on the reply's message record, so the stamp
+     * names the producing model forever, whatever the screen's
+     * selection or the thread's recorded model later says.
+     * Empty before any turn settles and after a turn that
+     * produced no reply.
+     */
+    private volatile String lastTurnModelLine = "";
     /** A plain-words notice about the last turn (for example the
      *  oversize local fallback notice), or "" when there is none. */
     private volatile String lastTurnNotice = "";
@@ -152,6 +165,25 @@ public class ChatEngine {
 
     public String lastServedLine() {
         return lastServedLine;
+    }
+
+    /** The last settled turn's per-reply model stamp. */
+    public String lastTurnModelLine() {
+        return lastTurnModelLine;
+    }
+
+    /**
+     * Captures the producing model's stamp for a settling
+     * turn, with the diag line and the Beacon pulse (event
+     * name only) every stamp capture emits, so a wrong stamp
+     * can be traced from the diag log to the turn that made it.
+     */
+    private void captureTurnStamp(String line) {
+        lastTurnModelLine = line == null ? "" : line;
+        if (!lastTurnModelLine.isEmpty()) {
+            Core.nativeDiag("served stamp: " + lastTurnModelLine);
+            Core.nativePulse("reply_stamped");
+        }
     }
 
     public String lastTurnNotice() {
@@ -365,6 +397,7 @@ public class ChatEngine {
                         final List<String[]> history,
                         final ExecListener l) {
         lastServedLine = "";
+        lastTurnModelLine = "";
         lastTurnNotice = "";
         routedFailureMessage = "";
         lastTurnInTokens = -1;
@@ -406,6 +439,12 @@ public class ChatEngine {
                 @Override
                 public void onDone(boolean ok, long durationMs,
                                    String finalText) {
+                    // The router set the served line before this
+                    // call when it switched doors; when it is
+                    // empty the shelf door that served is the
+                    // loaded entry itself, so its stamp stands.
+                    captureTurnStamp(lastServedLine.isEmpty()
+                        ? ServedStamp.ofEntry(current) : lastServedLine);
                     long measuredMs =
                         (System.nanoTime() - routeStartNs) / 1_000_000L;
                     recordTurn(userText.length(), routeFull.length(),
@@ -462,6 +501,7 @@ public class ChatEngine {
                         lastTurnProviderKey = rp.providerKey();
                         lastTurnModelId = rp.modelId();
                     }
+                    captureTurnStamp(ServedStamp.ofEntry(current));
                     recordTurn(userText.length(), full.length(), durationMs);
                     Core.nativeDiag("generate result ok=" + ok
                         + ", thought=" + Core.nativeLastGenerateThought());
@@ -501,6 +541,7 @@ public class ChatEngine {
                              final String mediaJson,
                              final ExecListener l) {
         lastServedLine = "";
+        lastTurnModelLine = "";
         lastTurnNotice = "";
         routedFailureMessage = "";
         lastTurnInTokens = -1;
@@ -565,6 +606,7 @@ public class ChatEngine {
                     long durationMs =
                         (System.nanoTime() - startNs) / 1_000_000L;
                     lastTurnMediaTokens = local.lastMediaTokens();
+                    captureTurnStamp(ServedStamp.ofEntry(current));
                     recordTurn(userText.length(), full.length(), durationMs);
                     Core.nativeDiag("media generate result ok=" + ok
                         + ", mediaTokens=" + lastTurnMediaTokens);
@@ -691,6 +733,7 @@ public class ChatEngine {
                             final int maxTokens,
                             final String toolsJson,
                             final StepListener l) {
+        lastTurnModelLine = "";
         if (busy) {
             Core.nativeDiag("step refused: engine already busy");
             safeStepDone(l, false, "", "", "", 0);
@@ -767,6 +810,7 @@ public class ChatEngine {
                         lastTurnProviderKey = rp.providerKey();
                         lastTurnModelId = rp.modelId();
                     }
+                    captureTurnStamp(ServedStamp.ofEntry(current));
                     recordTurn(inputChars, full.length(), durationMs);
                     Core.nativeDiag("step result ok=" + ok);
                     Core.nativePulse(ok ? "generate_ok" : "generate_error");
