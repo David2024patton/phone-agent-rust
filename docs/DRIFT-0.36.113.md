@@ -104,7 +104,41 @@ with its own decision from David.
 
 ## Proof
 
-PENDING: filled in by the lane after the gate run, the
-server build, and the emulator drive (or the
-PHONE-PROOF steps if the emulator cannot be driven
-under server load).
+Gates (server, gate of record run 2): cargo test
+1,763 passed, 0 failed, 116 suites; clippy exit 0;
+fmt exit 0; javac exit 0 with 409 classes. Run 1
+stopped at suite 74 on one load flake
+(bash::tests::quick_command_records_no_notice, a
+200 ms timing assertion that crossed its bound at
+server load near 200; the same test passed standalone
+in 0.01 s on the same tree). The manifest change
+cannot affect Rust tests either way.
+
+Server build: APK 142,559,568 bytes (cap 146,800,640),
+versionCode 156, versionName 0.36.113, signer SHA-256
+175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d
+unchanged, readelf clean on all 8 native libraries,
+strings sweep zero hits for AndroidHarness and Sanuu7
+across classes.dex and every library. Shipped
+manifest check (aapt2 dump xmltree on the built APK):
+38 activities, 38 carrying screenOrientation portrait
+(value 1), 0 unlocked.
+
+Emulator proof on harness113 (adb port 6394), after
+verifying dumpsys versionCode 156 on the installed
+package. Captures in proof-0.36.113 on the server:
+
+- Home (HomeActivity): capture before rotation and
+  capture after `adb emu rotate` are byte-identical
+  (same MD5), 320x640 portrait, and the top resumed
+  activity record is the same instance (not
+  recreated).
+- Control: under the same rotation signal the system
+  Settings capture came out 640x320 landscape, so the
+  rotation really happened and the portrait result is
+  the lock working, not a dead sensor.
+- Inner screen (SettingsActivity, reached through the
+  Home menu): after `adb emu rotate` the same
+  activity record stays resumed and the capture stays
+  320x640 portrait, visually the upright Settings
+  list.
