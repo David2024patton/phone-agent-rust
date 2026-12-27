@@ -821,6 +821,24 @@ public final class Core {
         String outcome);
     public static native String nativeJobsBriefJson(long nowMs,
         long utcOffsetSecs);
+    public static native String nativeAutomationsStateJson(long nowMs,
+        long utcOffsetSecs);
+    public static native String nativeAutomationsSave(String id,
+        String name, String stepsJson, String scheduleJson, long nowMs);
+    public static native String nativeAutomationsPause(String id,
+        long nowMs);
+    public static native String nativeAutomationsResume(String id,
+        long nowMs);
+    public static native String nativeAutomationsDelete(String id,
+        long nowMs);
+    public static native String nativeAutomationsStartRun(String id,
+        long nowMs);
+    public static native String nativeAutomationsLaunchDue(long nowMs,
+        long utcOffsetSecs);
+    public static native String nativeAutomationsRecordStepLink(
+        String runId, String threadId, String runRecordId);
+    public static native String nativeAutomationsStepOutcome(String runId,
+        String outcome, String detail, long nowMs);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

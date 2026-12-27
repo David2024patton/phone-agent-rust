@@ -335,6 +335,18 @@ public class HomeActivity extends Activity {
         // interval inside StandingJobs, and a launch opens
         // MainActivity, which leaves this resume behind.
         StandingJobs.launchDueIfAny(this);
+        // Scheduled automations (KG35): advance any
+        // workflow run whose current step settled while
+        // the app was away, then check for a workflow that
+        // came due. Both ride the automations store's own
+        // cadence; at the 0.36.53 landing join this hook
+        // sits beside the standing jobs due check on the
+        // same resume, one launch per opening between
+        // them. A due workflow that finds a step launch
+        // already made by the advance pass stays due for
+        // the next resume.
+        Automations.advanceIfAny(this);
+        Automations.launchDueIfAny(this);
     }
 
     @Override
@@ -465,8 +477,12 @@ public class HomeActivity extends Activity {
                     SlotActivity.open(this, "Build & test", "Phase 6",
                         "Build and test runs arrive with the tool set in Phase 6.");
                 } else if (HomeRows.TOOL_SCHEDULED.equals(key)) {
-                    SlotActivity.open(this, "Scheduled tasks", "Phase 6",
-                        "Scheduled tasks arrive with the tool set in Phase 6.");
+                    // The Scheduled tasks row was the
+                    // original's slot for the automation
+                    // editor; KG35 makes it the real
+                    // Scheduled automations surface.
+                    startActivity(new Intent(HomeActivity.this,
+                        AutomationsActivity.class));
                 } else if (HomeRows.TOOL_WORKSPACES.equals(key)) {
                     SlotActivity.open(this, "Workspaces for this chat", "Phase 5",
                         "Workspaces group chats around a folder of work. They arrive "

@@ -136,6 +136,12 @@
 //!   launch wire, the run link and outcome wires, and
 //!   the morning brief read, all thin wires over
 //!   pa-standing-jobs (core/29-standing-jobs).
+//! - `automations_jni` holds the scheduled automations
+//!   `Core` JNI exports (parity KG35): the workflows list
+//!   state, the create and edit save, pause, resume, and
+//!   delete, the manual and due run starts, the step link,
+//!   and the step outcome wires over pa-automations
+//!   (core/29-automations).
 //! - `voice_config` builds the voice config JSON from
 //!   pa-config settings, `voice_config_jni` holds its
 //!   `Core` JNI exports plus the voice setting saves and
@@ -147,6 +153,7 @@
 mod actions_jni;
 mod agent_jni;
 mod approvals_jni;
+mod automations_jni;
 mod azuredevops_jni;
 mod bitbucket_jni;
 mod bridge_jni;
