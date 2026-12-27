@@ -1477,6 +1477,95 @@ public class AgentRunner {
         return false;
     }
 
+    /** Writes (or refreshes) the RunStore record for one
+     *  child run, built from the core's subagent runs
+     *  export: the child's own id as the record's runId,
+     *  the parent link as parentRun, and the child's
+     *  lifecycle state mapped onto the run record states
+     *  with its ending written (a completed child's final
+     *  answer as its report, a failed child's reason as
+     *  its failMessage). A child still queued or running
+     *  is written as running, so the parent gate names it
+     *  honestly until it ends. The RunStore.create shape
+     *  is followed field for field; update() inserts an
+     *  id it does not hold yet. */
+    private void upsertChildRunRecord(String childId,
+                                      JSONObject parentRecord) {
+        if (childId == null || childId.isEmpty()) return;
+        try {
+            JSONObject root = new JSONObject(Core.nativeSubagentRunsJson());
+            JSONArray runs = root.optJSONArray("runs");
+            if (runs == null) return;
+            JSONObject child = null;
+            for (int i = 0; i < runs.length(); i++) {
+                JSONObject run = runs.optJSONObject(i);
+                if (run != null && childId.equals(
+                        run.optString("id", ""))) {
+                    child = run;
+                    break;
+                }
+            }
+            if (child == null) return;
+            String status = child.optString("status", "");
+            String output = child.optString("output", "");
+            JSONObject rec = new JSONObject();
+            rec.put("runId", childId);
+            rec.put("threadId", thread == null ? ""
+                : thread.id);
+            rec.put("parentRun",
+                parentRecord.optString("runId", ""));
+            rec.put("code", true);
+            rec.put("mode",
+                parentRecord.optString("mode", "act"));
+            long created = child.optLong("created_at_ms", 0);
+            long finished = child.optLong("finished_at_ms", 0);
+            rec.put("startedMs", created);
+            rec.put("endedMs", finished);
+            rec.put("durationMs", finished > created
+                ? finished - created : 0);
+            rec.put("stepsUsed", 0);
+            rec.put("plan", new JSONArray());
+            rec.put("toolEvents", new JSONArray());
+            rec.put("groups", new JSONArray());
+            rec.put("verification", "");
+            rec.put("thought", false);
+            rec.put("currentStep", 0);
+            rec.put("stepStartedMs", 0);
+            rec.put("heartbeatMs", finished > 0
+                ? finished : created);
+            rec.put("lastStep", 0);
+            rec.put("interruptedNote", "");
+            rec.put("compactionNoProgressCount", 0);
+            rec.put("children", new JSONArray());
+            if ("completed".equals(status)) {
+                rec.put("state", RunStore.STATE_DONE);
+                rec.put("report", output.isEmpty()
+                    ? child.optString("preview", "") : output);
+            } else if ("failed".equals(status)) {
+                rec.put("state", RunStore.STATE_FAILED);
+                rec.put("report", "");
+                rec.put("failMessage", output.isEmpty()
+                    ? "The subagent run failed." : output);
+            } else if ("stopped".equals(status)) {
+                rec.put("state", RunStore.STATE_STOPPED);
+                rec.put("report", output);
+            } else if ("interrupted".equals(status)) {
+                rec.put("state", RunStore.STATE_INTERRUPTED);
+                rec.put("report", output.isEmpty()
+                    ? "Interrupted when the app process stopped."
+                    : output);
+            } else {
+                rec.put("state", RunStore.STATE_RUNNING);
+                rec.put("report", "");
+            }
+            RunStore.update(ctx, rec);
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: child run record "
+                + "write failed: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
     /** The child run id for one task tool event: the
      *  "task_id sub-..." token in a background spawn's
      *  result text, or, for a foreground task, the newest
@@ -2423,6 +2512,30 @@ public class AgentRunner {
                                 if (!held) {
                                     children.put(childId);
                                     record.put("children", children);
+                                }
+                                // The run record law's other
+                                // half: every child named on a
+                                // parent must itself hold a
+                                // RunStore record, terminal
+                                // with its ending written, or
+                                // the parent gate will not let
+                                // the parent be called
+                                // finished. Refresh every
+                                // child's record from the
+                                // core's subagent runs export
+                                // each time this loop runs, so
+                                // a background child that ends
+                                // later is accounted for at
+                                // the parent's settle.
+                                JSONArray all = record
+                                    .optJSONArray("children");
+                                if (all != null) {
+                                    for (int c = 0; c < all.length();
+                                            c++) {
+                                        upsertChildRunRecord(
+                                            all.optString(c, ""),
+                                            record);
+                                    }
                                 }
                             }
                         } catch (Exception e) {
