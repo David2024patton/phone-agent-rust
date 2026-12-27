@@ -1,5 +1,81 @@
 # CHANGELOG
 
+## 0.36.119 (build 162, placeholder code) - 2026-12-27
+- Phase 14 step 3: the return path. Results and artifacts
+  produced by a run executing on the user's own computer
+  come back to the phone chat that started the job, and
+  server turns are marked in diagnostics. Everything
+  stays on the user's own machines; no vendor cloud in
+  the middle.
+- The return package is a new named, versioned structure
+  in the new crate core/30-server-return
+  (pa-server-return), the companion to step 2's handoff
+  context package: run id, originating thread id, the
+  server placement marker, the producing model's name,
+  the reply text, the run's tool outcomes, and artifact
+  references (name, size, SHA-256, and the bytes only
+  under the named inline cap). Fixture tests prove the
+  round trip field for field.
+- Verification refuses a package whole, never truncated:
+  unknown version, wrong placement, any cap passed, or
+  an inline artifact whose bytes fail their size or hash
+  check. Every limit is a named setting in 01-config
+  (server_return_enabled, server_return_max_package_bytes,
+  server_return_max_inline_artifact_bytes,
+  server_return_max_artifacts, server_return_max_reply_chars,
+  server_return_show_placement).
+- Settlement lands the returned turn in the ORIGINATING
+  thread through the same thread store path local turns
+  use (app-core return_jni over crate::threads), stamped
+  with the producing model and, while the placement
+  setting shows it, the server placement mark. A return
+  for a thread that no longer exists settles as a
+  recorded outcome, appended nowhere. A failed or
+  partial return settles with the reason in plain words
+  in the thread, and settlement is idempotent per run: a
+  re-delivered package is recognized and never appended
+  twice, proven by tests at the crate and store levels.
+- Diagnostics and the Beacon event (server_return_settled)
+  carry the placement marker with counts, sizes, and
+  reason names only, never content.
+- What this release does not do: no live transport
+  carries a package yet (the handoff of step 2,
+  0.36.118, and the connection release 0.36.121 own the
+  road), and the live round trip on the real tailnet is
+  the Phase 14 phase gate at the final Phase 14 landing.
+
+## 0.36.117 (build 160, placeholder code) - 2026-12-27
+- Phase 14 step 1: the server provider shape. A new "Use
+  my server" provider joins the provider catalog: the
+  user's home computer presenting itself to the harness
+  as an OpenAI-style API door, so the heavy models on the
+  user's own machine can think for the phone and
+  everything stays on the user's own machines.
+- The provider is shaped from named settings, never from
+  shipped addresses: server_provider_enabled,
+  server_provider_label, server_provider_base_url (the
+  public https door), server_provider_alt_base_url (the
+  tailnet door), server_provider_key_policy,
+  server_provider_default_model, and
+  server_provider_default_window in 01-config. Both doors
+  start empty; the user names their own machine. Each
+  door passes the same base URL rule as every provider
+  door, and a refused door is dropped with a plain-words
+  diag line, never handed on.
+- The server shelf sizes the models a home door is known
+  to serve (the reference seat, AlphaSi, at its real
+  131,072 token window) and feeds the one catalog
+  surface: catalog lookup falls back to the shelf for the
+  server provider, and catalog search lists the shelf
+  beside every other provider's models. No price is ever
+  quoted for the user's own machine.
+- What this release does not do: no handoff rule (step 2,
+  0.36.118), no return path marking (step 3, 0.36.119),
+  no placement settings (step 4, 0.36.120), and no QR
+  pairing or Devices sheet (0.36.121). The phase gate
+  (steps 5 and 6, the real tailnet round trip and the
+  killed-server fallback) runs at the final Phase 14
+  landing.
 ## 0.36.68 (build 112) - 2026-12-27
 - ChatGPT subscription provider (parity KG7). Settings
   Connected accounts now opens a real ChatGPT panel:

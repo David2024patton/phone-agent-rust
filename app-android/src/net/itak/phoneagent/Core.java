@@ -187,6 +187,16 @@ public final class Core {
      *  stores and save it over today's. Same answer shape
      *  as nativeBriefJson. */
     public static native String nativeBriefRebuildJson(String inputJson);
+    /** Settle one server return package (Phase 14 step 3)
+     *  into the phone thread that started its run. The
+     *  answer is a receipt {outcome, reason, artifacts,
+     *  artifactBytes, wireBytes, event}: the returned
+     *  turn is appended once per run, a missing thread
+     *  and a failed or partial return settle as recorded
+     *  outcomes with the reason in plain words in the
+     *  thread where a thread exists. */
+    public static native String nativeServerReturnSettleJson(
+        String wireJson);
     /** Set the morning brief switch (Phase 21 step 2)
      *  and persist the settings; false when the save
      *  failed. */
