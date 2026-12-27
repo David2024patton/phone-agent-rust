@@ -198,6 +198,45 @@ pub struct Settings {
     /// estimate plus overhead must stay within to count
     /// as likely fitting.
     pub hub_fit_ram_fraction: f64,
+    /// Safetensors local models (KG14): the switch for the
+    /// Safetensors format sub-tab and its on-device conversion
+    /// to GGUF. When off, the sub-tab is not offered.
+    pub safetensors_enabled: bool,
+    /// Safetensors conversion: the `model_type` values in a
+    /// model's config.json this converter supports, the
+    /// original's dense set. Anything else is refused with
+    /// the preconverted-GGUF wording.
+    pub safetensors_supported_architectures: Vec<String>,
+    /// Safetensors conversion: the largest safetensors header
+    /// (the JSON tensor index at the front of a shard) the
+    /// parser accepts, in bytes. The original caps at 64 MiB.
+    pub safetensors_header_max_bytes: u64,
+    /// Safetensors conversion: the largest tokenizer
+    /// vocabulary the converter accepts.
+    pub safetensors_max_vocab: u64,
+    /// Safetensors conversion: bytes per parameter in the
+    /// converted GGUF this build writes. Our converter writes
+    /// the F16 GGUF directly (2 bytes per parameter) and does
+    /// not run the original's Q4_K_M quantize step; the plan
+    /// estimate uses this so the number shown is the number
+    /// the file will really take.
+    pub safetensors_output_bytes_per_parameter: f64,
+    /// Safetensors conversion: total storage a conversion
+    /// needs as a multiple of the source bytes (source files,
+    /// the converted output, and working room). The original
+    /// warns at 3x.
+    pub safetensors_storage_multiple: u64,
+    /// Performance tab (KG14): how often the live device
+    /// sample refreshes while the tab is open, in
+    /// milliseconds. The original samples every 2 seconds.
+    pub perf_sample_interval_ms: u64,
+    /// Performance tab: how many available-memory samples
+    /// the history line keeps. The original keeps 30.
+    pub perf_history_samples: u32,
+    /// Performance tab: a gap between samples longer than
+    /// this, in milliseconds, resets the history line. The
+    /// original resets after 4 seconds.
+    pub perf_history_gap_reset_ms: u64,
     /// Chip class by SoC name, for the Local models "Suggested for
     /// your phone" subtitle. Keys are the exact strings Android
     /// reports as `Build.SOC_MODEL` (API 31+); values are the
@@ -2917,6 +2956,19 @@ impl Default for Settings {
             hub_fit_q4_bytes_per_parameter: 0.6,
             hub_fit_runtime_overhead_bytes: 900 * 1024 * 1024,
             hub_fit_ram_fraction: 0.55,
+            safetensors_enabled: true,
+            safetensors_supported_architectures: vec![
+                "qwen2".to_owned(),
+                "qwen3".to_owned(),
+                "llama".to_owned(),
+            ],
+            safetensors_header_max_bytes: 64 * 1024 * 1024,
+            safetensors_max_vocab: 10_000_000,
+            safetensors_output_bytes_per_parameter: 2.0,
+            safetensors_storage_multiple: 3,
+            perf_sample_interval_ms: 2_000,
+            perf_history_samples: 30,
+            perf_history_gap_reset_ms: 4_000,
             chip_class_by_soc: vec![
                 // Flagship tier SoCs.
                 ("SM8750".to_owned(), "flagship chip".to_owned()),

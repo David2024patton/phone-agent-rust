@@ -12,6 +12,7 @@ mod catalog;
 mod fit;
 mod hub;
 mod pairing;
+pub mod safetensors;
 mod selection;
 
 pub use catalog::{catalog, library_extras, size_text, Companion, Entry};
