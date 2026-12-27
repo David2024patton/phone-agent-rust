@@ -1066,7 +1066,7 @@ fn class_from_word(word: &str) -> ToolClass {
 fn skills_tool_class(name: &str) -> Option<(&'static str, &'static str)> {
     let class = match name {
         "skills_list" | "skill_view" | "skill_route" => "phone_read",
-        "skill_manage" => "world_acting",
+        "skill_manage" | "pro_create" => "world_acting",
         _ => return None,
     };
     Some(("skills", class))
@@ -1141,6 +1141,26 @@ fn skills_tool_schemas() -> serde_json::Value {
                     "new_string": { "type": "string", "description": "Replacement text, for patch." }
                 }),
                 &["action"],
+            ),
+        ),
+        tool(
+            "pro_create",
+            "Propose or create a new specialist Pro through the Pro creation skill (research first, examples required). In ask mode the proposal is held as a prefilled editor draft for the owner; in auto mode the Pro is created at once. Creation never edits an existing Pro and seats nobody in a crew.",
+            object_schema(
+                serde_json::json!({
+                    "name": { "type": "string", "description": "The new Pro's name (60 characters at most)." },
+                    "description": { "type": "string", "description": "The specialty, in plain words (240 characters at most)." },
+                    "persona": { "type": "string", "description": "How the Pro talks and comes across (2,000 characters at most)." },
+                    "instructions": { "type": "string", "description": "What the Pro is for and what it does, distilled from the specialty research (8,000 characters at most)." },
+                    "examples": { "type": "string", "description": "Worked examples of good work in the specialty. Required: a proposal with no examples is refused (16,000 characters at most)." },
+                    "thinking_habits": { "type": "string", "description": "How the Pro reasons: what it checks first, what it distrusts, when it asks (2,000 characters at most)." },
+                    "starters": { "type": "array", "items": { "type": "string" }, "description": "Up to four conversation starters, 200 characters each." },
+                    "strictness": { "type": "integer", "description": "The approvals ladder rung the new Pro starts at, 0 to 3." },
+                    "tool_set": { "type": "string", "description": "The tool set name for the new Pro. Defaults to none." },
+                    "research_findings": { "type": "string", "description": "What the specialty research found and which findings shaped the draft. Without the web capability, leave empty and the proposal is marked unresearched." },
+                    "wanted_crew": { "type": "string", "description": "The crew that wants the new Pro, recorded on the proposal only. Creation seats nobody." }
+                }),
+                &["name", "description", "instructions", "examples"],
             ),
         ),
         tool(
@@ -1569,6 +1589,104 @@ impl SkillsRegistry {
         }
     }
 
+    /// The pro_create tool: the Pro creation skill's road
+    /// from a run (Phase 22 addenda two and three). The
+    /// creating Pro is the active Pro in the Pal store;
+    /// its capabilities decide the researched marking.
+    /// A run's proposal is always Pro-initiated: the
+    /// david_word flag is never taken from tool arguments,
+    /// because David's door is his own word in the shell,
+    /// not a value a model supplies.
+    fn pro_create(&self, arguments: &serde_json::Value) -> ToolOutcome {
+        let text = |key: &str| {
+            arguments
+                .get(key)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_owned()
+        };
+        let Some(path) = state::with_state(|s| s.files_dir.join("pals.json")) else {
+            return ToolOutcome::error(
+                "Pro creation could not run before the app finished setting up.",
+            );
+        };
+        let loaded = pa_pals::load(&path);
+        let creator = loaded
+            .user
+            .iter()
+            .find(|p| p.id == loaded.active_id)
+            .cloned()
+            .unwrap_or_default();
+        let creator_id = creator.id.clone();
+        let millis = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let mut draft = pa_pals::Pal::default();
+        draft.id = format!("u-created-{millis}");
+        draft.name = text("name");
+        draft.description = text("description");
+        draft.persona = text("persona");
+        draft.system_prompt = text("instructions");
+        draft.examples = text("examples");
+        draft.thinking_habits = text("thinking_habits");
+        draft.tool_set = {
+            let value = text("tool_set");
+            if value.is_empty() {
+                "none".to_owned()
+            } else {
+                value
+            }
+        };
+        draft.strictness = arguments
+            .get("strictness")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
+        draft.starters = arguments
+            .get("starters")
+            .and_then(|v| v.as_array())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let outcome = crate::pro_creation_jni::propose_json(
+            &creator,
+            draft,
+            &text("research_findings"),
+            &text("wanted_crew"),
+            false,
+            &creator_id,
+        );
+        let value: serde_json::Value =
+            serde_json::from_str(&outcome).unwrap_or(serde_json::Value::Null);
+        match value.get("outcome").and_then(|v| v.as_str()) {
+            Some("created") => ToolOutcome::ok(
+                value
+                    .get("note")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("The Pro was created.")
+                    .to_owned(),
+            ),
+            Some("held") => ToolOutcome::ok(format!(
+                "Proposal held as a prefilled editor draft for the owner's review. Basis: {}",
+                value
+                    .pointer("/proposal/basis")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+            )),
+            _ => ToolOutcome::error(
+                value
+                    .get("reason")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("The proposal was refused.")
+                    .to_owned(),
+            ),
+        }
+    }
+
     fn skill_route(&self, arguments: &serde_json::Value) -> ToolOutcome {
         let Some(situation) = arguments
             .get("situation")
@@ -1649,6 +1767,7 @@ impl ToolRegistry for SkillsRegistry {
             "skills_list" => self.skills_list(arguments),
             "skill_view" => self.skill_view(arguments),
             "skill_manage" => self.skill_manage(arguments),
+            "pro_create" => self.pro_create(arguments),
             "skill_route" => self.skill_route(arguments),
             _ => EmptyRegistry.lookup(name, arguments),
         }

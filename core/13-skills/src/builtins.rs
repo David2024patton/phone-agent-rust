@@ -46,6 +46,10 @@ pub const BUILTINS: &[(&str, &str)] = &[
         "capability-router",
         include_str!("../playbooks/capability-router/SKILL.md"),
     ),
+    (
+        "pro-creation",
+        include_str!("../playbooks/pro-creation/SKILL.md"),
+    ),
 ];
 
 /// The built-in support table: (folder, support key,

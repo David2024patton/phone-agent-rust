@@ -79,6 +79,12 @@ public class PalsActivity extends Activity {
             CrewsActivity.open(PalsActivity.this));
         root.addView(withGap(crewsButton));
 
+        Button proposeButton = UiTheme.secondaryButton(this,
+            "Propose a new Pro");
+        proposeButton.setOnClickListener(v ->
+            ProCreationActivity.open(PalsActivity.this));
+        root.addView(withGap(proposeButton));
+
         listHost = new LinearLayout(this);
         listHost.setOrientation(LinearLayout.VERTICAL);
         root.addView(withGap(listHost));

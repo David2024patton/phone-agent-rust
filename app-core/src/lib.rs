@@ -178,6 +178,7 @@ mod output_rules_jni;
 mod pals_jni;
 mod perception_jni;
 mod poster;
+mod pro_creation_jni;
 mod provider_jni;
 mod router_jni;
 mod saved;
