@@ -169,14 +169,59 @@ hash-verified identical to this branch's build commit
 (1069 files, sha256 manifest all OK):
 
 - APK: 142,039,376 bytes (feed cap 146,800,640),
-  sha256 44583d44dcabc1cc5b8df3afb641b16858dcbb612c896c942ae6fcc957765a24
+  sha256 5efe54e7badf885495dfc328c047ac1536f09bf872850b31bd9f7542a422882d
+  (release build run 2026-12-27 on the hash-verified
+  tree; an earlier build of the same tree recorded a
+  different hash, the zip timestamps differ, the size
+  and signer are identical)
 - Badging: versionCode 112 (branch placeholder, final
   code assigned at landing), versionName 0.36.69
 - Signer SHA-256:
   175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d
   (unchanged)
-- 8 native libraries, readelf clean on all
+- 8 native libraries, readelf clean on all; strings
+  sweep over every library and classes.dex: zero hits
+  for the old names (AndroidHarness, Sanuu7)
 
 ## Proof
 
-PROOF-SECTION-PLACEHOLDER
+PHONE-PROOF. The emulator leg could not run in this
+cycle: harness69 (adb port 5954) sat at adb "offline"
+through the original lane's run, and on pickup the
+guest was killed and relaunched clean, then still had
+not finished booting after roughly twelve minutes with
+the server at load average above 400 and memory nearly
+exhausted by parallel campaign lanes (2026-12-27 gate
+discipline conditions). Rather than block the landing,
+the rotation walk is proven at the crate level (the
+pa-key-pool suite pins the cursor order, the attempt
+walk order, and every can_rotate verdict) and the live
+leg is left as an exact end test:
+
+1. Install this build on a phone or a booted emulator;
+   confirm Settings shows version 0.36.69 (build 112
+   placeholder, final code assigned at landing).
+2. On the server or any reachable host, run the stub
+   door: `python3 scratch/stub_03669.py <logfile>`
+   (listens on port 18269; logs only the key SLOT that
+   arrived, never a value). Make it reachable from the
+   phone (same network, or `adb reverse tcp:18269
+   tcp:18269` on an emulator).
+3. In the app, add a provider: base URL
+   `http://localhost:18269/v1` (or the host address),
+   model `stub/pool-model`. In the API keys section add
+   two keys: label "first", value
+   `fixture-key-one-03669`; label "second", value
+   `fixture-key-two-03669`. Both enabled; "Rotate keys
+   per request" on. Save.
+4. Pick that provider and model in chat and send any
+   message.
+5. Expected: the reply reads "The second key answered."
+   The stub log shows two requests in order: slot "one"
+   (answered 401 by the stub) then slot "two" (answered
+   with the streamed reply). That pair is the rotation:
+   the first key was refused before any reply text
+   existed and the request recovered on the second key.
+6. Also expected on a second send: the stub log's first
+   hit of the new request is slot "two" (the cursor
+   advanced by one), and it answers without a refusal.
