@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.36.49 (build 94) - 2026-12-26
+- Workspace config documents (NG33). A workspace can
+  carry a harness.json or harness.jsonc document that
+  layers over the app settings: values it names win
+  for that workspace, values it leaves out keep the
+  app value. The .jsonc form allows comments and
+  trailing commas, matching the original; harness.json
+  takes precedence when both exist.
+- Trust fingerprint: a document takes no effect until
+  you approve its fingerprint on the new Workspace
+  config screen (Settings, then Workspace config).
+  Any change to the file changes the fingerprint and
+  asks again before the new text applies.
+- Secret redaction: values that look like secrets
+  (API keys, tokens, passwords, and anything under a
+  credential-shaped name) show as [redacted] on the
+  config screen and in logs, never raw.
+- Every bound is a named setting: the file names, the
+  256 KiB size cap, the depth and array caps, the
+  layer labels, and the master switch all live in the
+  settings file as workspace_config values.
+
 ## 0.36.48 (build 93) - 2026-12-26
 - The agent can now find and change settings by key.
   A new settings catalog is generated from the real

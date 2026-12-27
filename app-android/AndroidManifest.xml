@@ -273,6 +273,13 @@
             android:name=".HandsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- The workspace config screen (NG33): the
+             per-workspace harness.json document, its trust
+             fingerprint prompt, and the layered values. -->
+        <activity
+            android:name=".WorkspaceConfigActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- The hands emergency stop receiver (Phase 8):
              internal only, fired by the hands notification. -->
         <receiver

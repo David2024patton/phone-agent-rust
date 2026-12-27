@@ -106,6 +106,18 @@ public final class Core {
     public static native String nativeHubParse(String body,
         String format, long totalRamBytes, String abi);
     public static native String nativeHubErrorForStatus(int status);
+    /** Workspace config documents (NG33, 0.36.49): the
+     *  per-workspace harness.json / harness.jsonc document
+     *  layered over the app settings, gated by a trust
+     *  fingerprint, with secret redaction. The report JSON
+     *  is redacted in Rust (pa-workspace-config) before it
+     *  crosses this seam; the approve call stores the
+     *  current fingerprint and returns the fresh report
+     *  with the document in effect. */
+    public static native String nativeWorkspaceConfigJson(
+        String workspaceDir, String filesDir);
+    public static native String nativeWorkspaceConfigApprove(
+        String workspaceDir, String filesDir);
     /** Voice (Phase 13 part one, see the voice config, the
      *  recording session, and VoiceConfig): the voice
      *  settings as one JSON object, the device gate verdict
