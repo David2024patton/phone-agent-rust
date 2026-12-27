@@ -92,9 +92,7 @@ pub fn create_folder(
         return None;
     }
     let mut all = load(root);
-    let Some(p) = all.iter_mut().find(|p| p.id == project_id) else {
-        return None;
-    };
+    let p = all.iter_mut().find(|p| p.id == project_id)?;
     if p.folders.len() >= max_folders || p.folders.iter().any(|f| f.id == folder_id) {
         return None;
     }

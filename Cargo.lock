@@ -1993,7 +1993,6 @@ dependencies = [
 name = "pa-projects"
 version = "0.1.0"
 dependencies = [
- "pa-config",
  "serde",
  "serde_json",
 ]
