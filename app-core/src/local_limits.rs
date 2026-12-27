@@ -68,7 +68,7 @@ pub fn local_limits_json(
     json!({
         "modelId": entry.id,
         "title": entry.title,
-        "fileName": entry.fileName,
+        "fileName": entry.file_name,
         "maxContext": max_context,
         "cores": cores,
         "experimental": settings.local_limits_experimental_enabled,
