@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 0.36.69 (build 113) - 2026-12-27
+- Multiple API keys per provider with rotation (parity
+  KG8). A provider can now hold up to 20 named keys, each
+  with its own switch, in a pool whose values live only
+  in the KeyVault. Requests rotate through the enabled
+  keys, starting one key later per request when rotation
+  is on, and a key the door refuses (401, 402, 403, 429)
+  or reports spent (rate limit or quota) moves the
+  request to the next key before any reply text exists.
+  The provider form gains an API keys section: add,
+  name, enable, and remove keys, and turn rotation off.
+  A provider saved with a single key keeps working
+  exactly as before; that key is the pool's default.
+- New settings: provider_key_pool_max_keys (20),
+  provider_key_pool_max_id_chars (100),
+  provider_key_pool_max_label_chars (80), and
+  provider_key_pool_max_value_chars (8192).
 ## 0.36.68 (build 112) - 2026-12-27
 - ChatGPT subscription provider (parity KG7). Settings
   Connected accounts now opens a real ChatGPT panel:
