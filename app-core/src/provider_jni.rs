@@ -118,6 +118,86 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
     string_to_jstring(&mut env, &json)
 }
 
+/// `nativeProviderOrderConfigJson()`: the Providers list
+/// order caps from Settings as `{"maxEntries":..,
+/// "maxIdChars":..}` (U4).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderOrderConfigJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let s = state::settings_or_default();
+    string_to_jstring(&mut env, &pa_cloud_brain::provider_order_config_json(&s))
+}
+
+/// `nativeProviderOrderApplyJson(idsJson, orderJson)`: the
+/// provider ids in display order under the persisted order
+/// (U4), as a JSON list of strings. A malformed stored order
+/// reads as empty and the incoming order stands; the decode
+/// outcome is written to the diag channel as counts only.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderOrderApplyJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    ids_json: JString<'local>,
+    order_json: JString<'local>,
+) -> JString<'local> {
+    let s = state::settings_or_default();
+    let ids = parse_id_list(&jstring_to_string(&mut env, &ids_json));
+    let order_raw = jstring_to_string(&mut env, &order_json);
+    let raw = if order_raw.is_empty() {
+        None
+    } else {
+        Some(order_raw.as_str())
+    };
+    let (order, diag) = pa_cloud_brain::decode_order(raw, &s);
+    if diag.malformed || diag.dropped_overlong > 0 || diag.dropped_over_cap > 0 {
+        state::diag_log(&format!(
+            "provider order: stored order decoded with drops (malformed {}, overlong {}, over cap {})",
+            diag.malformed, diag.dropped_overlong, diag.dropped_over_cap
+        ));
+    }
+    let ordered = pa_cloud_brain::apply_order(&ids, &order);
+    string_to_jstring(
+        &mut env,
+        &serde_json::to_string(&ordered).unwrap_or_else(|_| "[]".to_owned()),
+    )
+}
+
+/// `nativeProviderOrderMoveJson(orderJson, availableJson,
+/// visibleJson, id, direction)`: one reorder step (U4). The
+/// answer is the new complete order as a JSON list of
+/// strings, ready to persist; a step that cannot move
+/// returns the complete order unchanged.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderOrderMoveJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    order_json: JString<'local>,
+    available_json: JString<'local>,
+    visible_json: JString<'local>,
+    id: JString<'local>,
+    direction: jint,
+) -> JString<'local> {
+    let s = state::settings_or_default();
+    let order_raw = jstring_to_string(&mut env, &order_json);
+    let raw = if order_raw.is_empty() {
+        None
+    } else {
+        Some(order_raw.as_str())
+    };
+    let (order, _diag) = pa_cloud_brain::decode_order(raw, &s);
+    let available = parse_id_list(&jstring_to_string(&mut env, &available_json));
+    let visible = parse_id_list(&jstring_to_string(&mut env, &visible_json));
+    let id = jstring_to_string(&mut env, &id);
+    let moved = pa_cloud_brain::move_order(&order, &available, &visible, &id, direction, &s);
+    state::diag_log(&format!(
+        "provider order: move step done (entries {})",
+        moved.len()
+    ));
+    string_to_jstring(&mut env, &pa_cloud_brain::encode_order(&moved, &s))
+}
+
 /// The harness pool config built from the current
 /// settings, the way every `nativeHarness*` export below
 /// starts.

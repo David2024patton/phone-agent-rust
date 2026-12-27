@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.100 (build 143) - 2026-12-27
+- Providers list reorder (ledger U4): the Providers list
+  is now one list under one persisted order, like the
+  original. The built-in Alpha83 card and every saved
+  provider record render in the stored order, and each
+  card carries Move up and Move down actions that swap it
+  with its visible neighbor; a direction with no visible
+  neighbor that way is shown muted and does nothing. The
+  order survives restarts and covers the built-in provider
+  and the saved records together.
+- The order logic is a one-for-one port of the original's
+  ProviderListPreferences in the Rust core
+  (core/16-cloud-brain provider_order: decode, encode,
+  apply, move), reached through three new Core natives.
+  The shell only persists the order string
+  (ProviderListOrder). The original's backup caps on the
+  order (100 entries, 500 chars per id) are named settings
+  (provider_order_max_entries, provider_order_max_id_chars)
+  applied at the persistence edges, where ours drops the
+  overflow instead of refusing.
+- Deliberate shape difference, recorded in
+  DRIFT-0.36.100: the original maps each provider's
+  enabled flag from a separate disabled id set inside its
+  apply step; ours keeps the enabled flag on the record
+  itself, so the ported apply orders ids only. The free
+  router shelf keeps its own separate order, as before.
 ## 0.36.54 (build 99) - 2026-12-26
 - Drafts held for a tap (Phase 21 step 4). When the
   Assistant prepares an outward action and its

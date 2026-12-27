@@ -343,6 +343,19 @@ pub struct Settings {
     /// a probe costs almost nothing.
     /// Java: read through `Core.nativeProviderConfigJson`.
     pub provider_probe_max_tokens: u32,
+    /// Providers list order (U4): cap on the entries in the one
+    /// persisted provider order. The original's SettingsBackup
+    /// refuses a stored order past 100 entries; ours drops the
+    /// overflow at the persistence edges instead.
+    /// Java: read through `Core.nativeProviderOrderConfigJson`
+    /// by the provider list order store in the shell.
+    pub provider_order_max_entries: u32,
+    /// Providers list order (U4): cap on one provider id's
+    /// length, in chars, in the persisted order. The original's
+    /// SettingsBackup refuses an id past 500 chars; ours drops
+    /// such an id at the persistence edges instead.
+    /// Java: read through `Core.nativeProviderOrderConfigJson`.
+    pub provider_order_max_id_chars: u32,
     /// Harness pool: the pooled free provider door (NG9) is on.
     /// The named opt-out: set false and the harness preset
     /// stops pooling free routes.
@@ -2838,6 +2851,8 @@ impl Default for Settings {
             provider_read_timeout_ms: 120_000,
             provider_probe_timeout_ms: 20_000,
             provider_probe_max_tokens: 16,
+            provider_order_max_entries: 100,
+            provider_order_max_id_chars: 500,
             harness_enabled: true,
             harness_zen_base_url: "https://opencode.ai/zen/v1".to_owned(),
             harness_kilo_base_url: "https://api.kilo.ai/api/gateway".to_owned(),
@@ -3400,6 +3415,8 @@ mod tests {
         assert_eq!(s.provider_read_timeout_ms, 120_000);
         assert_eq!(s.provider_probe_timeout_ms, 20_000);
         assert_eq!(s.provider_probe_max_tokens, 16);
+        assert_eq!(s.provider_order_max_entries, 100);
+        assert_eq!(s.provider_order_max_id_chars, 500);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
     }
 

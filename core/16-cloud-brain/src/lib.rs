@@ -9,6 +9,9 @@
 //! socket:
 //!
 //! - `presets`: the shipped provider preset catalog, as data.
+//! - `provider_order`: the one persisted Providers list order
+//!   (U4), the ProviderListPreferences port: decode, encode,
+//!   apply, and one-step move over provider ids.
 //! - `request`: building a streaming chat completions body.
 //! - `wire`: the four request wires a door can speak, and
 //!   the pin names and tokens that name them.
@@ -66,6 +69,7 @@ mod kilo_catalog;
 mod models;
 mod presets;
 mod prices;
+mod provider_order;
 mod prices_table;
 mod reasoning_defaults;
 mod reasoning_store;
@@ -106,6 +110,10 @@ pub use harness_pool::{
 pub use kilo_catalog::filter_kilo_free_models;
 pub use models::{parse_models, parse_reported_models, ReportedModel};
 pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
+pub use provider_order::{
+    apply_order, config_json as provider_order_config_json, decode_order, encode_order, move_order,
+    OrderDiag,
+};
 pub use prices::{
     cost_for, deepseek_off_peak, estimate, estimate_at, estimate_split, estimate_with,
     is_local_model, Cost, PriceRoad, LOCAL_MODEL_PREFIX,
