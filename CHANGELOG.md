@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.95 (build 138) - 2026-12-27
+- The generic GitHub door and GitHub search (parity
+  KG38). Two new tools in the GitHub family, in
+  core/19-connector-github/src/api_door.rs:
+  github_api takes a method, an API path, and an
+  optional JSON body, and returns the reply shaped
+  and capped; github_search searches repositories,
+  code, issues, commits, or users and returns compact
+  numbered results with URLs.
+- The fences ride with the door: GET reads ride the
+  stored credential; POST, PUT, and PATCH are writes
+  that run only with the GitHub write tools switch
+  on and an approval grant for the exact call, the
+  same grant rule as the fenced write tools, consumed
+  by the run; DELETE is refused outright, always.
+  Method rules, caps, and search kinds and limits are
+  named settings (github_api_door_enabled,
+  github_api_allowed_methods,
+  github_api_max_output_chars,
+  github_api_max_body_chars,
+  github_search_default_results,
+  github_search_max_results, github_search_kinds).
+- This release closes parity item KG38. The live
+  GitHub leg is David's phone end test, written out
+  in docs/DRIFT-0.36.95.md.
+
 ## 0.36.55 (build 100) - 2026-12-26
 - Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
   is a named group of two or more Pros. The crews list
