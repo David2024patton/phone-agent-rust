@@ -43,6 +43,11 @@ public class TelegramActivity extends ForgeBaseActivity {
     private CheckBox runtimeBox;
     private long pairOffset = 0;
     private String pairCode = "";
+    private long pairStartedAtMs = 0;
+
+    /** Pairing codes live ten minutes, matching the core
+     *  challenge window (telegram_pairing_validity_ms). */
+    private static final long PAIRING_VALIDITY_MS = 600_000L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -228,6 +233,7 @@ public class TelegramActivity extends ForgeBaseActivity {
         StringBuilder code = new StringBuilder();
         for (byte b : bytes) code.append(String.format("%02X", b));
         pairCode = code.toString();
+        pairStartedAtMs = System.currentTimeMillis();
         pairOffset = 0;
         pairCodeField.setText(pairCode);
         statusView.setText("Send /pair " + pairCode
@@ -239,6 +245,14 @@ public class TelegramActivity extends ForgeBaseActivity {
         final String token = KeyVault.get(this, TOKEN_RECORD);
         if (token == null || pairCode.isEmpty()) {
             statusView.setText("Connect a bot and begin pairing first.");
+            return;
+        }
+        if (System.currentTimeMillis() - pairStartedAtMs
+                > PAIRING_VALIDITY_MS) {
+            pairCode = "";
+            pairCodeField.setText("");
+            statusView.setText("Pairing expired. Start again "
+                + "for a new code.");
             return;
         }
         final String base = trimSlash(baseUrlField.getText().toString());
@@ -258,6 +272,9 @@ public class TelegramActivity extends ForgeBaseActivity {
                         ? new JSONObject() : new JSONObject(shown);
                     pairOffset = doc.optLong("nextOffset", pairOffset);
                     if (doc.optBoolean("found", false)) {
+                        // Single use: a paired code is spent.
+                        pairCode = "";
+                        pairCodeField.setText("");
                         JSONObject save = new JSONObject();
                         save.put("ownerChatId", doc.optLong("userId"));
                         Core.nativeTelegramSaveSettingsJson(

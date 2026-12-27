@@ -36,7 +36,13 @@
   expiry, matched from a private /pair <code> or
   /start pair_<code>; confirming requires the account to
   own its chat and leaves the runtime off until the
-  owner switches it on. Reconnecting the same bot keeps
+  owner switches it on. The shell enforces the same
+  window and single use: TelegramActivity stamps the
+  code at Begin pairing, refuses a scan after ten
+  minutes with the expired wording, and clears the
+  code the moment a scan pairs (finisher seam fix at
+  the 0.36.87 landing prep; the core challenge check
+  in setup.rs carries the same rules for core callers). Reconnecting the same bot keeps
   the owner and offset; a different bot clears both.
 - The gateway store is one JSON file written by temp
   file, sync, and rename. The offset advances in the
