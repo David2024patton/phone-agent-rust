@@ -340,9 +340,10 @@ public final class HarnessStore {
             String base = ProviderPresets.harnessKiloBaseUrl();
             HttpURLConnection conn = null;
             try {
-                URL url = new URL(
+                // KG9: the catalog fetch rides the global
+                // proxy like every provider request.
+                conn = ProviderNetwork.openProxyOnly(appCtx, null,
                     RemoteProvider.joinUrl(base, "models"));
-                conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
                 conn.setConnectTimeout(ProviderPresets.configInt(
                     ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS, 15000));

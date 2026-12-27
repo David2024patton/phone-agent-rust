@@ -113,6 +113,13 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
         "harnessProbeReadTimeoutMs": s.harness_probe_read_timeout_ms,
         "harnessProbeMaxTokens": s.harness_probe_max_tokens,
         "harnessAnonymousReferer": s.harness_anonymous_referer,
+        "providerHeadersMax": s.provider_headers_max,
+        "providerHeaderNameMaxChars": s.provider_header_name_max_chars,
+        "providerHeaderValueMaxChars": s.provider_header_value_max_chars,
+        "providerProxyHostMaxChars": s.provider_proxy_host_max_chars,
+        "providerProxyDefaultPort": s.provider_proxy_default_port,
+        "providerProxyUsernameMaxChars": s.provider_proxy_username_max_chars,
+        "providerProxyPasswordMaxChars": s.provider_proxy_password_max_chars,
         "thinkingDefaultLevel": s.thinking_default_level,
         "thinkingCustomLevelsMax": s.thinking_custom_levels_max,
         "thinkingCustomLevelNameMaxChars": s.thinking_custom_level_name_max_chars,
@@ -1293,4 +1300,123 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReasoningConfigDelete
         Some(store) if store.delete(&key_text) => JNI_TRUE,
         _ => JNI_FALSE,
     }
+}
+
+/// `nativeProviderHeadersValidate(String headersJson)`:
+/// the first problem with this custom header list (KG9),
+/// in the core's words, or "" when the list is clean. The
+/// JSON is the KeyVault storage shape; the values in it
+/// are secrets and are never logged here.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderHeadersValidate<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    headers_json: JString<'local>,
+) -> JString<'local> {
+    let text = jstring_to_string(&mut env, &headers_json);
+    let s = state::settings_or_default();
+    let headers = pa_cloud_brain::headers_from_json(&text);
+    // A body that is not a JSON array at all is a bad list,
+    // not an empty one: say so instead of passing it.
+    let err = if !text.trim_start().starts_with('[') && !text.trim().is_empty() {
+        "Enter a valid header name.".to_string()
+    } else {
+        pa_cloud_brain::headers_error(&headers, &s).unwrap_or_default()
+    };
+    string_to_jstring(&mut env, &err)
+}
+
+/// `nativeProviderHeadersNormalizedJson(String headersJson)`:
+/// the list with names trimmed, in the KeyVault storage
+/// shape, or "" when the list is invalid. Secret-bearing:
+/// the result goes only to the vault.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderHeadersNormalizedJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    headers_json: JString<'local>,
+) -> JString<'local> {
+    let text = jstring_to_string(&mut env, &headers_json);
+    let s = state::settings_or_default();
+    let headers = pa_cloud_brain::headers_from_json(&text);
+    let out = match pa_cloud_brain::headers_normalized(&headers, &s) {
+        Ok(clean) => pa_cloud_brain::headers_to_json(&clean),
+        Err(_) => String::new(),
+    };
+    string_to_jstring(&mut env, &out)
+}
+
+/// `nativeProviderHeadersEditable(String presetId, String
+/// baseUrl)`: whether custom headers may be edited for and
+/// applied to this provider (KG9): not the built-in pooled
+/// provider, and not a local provider.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderHeadersEditable<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    preset_id: JString<'local>,
+    base_url: JString<'local>,
+) -> jboolean {
+    let preset = jstring_to_string(&mut env, &preset_id);
+    let base = jstring_to_string(&mut env, &base_url);
+    if pa_cloud_brain::headers_editable(&preset, &base) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+/// `nativeProviderProxyValidate(String proxyJson)`: the
+/// first problem with this proxy record (KG9), in the
+/// core's words, or "" when the record is clean. The JSON
+/// can carry the proxy password; it is never logged here.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderProxyValidate<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    proxy_json: JString<'local>,
+) -> JString<'local> {
+    let text = jstring_to_string(&mut env, &proxy_json);
+    let s = state::settings_or_default();
+    let err = match pa_cloud_brain::proxy_from_json(&text) {
+        Some(proxy) => proxy.error(&s).unwrap_or_default(),
+        None => "Enter a proxy host without a URL, path or credentials.".to_string(),
+    };
+    string_to_jstring(&mut env, &err)
+}
+
+/// `nativeProviderProxyResolveJson(String perJson, String
+/// globalJson)`: the proxy in force for one provider
+/// (KG9): the provider's record, or the global record when
+/// the provider inherits, checked. Returns
+/// `{"ok":true,"proxy":{...}}` with the resolved record, or
+/// `{"ok":false,"error":"..."}` when a saved proxy is
+/// invalid: an invalid proxy is a hard failure, never a
+/// silent direct connection. Secret-bearing on the ok
+/// branch: the result goes only to the network layer.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderProxyResolveJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    per_json: JString<'local>,
+    global_json: JString<'local>,
+) -> JString<'local> {
+    let per_text = jstring_to_string(&mut env, &per_json);
+    let global_text = jstring_to_string(&mut env, &global_json);
+    let s = state::settings_or_default();
+    let per = pa_cloud_brain::proxy_from_json(&per_text)
+        .unwrap_or_else(|| pa_cloud_brain::ProviderProxy::seeded(&s));
+    let global = pa_cloud_brain::proxy_from_json(&global_text)
+        .unwrap_or_else(|| pa_cloud_brain::ProviderProxy::seeded(&s));
+    let out = match pa_cloud_brain::proxy_selected_checked(&per, &global, &s) {
+        Ok(picked) => serde_json::json!({
+            "ok": true,
+            "proxy": serde_json::from_str::<serde_json::Value>(
+                &pa_cloud_brain::proxy_to_json(&picked),
+            )
+            .unwrap_or(serde_json::Value::Null),
+        }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    };
+    string_to_jstring(&mut env, &out.to_string())
 }

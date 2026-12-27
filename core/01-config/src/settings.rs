@@ -357,6 +357,31 @@ pub struct Settings {
     /// Key pool (KG8): the longest key value in a pool, in
     /// chars. Java: read through `Core.nativeProviderConfigJson`.
     pub provider_key_pool_max_value_chars: u32,
+    /// Custom provider headers (KG9): the most custom headers
+    /// one provider may carry, the original's MAX_HEADERS.
+    /// Java: read through `Core.nativeProviderConfigJson` by
+    /// the provider controls editor; Rust: the header
+    /// validation in pa-cloud-brain reads it too.
+    pub provider_headers_max: u64,
+    /// Custom provider headers: the longest header name, in
+    /// characters, the original's 1..256 name rule.
+    pub provider_header_name_max_chars: u64,
+    /// Custom provider headers: the longest header value, in
+    /// characters, the original's 8192 single-line rule.
+    pub provider_header_value_max_chars: u64,
+    /// Per-provider proxy (KG9): the longest proxy host, in
+    /// characters, the original's 253 host rule.
+    pub provider_proxy_host_max_chars: u64,
+    /// Per-provider proxy: the port a fresh custom proxy
+    /// starts with, the original's 8080.
+    pub provider_proxy_default_port: u32,
+    /// Per-provider proxy: the longest proxy username, in
+    /// characters, the original's 1024 rule.
+    pub provider_proxy_username_max_chars: u64,
+    /// Per-provider proxy: the longest proxy password, in
+    /// characters, the original's 4096 rule. The password
+    /// itself lives only in the KeyVault; this is its cap.
+    pub provider_proxy_password_max_chars: u64,
     /// Harness pool: the pooled free provider door (NG9) is on.
     /// The named opt-out: set false and the harness preset
     /// stops pooling free routes.
@@ -3231,6 +3256,13 @@ impl Default for Settings {
             provider_key_pool_max_id_chars: 100,
             provider_key_pool_max_label_chars: 80,
             provider_key_pool_max_value_chars: 8192,
+            provider_headers_max: 20,
+            provider_header_name_max_chars: 256,
+            provider_header_value_max_chars: 8192,
+            provider_proxy_host_max_chars: 253,
+            provider_proxy_default_port: 8080,
+            provider_proxy_username_max_chars: 1024,
+            provider_proxy_password_max_chars: 4096,
             harness_enabled: true,
             harness_zen_base_url: "https://opencode.ai/zen/v1".to_owned(),
             harness_kilo_base_url: "https://api.kilo.ai/api/gateway".to_owned(),
@@ -3889,6 +3921,13 @@ mod tests {
         assert_eq!(s.provider_key_pool_max_label_chars, 80);
         assert_eq!(s.provider_key_pool_max_value_chars, 8192);
         assert_eq!(s.provider_probe_max_tokens, 16);
+        assert_eq!(s.provider_headers_max, 20);
+        assert_eq!(s.provider_header_name_max_chars, 256);
+        assert_eq!(s.provider_header_value_max_chars, 8192);
+        assert_eq!(s.provider_proxy_host_max_chars, 253);
+        assert_eq!(s.provider_proxy_default_port, 8080);
+        assert_eq!(s.provider_proxy_username_max_chars, 1024);
+        assert_eq!(s.provider_proxy_password_max_chars, 4096);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
     }
 

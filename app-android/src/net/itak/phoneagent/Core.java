@@ -385,6 +385,23 @@ public final class Core {
      *  normalization, as one JSON object. */
     public static native String nativeProviderRetryJson(int status,
         String body, String retryAfterHeader, long nowMs);
+    /** KG9 custom provider headers and per-provider proxy:
+     *  validation, normalization, the editable rule, and the
+     *  inherit-fallback resolve, all in the core. The JSON
+     *  crossing this seam can carry secrets (header values,
+     *  the proxy password); it goes only between the
+     *  KeyVault, this seam, and the network layer, and is
+     *  never logged. */
+    public static native String nativeProviderHeadersValidate(
+        String headersJson);
+    public static native String nativeProviderHeadersNormalizedJson(
+        String headersJson);
+    public static native boolean nativeProviderHeadersEditable(
+        String presetId, String baseUrl);
+    public static native String nativeProviderProxyValidate(
+        String proxyJson);
+    public static native String nativeProviderProxyResolveJson(
+        String perProviderJson, String globalJson);
     public static native String nativeRedact(String text, String secret);
     public static native String nativeProviderUrlCheckJson(String baseUrl);
     /** Harness pool (NG9, see HarnessPool in the shell): the

@@ -33,6 +33,11 @@
 //!   (NG15 part 2): catalog prices first, the static rate
 //!   table second, name heuristics third, local models
 //!   priced zero, with the DeepSeek off-peak halving.
+//! - `provider_headers` / `provider_proxy`: custom
+//!   provider headers and the per-provider proxy (KG9),
+//!   the original's one policy for the editor, the
+//!   KeyVault storage, and every transport; secret values
+//!   never render, log, or pulse.
 //! - `catalog`: the models.dev catalog of real windows,
 //!   prices, and flags for the whole shelf, plus the
 //!   snapshot of it bundled with the crate.
@@ -67,6 +72,8 @@ mod models;
 mod presets;
 mod prices;
 mod prices_table;
+mod provider_headers;
+mod provider_proxy;
 mod reasoning_defaults;
 mod reasoning_store;
 mod redact;
@@ -109,6 +116,15 @@ pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
 pub use prices::{
     cost_for, deepseek_off_peak, estimate, estimate_at, estimate_split, estimate_with,
     is_local_model, Cost, PriceRoad, LOCAL_MODEL_PREFIX,
+};
+pub use provider_headers::{
+    any_enabled as headers_any_enabled, editable as headers_editable, headers_error,
+    headers_from_json, headers_to_json, normalized as headers_normalized, ProviderHeader,
+};
+pub use provider_proxy::{
+    proxy_from_json, proxy_to_json, selected as proxy_selected,
+    selected_checked as proxy_selected_checked, ProviderProxy, ProviderProxyMode,
+    ProviderProxyType,
 };
 pub use reasoning_defaults::{inherited_expression, native_patch};
 pub use reasoning_store::ReasoningConfigStore;

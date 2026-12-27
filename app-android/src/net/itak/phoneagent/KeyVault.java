@@ -94,12 +94,39 @@ public final class KeyVault {
      * described in the class comment.
      */
     public static void put(Context ctx, String recordId, String key) {
-        if (recordId == null || recordId.isEmpty()) {
-            diag("key vault: put refused, record id missing");
+        putSecret(ctx, recordId, key);
+    }
+
+    /**
+     * The stored key for one provider record, or null when none is
+     * stored or the stored value cannot be unwrapped. Never throws
+     * and never logs any part of the key.
+     */
+    public static String get(Context ctx, String recordId) {
+        return getSecret(ctx, recordId);
+    }
+
+    /** Remove the stored key for one provider record. */
+    public static void remove(Context ctx, String recordId) {
+        removeSecret(ctx, recordId);
+    }
+
+    /**
+     * Encrypt and store one secret value under an arbitrary
+     * vault key (KG9: a provider's header list or proxy record,
+     * stored beside its API key under a prefixed key). The wrap
+     * is the same one the API keys get. A null or empty value
+     * removes any stored value instead. Never throws and never
+     * logs any part of the value.
+     */
+    public static void putSecret(Context ctx, String vaultKey,
+                                 String value) {
+        if (vaultKey == null || vaultKey.isEmpty()) {
+            diag("key vault: put refused, vault key missing");
             return;
         }
-        if (key == null || key.isEmpty()) {
-            remove(ctx, recordId);
+        if (value == null || value.isEmpty()) {
+            removeSecret(ctx, vaultKey);
             return;
         }
         try {
@@ -107,21 +134,21 @@ public final class KeyVault {
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
             byte[] iv = cipher.getIV();
             byte[] ct = cipher.doFinal(
-                key.getBytes(StandardCharsets.UTF_8));
+                value.getBytes(StandardCharsets.UTF_8));
             byte[] blob = new byte[iv.length + ct.length];
             System.arraycopy(iv, 0, blob, 0, iv.length);
             System.arraycopy(ct, 0, blob, iv.length, ct.length);
             prefs(ctx).edit()
-                .putString(recordId,
+                .putString(vaultKey,
                     Base64.encodeToString(blob, Base64.NO_WRAP))
                 .apply();
         } catch (Exception e) {
             diag("key vault: keystore wrap failed ("
                 + e.getClass().getSimpleName()
-                + "), storing the key in app-private storage only");
+                + "), storing the value in app-private storage only");
             try {
                 prefs(ctx).edit()
-                    .putString(recordId, FALLBACK_PREFIX + key)
+                    .putString(vaultKey, FALLBACK_PREFIX + value)
                     .apply();
             } catch (Exception inner) {
                 diag("key vault: fallback store failed ("
@@ -131,15 +158,15 @@ public final class KeyVault {
     }
 
     /**
-     * The stored key for one provider record, or null when none is
-     * stored or the stored value cannot be unwrapped. Never throws
-     * and never logs any part of the key.
+     * The stored secret under one vault key, or null when none
+     * is stored or the stored value cannot be unwrapped. Never
+     * throws and never logs any part of the value.
      */
-    public static String get(Context ctx, String recordId) {
-        if (recordId == null || recordId.isEmpty()) return null;
+    public static String getSecret(Context ctx, String vaultKey) {
+        if (vaultKey == null || vaultKey.isEmpty()) return null;
         String stored;
         try {
-            stored = prefs(ctx).getString(recordId, null);
+            stored = prefs(ctx).getString(vaultKey, null);
         } catch (Exception e) {
             diag("key vault: read failed ("
                 + e.getClass().getSimpleName() + ")");
@@ -168,11 +195,11 @@ public final class KeyVault {
         }
     }
 
-    /** Remove the stored key for one provider record. */
-    public static void remove(Context ctx, String recordId) {
-        if (recordId == null || recordId.isEmpty()) return;
+    /** Remove the stored secret under one vault key. */
+    public static void removeSecret(Context ctx, String vaultKey) {
+        if (vaultKey == null || vaultKey.isEmpty()) return;
         try {
-            prefs(ctx).edit().remove(recordId).apply();
+            prefs(ctx).edit().remove(vaultKey).apply();
         } catch (Exception e) {
             diag("key vault: remove failed ("
                 + e.getClass().getSimpleName() + ")");
