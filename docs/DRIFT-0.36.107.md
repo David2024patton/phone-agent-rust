@@ -131,12 +131,32 @@ nothing enforcing it.
   exists in the tree). Both are recorded here as
   deliberate, not as oversights.
 
+## Gates
+
+Server gates on ubuntu-server are the gate of record
+(tree at /mnt/alphaflux-data/lulu/build-0.36.107-tree,
+git archive of the build commit, sha256 of wer.rs and
+settings.rs verified equal to the local copies; logs in
+gates-0.36.107-logs): cargo test --workspace exit 0,
+1,732 passed, 0 failed, 112 suites, with all 12 wer
+tests green; cargo clippy --workspace --all-targets
+exit 0, with no clippy line naming any file this
+release touched; cargo fmt --all -- --check exit 0;
+full-tree javac exit 0, 397 classes, 8 warnings (the
+pre-existing count). A local gate run on this VM was
+also launched and died on a disk quota write error
+after its test compile, so it is not a gate of record;
+the local fmt quick check before it showed no diffs.
+
 ## Proof state
 
-PHONE-PROOF: the grade and the gate are proven by the
-Rust tests at the bench counts, and the full gates
-(cargo test, clippy, fmt, javac) run on this branch;
-the counts are in the landing note. What only David's
+PHONE-PROOF: no emulator proof was attempted. The
+server sat at load average about 95 to 190 through the
+gate window under the campaign load, and no harness107
+AVD clone exists on it; per the lane discipline the
+proof is recorded here instead of blocking. The grade
+and the gate are proven by the Rust tests at the bench
+counts and the full gates above. What only David's
 phone can settle, at his end test:
 
 1. Install the landed APK, open Settings, Voice and
