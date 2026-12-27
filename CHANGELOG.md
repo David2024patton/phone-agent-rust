@@ -1,5 +1,34 @@
 # CHANGELOG
 
+## 0.36.102 (build 145 placeholder) - 2026-12-27
+- U7: the built-in Alpha83 provider card on the Providers
+  screen is now backed by the real serving provider. Before,
+  the card carried its own display constants (15 of 15
+  models, always Active) that no serving path read, its
+  name area had no tap target, its overflow and Manage
+  models opened slot pages, and its Enabled toggle wrote a
+  flag nothing served through.
+- A new core decision (16-cloud-brain harness_card) computes
+  the card from the real pool: the total is the live pool
+  size (2 on the fallback pool, the refreshed size after a
+  catalog refresh), the enabled count follows both the
+  harness config switch and the card toggle, and the card
+  counts as serving, and may say Active, only while it is
+  enabled, the pool is non-empty, and its record is the
+  active selection. The shell reaches it through
+  nativeHarnessCardJson.
+- Opening Providers now ensures the serving record behind
+  the card (preset harness, catalog name, Zen base, default
+  model from the named settings), the card name tap selects
+  that record as the active provider with the model
+  sanitized against the live pool, the overflow and Manage
+  models open its real edit form, and Your providers no
+  longer duplicates it as a second row.
+- The Enabled toggle now governs serving: it syncs the
+  record enabled flag, clears the active selection when the
+  active serving provider is switched off, and the Harness
+  generate road refuses plainly while the provider is off.
+
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under

@@ -528,6 +528,26 @@ public class RemoteProvider implements Provider {
                     return;
                 }
                 if (HarnessStore.isHarness(rec)) {
+                    // The card toggle governs serving (U7): a
+                    // built-in provider the user switched off
+                    // refuses plainly instead of serving behind
+                    // a card that says it is off. The record's
+                    // own enabled flag follows the same toggle
+                    // (ProvidersActivity syncs it), so either
+                    // one being off refuses.
+                    if (!ProviderSettings.harnessEnabled(appCtx)
+                            || !rec.enabled) {
+                        lastErrorCode = "provider_disabled";
+                        lastErrorMessage =
+                            "The Alpha83 provider is switched off. "
+                                + "Turn it on in Providers to use it.";
+                        Core.nativeDiag("harness generate failed: "
+                            + "provider_disabled");
+                        Core.nativePulse("provider_request_error");
+                        done = true;
+                        if (l != null) l.onDone(false);
+                        return;
+                    }
                     generateHarness(messagesJson, maxTokens,
                         toolsJson, l);
                     return;

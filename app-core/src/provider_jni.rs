@@ -345,6 +345,33 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessZenGateJson<'l
     string_to_jstring(&mut env, &json)
 }
 
+/// `nativeHarnessCardJson(String poolJson, boolean cardEnabled,
+/// boolean isActive)`: the built-in provider card decision
+/// (U7) as one JSON object: name, presetId, builtIn,
+/// totalModels, enabledModels, serving, active, and the
+/// exact statusLine, all computed by the core from the
+/// real pool the serving provider would use. A pool that
+/// parses to nothing is an empty pool, and the card then
+/// reports not serving, with a diag line saying so.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessCardJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pool_json: JString<'local>,
+    card_enabled: jboolean,
+    is_active: jboolean,
+) -> JString<'local> {
+    let pool_text = jstring_to_string(&mut env, &pool_json);
+    let pool = pa_cloud_brain::pool_from_json(&pool_text);
+    let cfg = harness_cfg();
+    let card =
+        pa_cloud_brain::card_status(&cfg, &pool, card_enabled == JNI_TRUE, is_active == JNI_TRUE);
+    if !card.serving && pool.is_empty() {
+        state::diag_log("harness card: pool is empty, the card reports not serving");
+    }
+    string_to_jstring(&mut env, &card.to_json().to_string())
+}
+
 /// `nativeHarnessProbePlanJson(String modelId)`: the wire
 /// probe plan for one model, as a JSON array of
 /// `{"wire":..,"url":..,"body":..}` objects (the body as a

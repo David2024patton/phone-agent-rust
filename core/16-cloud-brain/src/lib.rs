@@ -23,6 +23,9 @@
 //! - `harness_pool`: the pooled free provider behind the
 //!   harness preset (NG9): pool rules, sanitize and gate,
 //!   and the wire probe plan.
+//! - `harness_card`: the built-in provider card decision
+//!   (U7): the card's counts, serving, and active facts
+//!   computed from the real pool, never display constants.
 //! - `kilo_catalog`: the Kilo free model list filter that
 //!   feeds the pool.
 //! - `errors`: classifying an HTTP failure in plain words.
@@ -61,6 +64,7 @@ mod catalog_parse;
 mod custom_reasoning;
 mod errors;
 mod free_limit;
+mod harness_card;
 mod harness_pool;
 mod kilo_catalog;
 mod models;
@@ -96,6 +100,7 @@ pub use errors::{classify, Classified, ErrorClass};
 pub use free_limit::{
     normalize as normalize_free_limit, FreeLimit, FreeLimitKind, QUOTA_CODE, RATE_CODE,
 };
+pub use harness_card::{card_status, CardStatus};
 pub use harness_pool::{
     effective_key, effective_pool, fallback_pool, is_opencode_branded, is_pooled, pool_from_json,
     pool_to_json, probe_accepts, probe_plan, route_for, route_rule, sanitize_model, wire_path,
