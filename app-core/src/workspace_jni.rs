@@ -159,13 +159,34 @@ fn class_from_word(word: &str) -> ToolClass {
 pub struct WorkspaceRegistry {
     config: pa_tools_workspace::WorkspaceConfig,
     tiers: TierBook,
+    /// The workspace tool gate (U13) for this run, with
+    /// the settings it reads its messages from. None
+    /// means no gate was attached; an attached inactive
+    /// gate decides Allow for every call.
+    gate: Option<(pa_workspace_config::ToolGate, Settings)>,
 }
 
 impl WorkspaceRegistry {
     /// Build the registry from a mapped config and the
     /// approvals stores' current tier book.
     pub(crate) fn new(config: pa_tools_workspace::WorkspaceConfig, tiers: TierBook) -> Self {
-        Self { config, tiers }
+        Self {
+            config,
+            tiers,
+            gate: None,
+        }
+    }
+
+    /// Attach the workspace tool gate (U13) to this
+    /// registry: workspace tool calls are route checked
+    /// against it before they run.
+    pub(crate) fn with_gate(
+        mut self,
+        gate: pa_workspace_config::ToolGate,
+        settings: &Settings,
+    ) -> Self {
+        self.gate = Some((gate, settings.clone()));
+        self
     }
 }
 
@@ -178,6 +199,34 @@ impl ToolRegistry for WorkspaceRegistry {
         // session fence shape; the workspace runners
         // themselves decide from the config alone.
         let _ = &self.tiers;
+        // U13 route enforcement: the workspace gate is
+        // checked before the runner, the same check the
+        // begin scrub applied at availability time, so a
+        // call that arrives anyway (a resumed ledger, a
+        // direct call) is refused here. The gate only
+        // adds refusals; the approvals ladder and the
+        // BLOCKED floor are decided elsewhere and are
+        // never lifted by anything in this check.
+        if let Some((gate, gate_settings)) = &self.gate {
+            if let Some(spec) = pa_tools_workspace::spec_for(name) {
+                let is_read_only = spec.class == "read_only";
+                let is_file_tool = name != "Bash";
+                if let pa_workspace_config::RouteDecision::Refuse(text) = gate.route_decision(
+                    pa_tools_workspace::TOOL_FAMILY,
+                    is_read_only,
+                    is_file_tool,
+                    gate_settings,
+                ) {
+                    state::diag_log(&format!(
+                        "{}: family={} tool={}",
+                        pa_workspace_config::EVENT_GATING_REFUSED,
+                        pa_tools_workspace::TOOL_FAMILY,
+                        name
+                    ));
+                    return ToolOutcome::error(text).with_proof("refused");
+                }
+            }
+        }
         let outcome = pa_tools_workspace::run_tool(name, arguments, &self.config);
         for notice in &outcome.notices {
             state::diag_log(notice);

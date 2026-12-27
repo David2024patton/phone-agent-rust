@@ -24,6 +24,7 @@
 
 pub mod document;
 pub mod fingerprint;
+pub mod gating;
 pub mod layer;
 pub mod merge;
 pub mod redact;
@@ -33,6 +34,7 @@ pub mod trust;
 #[cfg(test)]
 mod tests;
 
+pub use gating::{RouteDecision, ToolGate};
 pub use layer::{approve, resolve};
 pub use report::{ConfigRow, TrustState, WorkspaceConfigReport};
 pub use trust::TrustStore;
@@ -51,3 +53,9 @@ pub const EVENT_DOCUMENT_APPLIED: &str = "workspace_config_applied";
 /// Telemetry event name: a document failed to parse; the
 /// app settings stay in effect alone.
 pub const EVENT_DOCUMENT_REFUSED: &str = "workspace_config_refused";
+/// Telemetry event name (U13): a trusted document's tool
+/// gate was applied to a run. Carries counts only.
+pub const EVENT_GATING_APPLIED: &str = "workspace_gating_applied";
+/// Telemetry event name (U13): a tool gate refused a call
+/// at route time. Carries the family id only, never args.
+pub const EVENT_GATING_REFUSED: &str = "workspace_gating_refused";
