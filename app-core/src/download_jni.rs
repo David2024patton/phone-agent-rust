@@ -18,7 +18,9 @@ use jni::objects::{JClass, JObject, JString, JValue};
 use jni::sys::{jint, jlong, jobject};
 use jni::JNIEnv;
 use pa_config::Settings;
-use pa_downloader::{download, download_update, fetch_text, Outcome, UreqTransport};
+use pa_downloader::{
+    download, download_update_pausable, fetch_text, DlError, Outcome, UreqTransport,
+};
 use pa_model_store::by_file_name;
 
 use crate::json_help::{jstring_to_string, string_to_jstring};
@@ -201,6 +203,39 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeDownloadUpdate<'local
     string_to_jstring(&mut env, &result)
 }
 
+/// The user pause flag for the update download (0.36.111).
+/// The shell sets it through `nativeUpdateRequestPause` from
+/// the update card's Pause action; the running
+/// `nativeDownloadUpdate` consults it per buffer of bytes
+/// through pa-downloader's pausable seam and ends paused,
+/// part file preserved. Every fresh `nativeDownloadUpdate`
+/// entry clears it first, so a resume (a fresh call that
+/// Range-resumes the part file) never inherits a stale
+/// pause, and a pause pressed with no download running is
+/// forgotten at the next start instead of pausing it.
+static UPDATE_PAUSE_REQUESTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The return string `nativeDownloadUpdate` hands the shell
+/// when the download ended because the user paused it. The
+/// shell maps exactly this string to the paused phase; every
+/// other non-empty return is a failure detail.
+pub const UPDATE_PAUSED_SENTINEL: &str = "update download paused";
+
+/// `nativeUpdateRequestPause()`: ask the in-flight update
+/// download to pause at the next buffer boundary. A no-op
+/// when nothing is downloading; the shell only offers the
+/// action while a download runs, and the state machine on
+/// the shell side is what records the pause.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeUpdateRequestPause(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    UPDATE_PAUSE_REQUESTED.store(true, std::sync::atomic::Ordering::SeqCst);
+    state::diag_log("update_state_pause_requested count=1");
+}
+
 /// The body of `nativeDownloadUpdate`, split out so the JNI
 /// export stays a thin wire.
 fn run_update_download(
@@ -245,7 +280,12 @@ fn run_update_download(
     };
     let log = |line: &str| state::diag_log(line);
     let transport = UreqTransport::new_update(&settings);
-    match download_update(
+    // A fresh start (including a resume, which is a fresh
+    // call over the preserved part file) never inherits a
+    // pause asked for in an earlier run.
+    UPDATE_PAUSE_REQUESTED.store(false, std::sync::atomic::Ordering::SeqCst);
+    let stop = || UPDATE_PAUSE_REQUESTED.load(std::sync::atomic::Ordering::SeqCst);
+    match download_update_pausable(
         &transport,
         &settings,
         &apk_url,
@@ -254,9 +294,11 @@ fn run_update_download(
         expected,
         &log,
         &mut progress,
+        &stop,
     ) {
         Ok(Outcome::Done) => String::new(),
         Ok(Outcome::Incomplete) => "update download incomplete".to_string(),
+        Err(DlError::Paused) => UPDATE_PAUSED_SENTINEL.to_string(),
         Err(e) => e.to_string(),
     }
 }

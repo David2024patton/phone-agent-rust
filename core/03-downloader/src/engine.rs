@@ -131,6 +131,71 @@ pub fn download_update(
     log: &dyn Fn(&str),
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<Outcome, DlError> {
+    download_update_with_stop(
+        transport,
+        settings,
+        url,
+        part_path,
+        final_path,
+        expected_bytes,
+        log,
+        progress,
+        &|| false,
+    )
+}
+
+/// [`download_update`] with a user pause seam: `stop` is
+/// consulted per buffer of bytes landed (see
+/// [`crate::transfer::download_once_with_stop`]), and a true
+/// answer ends the download at once with
+/// [`DlError::Paused`], the `.part` file preserved at its
+/// current byte count and no rename attempted. A pause is
+/// never retried inside this call and never reported as a
+/// failure: the caller records the paused phase and a later
+/// call resumes from the part file.
+///
+/// # Errors
+///
+/// As [`download_update`], plus [`DlError::Paused`] when the
+/// user paused the download.
+// See `download_update`: the argument list mirrors the Java.
+#[allow(clippy::too_many_arguments)]
+pub fn download_update_pausable(
+    transport: &dyn Transport,
+    settings: &Settings,
+    url: &str,
+    part_path: &Path,
+    final_path: &Path,
+    expected_bytes: u64,
+    log: &dyn Fn(&str),
+    progress: &mut dyn FnMut(u64, u64),
+    stop: &dyn Fn() -> bool,
+) -> Result<Outcome, DlError> {
+    download_update_with_stop(
+        transport,
+        settings,
+        url,
+        part_path,
+        final_path,
+        expected_bytes,
+        log,
+        progress,
+        stop,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn download_update_with_stop(
+    transport: &dyn Transport,
+    settings: &Settings,
+    url: &str,
+    part_path: &Path,
+    final_path: &Path,
+    expected_bytes: u64,
+    log: &dyn Fn(&str),
+    progress: &mut dyn FnMut(u64, u64),
+    stop: &dyn Fn() -> bool,
+) -> Result<Outcome, DlError> {
     if expected_bytes == 0 {
         log("update download: the expected size is unknown, so the update cannot be checked");
         return Err(DlError::Incomplete);
@@ -157,7 +222,7 @@ pub fn download_update(
                 "update download: resuming at {have} of {expected_bytes} bytes (attempt {attempt} of {max_attempts})"
             ));
         }
-        match download_once(
+        match crate::transfer::download_once_with_stop(
             transport,
             settings,
             url,
@@ -165,9 +230,17 @@ pub fn download_update(
             have,
             expected_bytes,
             progress,
+            stop,
         ) {
             Ok(true) => break,
             Ok(false) => {}
+            Err(DlError::Paused) => {
+                // A user pause ends the call at once: no
+                // retry, no sleep, no rename. The part file
+                // stays as the resume point.
+                log("update_state_pause count=1");
+                return Err(DlError::Paused);
+            }
             Err(e) => {
                 if attempt == max_attempts {
                     return Err(e);

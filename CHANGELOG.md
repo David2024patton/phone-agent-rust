@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## 0.36.111 (build 154 placeholder) - 2026-12-27
+- Updater state honesty, David's phone fix: a fresh
+  update download now shows the downloading shape from
+  its first frame. Before, the card first showed a
+  Resume state and then flipped to downloading, because
+  "paused" was guessed from a downloading record with
+  nothing running at that instant, and a fresh start
+  passes through exactly that instant before its worker
+  claims the download.
+- Paused is now an explicit updater phase, in the Rust
+  state machine in core/03-downloader (update_state)
+  and in the persisted Java record (PHASE_PAUSED). It
+  is entered only by a real user pause: the running
+  download's card gains a Pause action that stops the
+  native download at the next buffer boundary through
+  the new pausable engine seam, part file preserved.
+  The Resume label and action appear only in that
+  phase, and resuming returns to downloading through
+  the same check() road, Range-resuming the part file.
+- A downloading record with nothing running and no
+  pause on record (the process died mid download) now
+  reads as stopped, with a Continue download action,
+  on the card and on the Settings Updates row. It is
+  never called paused and never shows Resume. This
+  also retires the 0.36.21 remainder wording ("Download
+  paused at 0 of 0 MB") for states nobody paused.
+- Byte count and checksum verification are unchanged.
+  State transitions emit diagnostics event names and
+  counts only (update_state_fresh_start,
+  update_state_pause, update_state_resume). Seam tests
+  cover the transitions: a fresh start never yields a
+  Resume state, a pause yields Resume, a resume returns
+  to downloading, and the pausable engine ends a paused
+  download with its part file preserved.
+- Defect fix, not a parity ledger item: no
+  PARITY-LEDGER row moves. Record: DRIFT-0.36.111.
+
 ## 0.36.69 (build 113) - 2026-12-27
 - Multiple API keys per provider with rotation (parity
   KG8). A provider can now hold up to 20 named keys, each

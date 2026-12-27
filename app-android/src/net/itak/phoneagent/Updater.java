@@ -118,6 +118,46 @@ public class Updater {
     private static volatile Updater activeUpdater;
     private static final Object DOWNLOAD_LOCK = new Object();
 
+    // The return string the native download hands back when
+    // it ended because the user paused it (0.36.111). Must
+    // match UPDATE_PAUSED_SENTINEL in app-core download_jni.
+    static final String PAUSED_SENTINEL = "update download paused";
+
+    /**
+     * The user's Pause action on the running download's card:
+     * the ONLY road into the paused phase. It asks the native
+     * download to stop at the next buffer boundary (the part
+     * file stays as the resume point) and records the pause
+     * through UpdateState.pauseDownload, which refuses any
+     * record that is not downloading. A pause pressed with no
+     * download running does nothing and records nothing, so a
+     * stale tap can never dress a later fresh download in a
+     * Resume shape. The worker thread, when the native call
+     * returns the paused sentinel, keeps this record instead
+     * of writing failed.
+     */
+    public static void requestPause() {
+        Updater o = activeUpdater;
+        if (o == null || !downloadRunning) return;
+        Core.nativeUpdateRequestPause();
+        boolean landed = UpdateState.pauseDownload(o.activity);
+        if (!landed
+                && livePhase.equals(UpdateState.PHASE_DOWNLOADING)) {
+            // The live fields say downloading but the record
+            // write has not landed yet (the claim window):
+            // record the pause from the live fields, which
+            // describe the same download.
+            UpdateState.write(o.activity, UpdateState.PHASE_PAUSED,
+                liveVersionName, liveVersionCode, liveTotalBytes, "");
+            landed = true;
+        }
+        if (landed) {
+            setLive(UpdateState.PHASE_PAUSED, liveVersionName,
+                liveVersionCode, liveDoneBytes, liveTotalBytes);
+            Core.nativeDiag("update_state_pause count=1");
+        }
+    }
+
     private final Activity activity;
     private final Callback cb;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -271,6 +311,7 @@ public class Updater {
         }
         UpdateState.Snapshot rec = UpdateState.read(activity);
         if (rec.is(UpdateState.PHASE_DOWNLOADING)
+                || rec.is(UpdateState.PHASE_PAUSED)
                 || rec.is(UpdateState.PHASE_VERIFYING)
                 || rec.is(UpdateState.PHASE_READY)
                 || rec.is(UpdateState.PHASE_REFUSED)) {
@@ -380,6 +421,18 @@ public class Updater {
                 boolean resumeVerify = rec != null
                     && rec.is(UpdateState.PHASE_VERIFYING)
                     && UpdateState.finalFile(activity).exists();
+                // A paused record reaching the claim is a
+                // resume: the user tapped Resume (or Continue)
+                // and check() is the road back to downloading.
+                // Any other claim is a fresh start. The events
+                // are named for the diagnostics channel only.
+                boolean wasPaused = rec != null
+                    && rec.is(UpdateState.PHASE_PAUSED);
+                if (wasPaused) {
+                    Core.nativeDiag("update_state_resume count=1");
+                } else if (!resumeVerify) {
+                    Core.nativeDiag("update_state_fresh_start count=1");
+                }
 
                 if (sha256.isEmpty()) {
                     // Fail closed: without the feed's
@@ -483,6 +536,20 @@ public class Updater {
                             versionCode, 0, bytes);
                         showRefused(reason);
                     }
+                } else if (PAUSED_SENTINEL.equals(err)) {
+                    // The user paused this download. The part
+                    // file on disk is the resume point and the
+                    // record stays paused: not failed, and the
+                    // Resume shape now showing is honest,
+                    // because a real pause put it there.
+                    UpdateState.write(activity,
+                        UpdateState.PHASE_PAUSED,
+                        name, versionCode, bytes, "");
+                    setLive(UpdateState.PHASE_PAUSED, name,
+                        versionCode, liveDoneBytes, bytes);
+                    status("Update download paused at "
+                        + mbText(liveDoneBytes) + " of "
+                        + mbText(bytes) + " MB");
                 } else {
                     UpdateState.write(activity, UpdateState.PHASE_FAILED,
                         name, versionCode, bytes, err);

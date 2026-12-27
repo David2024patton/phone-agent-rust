@@ -77,12 +77,23 @@ public final class UpdatePrompt {
     public static final String TITLE_FAILED = "Update failed";
     public static final String BTN_INSTALL = "Install";
     public static final String BTN_RESUME = "Resume download";
+    public static final String BTN_PAUSE = "Pause";
+    public static final String BTN_CONTINUE = "Continue download";
     public static final String BTN_CANCEL = "Cancel";
+    public static final String TITLE_PAUSED = "Update paused";
     public static final String BODY_DOWNLOADING =
         "Version %s\n%d%% downloaded: %.1f / %.1f MB.";
     public static final String BODY_PAUSED =
         "Version %s\nDownload paused at %.1f of %.1f MB. "
             + "Tap Resume download to continue from there.";
+    // The stopped shape: a downloading record with nothing
+    // running and no user pause on record (the process died
+    // mid download, or a surface opened in the claim window
+    // of a download that never landed). It is not a pause,
+    // so it never carries the paused wording or Resume.
+    public static final String BODY_STOPPED =
+        "Version %s\nDownload stopped at %.1f of %.1f MB. "
+            + "Tap Continue download to continue from there.";
     // The Available shape's changelog furniture (NG36, the
     // original's UpdateDialog): the size beside the version,
     // one decimal of mebibytes; the heading over the notes;
@@ -238,6 +249,7 @@ public final class UpdatePrompt {
             && rec.versionCode == Updater.liveVersionCode;
         boolean liveActive = liveMatch
             && (Updater.livePhase.equals(UpdateState.PHASE_DOWNLOADING)
+                || Updater.livePhase.equals(UpdateState.PHASE_PAUSED)
                 || Updater.livePhase.equals(UpdateState.PHASE_VERIFYING)
                 || Updater.livePhase.equals(UpdateState.PHASE_INSTALLING)
                 || Updater.livePhase.equals(UpdateState.PHASE_READY)
@@ -325,7 +337,16 @@ public final class UpdatePrompt {
                 // Nothing live or recorded yet (the moment right
                 // after Update now is tapped, before check()
                 // writes its record): render the caller's phase.
+                // A downloading fallback is a download the caller
+                // just started, so it renders as running from
+                // this first frame: before 0.36.111 this branch
+                // left running false and the first frame showed
+                // the paused shape and a Resume button for a
+                // download nobody had paused.
                 e.phase = fallbackPhase;
+                if (fallbackPhase.equals(UpdateState.PHASE_DOWNLOADING)) {
+                    e.running = true;
+                }
                 e.name = versionName;
                 UpdateState.Snapshot rec = UpdateState.read(activity);
                 if (rec.totalBytes > 0) e.total = rec.totalBytes;
@@ -593,15 +614,22 @@ public final class UpdatePrompt {
                         name, e.percent(), e.done / BYTES_PER_MB,
                         e.total / BYTES_PER_MB));
                 } else {
-                    body.setText(String.format(Locale.US, BODY_PAUSED, name,
-                        e.done / BYTES_PER_MB, e.total / BYTES_PER_MB));
+                    // Downloading on record, nothing running,
+                    // and no user pause: the download stopped
+                    // (the process died, or its claim never
+                    // landed). Stopped wording, Continue
+                    // action: Resume belongs to a real pause
+                    // only, and this is not one.
+                    body.setText(String.format(Locale.US, BODY_STOPPED,
+                        name, e.done / BYTES_PER_MB,
+                        e.total / BYTES_PER_MB));
                 }
                 bar.setVisibility(View.VISIBLE);
                 bar.setIndeterminate(e.total <= 0);
                 if (e.total > 0) {
                     bar.setProgress((int) (e.done * 1000 / e.total));
                 }
-                String key = e.running ? "downloading" : "paused";
+                String key = e.running ? "downloading" : "stopped";
                 if (!shapeKey.equals(key)) {
                     shapeKey = key;
                     actions.removeAllViews();
@@ -619,13 +647,48 @@ public final class UpdatePrompt {
                             this::dismiss));
                     }
                     actions.addView(SheetUi.hSpacer(activity));
-                    if (!e.running) {
-                        actions.addView(pillButton(BTN_RESUME, () -> {
+                    if (e.running) {
+                        // The one road into the paused phase:
+                        // a user tap here, on a download that
+                        // is actually running.
+                        actions.addView(pillButton(BTN_PAUSE, () -> {
+                            Updater.requestPause();
+                            shapeKey = "";
+                            poll();
+                        }));
+                    } else {
+                        actions.addView(pillButton(BTN_CONTINUE, () -> {
                             shapeKey = "";
                             if (onAction != null) onAction.run();
                             poll();
                         }));
                     }
+                }
+            } else if (e.phase.equals(UpdateState.PHASE_PAUSED)) {
+                // The paused shape, reachable only from a real
+                // user pause (UpdateState.pauseDownload refuses
+                // every other source). This is the one shape
+                // that may carry the Resume label and action.
+                title.setText(TITLE_PAUSED);
+                linkLine.setVisibility(View.GONE);
+                body.setText(String.format(Locale.US, BODY_PAUSED, name,
+                    e.done / BYTES_PER_MB, e.total / BYTES_PER_MB));
+                bar.setVisibility(View.VISIBLE);
+                bar.setIndeterminate(e.total <= 0);
+                if (e.total > 0) {
+                    bar.setProgress((int) (e.done * 1000 / e.total));
+                }
+                if (!shapeKey.equals("paused")) {
+                    shapeKey = "paused";
+                    actions.removeAllViews();
+                    actions.addView(plainButton(BTN_LATER,
+                        this::dismiss));
+                    actions.addView(SheetUi.hSpacer(activity));
+                    actions.addView(pillButton(BTN_RESUME, () -> {
+                        shapeKey = "";
+                        if (onAction != null) onAction.run();
+                        poll();
+                    }));
                 }
             } else if (e.phase.equals(UpdateState.PHASE_VERIFYING)) {
                 title.setText(TITLE_VERIFYING);
@@ -698,6 +761,16 @@ public final class UpdatePrompt {
                         String reason = e.reason;
                         dismiss();
                         showRefused(activity, reason);
+                        return;
+                    }
+                    if (modal && e.phase.equals(
+                            UpdateState.PHASE_PAUSED)) {
+                        // The user paused from the locked card:
+                        // the pause ends the download, so the
+                        // locked card gives way to the ordinary
+                        // sheet, whose paused shape carries the
+                        // Resume button and can be dismissed.
+                        crossSurface();
                         return;
                     }
                     if (modal && (e.phase.equals(UpdateState.PHASE_READY)

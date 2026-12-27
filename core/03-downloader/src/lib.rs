@@ -60,15 +60,21 @@
 //! - `transport` holds the [`Transport`] contract, the [`Response`]
 //!   type, and the production [`UreqTransport`].
 //! - `error` holds [`DlError`], the one error type.
+//! - `update_state` holds the update download state
+//!   machine: paused is an explicit phase entered only by a
+//!   real user pause, so no surface can render a Resume
+//!   action for a download that was never paused.
 
 mod engine;
 mod error;
 mod fetch;
 mod transfer;
 mod transport;
+mod update_state;
 
-pub use engine::{download, download_update, Outcome};
+pub use engine::{download, download_update, download_update_pausable, Outcome};
 pub use error::DlError;
 pub use fetch::fetch_text;
-pub use transfer::download_once;
+pub use transfer::{download_once, download_once_with_stop};
 pub use transport::{Response, Transport, UreqTransport};
+pub use update_state::{UpdatePhase, UpdateStateMachine};

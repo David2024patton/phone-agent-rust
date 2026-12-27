@@ -304,6 +304,12 @@ public final class Core {
     public static native String nativeFeedUrl();
     public static native String nativeDownloadUpdate(String apkUrl,
         long expectedBytes, int versionCode, ProgressCallback cb);
+    /** Ask the in-flight update download to pause at the
+     *  next buffer boundary (0.36.111). The download returns
+     *  the paused sentinel from nativeDownloadUpdate and the
+     *  part file stays as the resume point. A fresh
+     *  nativeDownloadUpdate call clears the request first. */
+    public static native void nativeUpdateRequestPause();
     /** External provider data layer (see ProviderPresets,
      *  ProviderStore, KeyVault): preset and config JSON, request
      *  building, streaming decode, model list parsing, error
