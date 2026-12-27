@@ -210,6 +210,16 @@ public class AgentRunner {
         "workspace_family_token_estimate");
     volatile boolean workspaceActive = false;
 
+    /** The settings tools family (NG32, 0.36.48): the
+     *  find and change tools over the agent settings
+     *  catalog. Its FamilyState carries the begin JSON
+     *  family name and its config estimate key; the tools
+     *  flag itself is the plain "settings_tools" key, set
+     *  in buildBeginJson. */
+    private final FamilyState settingsFam = new FamilyState("settings_tools",
+        "settings_family_token_estimate");
+    volatile boolean settingsActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -731,6 +741,9 @@ public class AgentRunner {
             workspaceFam.active = workspaceWanted(lower);
             workspaceActive = workspaceFam.active || palWantsWorkspace();
             workspaceFam.reset();
+            settingsFam.active = settingsWanted(lower);
+            settingsActive = settingsFam.active || palWantsSettingsTools();
+            settingsFam.reset();
             if (resumeBegin) {
                 // A resume begin also reinstates the families
                 // the interrupted run already used, on top of
@@ -912,6 +925,24 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (settingsActive) {
+                // The settings tools family installs under
+                // its own flag, the chat family shape: the
+                // contract key is the plain "settings_tools".
+                o.put("settings_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "settings_tools");
+                long estimate = familyEstimate(settingsFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: settings tools family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             o.put("brain_class", brainClassFor(eff));
             // NG14 begin facts: agent runs are never
@@ -1009,6 +1040,11 @@ public class AgentRunner {
                 workspaceActive = false;
                 workspaceFam.active = false;
                 palRestrictionDiag("workspace");
+            }
+            if (settingsActive && !allowed.contains("settings_tools")) {
+                settingsActive = false;
+                settingsFam.active = false;
+                palRestrictionDiag("settings_tools");
             }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set "
@@ -1128,6 +1164,14 @@ public class AgentRunner {
                 workspaceActive = true;
                 Core.nativeDiag("agent run: resume reinstated "
                     + "the " + workspaceFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!settingsActive && definitionsNameAny(
+                    Core.nativeSettingsToolsJson(), names)) {
+                settingsFam.active = true;
+                settingsActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + settingsFam.name + " tool family "
                     + "from the interrupted run's tool ledger");
             }
         } catch (Throwable t) {
@@ -1262,6 +1306,51 @@ public class AgentRunner {
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set resolution "
                 + "failed, keyword-only workspace tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the settings tools' talents:
+     *  a user message mentioning settings, preferences, or
+     *  changing how the app behaves installs the settings
+     *  tools family for the run. */
+    private static final String[] SETTINGS_TOOL_KEYWORDS = {
+        "setting", "settings", "preference", "preferences",
+        "configure", "configuration", "dark mode", "temperature",
+        "toggle", "option", "options",
+    };
+
+    /** True when the settings tools family installs for
+     *  this run: the user message names one of its talents.
+     *  The Pal check is folded into the active flag at the
+     *  selection block, the workspace split. */
+    private boolean settingsWanted(String lower) {
+        if (lower != null) {
+            for (String k : SETTINGS_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "settings_tools". The palWantsWorkspace
+     *  pattern, guarded the same way. */
+    private boolean palWantsSettingsTools() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("settings_tools");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only settings tool install: "
                 + t.getClass().getSimpleName());
         }
         return false;
@@ -1680,6 +1769,31 @@ public class AgentRunner {
         return workspaceFam.cache;
     }
 
+    /** The settings tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativeSettingsToolsJson. */
+    String settingsToolsJson() {
+        if (!settingsActive) return null;
+        if (settingsFam.tried) return settingsFam.cache;
+        settingsFam.tried = true;
+        try {
+            String json = Core.nativeSettingsToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                settingsFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: settings tools JSON empty, "
+                    + "offering no settings tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: settings tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return settingsFam.cache;
+    }
+
     /** The perception tools definitions JSON for this run,
      *  fetched once from the core and cached, or null when
      *  the family is not active or the core returns nothing
@@ -1734,6 +1848,9 @@ public class AgentRunner {
             }
             if (workspaceActive) {
                 mergeTools(all, workspaceToolsJson());
+            }
+            if (settingsActive) {
+                mergeTools(all, settingsToolsJson());
             }
             // History hygiene (NG17): read_tool_output is
             // offered on every agent run while its switch

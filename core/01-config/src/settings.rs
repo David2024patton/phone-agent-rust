@@ -2377,6 +2377,72 @@ pub struct Settings {
     /// app-core's workspace_jni and run through
     /// pa-tools-workspace.
     pub workspace_snapshot_names_cap: u32,
+    /// Settings tools (NG32): the master switch for
+    /// the agent settings tools family, the find and
+    /// change tools over the settings catalog, with
+    /// `tools_settings_enabled = false` in the settings
+    /// file as its named opt-out. When off, neither
+    /// settings tool is offered to any brain. Core:
+    /// wired by app-core's settings_jni and run through
+    /// pa-tools-settings (core/29-tools-settings).
+    pub tools_settings_enabled: bool,
+    /// Settings tools: the context-budget estimate
+    /// charged when the settings tools family is
+    /// loaded, in tokens. Arithmetic: two tools with
+    /// schemas, at roughly 150 tokens per tool, is
+    /// 2 * 150 = 300 tokens. Core: read by the context
+    /// assembly in app-core.
+    pub settings_family_token_estimate: u64,
+    /// Settings tools: switch for app_settings_find,
+    /// which looks settings up in the catalog by plain
+    /// words. It is read-only, so it ships on. Named
+    /// opt-out is `tool_app_settings_find_enabled =
+    /// false` in the settings file.
+    pub tool_app_settings_find_enabled: bool,
+    /// Settings tools: switch for
+    /// app_settings_change, which changes a keyed
+    /// setting. It is world-acting, so it ships off
+    /// like the other world-acting tool toggles; the
+    /// approvals ladder still decides every call when
+    /// it is on. Named opt-in is
+    /// `tool_app_settings_change_enabled = true` in
+    /// the settings file.
+    pub tool_app_settings_change_enabled: bool,
+    /// Settings tools: whether the agent may change
+    /// settings at all, the original's
+    /// AgentSettingsAccess: "OFF" refuses every
+    /// change, "ASK" makes every change wait for the
+    /// user's approval in the chat, "ALLOWED" lets
+    /// ordinary changes apply at once. Ships
+    /// "ALLOWED", matching the original's stored
+    /// default. Core: read by pa-tools-settings.
+    pub agent_settings_access: String,
+    /// Settings tools: the most catalog rows one
+    /// app_settings_find call returns. The original
+    /// takes 25. Core: read by pa-tools-settings.
+    pub settings_tools_find_max_results: u32,
+    /// Settings tools: the most characters of one
+    /// value app_settings_find prints before it cuts
+    /// the value short with a marker. The original
+    /// takes 80. Core: read by pa-tools-settings.
+    pub settings_tools_value_max_chars: u32,
+    /// Settings tools: the most changes one
+    /// app_settings_change call may carry. Calls past
+    /// the cap are refused whole, so a change set is
+    /// never half applied by trimming. Core: read by
+    /// pa-tools-settings.
+    pub settings_tools_change_max_changes: u32,
+    /// Settings tools: the most characters one text
+    /// setting value may hold when the agent sets it.
+    /// Longer values are refused with the original's
+    /// limit wording. Core: read by pa-tools-settings.
+    pub settings_tools_text_max_chars: u32,
+    /// Settings tools: the label the catalog prints
+    /// for the settings page a row lives on. Our
+    /// settings live in one settings file, so the
+    /// catalog names that one page for every row.
+    /// Core: read by pa-tools-settings.
+    pub settings_tools_page_label: String,
     /// Documents: the master switch for the documents
     /// module (core/27-documents), with
     /// `documents_enabled = false` in the settings file
@@ -2923,6 +2989,16 @@ impl Default for Settings {
             workspace_shell_path: "/system/bin/sh".to_owned(),
             workspace_snapshot_max_entries: 5000,
             workspace_snapshot_names_cap: 8,
+            tools_settings_enabled: true,
+            settings_family_token_estimate: 300,
+            tool_app_settings_find_enabled: true,
+            tool_app_settings_change_enabled: false,
+            agent_settings_access: "ALLOWED".to_owned(),
+            settings_tools_find_max_results: 25,
+            settings_tools_value_max_chars: 80,
+            settings_tools_change_max_changes: 16,
+            settings_tools_text_max_chars: 2000,
+            settings_tools_page_label: "SETTINGS".to_owned(),
             documents_enabled: true,
             documents_import_max_bytes: 26_214_400,
             documents_ocr_detector_url: "https://huggingface.co/xberg-io/sceptre-craft_mlt_25k/resolve/5569f7c684f6a0718aaad1c3d994ab8585b50df9/craft_mlt_25k.onnx".to_owned(),

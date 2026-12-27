@@ -500,6 +500,19 @@ public final class Core {
      *  workspace, stated before a run). All
      *  workspace logic lives in Rust; the Java side only
      *  moves strings across this seam. */
+    /** Settings tools (NG32, 0.36.48): read the
+     *  toggle-filtered settings tool definitions (the
+     *  find and change tools over the agent settings
+     *  catalog), read the catalog JSON itself, read the
+     *  settings tools settings sheet JSON, and save that
+     *  sheet. All settings tools logic lives in Rust;
+     *  the Java side only moves strings across this
+     *  seam. */
+    public static native String nativeSettingsToolsJson();
+    public static native String nativeSettingsCatalogJson();
+    public static native String nativeSettingsToolsSettingsJson();
+    public static native boolean nativeSaveSettingsToolsSettings(
+        String json);
     public static native String nativeWorkspaceToolsJson();
     public static native String nativeWorkspaceSettingsJson();
     public static native String nativeWorkspaceSnapshotJson();

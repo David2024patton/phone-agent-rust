@@ -58,6 +58,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Workspace (files and shell)",
         },
         KnownFamily {
+            id: "settings_tools",
+            display: "Settings tools (find and change settings)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -183,6 +187,7 @@ mod tests {
                 "perception",
                 "actions",
                 "workspace",
+                "settings_tools",
                 "memory",
                 "skills",
                 "github_read",

@@ -63,6 +63,15 @@ public class ToolsActivity extends Activity {
     public static final String WS_MASTER_LINE =
         "File and shell tools that work inside the app workspace "
             + "folder, and nowhere outside it.";
+    public static final String ST_MASTER_TITLE = "Settings tools";
+    public static final String ST_MASTER_LINE =
+        "The assistant can look settings up by plain words and, "
+            + "when you allow it, change a setting by its key. "
+            + "Every change is written in the run record with "
+            + "the value before and after.";
+    public static final String ST_ACCESS_PREFIX =
+        "Agent settings changes: ";
+
     public static final String WS_FOOTER_LINE =
         "Files live in the app workspace folder. Nothing outside "
             + "that folder can be read or changed by these tools.";
@@ -76,6 +85,10 @@ public class ToolsActivity extends Activity {
     // separate from the chat settings above: each family
     // loads and saves through its own core call.
     private JSONObject wsSettings;
+    // The working copy of the settings tools settings JSON
+    // (NG32), kept separate like the workspace one: the
+    // family loads and saves through its own core call.
+    private JSONObject stSettings;
     // True while a switch is being set from code (a revert),
     // so the change listener does not save a second time.
     private boolean syncing;
@@ -127,6 +140,20 @@ public class ToolsActivity extends Activity {
                 root.addView(withGapView(wsToolsCard(wsTools)));
             }
             root.addView(withGapView(wsFooterCard()));
+        }
+
+        // The Settings tools section (NG32), loaded and
+        // saved separately like the workspace section.
+        // When its settings cannot be loaded, the section
+        // is skipped and the screen renders as before.
+        stSettings = loadSettingsToolsSettings();
+        if (stSettings != null) {
+            root.addView(withGapView(stMasterCard()));
+            JSONArray stTools = stSettings.optJSONArray("tools");
+            if (stTools != null && stTools.length() > 0) {
+                root.addView(withGapView(stToolsCard(stTools)));
+            }
+            root.addView(withGapView(stAccessCard()));
         }
         setContentView(scroll);
     }
@@ -230,6 +257,142 @@ public class ToolsActivity extends Activity {
                 + what + " (" + t.getClass().getSimpleName() + ")");
             return false;
         }
+    }
+
+    /** The settings tools settings JSON from the core, or
+     *  null when it cannot be read or does not parse. The
+     *  loadWorkspaceSettings pattern. */
+    private JSONObject loadSettingsToolsSettings() {
+        try {
+            String json = Core.nativeSettingsToolsSettingsJson();
+            if (json == null || json.isEmpty()) {
+                Core.nativeDiag("settings tools settings: load failed, empty reply");
+                return null;
+            }
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("settings tools settings: load failed ("
+                + t.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    /**
+     * Saves the settings tools settings through the core.
+     * The payload is built fresh from the current switch
+     * states held in stSettings plus the access word the
+     * sheet carries, the saveWorkspaceSettings pattern.
+     */
+    private boolean saveSettingsToolsSettings(String what) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("master_enabled",
+                stSettings.optBoolean("master_enabled", false));
+            JSONArray tools = new JSONArray();
+            JSONArray current = stSettings.optJSONArray("tools");
+            if (current != null) {
+                for (int i = 0; i < current.length(); i++) {
+                    JSONObject tool = current.optJSONObject(i);
+                    if (tool == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("name", tool.optString("name", ""));
+                    entry.put("enabled",
+                        tool.optBoolean("enabled", false));
+                    tools.put(entry);
+                }
+            }
+            payload.put("tools", tools);
+            payload.put("agent_settings_access",
+                stSettings.optString("agent_settings_access", "ALLOWED"));
+            boolean ok = Core.nativeSaveSettingsToolsSettings(
+                payload.toString());
+            if (!ok) {
+                Core.nativeDiag("settings tools settings: save refused for "
+                    + what);
+            }
+            return ok;
+        } catch (Throwable t) {
+            Core.nativeDiag("settings tools settings: save failed for "
+                + what + " (" + t.getClass().getSimpleName() + ")");
+            return false;
+        }
+    }
+
+    // The settings tools master card: the family switch
+    // and its plain line, the wsMasterCard pattern over
+    // stSettings.
+    private LinearLayout stMasterCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout head = switchRow(ST_MASTER_TITLE, ST_MASTER_LINE,
+            null, stSettings.optBoolean("master_enabled", false));
+        final Switch toggle = (Switch) head.getTag();
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = stSettings.optBoolean("master_enabled", false);
+            try { stSettings.put("master_enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveSettingsToolsSettings("settings tools master switch")) {
+                try { stSettings.put("master_enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("settings tools settings: master set to "
+                    + on);
+            }
+        });
+        card.addView(head);
+        return card;
+    }
+
+    // One card holding every settings tool row, divided.
+    // The wsToolsCard pattern over the settings tools array.
+    private LinearLayout stToolsCard(JSONArray tools) {
+        LinearLayout card = UiTheme.rowCard(this);
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject tool = tools.optJSONObject(i);
+            if (tool == null) continue;
+            if (i > 0) card.addView(divider());
+            card.addView(stToolRow(tool));
+        }
+        return card;
+    }
+
+    private LinearLayout stToolRow(final JSONObject tool) {
+        String name = tool.optString("name", "");
+        LinearLayout row = switchRow(tool.optString("title", name),
+            tool.optString("description", ""), extraLineFor(name),
+            tool.optBoolean("enabled", false));
+        final Switch toggle = (Switch) row.getTag();
+        toggle.setContentDescription(tool.optString("title", name));
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = tool.optBoolean("enabled", false);
+            try { tool.put("enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveSettingsToolsSettings("settings tool " + name)) {
+                try { tool.put("enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("settings tools settings: " + name
+                    + " set to " + on);
+            }
+        });
+        return row;
+    }
+
+    // The closing card under the settings tool rows: the
+    // access word the agent settings changes run under,
+    // read from the sheet the core handed over.
+    private LinearLayout stAccessCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        TextView line = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        line.setText(ST_ACCESS_PREFIX
+            + stSettings.optString("agent_settings_access", "ALLOWED"));
+        line.setLineSpacing(0, 1.3f);
+        card.addView(line);
+        return card;
     }
 
     // The master card: the family switch and its plain line.
@@ -382,7 +545,8 @@ public class ToolsActivity extends Activity {
      *  Edit, Bash, and MakePdf. */
     private static boolean isAsksFirst(String name) {
         return "set_alarm".equals(name) || "set_reminder".equals(name)
-            || "open_app".equals(name) || "Write".equals(name)
+            || "open_app".equals(name) || "app_settings_change".equals(name)
+            || "Write".equals(name)
             || "Edit".equals(name) || "Bash".equals(name)
             || "MakePdf".equals(name);
     }
