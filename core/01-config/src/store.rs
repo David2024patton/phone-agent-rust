@@ -397,7 +397,10 @@ mod tests {
         assert_eq!(loaded.local_limits_default_context, 2048);
         assert_eq!(loaded.local_limits_model_max_context, 8192);
         assert_eq!(loaded.local_limits_default_threads_max, 4);
-        assert_eq!(loaded.local_limits_runtime_overhead_bytes, 640 * 1024 * 1024);
+        assert_eq!(
+            loaded.local_limits_runtime_overhead_bytes,
+            640 * 1024 * 1024
+        );
         assert_eq!(loaded.local_limits_kv_bytes_per_token, 0);
         assert!(!loaded.local_limits_experimental_enabled);
         assert!(loaded.local_model_limits.is_empty());

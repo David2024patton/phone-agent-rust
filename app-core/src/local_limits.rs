@@ -13,8 +13,7 @@
 //! shape only, never a second home for a value.
 
 use pa_config::local_limits::{
-    active_preset, presets_for, LocalBackend, LocalLimits, LocalSpeculativeMode,
-    LocalThinkingMode,
+    active_preset, presets_for, LocalBackend, LocalLimits, LocalSpeculativeMode, LocalThinkingMode,
 };
 use pa_config::Settings;
 use serde_json::json;
@@ -64,8 +63,8 @@ pub fn local_limits_json(
     // of total RAM does not fit, anything else does. With no
     // RAM figure the verdict is fits, and the sheet shows no
     // warning pill from a guess.
-    let fits = total_ram_bytes == 0
-        || (estimated as f64) <= total_ram_bytes as f64 * settings.fit_tight;
+    let fits =
+        total_ram_bytes == 0 || (estimated as f64) <= total_ram_bytes as f64 * settings.fit_tight;
     json!({
         "modelId": entry.id,
         "title": entry.title,

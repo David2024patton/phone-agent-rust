@@ -69,18 +69,19 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSaveLocalLimits(
             return JNI_FALSE;
         }
     };
-    let saved = state::with_state(|state| {
-        match state.settings.set_local_limits(&model_id, limits) {
-            Ok(()) => state
-                .settings
-                .save(&state.files_dir.join("settings.json"))
-                .is_ok(),
-            Err(reason) => {
-                set_last_error(&reason);
-                false
-            }
-        }
-    });
+    let saved =
+        state::with_state(
+            |state| match state.settings.set_local_limits(&model_id, limits) {
+                Ok(()) => state
+                    .settings
+                    .save(&state.files_dir.join("settings.json"))
+                    .is_ok(),
+                Err(reason) => {
+                    set_last_error(&reason);
+                    false
+                }
+            },
+        );
     match saved {
         Some(true) => {
             set_last_error("");
@@ -122,8 +123,5 @@ fn set_last_error(text: &str) {
 }
 
 fn last_error() -> String {
-    LAST_ERROR
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
+    LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
