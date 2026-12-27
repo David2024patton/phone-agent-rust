@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 0.36.76 (build 119) - 2026-12-27
+- ToolError feedback (parity KG16). A tool call that
+  fails with the session-level ToolError class no
+  longer fails the whole run: the error, in plain
+  words naming the real cause, goes back to the model
+  as that call's result, and the run continues so the
+  model can react and recover. This matches the
+  original, where every tool failure lands as that
+  call's error result.
+- A failed step that carried no call to attach the
+  result to feeds the error back as a harness note in
+  the history instead, and the run still continues.
+- New setting: agent_tool_error_feedback_limit (3).
+  The identical tool error fed back that many times
+  in a row stops the run with the cause named, so a
+  recovery loop cannot spin forever. A step that
+  lands resets the count.
+- Other failure classes are unchanged: a plain
+  failure still settles the run as failed, limits
+  still reroute, and overflow still compacts. A call
+  the approvals policy blocks still never runs.
+- Door classify fix found by this release's proof:
+  the provider door classifier sorted failures by
+  HTTP status alone and dropped the door's own error
+  code, so a tool error from a real door could never
+  reach the ToolError class. A tool-worded door code
+  now keeps the stable tool_error code, with the
+  door's own words still shown as the message.
 ## 0.36.59 (build 103) - 2026-12-26
 - Alpha83 has its own privilege bridge, part 1: a
   privileged server built into Alpha83 itself, under
