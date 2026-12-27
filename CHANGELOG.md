@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## 0.36.94 (build 137) - 2026-12-27
+- Bundled skills parity (parity KG36). The bundle now
+  carries the original's development skills beside the
+  ten per-phone-app playbooks and the capability
+  router: 33 bundled skills in the one skill store,
+  loaded through the same path as every other skill.
+  22 of the original's 24 are ported in our SKILL.md
+  format, with tool names renamed to the tools Alpha83
+  actually carries, em dashes rewritten, and the old
+  product name scrubbed. androidharness-environment
+  ships as alpha83-environment, rewritten for Alpha83's
+  workspaces, privilege levels, and skill store.
+  android-build's support files (Gradle reference,
+  release reference, build script, hello-java template)
+  and popular-web-designs' brand catalog ride along as
+  support files through skill_view.
+- Two skills are recorded not applicable in
+  DRIFT-0.36.94, not silently skipped: asstest (its
+  checks assert the original's own tool implementations
+  that Alpha83 does not carry in that shape; the adapted
+  doctor covers the self-test job) and browser (no
+  browser tool family exists yet, KG20; a port would
+  teach tools that are not there).
+- New setting skills_bundled_expected_count (33) pins
+  the bundle size; the bundle tests pin every bundled
+  skill parsing cleanly, names unique across the whole
+  bundle, and no em dash or old product name in any
+  bundled text. A skill's tool list stays data and
+  never authorizes anything by itself.
+- This release closes parity ledger item KG36.
+
 ## 0.36.55 (build 100) - 2026-12-26
 - Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
   is a named group of two or more Pros. The crews list

@@ -138,6 +138,10 @@ public class SkillsActivity extends Activity {
         Core.setup(this);
         super.onCreate(savedInstanceState);
         Core.nativeDiag("skills screen opened");
+        // Beacon telemetry (0.36.94, KG36): event names
+        // and counts only, never a skill's name or text.
+        // The event names are the pa-skills diag module's.
+        try { Core.nativePulse("skills_catalog_shown"); } catch (Throwable ignored) {}
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(UiTheme.COLOR_BG);

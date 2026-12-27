@@ -198,7 +198,7 @@ mod tests {
     fn builtins_all_parse_with_no_refusals() {
         let catalog = builtin_skills(32768);
         assert!(catalog.refusals.is_empty(), "{:?}", catalog.refusals);
-        assert_eq!(catalog.skills.len(), 11);
+        assert_eq!(catalog.skills.len(), 33);
     }
 
     #[test]

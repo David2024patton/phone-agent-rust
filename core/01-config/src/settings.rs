@@ -2376,6 +2376,17 @@ pub struct Settings {
     /// read by the Phase 10 skills module in
     /// core/13-skills and by app-core.
     pub skills_disabled_names: Vec<String>,
+    /// Skills: how many bundled skills the app expects
+    /// the built-in bundle to carry: the ten per-app
+    /// playbooks, the capability router, and the
+    /// development skills ported in 0.36.94 (KG36).
+    /// The skills catalog test pins the real bundle
+    /// against this number, so a skill added or dropped
+    /// without updating the setting fails the gates
+    /// instead of drifting silently. Rust-only. Core:
+    /// read by the Phase 10 skills module in
+    /// core/13-skills.
+    pub skills_bundled_expected_count: u64,
     /// Workspace tools: the master switch for the
     /// whole workspace tools family, the file and shell
     /// family that works inside the app's workspace
@@ -3280,6 +3291,7 @@ impl Default for Settings {
             skill_catalog_description_max_chars: 80,
             skill_user_max_chars: 20_000,
             skills_disabled_names: Vec::new(),
+            skills_bundled_expected_count: 33,
             tools_workspace_enabled: true,
             workspace_family_token_estimate: 1500,
             tool_workspace_glob_enabled: true,
@@ -4373,6 +4385,9 @@ mod tests {
         assert_eq!(s.skill_catalog_description_max_chars, 80);
         assert_eq!(s.skill_user_max_chars, 20_000);
         assert!(s.skills_disabled_names.is_empty());
+        // The bundled skills count (0.36.94, KG36): the
+        // skills crate's bundle test pins the same number.
+        assert_eq!(s.skills_bundled_expected_count, 33);
         // The playbook caps per brain class row.
         assert_eq!(s.context_caps_for("local").unwrap().playbook, 1000);
         assert_eq!(s.context_caps_for("free").unwrap().playbook, 4000);
