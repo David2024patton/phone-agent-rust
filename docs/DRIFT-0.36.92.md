@@ -98,14 +98,33 @@ Deliberate differences:
 - Gates: see the PR receipts comment for the counts
   of record (cargo test workspace, clippy, fmt,
   full-tree javac).
-- Emulator proof against a local stub catalog is
-  recorded with the captures on the branch when the
-  server run lands; whatever the emulator cannot
-  prove under server load is listed under
-  PHONE-PROOF below with exact end-test steps.
+- Server release build: queued behind the
+  serialized waiter on ubuntu-server
+  (queue-build-0.36.92.sh, tree hash-verified
+  identical, 1084 files) at dispatch, with the
+  server load average above 100 and dozens of lane
+  scripts ahead in the count the waiter uses. The
+  APK numbers and sweeps are therefore not claimed
+  in this record; they land in the PR receipts when
+  the build finishes.
+- Emulator proof against the local stub catalog
+  waits on that APK. It stays unproven in this
+  record, with the exact proof steps under
+  PHONE-PROOF below, rather than claimed.
 
 ## PHONE-PROOF remainder
 
+- Emulator proof (harness92, adb port 6184, stub
+  catalog at scratch/stub-03692 served on the
+  emulator host): set marketplace_catalog_url to
+  the stub catalog URL in the app settings file,
+  install the 0.36.92 APK, verify dumpsys
+  versionCode 135, open Settings then Marketplace,
+  confirm both stub listings show, install
+  echo-helper, confirm it reads Installed and
+  appears in Playbooks pinned, then remove it from
+  the detail dialog and confirm it is gone. This
+  proof is queued behind the server build above.
 - A real public catalog is David's end test, not
   this lane's: set marketplace_catalog_url in the
   app settings file to a real catalog document,
