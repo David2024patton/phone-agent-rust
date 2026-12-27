@@ -34,6 +34,7 @@ pa-crews = { path = "../core/29-crews" }
 pa-crew-roster = { path = "../core/29-crew-roster" }
 pa-cloud-brain = { path = "../core/16-cloud-brain" }
 pa-provider-router = { path = "../core/18-provider-router" }
+pa-key-pool = { path = "../core/30-key-pool" }
 pa-agent-loop = { path = "../core/07-agent-loop" }
 pa-skills = { path = "../core/13-skills" }
 pa-memory = { path = "../core/14-memory" }

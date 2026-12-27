@@ -343,6 +343,20 @@ pub struct Settings {
     /// a probe costs almost nothing.
     /// Java: read through `Core.nativeProviderConfigJson`.
     pub provider_probe_max_tokens: u32,
+    /// Key pool (KG8): the most API keys one provider record
+    /// may hold in its pool. Matches the original's
+    /// ProviderKeyPool.MAX_KEYS.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_key_pool_max_keys: u32,
+    /// Key pool (KG8): the longest key id in a pool, in chars.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_key_pool_max_id_chars: u32,
+    /// Key pool (KG8): the longest key label in a pool, in
+    /// chars. Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_key_pool_max_label_chars: u32,
+    /// Key pool (KG8): the longest key value in a pool, in
+    /// chars. Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_key_pool_max_value_chars: u32,
     /// Harness pool: the pooled free provider door (NG9) is on.
     /// The named opt-out: set false and the harness preset
     /// stops pooling free routes.
@@ -3213,6 +3227,10 @@ impl Default for Settings {
             provider_read_timeout_ms: 120_000,
             provider_probe_timeout_ms: 20_000,
             provider_probe_max_tokens: 16,
+            provider_key_pool_max_keys: 20,
+            provider_key_pool_max_id_chars: 100,
+            provider_key_pool_max_label_chars: 80,
+            provider_key_pool_max_value_chars: 8192,
             harness_enabled: true,
             harness_zen_base_url: "https://opencode.ai/zen/v1".to_owned(),
             harness_kilo_base_url: "https://api.kilo.ai/api/gateway".to_owned(),
@@ -3866,6 +3884,10 @@ mod tests {
         assert_eq!(s.provider_connect_timeout_ms, 20_000);
         assert_eq!(s.provider_read_timeout_ms, 120_000);
         assert_eq!(s.provider_probe_timeout_ms, 20_000);
+        assert_eq!(s.provider_key_pool_max_keys, 20);
+        assert_eq!(s.provider_key_pool_max_id_chars, 100);
+        assert_eq!(s.provider_key_pool_max_label_chars, 80);
+        assert_eq!(s.provider_key_pool_max_value_chars, 8192);
         assert_eq!(s.provider_probe_max_tokens, 16);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
     }
