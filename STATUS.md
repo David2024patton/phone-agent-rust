@@ -1,5 +1,90 @@
 # STATUS
 
+2026-12-27 (0.36.59 shipped):
+Alpha83's own privilege bridge,
+part 1 (the server), landed
+through PR #51 on the stored
+credential route: PASS verdict
+(comment 8131311611 on PR #51),
+marked ready through the GraphQL
+markPullRequestReadyForReview
+mutation, squash merge f5864fd
+through the GraphQL
+mergePullRequest mutation. Final
+head 36929ac: the finisher-prep
+head dbdf785 replayed onto
+4c95846 (the landed 0.36.57 plus
+its STATUS commit); conflicts
+were mechanical unions only
+(Cargo.toml and Cargo.lock with
+both the pro-creation and
+privilege-bridge entries kept,
+VERSION by rule, CHANGELOG union
+with the 0.36.59 entry at build
+103, settings.rs auto-merged with
+one copy of each privilege
+field). Records by rule:
+versionCode 103 (last published
+102 plus one); the parity ledger
+is untouched, open count stays
+55, and NG35 flips CLOSED at
+0.36.60. Carry decision: carries
+AND reruns; every privilege code
+file is byte-identical to the
+finisher-prep green tree dbdf785,
+and the full gate suite still ran
+on the exact rebased tree in the
+warm finisher tree (gate-env.sh:
+sccache, GATE_MAX_CONCURRENT=4,
+CARGO_BUILD_JOBS=3): cargo test
+1,816 passed, 0 failed, 124
+suites; clippy exit 0; fmt exit
+0; javac exit 0 with 430 classes.
+Gate wall-clock 820 seconds (13
+minutes 40 seconds), the
+speed-up package measurement
+case, against the pre-package
+norm of roughly 13 to 28 minutes
+queued-plus-running. Published
+from the merged tree: APK
+142,862,672 bytes under the
+146,800,640 cap, versionCode 103
+by badging, signer SHA-256
+175b1863... unchanged, readelf
+sweep clean on all 8 libraries,
+strings sweep zero hits for
+AndroidHarness and Sanuu7. APK
+SHA-256 b9195b9092284d50381ffdd9
+7d005785f857892630dcd150f3296f21
+9ffbd096. Feed read-back over
+HTTPS matched on versionCode,
+byte count, and SHA-256 for
+version.json and the full APK,
+twice (the publish script's own
+read-back and an independent
+server-side read-back into
+readback-0.36.59); feed is LIVE
+at versionCode 103. Landing
+incident recorded plain in the
+landing note: the original
+landing lane died in a runtime
+restart drain after the merge,
+with the server build launched
+and still running; a pickup lane
+verified the state from the
+record, let the build finish,
+and completed the publish, the
+read-back, and these records.
+Gaps carried, not hidden
+(DRIFT-0.36.59): the
+shell-identity raise from the
+persisted pairing, the in-app
+pairing and start flow, and the
+notify-with-button failure
+surface are 0.36.60, where NG35
+flips CLOSED. David tests
+everything at the end.
+
 2026-12-27 (0.36.57 shipped):
 Phase 22 addendum two's third
 item and addendum three, the Pro
