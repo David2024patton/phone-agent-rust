@@ -60,5 +60,6 @@ pa-brief = { path = "../core/29-brief" }
 pa-standing-jobs = { path = "../core/29-standing-jobs" }
 pa-drafts = { path = "../core/29-drafts" }
 pa-pro-creation = { path = "../core/29-pro-creation" }
+pa-tools-browser = { path = "../core/30-tools-browser" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

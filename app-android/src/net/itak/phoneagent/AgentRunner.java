@@ -220,6 +220,16 @@ public class AgentRunner {
         "settings_family_token_estimate");
     volatile boolean settingsActive = false;
 
+    /** The browser family (KG20, 0.36.80): the fifteen
+     *  browser tools over the offscreen WebView host the
+     *  ToolHost and the core serve. Its FamilyState
+     *  carries the begin JSON family name and its config
+     *  estimate key; the tools flag itself is the plain
+     *  "browser_tools" key, set in buildBeginJson. */
+    private final FamilyState browserFam = new FamilyState("browser",
+        "browser_family_token_estimate");
+    volatile boolean browserActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -744,6 +754,9 @@ public class AgentRunner {
             settingsFam.active = settingsWanted(lower);
             settingsActive = settingsFam.active || palWantsSettingsTools();
             settingsFam.reset();
+            browserFam.active = browserWanted(lower);
+            browserActive = browserFam.active || palWantsBrowser();
+            browserFam.reset();
             if (resumeBegin) {
                 // A resume begin also reinstates the families
                 // the interrupted run already used, on top of
@@ -943,6 +956,25 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (browserActive) {
+                // The browser family installs under its
+                // own flag, the workspace family shape:
+                // the contract key is the plain
+                // "browser_tools".
+                o.put("browser_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "browser");
+                long estimate = familyEstimate(browserFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: browser family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             o.put("brain_class", brainClassFor(eff));
             // NG14 begin facts: agent runs are never
@@ -1045,6 +1077,11 @@ public class AgentRunner {
                 settingsActive = false;
                 settingsFam.active = false;
                 palRestrictionDiag("settings_tools");
+            }
+            if (browserActive && !allowed.contains("browser")) {
+                browserActive = false;
+                browserFam.active = false;
+                palRestrictionDiag("browser");
             }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set "
@@ -1172,6 +1209,14 @@ public class AgentRunner {
                 settingsActive = true;
                 Core.nativeDiag("agent run: resume reinstated "
                     + "the " + settingsFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!browserActive && definitionsNameAny(
+                    Core.nativeBrowserToolsJson(), names)) {
+                browserFam.active = true;
+                browserActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + browserFam.name + " tool family "
                     + "from the interrupted run's tool ledger");
             }
         } catch (Throwable t) {
@@ -1351,6 +1396,51 @@ public class AgentRunner {
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set resolution "
                 + "failed, keyword-only settings tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the browser tools' talents:
+     *  a user message mentioning browsing, a web page, a
+     *  website, a URL, or reading a page online installs
+     *  the browser tools family for the run. */
+    private static final String[] BROWSER_TOOL_KEYWORDS = {
+        "browser", "browse", "web page", "webpage", "website",
+        "web site", "url", "link", "online page", "open the page",
+        "read the page", "screenshot of the page",
+    };
+
+    /** True when the browser family installs for this run:
+     *  the user message names one of its talents. The Pal
+     *  check is folded into the active flag at the
+     *  selection block, the workspace split. */
+    private boolean browserWanted(String lower) {
+        if (lower != null) {
+            for (String k : BROWSER_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "browser". The palWantsWorkspace pattern,
+     *  guarded the same way. */
+    private boolean palWantsBrowser() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("browser");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only browser tool install: "
                 + t.getClass().getSimpleName());
         }
         return false;
@@ -1794,6 +1884,31 @@ public class AgentRunner {
         return settingsFam.cache;
     }
 
+    /** The browser tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The workspaceToolsJson pattern over
+     *  Core.nativeBrowserToolsJson. */
+    String browserToolsJson() {
+        if (!browserActive) return null;
+        if (browserFam.tried) return browserFam.cache;
+        browserFam.tried = true;
+        try {
+            String json = Core.nativeBrowserToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                browserFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: browser tools JSON empty, "
+                    + "offering no browser tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: browser tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return browserFam.cache;
+    }
+
     /** The perception tools definitions JSON for this run,
      *  fetched once from the core and cached, or null when
      *  the family is not active or the core returns nothing
@@ -1851,6 +1966,9 @@ public class AgentRunner {
             }
             if (settingsActive) {
                 mergeTools(all, settingsToolsJson());
+            }
+            if (browserActive) {
+                mergeTools(all, browserToolsJson());
             }
             // History hygiene (NG17): read_tool_output is
             // offered on every agent run while its switch

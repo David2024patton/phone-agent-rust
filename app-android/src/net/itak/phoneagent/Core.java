@@ -564,6 +564,10 @@ public final class Core {
     public static native String nativeSettingsToolsSettingsJson();
     public static native boolean nativeSaveSettingsToolsSettings(
         String json);
+    public static native String nativeBrowserToolsJson();
+    public static native String nativeBrowserSettingsJson();
+    public static native boolean nativeSaveBrowserSettings(
+        String json);
     public static native String nativeWorkspaceToolsJson();
     public static native String nativeWorkspaceSettingsJson();
     public static native String nativeWorkspaceSnapshotJson();

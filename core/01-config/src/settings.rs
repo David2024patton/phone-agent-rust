@@ -2744,6 +2744,266 @@ pub struct Settings {
     /// grows from six tools to ten, four schemas at
     /// roughly 150 tokens per tool is 600 more tokens.
     pub workspace_notes_family_token_estimate: u64,
+    /// Browser tools: the master switch for the whole
+    /// browser tools family (KG20), the fifteen tools
+    /// over the offscreen WebView host, with
+    /// `tools_browser_enabled = false` in the settings
+    /// file as its named opt-out. When off, no browser
+    /// tool is offered to any brain. Core: wired by
+    /// app-core's browser_jni and run through
+    /// pa-tools-browser.
+    pub tools_browser_enabled: bool,
+    /// Browser tools: the context-budget estimate
+    /// charged when the browser tool family is loaded,
+    /// in tokens. Arithmetic: fifteen tools with
+    /// schemas, at roughly 200 tokens per tool, is
+    /// 15 * 200 = 3000 tokens. Core: read by the
+    /// Phase 5 context assembly in app-core, wired
+    /// through app-core's browser_jni.
+    pub browser_family_token_estimate: u64,
+    /// Browser tools: switch for browser_navigate. It
+    /// acts on the world, so it ships off. Named
+    /// opt-in is `tool_browser_navigate_enabled = true`
+    /// in the settings file. Core: wired by app-core's
+    /// browser_jni and run through pa-tools-browser.
+    pub tool_browser_navigate_enabled: bool,
+    /// Browser tools: switch for browser_click. It acts
+    /// on the world, so it ships off. Named opt-in is
+    /// `tool_browser_click_enabled = true`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_click_enabled: bool,
+    /// Browser tools: switch for browser_type. It acts
+    /// on the world, so it ships off. Named opt-in is
+    /// `tool_browser_type_enabled = true`. Core: wired
+    /// by app-core's browser_jni.
+    pub tool_browser_type_enabled: bool,
+    /// Browser tools: switch for browser_scroll. It
+    /// acts on the world, so it ships off. Named
+    /// opt-in is `tool_browser_scroll_enabled = true`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_scroll_enabled: bool,
+    /// Browser tools: switch for browser_get_dom. It
+    /// is read-only, so it ships on. Named opt-out is
+    /// `tool_browser_get_dom_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_get_dom_enabled: bool,
+    /// Browser tools: switch for browser_read. It is
+    /// read-only, so it ships on. Named opt-out is
+    /// `tool_browser_read_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_read_enabled: bool,
+    /// Browser tools: switch for browser_eval. It runs
+    /// page JavaScript, so it ships off. Named opt-in
+    /// is `tool_browser_eval_enabled = true`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_eval_enabled: bool,
+    /// Browser tools: switch for browser_screenshot.
+    /// It is read-only, so it ships on. Named opt-out
+    /// is `tool_browser_screenshot_enabled = false`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_screenshot_enabled: bool,
+    /// Browser tools: switch for browser_get_logs. It
+    /// is read-only, so it ships on. Named opt-out is
+    /// `tool_browser_get_logs_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_get_logs_enabled: bool,
+    /// Browser tools: switch for browser_wait_for. It
+    /// is read-only, so it ships on. Named opt-out is
+    /// `tool_browser_wait_for_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_wait_for_enabled: bool,
+    /// Browser tools: switch for browser_back. It acts
+    /// on the world, so it ships off. Named opt-in is
+    /// `tool_browser_back_enabled = true`. Core: wired
+    /// by app-core's browser_jni.
+    pub tool_browser_back_enabled: bool,
+    /// Browser tools: switch for browser_forward. It
+    /// acts on the world, so it ships off. Named
+    /// opt-in is `tool_browser_forward_enabled = true`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_forward_enabled: bool,
+    /// Browser tools: switch for browser_refresh. It
+    /// acts on the world, so it ships off. Named
+    /// opt-in is `tool_browser_refresh_enabled = true`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_refresh_enabled: bool,
+    /// Browser tools: switch for browser_get_url. It
+    /// is read-only, so it ships on. Named opt-out is
+    /// `tool_browser_get_url_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_get_url_enabled: bool,
+    /// Browser tools: switch for browser_open_external.
+    /// It hands a URL to the user's default browser, so
+    /// it ships off. Named opt-in is
+    /// `tool_browser_open_external_enabled = true`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_open_external_enabled: bool,
+    /// Browser tools: how long browser_navigate waits
+    /// for its document to finish loading, in
+    /// milliseconds, spelled
+    /// `browser_navigate_timeout_ms`. The original's
+    /// NAVIGATE_TIMEOUT_MS is 20,000. Core: wired by
+    /// app-core's browser_jni into pa-tools-browser,
+    /// which passes it to the shell host on every call.
+    pub browser_navigate_timeout_ms: u64,
+    /// Browser tools: how long an action waits to
+    /// detect that its navigation began, in
+    /// milliseconds, spelled `browser_detect_ms`. The
+    /// original's detect window is 2,500. Core: wired
+    /// by app-core's browser_jni.
+    pub browser_detect_ms: u64,
+    /// Browser tools: the poll interval while waiting
+    /// for a page to start or settle, in milliseconds,
+    /// spelled `browser_poll_ms`. The original's
+    /// POLL_MS is 100. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_poll_ms: u64,
+    /// Browser tools: how long one page JavaScript
+    /// evaluation may run before the host calls it a
+    /// hang and unwedges the WebView, in milliseconds,
+    /// spelled `browser_eval_timeout_ms`. The
+    /// original's evalRaw timeout is 10,000. Core:
+    /// wired by app-core's browser_jni.
+    pub browser_eval_timeout_ms: u64,
+    /// Browser tools: how long browser_eval waits for
+    /// a staged promise to settle, in milliseconds,
+    /// spelled `browser_promise_timeout_ms`. The
+    /// original's awaitPromiseMs default is 10,000.
+    /// Core: wired by app-core's browser_jni.
+    pub browser_promise_timeout_ms: u64,
+    /// Browser tools: the default wait for
+    /// browser_wait_for, in milliseconds, spelled
+    /// `browser_wait_default_ms`. The original's
+    /// default is 5,000. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_wait_default_ms: u64,
+    /// Browser tools: the shortest wait
+    /// browser_wait_for accepts, in milliseconds,
+    /// spelled `browser_wait_min_ms`. The original
+    /// clamps to 250. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_wait_min_ms: u64,
+    /// Browser tools: the longest wait
+    /// browser_wait_for accepts, in milliseconds,
+    /// spelled `browser_wait_max_ms`. The original
+    /// clamps to 30,000. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_wait_max_ms: u64,
+    /// Browser tools: the most console log entries the
+    /// host keeps in its ring buffer, spelled
+    /// `browser_logs_max`. The original's MAX_LOGS is
+    /// 200. Core: wired by app-core's browser_jni.
+    pub browser_logs_max: u32,
+    /// Browser tools: the most agent actions the host
+    /// keeps in its activity trail, spelled
+    /// `browser_track_max`. The original's MAX_TRACK
+    /// is 50. Core: wired by app-core's browser_jni.
+    pub browser_track_max: u32,
+    /// Browser tools: the most interactive elements
+    /// one DOM indexing returns, spelled
+    /// `browser_dom_max_elements`. The original's DOM
+    /// script slices at 120. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_dom_max_elements: u32,
+    /// Browser tools: the most characters of page text
+    /// one DOM indexing returns, spelled
+    /// `browser_dom_text_max_chars`. The original's
+    /// DOM script caps the summary at 2,000. Core:
+    /// wired by app-core's browser_jni.
+    pub browser_dom_text_max_chars: u32,
+    /// Browser tools: the most characters of page text
+    /// the formatted state shows the model, spelled
+    /// `browser_state_text_excerpt_chars`. The
+    /// original's formatBrowserState takes 1,500.
+    /// Core: read by pa-tools-browser.
+    pub browser_state_text_excerpt_chars: u32,
+    /// Browser tools: the default character cap for
+    /// browser_read, spelled
+    /// `browser_read_default_chars`. The original's
+    /// default is 20,000. Core: read by
+    /// pa-tools-browser.
+    pub browser_read_default_chars: u32,
+    /// Browser tools: the lowest character cap
+    /// browser_read accepts, spelled
+    /// `browser_read_min_chars`. The original clamps
+    /// to 1,000. Core: read by pa-tools-browser.
+    pub browser_read_min_chars: u32,
+    /// Browser tools: the highest character cap
+    /// browser_read accepts, spelled
+    /// `browser_read_max_chars`. The original clamps
+    /// to 60,000. Core: read by pa-tools-browser.
+    pub browser_read_max_chars: u32,
+    /// Browser tools: the most image URLs one
+    /// browser_read image scan returns, spelled
+    /// `browser_read_max_images`. The original's scan
+    /// stops at 8. Core: read by pa-tools-browser.
+    pub browser_read_max_images: u32,
+    /// Browser tools: the default scroll distance for
+    /// browser_scroll, in page pixels, spelled
+    /// `browser_scroll_default_px`. The original's
+    /// default is 500. Core: read by pa-tools-browser.
+    pub browser_scroll_default_px: i64,
+    /// Browser tools: the most history step attempts
+    /// browser_back and browser_forward make before
+    /// reporting a stall, spelled
+    /// `browser_history_max_attempts`. The original's
+    /// MAX_HISTORY_STEPS is 5. Core: wired by
+    /// app-core's browser_jni.
+    pub browser_history_max_attempts: u32,
+    /// Browser tools: how long a history step waits
+    /// for a load already in flight before stepping,
+    /// in milliseconds, spelled
+    /// `browser_pending_load_ms`. The original's
+    /// awaitPendingLoad cap is 8,000. Core: wired by
+    /// app-core's browser_jni.
+    pub browser_pending_load_ms: u64,
+    /// Browser tools: how long the host waits for the
+    /// scroll position to read the same twice before
+    /// reporting state, in milliseconds, spelled
+    /// `browser_scroll_settle_ms`. The original's
+    /// awaitScrollSettle cap is 1,500. Core: wired by
+    /// app-core's browser_jni.
+    pub browser_scroll_settle_ms: u64,
+    /// Browser tools: the workspace folder screenshots
+    /// are saved under, spelled
+    /// `browser_screenshots_dir`. The original uses
+    /// .harness/screenshots; ours is .alpha83, the
+    /// name this app uses for its own state folder.
+    /// Core: wired by app-core's browser_jni.
+    pub browser_screenshots_dir: String,
+    /// Browser tools: the fixed host name workspace
+    /// pages are served under by request interception,
+    /// spelled `browser_workspace_host`. The original
+    /// uses harness.workspace; ours is
+    /// alpha83.workspace, this app's own name. Core:
+    /// wired by app-core's browser_jni.
+    pub browser_workspace_host: String,
+    /// Browser tools: the path prefix workspace pages
+    /// are served under on the workspace host, spelled
+    /// `browser_workspace_path_prefix`. The original
+    /// uses /ws/. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_workspace_path_prefix: String,
+    /// Browser tools: the suffix appended to the
+    /// WebView user agent so a page can tell the agent
+    /// browser from a hand-held one, spelled
+    /// `browser_user_agent_suffix`. The original
+    /// appends AndroidHarnessAgent/1.0; ours names
+    /// this app. Core: wired by app-core's browser_jni.
+    pub browser_user_agent_suffix: String,
+    /// Browser tools: the layout width the offscreen
+    /// WebView is given so it renders like a phone
+    /// page, in pixels, spelled
+    /// `browser_viewport_width_px`. The original lays
+    /// the headless view out at 1080. Core: wired by
+    /// app-core's browser_jni.
+    pub browser_viewport_width_px: u32,
+    /// Browser tools: the layout height the offscreen
+    /// WebView is given, in pixels, spelled
+    /// `browser_viewport_height_px`. The original
+    /// lays the headless view out at 1920. Core: wired
+    /// by app-core's browser_jni.
+    pub browser_viewport_height_px: u32,
     /// Documents: the master switch for the documents
     /// module (core/27-documents), with
     /// `documents_enabled = false` in the settings file
@@ -3434,6 +3694,50 @@ impl Default for Settings {
             workspace_notes_core_max_lines: 120,
             workspace_notes_search_max_results: 15,
             workspace_notes_family_token_estimate: 600,
+            tools_browser_enabled: true,
+            browser_family_token_estimate: 3000,
+            tool_browser_navigate_enabled: false,
+            tool_browser_click_enabled: false,
+            tool_browser_type_enabled: false,
+            tool_browser_scroll_enabled: false,
+            tool_browser_get_dom_enabled: true,
+            tool_browser_read_enabled: true,
+            tool_browser_eval_enabled: false,
+            tool_browser_screenshot_enabled: true,
+            tool_browser_get_logs_enabled: true,
+            tool_browser_wait_for_enabled: true,
+            tool_browser_back_enabled: false,
+            tool_browser_forward_enabled: false,
+            tool_browser_refresh_enabled: false,
+            tool_browser_get_url_enabled: true,
+            tool_browser_open_external_enabled: false,
+            browser_navigate_timeout_ms: 20_000,
+            browser_detect_ms: 2_500,
+            browser_poll_ms: 100,
+            browser_eval_timeout_ms: 10_000,
+            browser_promise_timeout_ms: 10_000,
+            browser_wait_default_ms: 5_000,
+            browser_wait_min_ms: 250,
+            browser_wait_max_ms: 30_000,
+            browser_logs_max: 200,
+            browser_track_max: 50,
+            browser_dom_max_elements: 120,
+            browser_dom_text_max_chars: 2_000,
+            browser_state_text_excerpt_chars: 1_500,
+            browser_read_default_chars: 20_000,
+            browser_read_min_chars: 1_000,
+            browser_read_max_chars: 60_000,
+            browser_read_max_images: 8,
+            browser_scroll_default_px: 500,
+            browser_history_max_attempts: 5,
+            browser_pending_load_ms: 8_000,
+            browser_scroll_settle_ms: 1_500,
+            browser_screenshots_dir: ".alpha83/screenshots".to_owned(),
+            browser_workspace_host: "alpha83.workspace".to_owned(),
+            browser_workspace_path_prefix: "/ws/".to_owned(),
+            browser_user_agent_suffix: "Alpha83Agent/1.0".to_owned(),
+            browser_viewport_width_px: 1080,
+            browser_viewport_height_px: 1920,
             documents_enabled: true,
             documents_import_max_bytes: 26_214_400,
             documents_ocr_detector_url: "https://huggingface.co/xberg-io/sceptre-craft_mlt_25k/resolve/5569f7c684f6a0718aaad1c3d994ab8585b50df9/craft_mlt_25k.onnx".to_owned(),
@@ -4583,6 +4887,29 @@ mod tests {
         // for the workspace state line.
         assert_eq!(s.workspace_snapshot_max_entries, 5000);
         assert_eq!(s.workspace_snapshot_names_cap, 8);
+        // Browser family (KG20): master on, read-only
+        // tools on, world-acting tools off.
+        assert!(s.tools_browser_enabled);
+        assert_eq!(s.browser_family_token_estimate, 3000);
+        assert!(s.tool_browser_get_dom_enabled);
+        assert!(s.tool_browser_read_enabled);
+        assert!(s.tool_browser_screenshot_enabled);
+        assert!(s.tool_browser_get_logs_enabled);
+        assert!(s.tool_browser_wait_for_enabled);
+        assert!(s.tool_browser_get_url_enabled);
+        assert!(!s.tool_browser_navigate_enabled);
+        assert!(!s.tool_browser_click_enabled);
+        assert!(!s.tool_browser_type_enabled);
+        assert!(!s.tool_browser_scroll_enabled);
+        assert!(!s.tool_browser_eval_enabled);
+        assert!(!s.tool_browser_back_enabled);
+        assert!(!s.tool_browser_forward_enabled);
+        assert!(!s.tool_browser_refresh_enabled);
+        assert!(!s.tool_browser_open_external_enabled);
+        assert_eq!(s.browser_navigate_timeout_ms, 20_000);
+        assert_eq!(s.browser_eval_timeout_ms, 10_000);
+        assert_eq!(s.browser_logs_max, 200);
+        assert_eq!(s.browser_workspace_host, "alpha83.workspace");
     }
 
     #[test]

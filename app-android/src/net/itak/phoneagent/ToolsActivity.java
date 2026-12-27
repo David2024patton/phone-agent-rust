@@ -72,6 +72,15 @@ public class ToolsActivity extends Activity {
     public static final String ST_ACCESS_PREFIX =
         "Agent settings changes: ";
 
+    public static final String BR_MASTER_TITLE = "Browser tools";
+    public static final String BR_MASTER_LINE =
+        "Web tools that drive the in-app browser: open pages, "
+            + "click, type, read, and take screenshots, all in a "
+            + "browser window nobody has to watch.";
+    public static final String BR_FOOTER_LINE =
+        "Pages open in the app's own browser. Workspace files "
+            + "are served from the app workspace folder only.";
+
     public static final String WS_FOOTER_LINE =
         "Files live in the app workspace folder. Nothing outside "
             + "that folder can be read or changed by these tools.";
@@ -89,6 +98,10 @@ public class ToolsActivity extends Activity {
     // (NG32), kept separate like the workspace one: the
     // family loads and saves through its own core call.
     private JSONObject stSettings;
+    // The working copy of the browser settings JSON
+    // (KG20), kept separate like the workspace one: the
+    // family loads and saves through its own core call.
+    private JSONObject brSettings;
     // True while a switch is being set from code (a revert),
     // so the change listener does not save a second time.
     private boolean syncing;
@@ -154,6 +167,20 @@ public class ToolsActivity extends Activity {
                 root.addView(withGapView(stToolsCard(stTools)));
             }
             root.addView(withGapView(stAccessCard()));
+        }
+
+        // The Browser tools section (KG20), loaded and
+        // saved separately like the workspace section.
+        // When its settings cannot be loaded, the section
+        // is skipped and the screen renders as before.
+        brSettings = loadBrowserSettings();
+        if (brSettings != null) {
+            root.addView(withGapView(brMasterCard()));
+            JSONArray brTools = brSettings.optJSONArray("tools");
+            if (brTools != null && brTools.length() > 0) {
+                root.addView(withGapView(brToolsCard(brTools)));
+            }
+            root.addView(withGapView(brFooterCard()));
         }
         setContentView(scroll);
     }
@@ -254,6 +281,69 @@ public class ToolsActivity extends Activity {
             return ok;
         } catch (Throwable t) {
             Core.nativeDiag("workspace tools settings: save failed for "
+                + what + " (" + t.getClass().getSimpleName() + ")");
+            return false;
+        }
+    }
+
+    /** The browser settings JSON from the core, or null
+     *  when it cannot be read or does not parse. The
+     *  loadWorkspaceSettings pattern; on failure the
+     *  caller skips the browser section. */
+    private JSONObject loadBrowserSettings() {
+        try {
+            String json = Core.nativeBrowserSettingsJson();
+            if (json == null || json.isEmpty()) {
+                Core.nativeDiag("browser tools settings: load failed, empty reply");
+                return null;
+            }
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("browser tools settings: load failed ("
+                + t.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    /**
+     * Saves the browser settings through the core. The
+     * payload is built fresh from the current switch
+     * states held in brSettings: the master flag and one
+     * {"name","enabled"} entry per tool, nothing else, so
+     * the read-only facts the settings sheet carries never
+     * ride a save. Returns what the core answered; a
+     * refusal or a failure is written to the diagnostics
+     * here, and the caller reverts its control, the
+     * saveWorkspaceSettings pattern.
+     */
+    private boolean saveBrowserSettings(String what) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("master_enabled",
+                brSettings.optBoolean("master_enabled", false));
+            JSONArray tools = new JSONArray();
+            JSONArray current = brSettings.optJSONArray("tools");
+            if (current != null) {
+                for (int i = 0; i < current.length(); i++) {
+                    JSONObject tool = current.optJSONObject(i);
+                    if (tool == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("name", tool.optString("name", ""));
+                    entry.put("enabled",
+                        tool.optBoolean("enabled", false));
+                    tools.put(entry);
+                }
+            }
+            payload.put("tools", tools);
+            boolean ok = Core.nativeSaveBrowserSettings(
+                payload.toString());
+            if (!ok) {
+                Core.nativeDiag("browser tools settings: save refused for "
+                    + what);
+            }
+            return ok;
+        } catch (Throwable t) {
+            Core.nativeDiag("browser tools settings: save failed for "
                 + what + " (" + t.getClass().getSimpleName() + ")");
             return false;
         }
@@ -514,6 +604,79 @@ public class ToolsActivity extends Activity {
             }
         });
         return row;
+    }
+
+    // The browser master card: the family switch and its
+    // plain line, the masterCard pattern over brSettings.
+    private LinearLayout brMasterCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout head = switchRow(BR_MASTER_TITLE, BR_MASTER_LINE,
+            null, brSettings.optBoolean("master_enabled", false));
+        final Switch toggle = (Switch) head.getTag();
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = brSettings.optBoolean("master_enabled", false);
+            try { brSettings.put("master_enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveBrowserSettings("browser master switch")) {
+                try { brSettings.put("master_enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("browser tools settings: master set to "
+                    + on);
+            }
+        });
+        card.addView(head);
+        return card;
+    }
+
+    // One card holding every browser tool row, divided.
+    // The toolsCard pattern over the browser tools array.
+    private LinearLayout brToolsCard(JSONArray tools) {
+        LinearLayout card = UiTheme.rowCard(this);
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject tool = tools.optJSONObject(i);
+            if (tool == null) continue;
+            if (i > 0) card.addView(divider());
+            card.addView(brToolRow(tool));
+        }
+        return card;
+    }
+
+    private LinearLayout brToolRow(final JSONObject tool) {
+        String name = tool.optString("name", "");
+        LinearLayout row = switchRow(tool.optString("title", name),
+            tool.optString("description", ""), null,
+            tool.optBoolean("enabled", false));
+        final Switch toggle = (Switch) row.getTag();
+        toggle.setContentDescription(tool.optString("title", name));
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = tool.optBoolean("enabled", false);
+            try { tool.put("enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveBrowserSettings("browser tool " + name)) {
+                try { tool.put("enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("browser tools settings: " + name
+                    + " set to " + on);
+            }
+        });
+        return row;
+    }
+
+    // The closing plain line card under the browser rows.
+    private LinearLayout brFooterCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        TextView line = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        line.setText(BR_FOOTER_LINE);
+        line.setLineSpacing(0, 1.3f);
+        card.addView(line);
+        return card;
     }
 
     // The closing plain line card under the workspace rows.
