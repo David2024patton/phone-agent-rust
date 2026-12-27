@@ -711,13 +711,22 @@ pub struct Settings {
     /// Core: read by the Phase 5 agent loop in app-core.
     pub compaction_enabled: bool,
     /// Agent loop (Phase 5): loop ceiling per turn, in steps.
-    /// A run stops at this many steps even if the model still
-    /// wants another tool call. Core: read by the Phase 5
-    /// agent loop in app-core.
+    /// Ours-only hardening (KG15), opt-in: the original's
+    /// loop is unlimited and its maxIterations default is 0.
+    /// The default here is 0, unlimited, matching the
+    /// original (U10) and David's no-time-limits law. A
+    /// positive value stops a run at that many steps even
+    /// if the model still wants another tool call. Core:
+    /// read by the Phase 5 agent loop in app-core.
     pub agent_max_steps: u32,
     /// Agent loop (Phase 5): per-turn token budget across all
-    /// steps of one run, in tokens. Core: read by the Phase 5
-    /// agent loop in app-core.
+    /// steps of one run, in tokens. Ours-only hardening
+    /// (KG15), opt-in: the original has no per-turn budget.
+    /// The default is 0, unlimited; a positive value stops
+    /// the run once its spent tokens pass the budget. This
+    /// is the loop default only; NG15 per-task budgets are
+    /// user-set records and are untouched by this value.
+    /// Core: read by the Phase 5 agent loop in app-core.
     pub agent_turn_token_budget: u64,
     /// Task budgets (NG15): the most minutes a per-task
     /// time limit may name, one year, matching the
@@ -780,7 +789,10 @@ pub struct Settings {
     pub model_price_heur_default_output_usd: f64,
     /// Agent loop (Phase 5): how many identical consecutive
     /// tool calls count as the loop walking in a circle and
-    /// stop the run. Core: read by the Phase 5 agent loop in
+    /// stop the run. Ours-only hardening (KG15), opt-in:
+    /// the original has no circle detector. The default is
+    /// 0, off; a positive value turns the detector on at
+    /// that count. Core: read by the Phase 5 agent loop in
     /// app-core.
     pub agent_circle_threshold: u32,
     /// Compaction (Phase 5): estimated conversation tokens as
@@ -3053,8 +3065,8 @@ impl Default for Settings {
             dual_planning_enabled: true,
             chat_tool_call_grouping: true,
             compaction_enabled: true,
-            agent_max_steps: 8,
-            agent_turn_token_budget: 100_000,
+            agent_max_steps: 0,
+            agent_turn_token_budget: 0,
             task_budget_max_minutes: 525_600,
             task_usage_persist_interval_ms: 2_500,
             model_price_cache_read_multiplier: 0.25,
@@ -3067,7 +3079,7 @@ impl Default for Settings {
             model_price_heur_pro_output_usd: 6.0,
             model_price_heur_default_input_usd: 0.50,
             model_price_heur_default_output_usd: 2.0,
-            agent_circle_threshold: 3,
+            agent_circle_threshold: 0,
             compaction_trigger_fraction: 0.75,
             compaction_summary_max_tokens: 4096,
             compaction_max_input_chars: 24_000,
@@ -3669,6 +3681,22 @@ mod tests {
     }
 
     #[test]
+    fn loop_hardening_defaults_are_unlimited_kg15_u10() {
+        // KG15 + U10 (0.36.75): the original's default
+        // maxIterations is 0, unlimited, at every RunManager
+        // call site, and the original loop has no step
+        // ceiling, per-turn token budget, or circle
+        // detector. Parity is the default: all three
+        // ours-only hardening settings default to 0
+        // (unlimited or off) and stay available as opt-in
+        // named settings.
+        let s = Settings::default();
+        assert_eq!(s.agent_max_steps, 0);
+        assert_eq!(s.agent_turn_token_budget, 0);
+        assert_eq!(s.agent_circle_threshold, 0);
+    }
+
+    #[test]
     fn pals_switch_defaults_on() {
         // Phase 4: Pals ship on; the named opt-out is
         // pals_enabled = false in the settings file.
@@ -3684,8 +3712,8 @@ mod tests {
         assert!(s.dual_planning_enabled);
         assert!(s.chat_tool_call_grouping);
         assert!(s.compaction_enabled);
-        assert_eq!(s.agent_max_steps, 8);
-        assert_eq!(s.agent_turn_token_budget, 100_000);
+        assert_eq!(s.agent_max_steps, 0);
+        assert_eq!(s.agent_turn_token_budget, 0);
         assert_eq!(s.task_budget_max_minutes, 525_600);
         assert_eq!(s.task_usage_persist_interval_ms, 2_500);
         assert_eq!(s.model_price_cache_read_multiplier, 0.25);
@@ -3698,7 +3726,7 @@ mod tests {
         assert_eq!(s.model_price_heur_pro_output_usd, 6.0);
         assert_eq!(s.model_price_heur_default_input_usd, 0.50);
         assert_eq!(s.model_price_heur_default_output_usd, 2.0);
-        assert_eq!(s.agent_circle_threshold, 3);
+        assert_eq!(s.agent_circle_threshold, 0);
         assert_eq!(s.compaction_trigger_fraction, 0.75);
         assert_eq!(s.compaction_summary_max_tokens, 4096);
         assert_eq!(s.compaction_max_input_chars, 24_000);

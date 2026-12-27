@@ -449,6 +449,58 @@ fn step_ceiling_finishes_with_a_plain_report() {
 }
 
 #[test]
+fn default_limits_leave_a_long_circling_run_untouched() {
+    // KG15 + U10 (0.36.75): with the shipped defaults
+    // (agent_max_steps 0, agent_turn_token_budget 0,
+    // agent_circle_threshold 0, taken from
+    // Settings::default() itself) a run is stopped by no
+    // ceiling, budget, or circle detector. The script
+    // crosses every old default: 12 steps (old ceiling
+    // 8), the same call every time (old circle threshold
+    // 3), and a first reply reporting 200,000 tokens
+    // (old budget 100,000). It ends only when the model
+    // answers with text.
+    let defaults = Settings::default();
+    assert_eq!(defaults.agent_max_steps, 0);
+    assert_eq!(defaults.agent_turn_token_budget, 0);
+    assert_eq!(defaults.agent_circle_threshold, 0);
+    let mut st = settings();
+    st.agent_max_steps = defaults.agent_max_steps;
+    st.agent_turn_token_budget = defaults.agent_turn_token_budget;
+    st.agent_circle_threshold = defaults.agent_circle_threshold;
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "keep going" }]),
+    );
+    let big = serde_json::json!({
+        "ok": true, "text": "", "thought": false,
+        "tool_calls": [call("c", "read", "{\"a\":1}")],
+        "finish_reason": "tool_calls", "error_code": "",
+        "error_message": "",
+        "usage": {"prompt": 10, "completion": 5, "total": 200_000},
+        "duration_ms": 5,
+    })
+    .to_string();
+    let same = tool_outcome(vec![call("c", "read", "{\"a\":1}")]);
+    let mut reports = vec![big];
+    reports.extend((0..11).map(|_| same.clone()));
+    reports.push(text_outcome("done at last"));
+    let mut script = Script::new(reports);
+    for _ in 0..12 {
+        let d = script.report(&mut s);
+        assert_eq!(d["action"], "call_model", "{d}");
+    }
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "done at last");
+    let report = d["report"].as_str().unwrap_or("");
+    assert!(!report.contains("step ceiling"), "{report}");
+    assert!(!report.contains("per-turn budget"), "{report}");
+    assert!(!report.contains("walking in a circle"), "{report}");
+}
+
+#[test]
 fn circle_of_identical_calls_finishes_with_a_plain_report() {
     let st = settings(); // circle threshold 3
     let (mut s, _) = begin(
