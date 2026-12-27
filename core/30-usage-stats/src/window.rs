@@ -153,11 +153,27 @@ mod tests {
 
     #[test]
     fn week_covers_seven_local_days_with_a_negative_offset() {
-        // UTC-5 (EST): local midnight is 05:00 UTC.
+        // UTC-5 (EST): local midnight is 05:00 UTC. Local time
+        // is UTC plus the signed offset, so the local reading
+        // of the window start is since_ms - 300 * 60_000; the
+        // earlier form of this assertion added the offset
+        // magnitude instead and double-counted the 5 hours.
         let now = 1_798_000_000_000_i64;
         let w = window_for(Period::Week, now, -300, &cfg());
         assert_eq!(w.until_ms - w.since_ms, 7 * DAY_MS);
-        assert_eq!((w.since_ms + 300 * 60_000) % DAY_MS, 0);
+        assert_eq!((w.since_ms - 300 * 60_000) % DAY_MS, 0);
+        assert!(w.contains(now));
+    }
+
+    #[test]
+    fn week_covers_seven_local_days_with_a_positive_offset() {
+        // UTC+5:30: local midnight is 18:30 UTC the day
+        // before. The local reading of the window start is
+        // since_ms + 330 * 60_000 (the signed offset again).
+        let now = 1_798_000_000_000_i64;
+        let w = window_for(Period::Week, now, 330, &cfg());
+        assert_eq!(w.until_ms - w.since_ms, 7 * DAY_MS);
+        assert_eq!((w.since_ms + 330 * 60_000) % DAY_MS, 0);
         assert!(w.contains(now));
     }
 
