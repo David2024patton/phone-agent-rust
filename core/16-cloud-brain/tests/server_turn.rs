@@ -12,8 +12,8 @@
 //! request shape, and the reply assembly agree.
 
 use pa_cloud_brain::{
-    build_body, parse_models, server_shelf_facts, shape_server_provider, ChatMessage,
-    ServerConfig, StreamSession, SERVER_PRESET_ID,
+    build_body, parse_models, server_shelf_facts, shape_server_provider, ChatMessage, ServerConfig,
+    StreamSession, SERVER_PRESET_ID,
 };
 
 #[test]
