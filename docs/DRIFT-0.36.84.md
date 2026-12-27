@@ -89,11 +89,25 @@ and creating and deleting files; and the end to end tool path
 test (Edit checkpoints, FileHistory lists, FileRestore rewinds
 the file back to its earlier content on disk).
 
-PHONE-PROOF (emulator): the on-device version of that same
-sequence still needs David's end test if the emulator surface
-does not complete it in this run. Exact steps: enable the
-workspace tools including Edit, FileHistory, and FileRestore;
-in a Code run, ask for a file to be edited; call FileHistory on
-the file and note the version id; call FileRestore with that id
-and the edited file's current SHA-256; confirm the file on disk
-holds its earlier content.
+Emulator proof (harness84, port 6104, proof APK built from
+this branch head e841ac7, versionCode 127 verified by dumpsys
+before captures): the on-device version of that same sequence
+ran end to end against a stub door in a Code run, with the
+workspace tools enabled including Edit, FileHistory,
+FileRestore, MultiEdit, and ApplyPatch. Write created
+proof84.txt; Edit changed its first line and the before edit
+checkpoint was recorded first; FileHistory listed the version
+(37 bytes, SHA-256 of the earlier content, reason before
+edit); FileRestore with that version id and the edited file's
+current SHA-256 rewound the file on disk to its earlier
+content, verified by reading the file back; MultiEdit then
+applied 2 edits atomically; ApplyPatch applied 1 hunk. Each
+world acting step rode the approvals ladder (Allow once per
+card). Captures 1 to 16 and the stub wire log are in the
+campaign captures. One settings note: the default approvals
+cap of 3 action tools per request
+(approval_max_action_tools_per_request) stopped the fourth
+action tool in the first run, so the full sequence was proven
+with that named setting raised to 10; the cap behaved exactly
+as configured in both runs. David's end test on his phone is
+still the final proof, but the emulator leg is done.
