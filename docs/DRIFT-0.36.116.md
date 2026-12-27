@@ -93,12 +93,57 @@ full-tree javac gate.
 
 ## Proof
 
-Filled in at park time: gate counts, the server APK
-checks (versionCode 159, signer, size against the
-146,800,640 byte feed cap, readelf, strings sweep), and
-the harness116 captures (bar on the chat screen with the
-composer visible and uncovered, each section with the
-bar present and its own section marked, and the
-unsent-input switch drive). Anything the emulator
-cannot complete is recorded here as PHONE-PROOF with
-the exact remainder.
+Gates (local full run, gate of record, logs read
+directly): cargo test 1,787 passed, 0 failed, 118
+suites, TEST_EXIT=0; clippy exit 0; fmt exit 0;
+full-tree javac exit 0, 416 classes. Two earlier
+attempts were wrecked by a service restart drain (test
+binaries killed mid-run and two script instances
+interleaving logs); the clean single rerun on the warm
+target dir passed everything.
+
+PHONE-PROOF (the emulator remainder, exact): the
+server APK build and the harness116 captures were not
+completed by park time. The tree (git archive of the
+build commit, 1,172 files, BottomNav.java and VERSION
+sha256 verified equal to the worktree) is synced to
+/mnt/alphaflux-data/lulu/build-0.36.116-tree, and the
+release build (build-0.36.116.sh, bash -n clean) sits
+behind queue-build-0.36.116.sh, which starts it when
+the count of real gate scripts on the server drops to
+2 or fewer (serialized gate discipline). The queue
+never cleared during the lane's window: gate counts
+read 3 to 5 for over three hours, ubuntu-server
+rebooted once mid-wait (uptime 32 minutes at 21:55
+UTC, which killed the first waiter; a second waiter
+was armed and is still running), and SSH was refused
+for stretches under load. The AVD clone harness116 is
+ready (mkemu116.sh completed, emu116/ready.txt DONE).
+
+Finisher remainder, in order:
+1. Confirm the build finished
+   (build-0.36.116-logs/queue.log shows "build
+   finished", build exit=0). If the waiter is gone,
+   rerun queue-build-0.36.116.sh.
+2. APK checks on build-0.36.116-tree/app-android/
+   phone-agent.apk: dumpsys or aapt2 badging
+   versionCode 159, signer SHA-256 175b1863...cb7d
+   unchanged, size under the 146,800,640 byte feed
+   cap, readelf clean on every .so, strings sweep
+   zero hits for "AndroidHarness" and "Sanuu7".
+3. Start harness116 (runemu116.sh, adb port 6424),
+   install the APK, and capture at phone width: the
+   home surface with the bar and Chats marked; the
+   Assistant section (bar present, Assistant marked);
+   the Code section (bar present, Code marked); a
+   thread screen with the bar under the composer,
+   composer fully visible and uncovered, the thread's
+   mode section marked; Pros (bar present, Pros
+   marked); Settings (bar present, Settings marked).
+4. Unsent-input drive: on a thread screen type text
+   into the composer, tap Pros, then Back, and confirm
+   the text is still in the composer. The structure
+   guarantees it (navigation never finishes the chat
+   activity); the drive is the on-device confirmation.
+   The first real check on David's phone is also his
+   end test.
