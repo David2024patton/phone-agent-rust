@@ -144,12 +144,18 @@
   builds the turn's request body with the shared
   builder, and assembles a canned stub door SSE reply
   through the shared stream session into the answer
-  text. It opens no socket; the phone side proof that
-  the picker lists the new entry and a saved provider
-  answers on the device is PHONE-PROOF: install the
-  parked APK, open the provider picker, confirm "Use my
-  server" lists beside the shipped presets, point it at
-  a stub door on the tailnet, and send one chat turn.
+  text. It opens no socket. The listing half was also
+  proven on an emulator (harness117, the parked APK):
+  onboarding's provider step builds its services line
+  from ProviderPresets.all(), the
+  nativeProviderPresetsJson catalog, and the line read
+  "AlphaFlux server door, Custom endpoint, Ollama
+  (local), LM Studio, Alpha83, Use my server", the new
+  entry listed in the catalog on the device. Still
+  PHONE-PROOF on David's phone: install the parked APK,
+  open the provider picker, confirm "Use my server"
+  lists beside the shipped presets, point it at a home
+  door on the tailnet, and send one chat turn.
 - The real tailnet round trip (plan step 5) and the
   killed server fallback (step 6) are the Phase 14 gate,
   not this release's proof: they run at the final Phase
