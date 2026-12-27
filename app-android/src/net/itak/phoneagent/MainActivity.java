@@ -161,6 +161,34 @@ public class MainActivity extends Activity {
     private TextView planMarkView;
     private boolean modelReady = false;
     private boolean busy = false;
+    /** KG3 (0.36.65): the entry to restore after a one-turn
+     *  retry-with-another-model turn settles, or null when
+     *  no retry turn is in flight. The chat's own model is
+     *  never written by a retry; only this in-memory entry
+     *  changes, and it changes back. */
+    private ModelEntry retryRestoreEntry;
+    /** KG3: the global provider selection as it stood
+     *  before the retry picker opened (provider id, model
+     *  id, pinned flag). The picker sheet writes a remote
+     *  pick into the global selection itself, so a retry
+     *  snapshots it on open and restoreRetryEntry writes
+     *  it back when the retry turn settles: the retry
+     *  lends the model for one turn and leaves the global
+     *  selection exactly as it found it. */
+    private String retryStoreId = "";
+    private String retryStoreModel = "";
+    private boolean retryStorePinned = false;
+    private boolean retryStoreSnapshot = false;
+    /** KG3: a regenerate waiting on the retry model's
+     *  engine load to finish. */
+    private boolean pendingRegenerateAfterLoad;
+    /** KG3: the stamp line of the latest reply, captured
+     *  when that reply settled (live) or read back from
+     *  its answer version record (restored). A regenerate
+     *  archives the current answer under this stamp, so
+     *  the version keeps the name of the model that
+     *  actually produced it. */
+    private String lastReplyStamp = "";
     private boolean onboardingShowing = false;
     private boolean loadStarted = false;
     private ModelEntry selected;
@@ -371,6 +399,16 @@ public class MainActivity extends Activity {
                     stamp = engine.lastTurnModelLine();
                 }
                 info.modelLine = stamp;
+                // KG3 ServedStamp re-point (landing of
+                // 0.36.65 onto the 0.36.61 base): the reply's
+                // answer version is recorded under the same
+                // stamp the meta line carries, the message's
+                // own stored ServedStamp read above (with the
+                // engine capture as its fallback), never
+                // recomputed from the current selection. A
+                // later regenerate archives the answer under
+                // this stamp.
+                lastReplyStamp = stamp;
                 // List-price cost estimate for a provider turn,
                 // only when the stream reported usage and the
                 // catalog can price the answering model at above
@@ -390,12 +428,32 @@ public class MainActivity extends Activity {
                     "Took " + secs + "s", finalText, selected);
                 info.pillLine = "Took " + secs + "s";
                 info.copyText = finalText;
+                // KG3: record the settled reply as its
+                // turn's current answer version, under the
+                // stamp captured above, and give the meta
+                // row its version actions. A failed turn
+                // stores a failure note, not a version, so
+                // only a settled reply lands here. The
+                // thread fields were already filled from
+                // doneThread above (0.36.61 base).
+                if (ok && doneThread != null && info.saveAnsweredMs > 0) {
+                    AnswerVersions.setCurrent(MainActivity.this,
+                        doneThread.id, latestGroupKey(doneThread),
+                        finalText, lastReplyStamp, info.saveAnsweredMs);
+                }
+                fillVersionInfo(info, doneThread);
                 chatLog.addMeta(info);
                 setStatus(READY_TEXT);
                 refreshSendEnabled();
                 if (ok && VoiceConfig.get().speechOutEnabled) {
                     speakReply(finalText);
                 }
+                // KG3: a retry-with-another-model turn has
+                // settled, so the chat's own model comes
+                // back before anything else reads the
+                // selection. The thread's recorded model
+                // was never touched.
+                restoreRetryEntry();
                 if (!ok) maybeOfferLocalFallback();
             });
         }
@@ -412,6 +470,213 @@ public class MainActivity extends Activity {
             });
         }
     };
+
+    // ---- Answer versions (KG3) ---------------------------------------
+
+    /** The group key of a thread's latest turn: the
+     *  timestamp of its last user message, the identity
+     *  every version of that turn's answer shares. 0 when
+     *  the thread holds no user message. */
+    private static long latestGroupKey(ChatStore.ThreadData thread) {
+        if (thread == null) return 0;
+        for (int i = thread.messages.size() - 1; i >= 0; i--) {
+            ChatStore.Msg m = thread.messages.get(i);
+            if (m != null && ChatRunner.ROLE_USER.equals(m.role)) {
+                return m.tsMs;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Give one meta row its KG3 version actions: the
+     * Regenerate and Retry with another model buttons,
+     * labelled from the named settings, and the version
+     * switcher data when the latest turn holds two or
+     * more versions. Called only for the latest reply's
+     * row (live settle and thread restore alike); every
+     * other reply's row stays exactly as before. The
+     * master switch off leaves the row untouched.
+     */
+    private void fillVersionInfo(ChatLog.MetaInfo info,
+                                 ChatStore.ThreadData thread) {
+        if (info == null || thread == null) return;
+        AnswerVersions.Config cfg = AnswerVersions.config(this);
+        if (!cfg.enabled) return;
+        info.versionActions = true;
+        info.regenerateLabel = cfg.regenerateLabel;
+        info.retryModelLabel = cfg.retryModelLabel;
+        info.versionCountFormat = cfg.countFormat;
+        info.versionPreviousLabel = cfg.previousLabel;
+        info.versionNextLabel = cfg.nextLabel;
+        List<AnswerVersions.Version> versions = AnswerVersions.list(
+            this, thread.id, latestGroupKey(thread));
+        if (versions.size() >= 2) {
+            info.versionIds = new ArrayList<>();
+            for (AnswerVersions.Version v : versions) {
+                info.versionIds.add(v.id);
+                if (v.current) info.currentVersionId = v.id;
+            }
+        }
+    }
+
+    /** The version row's Regenerate tap: archive the
+     *  current answer under its captured stamp and answer
+     *  the latest question again on the chat's own model. */
+    private void onRegenerateReply() {
+        if (runner == null || busy) return;
+        // The old reply block comes off the column first:
+        // the runner adds the replacement bubble
+        // synchronously inside regenerateLatest, so dropping
+        // after the call would take the new bubble with it.
+        chatLog.dropAfterLastUser();
+        runner.regenerateLatest(lastReplyStamp, false);
+    }
+
+    /** The version row's Retry with another model tap:
+     *  the picker opens in its threadless form, so a pick
+     *  writes no thread override; the sheet does write a
+     *  remote pick into the global selection, so the
+     *  current global selection is snapshotted here and
+     *  restored when the retry turn settles. The pick
+     *  only lends its model to the one retry turn. */
+    private void onRetryWithAnotherModel() {
+        if (runner == null || busy || runner.thread() == null) return;
+        retryStoreId = ProviderStore.activeId(this);
+        retryStoreModel = ProviderStore.activeModel(this);
+        retryStorePinned = ProviderStore.activePinned(this);
+        retryStoreSnapshot = true;
+        ModelPickerSheet.show(this, models,
+            selected == null ? "" : selected.fileName, selected,
+            retryPickerCallback);
+    }
+
+    private final ModelPickerSheet.Callback retryPickerCallback =
+        new ModelPickerSheet.Callback() {
+            @Override public void onPick(ModelEntry e) {
+                beginRetryWithModel(e);
+            }
+            @Override public void onDownload(ModelEntry e) {
+                launchOnboarding(true);
+            }
+        };
+
+    /**
+     * Start the one-turn retry on the picked model: the
+     * chat's current entry is kept aside, the picked
+     * entry loads, and when the load lands the regenerate
+     * runs pinned to that entry (no silent fallback, so
+     * the answer really comes from the picked model).
+     * Picking the model already loaded regenerates at
+     * once. The thread's model and the recents are never
+     * written; the sheet's own global-selection write is
+     * rolled back at settle by restoreRetryEntry.
+     */
+    private void beginRetryWithModel(ModelEntry e) {
+        if (runner == null || e == null) return;
+        if (engine.current() != null && e.id.equals(engine.current().id)) {
+            retryRestoreEntry = selected;
+            selected = e;
+            runner.setSelected(e);
+            chatLog.dropAfterLastUser();
+            runner.regenerateLatest(lastReplyStamp, true);
+            return;
+        }
+        retryRestoreEntry = selected;
+        selected = e;
+        runner.setSelected(e);
+        refreshHeader();
+        pendingRegenerateAfterLoad = true;
+        loadStarted = true;
+        setStatus(loadStatusFor(e));
+        startEngineLoad();
+    }
+
+    /**
+     * Bring the chat's own model back after a retry turn
+     * (or after the retry model's load failed): the entry
+     * kept aside becomes the selection again and reloads
+     * when the engine holds the retry model. No-op when
+     * no retry is in flight.
+     */
+    private void restoreRetryEntry() {
+        if (retryRestoreEntry == null) return;
+        ModelEntry restore = retryRestoreEntry;
+        retryRestoreEntry = null;
+        if (retryStoreSnapshot) {
+            // Roll the picker's global-selection write
+            // back to the snapshot taken when the retry
+            // picker opened, pinned flag included, so the
+            // next launch restores the chat's own model,
+            // not the retry model (the 0.36.65 proof found
+            // active_model left on the retry model after a
+            // relaunch).
+            retryStoreSnapshot = false;
+            if (retryStorePinned) {
+                ProviderStore.setActivePinned(this,
+                    retryStoreId, retryStoreModel);
+            } else {
+                ProviderStore.setActive(this,
+                    retryStoreId, retryStoreModel);
+            }
+        }
+        selected = restore;
+        if (runner != null) runner.setSelected(restore);
+        refreshHeader();
+        if (restore != null && (engine.current() == null
+                || !restore.id.equals(engine.current().id))) {
+            loadStarted = true;
+            setStatus(loadStatusFor(restore));
+            startEngineLoad();
+        }
+    }
+
+    /**
+     * The switcher's pick: swap the thread's latest reply
+     * for the picked version (its own text, its own
+     * timestamp), mark that version current, and reopen
+     * the thread so the whole screen, meta stamp
+     * included, renders the version that is now current.
+     * The version that was showing stays in the store as
+     * an archived version, so switching is lossless both
+     * ways.
+     */
+    private void onSwitchVersion(String targetId) {
+        ChatStore.ThreadData thread = runner != null
+            ? runner.thread() : null;
+        if (thread == null || targetId == null || busy) return;
+        AnswerVersions.Version target = null;
+        for (AnswerVersions.Version v : AnswerVersions.list(
+                this, thread.id, latestGroupKey(thread))) {
+            if (targetId.equals(v.id)) target = v;
+        }
+        if (target == null) {
+            diag("versions: switch target " + targetId
+                + " is no longer stored for thread " + thread.id);
+            return;
+        }
+        boolean swapped = false;
+        for (int i = thread.messages.size() - 1; i >= 0; i--) {
+            ChatStore.Msg m = thread.messages.get(i);
+            if (m != null && !ChatRunner.ROLE_USER.equals(m.role)) {
+                thread.messages.set(i, new ChatStore.Msg(
+                    m.role, target.text, target.answeredMs, m.mediaJson));
+                swapped = true;
+                break;
+            }
+        }
+        if (!swapped) {
+            diag("versions: thread " + thread.id
+                + " holds no reply to switch");
+            return;
+        }
+        ChatStore.save(this, thread);
+        AnswerVersions.markCurrent(this, targetId);
+        Intent reopen = new Intent(this, MainActivity.class);
+        reopen.putExtra(EXTRA_THREAD_ID, thread.id);
+        startActivity(reopen);
+        finish();
+    }
 
     // ---- Agent run surface ------------------------------------------
 
@@ -843,6 +1108,21 @@ public class MainActivity extends Activity {
         root.addView(progress);
 
         chatLog = new ChatLog(this);
+        chatLog.setVersionListener(new ChatLog.VersionListener() {
+            @Override public void onRegenerate() {
+                onRegenerateReply();
+            }
+            @Override public void onRetryWithModel() {
+                onRetryWithAnotherModel();
+            }
+            @Override public void onSwitchVersion(String targetId) {
+                // Qualified on purpose: the unqualified name
+                // resolves to this listener's own method and
+                // recursed to a stack overflow on the first
+                // switcher tap (0.36.65 emulator proof).
+                MainActivity.this.onSwitchVersion(targetId);
+            }
+        });
         chatLog.setMetaListener(new ChatLog.MetaListener() {
             @Override public void onSpeak(String text) {
                 speakReply(text);
@@ -1432,6 +1712,17 @@ public class MainActivity extends Activity {
     private void renderThread(ChatStore.ThreadData thread) {
         JSONObject runRecord = RunStore.forThread(this, thread.id);
         int lastAssistantIdx = -1;
+        // KG3: the latest reply overall, whose meta row
+        // carries the version actions and whose stamp the
+        // version record owns.
+        int lastReplyIdx = -1;
+        for (int i = thread.messages.size() - 1; i >= 0; i--) {
+            ChatStore.Msg mm = thread.messages.get(i);
+            if (mm != null && !ChatRunner.ROLE_USER.equals(mm.role)) {
+                lastReplyIdx = i;
+                break;
+            }
+        }
         if (runRecord != null) {
             for (int i = thread.messages.size() - 1; i >= 0; i--) {
                 ChatStore.Msg mm = thread.messages.get(i);
@@ -1479,6 +1770,29 @@ public class MainActivity extends Activity {
                 info.saveThreadId = thread.id;
                 info.saveThreadTitle = thread.title;
                 info.saveAnsweredMs = m.tsMs;
+                if (idx == lastReplyIdx) {
+                    // KG3: the latest reply's stamp comes
+                    // from its own answer version record
+                    // when one is stored for this message,
+                    // so a version produced by another
+                    // model renders that model's stamp
+                    // after a switch or a restart, never
+                    // the thread's or the screen's current
+                    // model. No record (a reply from before
+                    // versions existed) keeps the thread
+                    // title line it has always rendered.
+                    AnswerVersions.Version current =
+                        AnswerVersions.current(
+                            this, thread.id, latestGroupKey(thread));
+                    if (current != null
+                            && current.answeredMs == m.tsMs
+                            && current.stamp != null
+                            && !current.stamp.isEmpty()) {
+                        info.modelLine = current.stamp;
+                    }
+                    lastReplyStamp = info.modelLine;
+                    fillVersionInfo(info, thread);
+                }
                 chatLog.addMeta(info);
                 if (runRecord != null && idx == lastAssistantIdx) {
                     View thoughts = RunRender.thoughtsRow(this, runRecord);
@@ -1864,6 +2178,23 @@ public class MainActivity extends Activity {
                     // runner appends the message to the thread
                     // and starts the reply.
                     runner.send(initial);
+                }
+            }
+            if (pendingRegenerateAfterLoad) {
+                pendingRegenerateAfterLoad = false;
+                if (ok && runner != null) {
+                    // KG3: the retry model is loaded, so the
+                    // one-turn retry runs now, pinned to it.
+                    chatLog.dropAfterLastUser();
+                    runner.regenerateLatest(lastReplyStamp, true);
+                } else {
+                    // The retry model would not load: the
+                    // chat keeps its own model and its
+                    // current answer, and the load failure
+                    // status above says why.
+                    diag("versions: retry model failed to load, "
+                        + "keeping the chat's own model");
+                    restoreRetryEntry();
                 }
             }
         }));

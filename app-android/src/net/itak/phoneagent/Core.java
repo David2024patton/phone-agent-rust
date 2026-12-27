@@ -261,6 +261,18 @@ public final class Core {
     public static native String nativeListSaved();
     public static native boolean nativeSaveSaved(String json);
     public static native boolean nativeDeleteSaved(String id);
+    /** Answer versions store (KG3, see AnswerVersions): one
+     *  turn's version records as a JSON array, upsert one
+     *  record, archive one replaced answer (with the cap
+     *  prune), mark one record current, drop a thread's
+     *  records, and the KG3 named settings as JSON. */
+    public static native String nativeListAnswerVersions(
+        String threadId, long groupKey);
+    public static native boolean nativeSaveAnswerVersion(String json);
+    public static native boolean nativeArchiveAnswerVersion(String json);
+    public static native boolean nativeSetCurrentAnswerVersion(String id);
+    public static native boolean nativeDeleteAnswerVersions(String threadId);
+    public static native String nativeAnswerVersionsConfigJson();
     /** Pals state (see Pals): the full state JSON (built-ins,
      *  user Pals, active id, and each Pal's effective
      *  strictness computed in the core from the ladder rung
