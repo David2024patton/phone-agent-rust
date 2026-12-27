@@ -335,10 +335,18 @@ public class MainActivity extends Activity {
 
     private final ChatRunner.RunnerUi runnerUi = new ChatRunner.RunnerUi() {
         @Override public void onUserMessage(String text) {
-            chatLog.addUser(text);
+            chatLog.addUser(text, "", lastUserIndex());
         }
         @Override public void onUserMessage(String text, String mediaJson) {
-            chatLog.addUser(text, mediaJson);
+            chatLog.addUser(text, mediaJson, lastUserIndex());
+        }
+        @Override public void onThreadReloaded() {
+            runOnUiThread(() -> {
+                chatLog.clearMessages();
+                if (runner != null && runner.thread() != null) {
+                    renderThread(runner.thread());
+                }
+            });
         }
         @Override public void onReplyStart() {
             busy = true;
@@ -1123,6 +1131,8 @@ public class MainActivity extends Activity {
                 MainActivity.this.onSwitchVersion(targetId);
             }
         });
+        chatLog.setUserEditListener((index, visibleText) ->
+            onUserMessageEdit(index, visibleText));
         chatLog.setMetaListener(new ChatLog.MetaListener() {
             @Override public void onSpeak(String text) {
                 speakReply(text);
@@ -1736,11 +1746,8 @@ public class MainActivity extends Activity {
             ChatStore.Msg m = thread.messages.get(idx);
             if (m == null) continue;
             if (ChatRunner.ROLE_USER.equals(m.role)) {
-                if (m.hasMedia()) {
-                    chatLog.addUser(m.text, m.mediaJson);
-                } else {
-                    chatLog.addUser(m.text);
-                }
+                chatLog.addUser(m.text,
+                    m.hasMedia() ? m.mediaJson : "", idx);
             } else {
                 TextView v = chatLog.addAssistant();
                 // Restored replies get the same rich rendering
@@ -2409,6 +2416,63 @@ public class MainActivity extends Activity {
             chip.addView(drop);
             attachBar.addView(chip);
         }
+    }
+
+    // ---- Edit a sent message (KG4) ---------------------------------------------
+
+    /** The stored index of the most recent user message in
+     *  the runner's thread, or -1 when there is none. */
+    private int lastUserIndex() {
+        if (runner == null || runner.thread() == null) return -1;
+        java.util.List<ChatStore.Msg> msgs = runner.thread().messages;
+        for (int i = msgs.size() - 1; i >= 0; i--) {
+            if (ChatRunner.ROLE_USER.equals(msgs.get(i).role)) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Long press on a user bubble: open the edit sheet for
+     * that message. Plain chats only in this build (code
+     * threads run the agent, whose turns are not the chat
+     * store's messages), and never while a reply is running.
+     * The labels come from the core's message_edit_*
+     * settings through a preparation call that saves
+     * nothing; the real preparation runs again inside
+     * ChatRunner.editAndResend after the confirm.
+     */
+    private void onUserMessageEdit(int index, String visibleText) {
+        if (isCodeSend() || busy || runner == null
+                || runner.thread() == null) {
+            return;
+        }
+        ChatStore.ThreadData t = runner.thread();
+        if (index < 0 || index >= t.messages.size()) return;
+        final ChatStore.EditPrep labels =
+            ChatStore.prepareEdit(t, index, visibleText);
+        if (!labels.enabled) {
+            showRefusal("Edit is off",
+                "Editing a sent message is turned off in the"
+                    + " message edit settings.");
+            return;
+        }
+        EditMessageSheet.show(this, labels, visibleText,
+            newText -> {
+                ChatStore.EditPrep prep =
+                    runner.editAndResend(index, newText);
+                if (!prep.ok) {
+                    if ("empty".equals(prep.refusal)) {
+                        showRefusal(labels.sheetTitle,
+                            labels.emptyRefusal);
+                    } else {
+                        showRefusal(labels.sheetTitle,
+                            "That edit could not be resent. "
+                                + "Nothing after your message "
+                                + "was changed unless the resend "
+                                + "started; check the chat.");
+                    }
+                }
+            });
     }
 
     // ---- Send ---------------------------------------------------------------------

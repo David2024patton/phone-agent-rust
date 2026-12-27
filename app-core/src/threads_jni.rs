@@ -119,3 +119,55 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeDeleteThread(
         _ => JNI_FALSE,
     }
 }
+
+/// `nativePrepareMessageEdit(String threadJson, int index,
+/// String newText)`: the KG4 edit rule (see
+/// `crate::message_edit`). Answers a JSON object: on success
+/// `{"ok":true,"threadJson":...,"mediaJson":...,"dropped":n}`
+/// with the truncated record for the shell to save before it
+/// resends; on refusal `{"ok":false,"refusal":name}`. The
+/// `message_edit_*` settings ride along either way so the
+/// shell's sheet and dialogs read their labels and wordings
+/// from the named settings, never from literals.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativePrepareMessageEdit<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    thread_json: JString<'local>,
+    index: jint,
+    new_text: JString<'local>,
+) -> JString<'local> {
+    let thread_text = jstring_to_string(&mut env, &thread_json);
+    let new_text = jstring_to_string(&mut env, &new_text);
+    let settings = state::settings_or_default();
+    let mut out = serde_json::json!({
+        "enabled": settings.message_edit_enabled,
+        "label": settings.message_edit_label,
+        "sheetTitle": settings.message_edit_sheet_title,
+        "resendLabel": settings.message_edit_resend_label,
+        "confirmTitle": settings.message_edit_confirm_title,
+        "confirmText": settings.message_edit_confirm_text,
+        "emptyRefusal": settings.message_edit_empty_refusal,
+    });
+    let parsed: serde_json::Value =
+        serde_json::from_str(&thread_text).unwrap_or(serde_json::Value::Null);
+    let index_usize = usize::try_from(index).unwrap_or(usize::MAX);
+    match crate::message_edit::prepare_edit(
+        &parsed,
+        index_usize,
+        &new_text,
+        settings.message_edit_enabled,
+    ) {
+        Ok(prepared) => {
+            out["ok"] = serde_json::Value::Bool(true);
+            out["threadJson"] = serde_json::Value::String(prepared.thread_json);
+            out["mediaJson"] = serde_json::Value::String(prepared.media_json);
+            out["dropped"] = serde_json::json!(prepared.dropped);
+        }
+        Err(refusal) => {
+            out["ok"] = serde_json::Value::Bool(false);
+            out["refusal"] = serde_json::Value::String(refusal.name().to_string());
+        }
+    }
+    string_to_jstring(&mut env, &out.to_string())
+}

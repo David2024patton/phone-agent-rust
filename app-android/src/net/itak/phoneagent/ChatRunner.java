@@ -91,6 +91,11 @@ public class ChatRunner {
         void onReplyPiece(String fullTextSoFar);
         void onReplyDone(String finalText, boolean ok, long durationMs);
         void onPhase(int phase);
+        /** The stored thread was truncated by an edit
+         *  resend (KG4): reload its rendering before the
+         *  resent turn's views land. The default does
+         *  nothing; the chat screen reloads. */
+        default void onThreadReloaded() {}
     }
 
     private final Context ctx;
@@ -1050,4 +1055,68 @@ public class ChatRunner {
         }
         return true;
     }
+
+    /**
+     * Edit the sent user message at index and resend it
+     * (KG4), the original's truncate-and-resend shape: the
+     * core rule validates the edit and hands back the
+     * thread truncated at that message (everything from
+     * it onward dropped, the saved summary and context
+     * cutoff cleared); the truncated record is saved, the
+     * screen is told to reload the thread, and the edited
+     * text is resent as a fresh turn through the shared
+     * send path, carrying the original message's media
+     * and folded file blocks. Returns the preparation, so
+     * the caller can word a refusal from it; on a refusal
+     * nothing is truncated, saved, or sent.
+     */
+    public ChatStore.EditPrep editAndResend(int index,
+                                            String newText) {
+        ChatStore.EditPrep prep = new ChatStore.EditPrep();
+        if (busy) {
+            Core.nativeDiag("edit resend refused: a reply is already running");
+            prep.refusal = "busy";
+            return prep;
+        }
+        if (thread == null) {
+            Core.nativeDiag("edit resend refused: no thread");
+            prep.refusal = "no_thread";
+            return prep;
+        }
+        if (index < 0 || index >= thread.messages.size()) {
+            prep.refusal = "no_such_message";
+            return prep;
+        }
+        ChatStore.Msg target = thread.messages.get(index);
+        String originalText = target.text == null ? "" : target.text;
+        String blocks = FileAttach.foldedBlocks(originalText);
+        prep = ChatStore.prepareEdit(thread, index, newText);
+        if (!prep.ok) {
+            Core.nativeDiag("edit resend refused: " + prep.refusal);
+            return prep;
+        }
+        thread = prep.truncated;
+        thread.updatedMs = System.currentTimeMillis();
+        ChatStore.save(ctx, thread);
+        ui.onThreadReloaded();
+        String visible = newText == null ? "" : newText;
+        java.util.List<MediaItems.Item> items =
+            MediaItems.parse(prep.mediaJson);
+        boolean sent;
+        if (!items.isEmpty()) {
+            sent = sendMedia(visible, items, blocks);
+        } else if (!blocks.isEmpty()) {
+            String stored = visible.isEmpty()
+                ? blocks : visible + "\n\n" + blocks;
+            sent = sendInternal(visible, stored, "", null);
+        } else {
+            sent = send(visible);
+        }
+        if (!sent) {
+            Core.nativeDiag("edit resend: truncation saved, "
+                + "resend did not start");
+        }
+        return prep;
+    }
 }
+

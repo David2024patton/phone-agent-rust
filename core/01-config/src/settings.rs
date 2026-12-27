@@ -2500,6 +2500,31 @@ pub struct Settings {
     pub projects_create_folder_label: String,
     /// Projects (KG2): empty state text when no projects exist.
     pub projects_empty_label: String,
+    /// Message edit (KG4): the master switch for editing
+    /// a sent user message and resending it, with
+    /// `message_edit_enabled = false` in the settings
+    /// file as its named opt-out. When off, the edit
+    /// action is not offered and the core refuses an
+    /// edit resend. Core: read by app-core message_edit
+    /// and the chat shell.
+    pub message_edit_enabled: bool,
+    /// Message edit (KG4): the action label on a user
+    /// message. Core: read by the chat shell.
+    pub message_edit_label: String,
+    /// Message edit (KG4): the editor sheet title.
+    pub message_edit_sheet_title: String,
+    /// Message edit (KG4): the resend button label.
+    pub message_edit_resend_label: String,
+    /// Message edit (KG4): the confirm dialog title,
+    /// shown before anything is deleted.
+    pub message_edit_confirm_title: String,
+    /// Message edit (KG4): the confirm dialog body: it
+    /// names the truncation the original warns about.
+    pub message_edit_confirm_text: String,
+    /// Message edit (KG4): the refusal shown when the
+    /// edited text is empty and the message carries no
+    /// media, so there is nothing to resend.
+    pub message_edit_empty_refusal: String,
     /// Skills (Phase 10): the master switch for the
     /// whole skills module, with `skills_enabled =
     /// false` in the settings file as its named
@@ -3525,6 +3550,13 @@ impl Default for Settings {
             projects_create_label: "New project".to_owned(),
             projects_create_folder_label: "New folder".to_owned(),
             projects_empty_label: "No projects yet.".to_owned(),
+            message_edit_enabled: true,
+            message_edit_label: "Edit".to_owned(),
+            message_edit_sheet_title: "Edit message".to_owned(),
+            message_edit_resend_label: "Edit and resend".to_owned(),
+            message_edit_confirm_title: "Edit this message?".to_owned(),
+            message_edit_confirm_text: "Everything after this message will be deleted. The message is then resent with your new text.".to_owned(),
+            message_edit_empty_refusal: "Write a message first.".to_owned(),
             skills_enabled: true,
             skill_body_max_bytes: 32768,
             skills_loaded_heading:

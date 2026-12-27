@@ -108,6 +108,32 @@ public class ChatLog {
     private final Context ctx;
     private final List<TextView> bubbles = new ArrayList<>();
     private final List<Boolean> bubbleIsUser = new ArrayList<>();
+    /** Thread message index per bubble, or -1 when the
+     *  bubble carries no stored message (KG4 edit surface). */
+    private final List<Integer> bubbleMsgIndex = new ArrayList<>();
+
+    /** Long press on a user bubble (KG4): the stored
+     *  message's index in its thread and its visible text. */
+    public interface UserEditListener {
+        void onUserEdit(int messageIndex, String visibleText);
+    }
+
+    private UserEditListener userEditListener;
+
+    public void setUserEditListener(UserEditListener l) {
+        userEditListener = l;
+    }
+
+    /** Drops every message view, for a thread reload after
+     *  an edit truncation (KG4). */
+    public void clearMessages() {
+        messages.removeAllViews();
+        bubbles.clear();
+        bubbleIsUser.clear();
+        bubbleMsgIndex.clear();
+        matches.clear();
+        highlighted = -1;
+    }
     private final List<Integer> matches = new ArrayList<>();
     private int highlighted = -1;
     private MetaListener metaListener;
@@ -180,12 +206,51 @@ public class ChatLog {
         messages.addView(t);
         bubbles.add(t);
         bubbleIsUser.add(user);
+        bubbleMsgIndex.add(-1);
+        if (user) {
+            t.setOnLongClickListener(v -> {
+                int bi = bubbles.indexOf(t);
+                int mi = bi >= 0 && bi < bubbleMsgIndex.size()
+                    ? bubbleMsgIndex.get(bi) : -1;
+                if (mi >= 0 && userEditListener != null) {
+                    userEditListener.onUserEdit(mi,
+                        t.getText().toString());
+                    return true;
+                }
+                return false;
+            });
+        }
         scrollToBottom();
         return t;
     }
 
     public void addUser(String text) {
         bubble(true).setText(FileAttach.splitForDisplay(text));
+    }
+
+    /** A user bubble bound to its stored message index, so
+     *  a long press can offer the KG4 edit for that message. */
+    public void addUser(String text, String mediaJson, int msgIndex) {
+        TextView b = bubble(true);
+        b.setText(FileAttach.splitForDisplay(text));
+        int bi = bubbles.indexOf(b);
+        if (bi >= 0) bubbleMsgIndex.set(bi, msgIndex);
+        java.util.List<MediaItems.Item> items = MediaItems.parse(mediaJson);
+        if (items.isEmpty()) return;
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.RIGHT);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        int gap = UiTheme.dp(ctx, 4);
+        rlp.setMargins(UiTheme.dp(ctx, UiTheme.BUBBLE_INSET), 0, 0, gap);
+        row.setLayoutParams(rlp);
+        for (MediaItems.Item it : items) {
+            row.addView(mediaChip(it));
+        }
+        messages.addView(row);
+        scrollToBottom();
     }
 
     /**
@@ -355,6 +420,9 @@ public class ChatLog {
         messages.removeViewAt(viewIdx);
         bubbles.remove(bubbleIdx);
         bubbleIsUser.remove(bubbleIdx);
+        if (bubbleIdx < bubbleMsgIndex.size()) {
+            bubbleMsgIndex.remove(bubbleIdx);
+        }
         highlighted = -1;
 
         int insertView = viewIdx;
@@ -374,6 +442,7 @@ public class ChatLog {
                 insertView++;
                 bubbles.add(insertBubble, card.codeView());
                 bubbleIsUser.add(insertBubble, false);
+                bubbleMsgIndex.add(insertBubble, -1);
                 insertBubble++;
                 i++;
             } else {
@@ -391,6 +460,7 @@ public class ChatLog {
                 insertView++;
                 bubbles.add(insertBubble, tv);
                 bubbleIsUser.add(insertBubble, false);
+                bubbleMsgIndex.add(insertBubble, -1);
                 insertBubble++;
             }
         }
