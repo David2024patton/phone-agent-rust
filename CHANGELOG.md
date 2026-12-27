@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0.36.113 (build 156) - 2026-12-27
+- Rotation lock (David's phone-test fix, 2026-12-27):
+  the app no longer rotates. Every one of the 38
+  activities declared in the manifest now carries
+  android:screenOrientation="portrait", so no screen
+  can turn sideways. This also fixes the download box
+  vanishing when the phone was turned sideways in the
+  middle of a download: with no rotation there is no
+  sideways turn to lose it. No other manifest behavior
+  changed. Full activity inventory in DRIFT-0.36.113.
+
 ## 0.36.55 (build 100) - 2026-12-26
 - Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
   is a named group of two or more Pros. The crews list
