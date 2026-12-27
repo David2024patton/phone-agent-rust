@@ -518,13 +518,8 @@ public class SettingsActivity extends Activity {
         integrations.rows.add(new RowData(R.drawable.ic_layers,
             "Connected tools",
             "Add and configure MCP servers",
-            () -> SlotActivity.open(this, "Connected tools",
-                NO_PHASE,
-                "MCP servers are not named in the plan yet. "
-                    + "Connectors in the plan arrive as tool "
-                    + "families, GitHub first in Phase 11, but no "
-                    + "phase covers adding your own MCP servers, "
-                    + "so this row is a slot until one does.")));
+            () -> startActivity(new Intent(this,
+                McpActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_logo_github,
             "GitHub",
             "Sign-in and read tools are here. Writing stays "

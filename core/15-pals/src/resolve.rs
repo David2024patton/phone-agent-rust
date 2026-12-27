@@ -62,6 +62,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Settings tools (find and change settings)",
         },
         KnownFamily {
+            id: "mcp",
+            display: "MCP servers (connected tools)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -188,6 +192,7 @@ mod tests {
                 "actions",
                 "workspace",
                 "settings_tools",
+                "mcp",
                 "memory",
                 "skills",
                 "github_read",

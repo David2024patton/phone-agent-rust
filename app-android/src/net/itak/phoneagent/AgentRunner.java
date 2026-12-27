@@ -220,6 +220,20 @@ public class AgentRunner {
         "settings_family_token_estimate");
     volatile boolean settingsActive = false;
 
+    /** The MCP family (0.36.81, KG21): the tools of the
+     *  MCP servers the user configured under Settings,
+     *  Connected tools, discovered fresh by the core at
+     *  run start. Its FamilyState carries the begin JSON
+     *  family name and its config estimate key; the tools
+     *  flag itself is the plain "mcp_tools" key, set in
+     *  buildBeginJson. The family installs when the
+     *  message names MCP or one of the configured
+     *  servers, or when the active Pal's tool set names
+     *  the family. */
+    private final FamilyState mcpFam = new FamilyState("mcp",
+        "mcp_family_token_estimate");
+    volatile boolean mcpActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -744,6 +758,9 @@ public class AgentRunner {
             settingsFam.active = settingsWanted(lower);
             settingsActive = settingsFam.active || palWantsSettingsTools();
             settingsFam.reset();
+            mcpFam.active = mcpWanted(lower);
+            mcpActive = mcpFam.active || palWantsMcp();
+            mcpFam.reset();
             if (resumeBegin) {
                 // A resume begin also reinstates the families
                 // the interrupted run already used, on top of
@@ -925,6 +942,27 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (mcpActive) {
+                // The MCP family installs under its own
+                // flag, the chat family shape: the contract
+                // key is the plain "mcp_tools". No credential
+                // rides the begin: server headers and env
+                // stay in the core's own store.
+                o.put("mcp_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "mcp");
+                long estimate = familyEstimate(
+                    mcpFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: mcp family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             if (settingsActive) {
                 // The settings tools family installs under
                 // its own flag, the chat family shape: the
@@ -1045,6 +1083,11 @@ public class AgentRunner {
                 settingsActive = false;
                 settingsFam.active = false;
                 palRestrictionDiag("settings_tools");
+            }
+            if (mcpActive && !allowed.contains("mcp")) {
+                mcpActive = false;
+                mcpFam.active = false;
+                palRestrictionDiag("mcp");
             }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set "
@@ -1173,6 +1216,14 @@ public class AgentRunner {
                 Core.nativeDiag("agent run: resume reinstated "
                     + "the " + settingsFam.name + " tool family "
                     + "from the interrupted run's tool ledger");
+            }
+            if (!mcpActive && definitionsNameAny(
+                    Core.nativeMcpToolsJson(), names)) {
+                mcpFam.active = true;
+                mcpActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + mcpFam.name + " tool family from "
+                    + "the interrupted run's tool ledger");
             }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: resume family "
@@ -1819,6 +1870,86 @@ public class AgentRunner {
         return perceptionFam.cache;
     }
 
+    /** The MCP tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or no configured server
+     *  answered discovery. The core runs a fresh discovery
+     *  pass for this read, so what comes back is exactly
+     *  what the servers answered with, never a stored
+     *  claim. The workspaceToolsJson pattern over
+     *  Core.nativeMcpToolsJson. */
+    String mcpToolsJson() {
+        if (!mcpActive) return null;
+        if (mcpFam.tried) return mcpFam.cache;
+        mcpFam.tried = true;
+        try {
+            String json = Core.nativeMcpToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                mcpFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: mcp tools JSON empty, "
+                    + "offering no MCP tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: mcp tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return mcpFam.cache;
+    }
+
+    /** True when the MCP family installs for this run:
+     *  the user message names MCP itself or one of the
+     *  configured servers by name. Server names come from
+     *  the core's own store read; a failed read degrades
+     *  the test to the MCP keyword alone. */
+    private boolean mcpWanted(String lower) {
+        if (lower == null) return false;
+        if (lower.contains("mcp")) return true;
+        try {
+            JSONObject root = new JSONObject(
+                Core.nativeMcpServersJson());
+            JSONArray servers = root.optJSONArray("servers");
+            if (servers == null) return false;
+            for (int i = 0; i < servers.length(); i++) {
+                JSONObject s = servers.optJSONObject(i);
+                if (s == null) continue;
+                String name = s.optString("name", "")
+                    .toLowerCase(Locale.US);
+                if (!name.isEmpty() && lower.contains(name)) {
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: mcp server name read "
+                + "failed, keyword-only mcp tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "mcp". The palWantsWorkspace pattern,
+     *  guarded the same way. */
+    private boolean palWantsMcp() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("mcp");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only mcp tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
     String gitlabToolsJson() { return forgeToolsJson(gitlabFam); }
     String forgejoToolsJson() { return forgeToolsJson(forgejoFam); }
     String bitbucketToolsJson() { return forgeToolsJson(bitbucketFam); }
@@ -1851,6 +1982,9 @@ public class AgentRunner {
             }
             if (settingsActive) {
                 mergeTools(all, settingsToolsJson());
+            }
+            if (mcpActive) {
+                mergeTools(all, mcpToolsJson());
             }
             // History hygiene (NG17): read_tool_output is
             // offered on every agent run while its switch

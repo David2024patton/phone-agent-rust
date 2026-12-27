@@ -170,6 +170,7 @@ mod hub_jni;
 mod jobs_jni;
 mod json_help;
 mod library;
+mod mcp_jni;
 mod memory_jni;
 mod multimodal_config;
 mod multimodal_config_jni;

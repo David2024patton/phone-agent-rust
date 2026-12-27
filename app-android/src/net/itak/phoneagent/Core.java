@@ -564,6 +564,27 @@ public final class Core {
     public static native String nativeSettingsToolsSettingsJson();
     public static native boolean nativeSaveSettingsToolsSettings(
         String json);
+    /** MCP client (0.36.81, see McpActivity and the
+     *  Connected tools settings row): read the configured
+     *  servers with their live statuses as one JSON
+     *  object, add servers from a pasted definition,
+     *  remove one, flip one's switch, and run one server's
+     *  explicit Test probe (connect, discover, report,
+     *  disconnect), plus the discovered set's tool
+     *  definitions. All MCP logic lives in Rust
+     *  (pa-mcp-client); the Java side only moves strings
+     *  across this seam. A paste can carry header values,
+     *  so it is never logged. */
+    public static native String nativeMcpServersJson();
+    public static native String nativeMcpAddJson(
+        String paste);
+    public static native String nativeMcpRemoveJson(
+        String name);
+    public static native String nativeMcpSetEnabled(
+        String name, boolean enabled);
+    public static native String nativeMcpTestJson(
+        String name);
+    public static native String nativeMcpToolsJson();
     public static native String nativeWorkspaceToolsJson();
     public static native String nativeWorkspaceSettingsJson();
     public static native String nativeWorkspaceSnapshotJson();
