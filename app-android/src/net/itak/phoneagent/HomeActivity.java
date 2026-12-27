@@ -832,13 +832,17 @@ public class HomeActivity extends Activity {
 
     // ---- Workspace surface host --------------------------------
 
+    // The home entry resolves through ModelScope, the one
+    // resolution road the chat header's restore path also
+    // uses (0.36.122): an active remote selection names the
+    // home pill, a local selection keeps the saved local
+    // entry, and the first downloaded local model is the
+    // fallback when nothing is selected. Before this release
+    // this method read the model_file preference against the
+    // local catalog only, so the home pill could never show
+    // an API model and fell back to a local name instead.
     private ModelEntry currentModelEntry() {
-        ModelEntry saved = ModelCatalog.currentEntry(this, models);
-        if (saved != null) return saved;
-        for (ModelEntry e : models) {
-            if (ModelCatalog.isDownloaded(this, e)) return e;
-        }
-        return null;
+        return ModelScope.homeEntry(this, models);
     }
 
     private void refreshSurface() {
@@ -853,11 +857,34 @@ public class HomeActivity extends Activity {
     private final ModelPickerSheet.Callback homePickerCallback =
         new ModelPickerSheet.Callback() {
             @Override public void onPick(ModelEntry e) {
-                UiSettings.pushRecent(HomeActivity.this, e.fileName);
-                // The same preference file and key the chat
-                // screen writes, so the pick lands in one place.
-                getSharedPreferences("MainActivity", MODE_PRIVATE).edit()
-                    .putString("model_file", e.fileName).apply();
+                // The pick lands in the same stored shape the
+                // chat screen's pick writes (MainActivity
+                // applyPick), so ModelScope reads it back the
+                // same way on both screens. A remote pick's
+                // global selection is the ProviderStore active
+                // pair the picker sheet already stored before
+                // this callback; a remote entry's file name is
+                // empty, so writing it to model_file (the old
+                // home behavior) erased the local selection and
+                // still named no remote model. A remote pick
+                // therefore writes no model_file at all, and its
+                // recent rides the entry id, as on the chat
+                // screen. A local pick clears the active
+                // provider (the same clear the chat screen's
+                // local fallback switch makes) and saves the
+                // local selection, so the local pick is the
+                // active selection the resolver reads.
+                UiSettings.pushRecent(HomeActivity.this,
+                    e.isRemote() ? e.id : e.fileName);
+                if (e.isRemote()) {
+                    Core.nativePulse("home_pick_remote");
+                } else {
+                    ProviderStore.clearActive(HomeActivity.this);
+                    getSharedPreferences("MainActivity", MODE_PRIVATE)
+                        .edit().putString("model_file", e.fileName)
+                        .apply();
+                    Core.nativePulse("home_pick_local");
+                }
                 refreshSurface();
             }
             @Override public void onDownload(ModelEntry e) {
