@@ -820,9 +820,13 @@ public class HomeActivity extends Activity {
             body.addView(searchModeToggleRow(), wrapLp(UiTheme.GAP));
         }
         if (listTab == 1) {
-            TextView none = UiTheme.text(this, UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
-            none.setText("No projects yet.");
-            body.addView(none, wrapLp(UiTheme.GAP));
+            LinearLayout proj = new LinearLayout(this);
+            proj.setOrientation(LinearLayout.VERTICAL);
+            ProjectsUi.build(this, proj, new ProjectsUi.Host() {
+                @Override public void rebuild() { rebuildBody(); }
+                @Override public void openThread(ChatStore.ThreadData t) { chatListener().onOpen(t); }
+            });
+            body.addView(listScroll(proj));
             return;
         }
         body.addView(listScroll(listWithHits(

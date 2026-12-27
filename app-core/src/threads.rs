@@ -108,6 +108,8 @@ fn summary(thread: &Value) -> Value {
         "pinned": thread.get("pinned").and_then(Value::as_bool).unwrap_or(false),
         "providerId": thread.get("providerId").and_then(Value::as_str).unwrap_or(""),
         "modelId": thread.get("modelId").and_then(Value::as_str).unwrap_or(""),
+        "projectId": thread.get("projectId").and_then(Value::as_str).unwrap_or(""),
+        "folderId": thread.get("folderId").and_then(Value::as_str).unwrap_or(""),
         "searchDepth": thread.get("searchDepth").and_then(Value::as_str).unwrap_or(""),
         "imageFrequency": thread.get("imageFrequency").and_then(Value::as_str).unwrap_or(""),
         "kind": thread.get("kind").and_then(Value::as_str).unwrap_or("chat"),

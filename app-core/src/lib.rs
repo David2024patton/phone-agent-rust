@@ -189,6 +189,7 @@ mod perception_jni;
 mod poster;
 mod privilege_jni;
 mod pro_creation_jni;
+mod projects_jni;
 mod provider_jni;
 mod router_jni;
 mod saved;
