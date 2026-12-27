@@ -149,17 +149,44 @@ the top of sendMessage, skills first by precedence.
 
 ## Gates
 
-- Filled at park time in the receipts comment and
-  the landing note: cargo test, clippy, fmt, javac
-  counts, and which machine ran them.
+- Server gates of record, on the hash-verified
+  identical tree (per-file sha256 manifest, 1087
+  files, manifest sha256 a8d373c7... both sides):
+  cargo test --workspace 1,728 passed, 0 failed,
+  across 112 suites, exit 0; cargo clippy
+  --workspace --all-targets exit 0; cargo fmt --all
+  -- --check exit 0; full-tree javac exit 0 with 398
+  classes, log read directly.
+- Local partials before the server run: pa-snippets
+  28 tests, pa-config 77 tests, pa-android-core 203
+  tests, all passing; clippy clean on the three
+  touched crates; a local full workspace run died on
+  this VM's home disk quota (os error 122) mid
+  compile, which is why the server run is the gate
+  of record.
 
 ## Proof
 
-- Filled at park time: the emulator drive on
-  harness91 (create in the management surface, slash
-  invocation in a chat composer with the expanded
-  text in the conversation, edit and delete round
-  trips), with captures on the branch.
+- The emulator drive on harness91 was NOT run at
+  park time: the server release build is still
+  queued behind the campaign's serialized waiter
+  (queue-build-0.36.91.sh, waiting for the other
+  lanes' real gate and build scripts to drop to 2;
+  count was 5 at park time, logs in
+  /mnt/alphaflux-data/lulu/build-0.36.91-logs).
+  LANDING OBLIGATION for the finisher: when the
+  queued build lands, verify the APK (size under
+  146,800,640, signer 175b1863 unchanged, readelf
+  clean on all 8 libraries, strings sweep zero hits
+  for the old names), then run the harness91 drive
+  (clone an existing harness AVD as harness91 on
+  port 6174, remove copied *.lock files, verify
+  dumpsys versionCode 134) and prove: create a
+  snippet in the management surface, invoke it by
+  slash name in a chat composer and show the
+  expanded text in the conversation, edit and delete
+  round trips. Until then the whole on-device leg
+  stands as PHONE-PROOF with the steps below.
 
 ## Honest gaps
 
