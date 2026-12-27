@@ -95,7 +95,34 @@ by side, the remainder was the images-as-text path:
 
 ## Proof
 
-- PROOF_PLACEHOLDER
+- Server release build (serialized under the gate
+  discipline, CARGO_BUILD_JOBS=2): APK 142,117,200
+  bytes, under the 146,800,640 cap; sha256
+  3a9576f3591dff6d37207216077215f47a06c0ece0775203f701
+  51d4015a5092; signer SHA-256 175b1863... unchanged
+  (apksigner verify, CN=AlphaAide); aapt2 badging
+  versionCode 131, versionName 0.36.88; 8 native
+  libraries; readelf sweep clean (every NEEDED a
+  sibling library or libm/libdl/libc); strings sweep
+  zero hits for AndroidHarness and Sanuu7 on all 8.
+- Emulator (harness88, port 6144, verified free before
+  use): the APK installed clean and dumpsys package
+  reports versionCode=131, versionName=0.36.88. A
+  fixture image with known text ("Workshop notes /
+  The door code is 4815.") was pushed to the device.
+  The recognition run itself is PHONE-PROOF: the app
+  surface stayed in the system "isn't responding"
+  dialog on this rig under the day's sibling load
+  (server load over 100 with many lanes' emulators
+  and builds running), across two attempts, so the
+  Read text in images screen could not be driven.
+  Per the lane's standing instruction this is recorded
+  as PHONE-PROOF with the exact end-test steps below
+  instead of blocking. Note also the 0.36.10 finding:
+  on this emulator the sceptre engine's recognition
+  returns no text under ARM translation even when the
+  surface responds, so an emulator read would not have
+  settled recognition either way.
 
 ## The phone proof that stays open
 
