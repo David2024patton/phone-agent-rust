@@ -205,12 +205,21 @@ fn brief_response(input_json: &str, force: bool) -> String {
         return hidden_json("The brief is not due yet today.");
     }
     let inputs = inputs_from(&doc);
-    let jobs = PlaybookSchedule {
+    // Standing jobs come from the schedule store when it
+    // can be read (Phase 21 step 3 filled the interface
+    // this brief shipped with); the playbook-only source
+    // remains the fallback before setup has run.
+    let playbook_source = PlaybookSchedule {
         playbook_names: inputs.playbooks.clone(),
+    };
+    let store_source = crate::jobs_jni::brief_source();
+    let jobs: &dyn pa_brief::StandingJobs = match &store_source {
+        Some(source) => source,
+        None => &playbook_source,
     };
     let brief = assemble(
         &inputs,
-        &jobs,
+        jobs,
         &config,
         &today,
         field_i64(&doc, "nowMs"),

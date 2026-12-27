@@ -121,6 +121,13 @@
 //!   and OCR when a models dir is given) and the PDF
 //!   write wire, both thin wires over pa-documents
 //!   (core/27-documents).
+//! - `jobs_jni` holds the standing jobs `Core` JNI
+//!   exports (Phase 21 step 3): the jobs list state, the
+//!   plain-words parse and create wires, the picker
+//!   create wire, pause, resume, and delete, the due
+//!   launch wire, the run link and outcome wires, and
+//!   the morning brief read, all thin wires over
+//!   pa-standing-jobs (core/29-standing-jobs).
 //! - `voice_config` builds the voice config JSON from
 //!   pa-config settings, `voice_config_jni` holds its
 //!   `Core` JNI exports plus the voice setting saves and
@@ -148,6 +155,7 @@ mod github_provision_jni;
 mod github_workspace_jni;
 mod gitlab_jni;
 mod hub_jni;
+mod jobs_jni;
 mod json_help;
 mod library;
 mod memory_jni;

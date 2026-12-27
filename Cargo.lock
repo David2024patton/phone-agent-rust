@@ -1749,6 +1749,7 @@ dependencies = [
  "pa-provider-router",
  "pa-reasoning-cel",
  "pa-skills",
+ "pa-standing-jobs",
  "pa-telemetry",
  "pa-tools-chat",
  "pa-tools-settings",
@@ -1965,6 +1966,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "pa-standing-jobs"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

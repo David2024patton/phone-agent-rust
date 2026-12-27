@@ -19,8 +19,8 @@
 //!   brief reads due and ran lines through, plus the
 //!   pre Step 3 source that reads the playbook list and
 //!   reports none scheduled. Step 3's schedule store
-//!   fills the same interface later; the brief does not
-//!   change when it lands.
+//!   fills the same interface from app-core's jobs_jni;
+//!   the brief did not change when it landed.
 //! - `assemble` holds the pure assembly: due check,
 //!   since the last brief filtering, line building, caps,
 //!   and the speech text. Clock free like the rest of the
