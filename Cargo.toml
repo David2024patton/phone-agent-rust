@@ -43,6 +43,7 @@ members = [
   "core/30-projects",
   "core/30-provider-chatgpt",
   "core/30-key-pool",
+  "core/30-global-proxy",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",
