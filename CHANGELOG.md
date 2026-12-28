@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 0.36.106 (build 149 placeholder) - 2026-12-27
+- Installer session checks (U25): the system installer
+  leg of a self-update now checks the downloaded file
+  itself before any install session is created. The
+  file's minimum Android version must not be newer than
+  the device's, its built-in code must include a kind
+  this device can run, and its signing certificate must
+  be this app's own. A file that fails any check is
+  refused with the reason in plain words on the pop-up
+  and in the diagnostics log, and nothing is installed.
+  The checks are a named setting
+  (update_session_checks_enabled) with the ABI folder
+  prefix beside it (update_session_abi_lib_prefix).
 ## 0.36.105 (build 148 placeholder) - 2026-12-27
 - GitLab refresh token rotation (ledger U23, GitLab
   half; the GitHub half closed in 0.36.46): a stored

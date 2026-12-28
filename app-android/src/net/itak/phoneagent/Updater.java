@@ -607,7 +607,7 @@ public class Updater {
     /** Every signing certificate a SigningInfo carries: the
      *  current signers, plus the full signing certificate
      *  history when the package has one signer with a past. */
-    private List<byte[]> signerCerts(SigningInfo signingInfo) {
+    static List<byte[]> signerCerts(SigningInfo signingInfo) {
         List<byte[]> certs = new ArrayList<>();
         if (signingInfo == null) return certs;
         Signature[] signers = signingInfo.hasMultipleSigners()
@@ -750,6 +750,30 @@ public class Updater {
      * again.
      */
     private void installViaSystem(File apk) {
+        // The session path's own checks (U25): minSdk, ABI,
+        // and signer, run here before any session exists, on
+        // top of the verifyUpdateFile gate install() already
+        // re-ran. A failure is terminal for this leg: the
+        // plain reason goes to the diagnostics channel and
+        // the refused pop-up, the record carries it, and no
+        // session is created.
+        if (InstallerSessionChecks.ENABLED) {
+            String sessionProblem = InstallerSessionChecks.check(activity, apk);
+            if (sessionProblem != null) {
+                Core.nativeDiag("install refused by the session"
+                    + " checks: " + sessionProblem);
+                String reason = "The update was refused: "
+                    + sessionProblem + " Nothing was installed.";
+                UpdateState.writePhase(activity,
+                    UpdateState.PHASE_REFUSED, reason);
+                setLive(UpdateState.PHASE_REFUSED, liveVersionName,
+                    liveVersionCode, 0, liveTotalBytes);
+                showRefused(reason);
+                return;
+            }
+            Core.nativeDiag("install: session checks passed for "
+                + apk.getName());
+        }
         if (android.os.Build.VERSION.SDK_INT >= 26
                 && !activity.getPackageManager()
                     .canRequestPackageInstalls()) {
