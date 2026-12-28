@@ -412,6 +412,40 @@ public final class ModelEntry {
     }
 
     /**
+     * A local reply's stamp: the model file's own name and
+     * quant, then " \u00B7 Local" (the per-reply stamp keeps
+     * the quant; only the top bar pill is the clean form).
+     */
+    private String localStampLine() {
+        String ident = fileName == null ? "" : fileName;
+        if (url != null && !url.isEmpty()) {
+            int slash = url.lastIndexOf('/');
+            if (slash >= 0 && slash + 1 < url.length()) {
+                ident = url.substring(slash + 1);
+            }
+        }
+        String base = ident;
+        if (base.toLowerCase(java.util.Locale.US).endsWith(".gguf")) {
+            base = base.substring(0, base.length() - ".gguf".length());
+        }
+        String name = base;
+        String quant = "";
+        int dash = base.lastIndexOf('-');
+        if (dash > 0 && dash + 1 < base.length()) {
+            String seg = base.substring(dash + 1);
+            if (isQuantSegment(seg)) {
+                quant = seg.toUpperCase(java.util.Locale.US);
+                name = base.substring(0, dash);
+            }
+        }
+        if (name.isEmpty()) name = title == null ? "" : title;
+        StringBuilder sb = new StringBuilder(name);
+        if (!quant.isEmpty()) sb.append(' ').append(quant);
+        sb.append(" \u00B7 Local");
+        return sb.toString();
+    }
+
+    /**
      * The per-reply stamp line naming this entry as the model
      * that produced a reply (ServedStamp is the binding that
      * captures it at generation time). A remote entry reads
@@ -432,7 +466,7 @@ public final class ModelEntry {
             }
             return name + " \u00B7 " + providerName;
         }
-        return pillLabel();
+        return localStampLine();
     }
 
     /** Context label in the reference shape, for example "4K ctx". */
