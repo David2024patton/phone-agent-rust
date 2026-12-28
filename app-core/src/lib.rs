@@ -180,6 +180,7 @@ mod jobs_jni;
 mod json_help;
 mod library;
 mod memory_jni;
+mod message_edit;
 mod multimodal_config;
 mod multimodal_config_jni;
 mod multimodal_jni;

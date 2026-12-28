@@ -386,119 +386,128 @@ public final class ChatStore {
         return true;
     }
 
+    /** Parse one full thread record (the load shape). */
+    public static ThreadData parseFull(JSONObject o) throws Exception {
+        ThreadData t = parseSummary(o);
+        t.systemPrompt = o.optString("systemPrompt", "");
+        t.thinkingLevel = o.optString("thinkingLevel", "");
+        t.thinkingCustomLevels =
+            o.optString("thinkingCustomLevels", "");
+        t.palSnapshot = o.optString("palSnapshot", "");
+        t.kind = o.optString("kind", "");
+        t.crewId = o.optString("crewId", "");
+        t.pins = o.optString("pins", "");
+        t.searchDepth = o.optString("searchDepth", "");
+        t.imageFrequency = o.optString("imageFrequency", "");
+        t.summaryOverride = o.optString("summaryOverride", "");
+        t.contextAfterMs = o.optLong("contextAfterMs", 0);
+        t.taskLimitTokens = o.optLong("taskLimitTokens", 0);
+        t.taskLimitCostUsd = o.optDouble("taskLimitCostUsd", 0.0);
+        t.taskLimitMinutes = o.optLong("taskLimitMinutes", 0);
+        JSONArray msgs = o.optJSONArray("messages");
+        if (msgs != null) {
+            for (int i = 0; i < msgs.length(); i++) {
+                JSONObject m = msgs.getJSONObject(i);
+                JSONArray media = m.optJSONArray("media");
+                t.messages.add(new Msg(
+                    m.optString("role", ""),
+                    m.optString("text", ""),
+                    m.optLong("tsMs", 0),
+                    media == null ? "" : media.toString(),
+                    m.optString("speaker", ""),
+                    m.optString("kind", ""),
+                    m.optString("targetId", ""),
+                    m.optString("reason", ""),
+                    m.optString("modelLine", "")));
+            }
+        }
+        t.messageCount = t.messages.size();
+        t.lastText = t.messages.isEmpty()
+            ? "" : t.messages.get(t.messages.size() - 1).text;
+        return t;
+    }
+
     /** The full thread with its messages, or null when missing. */
     public static ThreadData load(Context ctx, String id) {
         try {
             String json = Core.nativeLoadThread(id);
             if (json == null || json.trim().isEmpty()) return null;
-            JSONObject o = new JSONObject(json.trim());
-            ThreadData t = parseSummary(o);
-            t.systemPrompt = o.optString("systemPrompt", "");
-            t.thinkingLevel = o.optString("thinkingLevel", "");
-            t.thinkingCustomLevels =
-                o.optString("thinkingCustomLevels", "");
-            t.palSnapshot = o.optString("palSnapshot", "");
-            t.kind = o.optString("kind", "");
-            t.crewId = o.optString("crewId", "");
-            t.pins = o.optString("pins", "");
-            t.searchDepth = o.optString("searchDepth", "");
-            t.imageFrequency = o.optString("imageFrequency", "");
-            t.summaryOverride = o.optString("summaryOverride", "");
-            t.contextAfterMs = o.optLong("contextAfterMs", 0);
-            t.taskLimitTokens = o.optLong("taskLimitTokens", 0);
-            t.taskLimitCostUsd = o.optDouble("taskLimitCostUsd", 0.0);
-            t.taskLimitMinutes = o.optLong("taskLimitMinutes", 0);
-            JSONArray msgs = o.optJSONArray("messages");
-            if (msgs != null) {
-                for (int i = 0; i < msgs.length(); i++) {
-                    JSONObject m = msgs.getJSONObject(i);
-                    JSONArray media = m.optJSONArray("media");
-                    t.messages.add(new Msg(
-                        m.optString("role", ""),
-                        m.optString("text", ""),
-                        m.optLong("tsMs", 0),
-                        media == null ? "" : media.toString(),
-                        m.optString("speaker", ""),
-                        m.optString("kind", ""),
-                        m.optString("targetId", ""),
-                        m.optString("reason", ""),
-                        m.optString("modelLine", "")));
-                }
-            }
-            t.messageCount = t.messages.size();
-            t.lastText = t.messages.isEmpty()
-                ? "" : t.messages.get(t.messages.size() - 1).text;
-            return t;
+            return parseFull(new JSONObject(json.trim()));
         } catch (Exception e) {
             Core.nativeDiag("threads: load failed for " + id + ": " + e);
             return null;
         }
     }
 
+    /** Serialize one thread to its stored JSON shape. */
+    public static String toJson(ThreadData t) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("id", t.id == null ? "" : t.id);
+        o.put("title", t.title == null ? "" : t.title);
+        o.put("createdMs", t.createdMs);
+        o.put("updatedMs", t.updatedMs);
+        o.put("modelFile", t.modelFile == null ? "" : t.modelFile);
+        o.put("archived", t.archived);
+        o.put("pinned", t.pinned);
+        o.put("providerId", t.providerId == null ? "" : t.providerId);
+        o.put("projectId", t.projectId == null ? "" : t.projectId);
+        o.put("folderId", t.folderId == null ? "" : t.folderId);
+        o.put("modelId", t.modelId == null ? "" : t.modelId);
+        o.put("systemPrompt", t.systemPrompt == null ? "" : t.systemPrompt);
+        o.put("thinkingLevel",
+            t.thinkingLevel == null ? "" : t.thinkingLevel);
+        o.put("thinkingCustomLevels",
+            t.thinkingCustomLevels == null
+                ? "" : t.thinkingCustomLevels);
+        o.put("palSnapshot", t.palSnapshot == null ? "" : t.palSnapshot);
+        if (t.kind != null && !t.kind.isEmpty()) {
+            o.put("kind", t.kind);
+        }
+        if (t.crewId != null && !t.crewId.isEmpty()) {
+            o.put("crewId", t.crewId);
+        }
+        o.put("pins", t.pins == null ? "" : t.pins);
+        o.put("searchDepth", t.searchDepth == null ? "" : t.searchDepth);
+        o.put("imageFrequency",
+            t.imageFrequency == null ? "" : t.imageFrequency);
+        o.put("summaryOverride",
+            t.summaryOverride == null ? "" : t.summaryOverride);
+        o.put("contextAfterMs", t.contextAfterMs);
+        o.put("taskLimitTokens", t.taskLimitTokens);
+        o.put("taskLimitCostUsd", t.taskLimitCostUsd);
+        o.put("taskLimitMinutes", t.taskLimitMinutes);
+        JSONArray msgs = new JSONArray();
+        for (Msg m : t.messages) {
+            JSONObject mo = new JSONObject();
+            mo.put("role", m.role == null ? "" : m.role);
+            mo.put("text", m.text == null ? "" : m.text);
+            mo.put("tsMs", m.tsMs);
+            if (m.speaker != null && !m.speaker.isEmpty()) {
+                mo.put("speaker", m.speaker);
+            }
+            if (m.eventKind != null && !m.eventKind.isEmpty()) {
+                mo.put("kind", m.eventKind);
+                mo.put("targetId",
+                    m.eventTarget == null ? "" : m.eventTarget);
+                mo.put("reason",
+                    m.eventReason == null ? "" : m.eventReason);
+            }
+            if (m.modelLine != null && !m.modelLine.isEmpty()) {
+                mo.put("modelLine", m.modelLine);
+            }
+            if (m.hasMedia()) {
+                mo.put("media", new JSONArray(m.mediaJson));
+            }
+            msgs.put(mo);
+        }
+        o.put("messages", msgs);
+        return o.toString();
+    }
+
     /** Serialize and store one thread through the Rust core. */
     public static void save(Context ctx, ThreadData t) {
         try {
-            JSONObject o = new JSONObject();
-            o.put("id", t.id == null ? "" : t.id);
-            o.put("title", t.title == null ? "" : t.title);
-            o.put("createdMs", t.createdMs);
-            o.put("updatedMs", t.updatedMs);
-            o.put("modelFile", t.modelFile == null ? "" : t.modelFile);
-            o.put("archived", t.archived);
-            o.put("pinned", t.pinned);
-            o.put("providerId", t.providerId == null ? "" : t.providerId);
-            o.put("projectId", t.projectId == null ? "" : t.projectId);
-            o.put("folderId", t.folderId == null ? "" : t.folderId);
-            o.put("modelId", t.modelId == null ? "" : t.modelId);
-            o.put("systemPrompt", t.systemPrompt == null ? "" : t.systemPrompt);
-            o.put("thinkingLevel",
-                t.thinkingLevel == null ? "" : t.thinkingLevel);
-            o.put("thinkingCustomLevels",
-                t.thinkingCustomLevels == null
-                    ? "" : t.thinkingCustomLevels);
-            o.put("palSnapshot", t.palSnapshot == null ? "" : t.palSnapshot);
-            if (t.kind != null && !t.kind.isEmpty()) {
-                o.put("kind", t.kind);
-            }
-            if (t.crewId != null && !t.crewId.isEmpty()) {
-                o.put("crewId", t.crewId);
-            }
-            o.put("pins", t.pins == null ? "" : t.pins);
-            o.put("searchDepth", t.searchDepth == null ? "" : t.searchDepth);
-            o.put("imageFrequency",
-                t.imageFrequency == null ? "" : t.imageFrequency);
-            o.put("summaryOverride",
-                t.summaryOverride == null ? "" : t.summaryOverride);
-            o.put("contextAfterMs", t.contextAfterMs);
-            o.put("taskLimitTokens", t.taskLimitTokens);
-            o.put("taskLimitCostUsd", t.taskLimitCostUsd);
-            o.put("taskLimitMinutes", t.taskLimitMinutes);
-            JSONArray msgs = new JSONArray();
-            for (Msg m : t.messages) {
-                JSONObject mo = new JSONObject();
-                mo.put("role", m.role == null ? "" : m.role);
-                mo.put("text", m.text == null ? "" : m.text);
-                mo.put("tsMs", m.tsMs);
-                if (m.speaker != null && !m.speaker.isEmpty()) {
-                    mo.put("speaker", m.speaker);
-                }
-                if (m.eventKind != null && !m.eventKind.isEmpty()) {
-                    mo.put("kind", m.eventKind);
-                    mo.put("targetId",
-                        m.eventTarget == null ? "" : m.eventTarget);
-                    mo.put("reason",
-                        m.eventReason == null ? "" : m.eventReason);
-                }
-                if (m.modelLine != null && !m.modelLine.isEmpty()) {
-                    mo.put("modelLine", m.modelLine);
-                }
-                if (m.hasMedia()) {
-                    mo.put("media", new JSONArray(m.mediaJson));
-                }
-                msgs.put(mo);
-            }
-            o.put("messages", msgs);
-            if (!Core.nativeSaveThread(o.toString())) {
+            if (!Core.nativeSaveThread(toJson(t))) {
                 Core.nativeDiag("threads: save failed for " + t.id);
             }
         } catch (Exception e) {
@@ -597,4 +606,70 @@ public final class ChatStore {
         t.imageFrequency = o.optString("imageFrequency", "");
         return t;
     }
+
+    /**
+     * The KG4 edit preparation: the core rule's verdict over
+     * one thread, with the message_edit_* settings labels the
+     * sheet and confirm dialog read.
+     */
+    public static final class EditPrep {
+        public boolean ok;
+        public String refusal = "";
+        public ThreadData truncated;
+        public String mediaJson = "";
+        public int dropped;
+        public boolean enabled;
+        public String label = "Edit";
+        public String sheetTitle = "Edit message";
+        public String resendLabel = "Edit and resend";
+        public String confirmTitle = "Edit this message?";
+        public String confirmText = "";
+        public String emptyRefusal = "Write a message first.";
+    }
+
+    /**
+     * Ask the core to validate and prepare an edit of the
+     * user message at index in t, resent with newText. On
+     * ok, prep.truncated is the thread record with that
+     * message and everything after it removed and the
+     * compaction state cleared; the caller saves it and
+     * resends. Nothing is saved here.
+     */
+    public static EditPrep prepareEdit(ThreadData t, int index,
+                                       String newText) {
+        EditPrep prep = new EditPrep();
+        try {
+            String json = Core.nativePrepareMessageEdit(
+                toJson(t), index, newText == null ? "" : newText);
+            if (json == null || json.trim().isEmpty()) {
+                prep.refusal = "bad_thread";
+                return prep;
+            }
+            JSONObject o = new JSONObject(json.trim());
+            prep.enabled = o.optBoolean("enabled", false);
+            prep.label = o.optString("label", prep.label);
+            prep.sheetTitle = o.optString("sheetTitle", prep.sheetTitle);
+            prep.resendLabel = o.optString("resendLabel", prep.resendLabel);
+            prep.confirmTitle =
+                o.optString("confirmTitle", prep.confirmTitle);
+            prep.confirmText = o.optString("confirmText", "");
+            prep.emptyRefusal =
+                o.optString("emptyRefusal", prep.emptyRefusal);
+            prep.ok = o.optBoolean("ok", false);
+            if (!prep.ok) {
+                prep.refusal = o.optString("refusal", "bad_thread");
+                return prep;
+            }
+            prep.mediaJson = o.optString("mediaJson", "");
+            prep.dropped = o.optInt("dropped", 0);
+            prep.truncated = parseFull(
+                new JSONObject(o.optString("threadJson", "{}")));
+        } catch (Exception e) {
+            Core.nativeDiag("threads: prepareEdit failed: " + e);
+            prep.ok = false;
+            prep.refusal = "bad_thread";
+        }
+        return prep;
+    }
 }
+

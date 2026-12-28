@@ -126,6 +126,38 @@ public final class FileAttach {
         return out;
     }
 
+    /**
+     * The folded attached-file blocks of a stored user
+     * message, as one suffix string: the counterpart of
+     * splitForDisplay for the edit-and-resend path (KG4).
+     * The editor shows and edits only the visible words;
+     * the resend reattaches these blocks so the resent
+     * message carries the same file content the original
+     * did, the original's splitForEdit shape.
+     */
+    public static String foldedBlocks(String text) {
+        if (text == null || text.isEmpty()) return "";
+        String[] lines = text.split("\n", -1);
+        StringBuilder blocks = new StringBuilder();
+        int i = 0;
+        while (i < lines.length) {
+            Matcher m = HEADER.matcher(lines[i]);
+            if (!m.find()) { i++; continue; }
+            int end = i + 1;
+            if (end < lines.length && lines[end].startsWith("```")) {
+                int j = end + 1;
+                while (j < lines.length && !"```".equals(lines[j])) j++;
+                end = j < lines.length ? j + 1 : lines.length;
+            }
+            for (int k = i; k < end; k++) {
+                if (blocks.length() > 0) blocks.append('\n');
+                blocks.append(lines[k]);
+            }
+            i = end;
+        }
+        return blocks.toString();
+    }
+
     // ---- Text detection (the original's sets, verbatim) ------
 
     private static final String[] TEXT_MIMES = {
