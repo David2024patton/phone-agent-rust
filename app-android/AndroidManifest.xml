@@ -6,6 +6,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- All-files access (KG42): the first-run storage
+         step offers this grant through the system's own
+         settings door, so the file and shell tools can
+         reach the user's folders directly. Declared here
+         because the system door checks for it; the app
+         never holds it until the user grants it there. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Coarse location only, for the chat tools' get_location
          read (Phase 6): the ToolHost reads the last known

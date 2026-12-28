@@ -203,6 +203,7 @@ mod documents_jni;
 mod download_jni;
 mod drafts_jni;
 mod envdiag_jni;
+mod first_run_jni;
 mod forgejo_jni;
 mod git_jni;
 mod github_jni;

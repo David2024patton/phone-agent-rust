@@ -322,6 +322,26 @@ public final class Core {
      *  chats are kept, never overwritten) and settings
      *  are replaced. Same answer shape as the preview. */
     public static native String nativeBackupRestore(String text);
+    /** The PowerUps checklist (KG42) for the first-run
+     *  flow: the shell passes the live capability facts
+     *  as one JSON document and gets back
+     *  {rows:[{id,title,body,done,verb}], doneCount,
+     *  rowCount}. Rows are built from the facts only, in
+     *  core/30-first-run. */
+    public static native String nativeFirstRunChecklistJson(
+        String factsJson);
+    /** Whether the named first-run step ("storage",
+     *  "restore", or "powerups") is switched on in the
+     *  named settings (KG42). */
+    public static native boolean nativeFirstRunStepEnabled(
+        String step);
+    /** The named cap on a picked backup file's display
+     *  name on the restore step (KG42). */
+    public static native long nativeFirstRunRestoreNameMaxChars();
+    /** The named beat, in milliseconds, before the
+     *  storage step advances on its own after the
+     *  all-files grant lands (KG42). */
+    public static native long nativeFirstRunStorageAdvanceDelayMs();
     /** Set the morning brief switch (Phase 21 step 2)
      *  and persist the settings; false when the save
      *  failed. */
