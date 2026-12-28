@@ -1003,6 +1003,21 @@ fn apply_pal_tool_set_restriction(begin_value: &mut serde_json::Value) -> Vec<St
         return removed;
     };
     let allowed: std::collections::HashSet<&str> = allowed.iter().map(String::as_str).collect();
+    scrub_families_not_allowed(begin_value, &allowed, "the active Pal's tool set")
+}
+
+/// Remove every family outside `allowed` from a begin
+/// value: its install flag, its charge entry, and its
+/// family-only keys. Shared by the Pal restriction (U1)
+/// and the workspace tool gate (U13); both only remove,
+/// never add. `source` names the restriction in the diag
+/// line. Returns the family ids removed, in table order.
+fn scrub_families_not_allowed(
+    begin_value: &mut serde_json::Value,
+    allowed: &std::collections::HashSet<&str>,
+    source: &str,
+) -> Vec<String> {
+    let mut removed = Vec::new();
     let Some(obj) = begin_value.as_object_mut() else {
         return removed;
     };
@@ -1028,12 +1043,64 @@ fn apply_pal_tool_set_restriction(begin_value: &mut serde_json::Value) -> Vec<St
         if had_flag || had_charge {
             removed.push(shape.family_id.to_owned());
             state::diag_log(&format!(
-                "agent: the active Pal's tool set does not include the {} family, so it was removed from this run's begin",
+                "agent: {source} does not include the {} family, so it was removed from this run's begin",
                 shape.family_id
             ));
         }
     }
     removed
+}
+
+/// Resolve the current workspace tool gate (U13): the
+/// trusted workspace document for the single workspace
+/// root the NG33 surface reads, parsed into a gate. An
+/// absent, untrusted, changed, or refused document
+/// exposes no extra map, so it gates nothing.
+pub(crate) fn current_workspace_gate(settings: &Settings) -> pa_workspace_config::ToolGate {
+    let known: Vec<String> = pa_pals::known_families()
+        .iter()
+        .map(|family| family.id.to_owned())
+        .collect();
+    let known_refs: Vec<&str> = known.iter().map(String::as_str).collect();
+    let Some(files_dir) = state::with_state(|state| state.files_dir.clone()) else {
+        return pa_workspace_config::ToolGate::inactive();
+    };
+    let workspace = crate::workspace_jni::workspace_root();
+    let mut log = |line: &str| state::diag_log(line);
+    let report = pa_workspace_config::resolve(&workspace, &files_dir, settings, &mut log);
+    pa_workspace_config::ToolGate::from_extra(&report.extra, settings, &known_refs)
+}
+
+/// Apply one parsed workspace tool gate to a begin value
+/// (U13): every family the gate does not allow loses its
+/// flag, charge entry, and family-only keys, exactly as
+/// the Pal restriction removes them. This runs after the
+/// Pal restriction, so the two intersect and neither can
+/// restore what the other removed. Returns the family
+/// ids removed, in table order.
+fn apply_workspace_tool_gate(
+    begin_value: &mut serde_json::Value,
+    gate: &pa_workspace_config::ToolGate,
+    settings: &Settings,
+) -> Vec<String> {
+    if !gate.active {
+        return Vec::new();
+    }
+    let before: Vec<String> = pa_pals::known_families()
+        .iter()
+        .map(|family| family.id.to_owned())
+        .collect();
+    let allowed = gate.allowed_families(&before, settings);
+    state::diag_log(&format!(
+        "{}: allowed={} can_edit={} unknown={} dropped={}",
+        pa_workspace_config::EVENT_GATING_APPLIED,
+        allowed.len(),
+        gate.can_edit,
+        gate.unknown_count,
+        gate.dropped_count
+    ));
+    let allowed: std::collections::HashSet<&str> = allowed.iter().map(String::as_str).collect();
+    scrub_families_not_allowed(begin_value, &allowed, "the workspace tool gate")
 }
 
 /// Reinstate the tool families a resumed run already
@@ -1556,6 +1623,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         // text the session begins from are already the
         // restricted ones.
         apply_pal_tool_set_restriction(&mut begin_value);
+        // U13: the workspace tool gate runs after the Pal
+        // restriction, over the same begin value, so a
+        // family either restriction removes stays removed.
+        let gate = current_workspace_gate(&settings);
+        apply_workspace_tool_gate(&mut begin_value, &gate, &settings);
     }
     let effective_begin_text = if begin_value.is_object() {
         begin_value.to_string()
@@ -1750,10 +1822,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
                 root.display()
             ));
         }
-        registry.workspace = Some(WorkspaceRegistry::new(
-            config,
-            crate::approvals_jni::tier_book(),
-        ));
+        registry.workspace = Some(
+            WorkspaceRegistry::new(config, crate::approvals_jni::tier_book())
+                .with_gate(current_workspace_gate(&settings), &settings),
+        );
         state::diag_log(&format!(
             "agent: workspace tool family installed for this run at {}",
             root.display()
@@ -2277,6 +2349,68 @@ mod tests {
             assert!(removed.is_empty(), "{stored:?}");
             assert_eq!(begin, before, "{stored:?}");
         }
+    }
+
+    fn gate_from(json: serde_json::Value) -> pa_workspace_config::ToolGate {
+        let settings = pa_config::Settings::default();
+        let known: Vec<String> = pa_pals::known_families()
+            .iter()
+            .map(|family| family.id.to_owned())
+            .collect();
+        let known_refs: Vec<&str> = known.iter().map(String::as_str).collect();
+        let mut extra = serde_json::Map::new();
+        extra.insert("tools".to_owned(), json);
+        pa_workspace_config::ToolGate::from_extra(&extra, &settings, &known_refs)
+    }
+
+    #[test]
+    fn workspace_gate_removes_denied_families_from_the_begin() {
+        let settings = pa_config::Settings::default();
+        let gate = gate_from(serde_json::json!({ "deny": ["github_read"] }));
+        let mut begin = widest_begin(None);
+        let removed = apply_workspace_tool_gate(&mut begin, &gate, &settings);
+        assert_eq!(removed, vec!["github_read".to_owned()]);
+        assert!(begin.get("github_tools").is_none());
+        assert!(begin.get("github_token").is_none());
+        assert_eq!(begin["workspace_tools"], serde_json::json!(true));
+    }
+
+    #[test]
+    fn workspace_gate_read_only_keeps_only_the_workspace_family() {
+        let settings = pa_config::Settings::default();
+        let gate = gate_from(serde_json::json!({ "can_edit": false }));
+        let mut begin = widest_begin(None);
+        let removed = apply_workspace_tool_gate(&mut begin, &gate, &settings);
+        assert_eq!(removed.len(), FAMILY_BEGIN_SHAPES.len() - 1);
+        assert!(!removed.contains(&"workspace".to_owned()));
+        let families = begin["tool_families"].as_array().unwrap();
+        assert_eq!(families.len(), 1);
+        assert_eq!(families[0]["name"], "workspace");
+    }
+
+    #[test]
+    fn workspace_gate_and_pal_restriction_intersect() {
+        // The Pal allows workspace and GitHub; the gate
+        // denies GitHub. Neither pass restores the other:
+        // the run ends with workspace only.
+        let settings = pa_config::Settings::default();
+        let gate = gate_from(serde_json::json!({ "deny": ["github_read"] }));
+        let mut begin = widest_begin(Some("workspace, github_read"));
+        apply_pal_tool_set_restriction(&mut begin);
+        let removed = apply_workspace_tool_gate(&mut begin, &gate, &settings);
+        assert_eq!(removed, vec!["github_read".to_owned()]);
+        assert_eq!(begin["workspace_tools"], serde_json::json!(true));
+        assert!(begin.get("github_tools").is_none());
+    }
+
+    #[test]
+    fn an_inactive_workspace_gate_removes_nothing() {
+        let settings = pa_config::Settings::default();
+        let gate = pa_workspace_config::ToolGate::inactive();
+        let mut begin = widest_begin(None);
+        let before = begin.clone();
+        assert!(apply_workspace_tool_gate(&mut begin, &gate, &settings).is_empty());
+        assert_eq!(begin, before);
     }
 
     #[test]

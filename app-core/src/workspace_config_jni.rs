@@ -41,7 +41,22 @@ fn report_json(report: &WorkspaceConfigReport, settings: &pa_config::Settings) -
             })
         })
         .collect();
+    // U13: the tool gate summary for the shell. The gate
+    // is parsed from the same trusted extra map the run
+    // path gates on; counts and the can edit flag only,
+    // never the document values behind them.
+    let settings_now = settings.clone();
+    let known: Vec<String> = pa_pals::known_families()
+        .iter()
+        .map(|family| family.id.to_owned())
+        .collect();
+    let known_refs: Vec<&str> = known.iter().map(String::as_str).collect();
+    let gate = pa_workspace_config::ToolGate::from_extra(&report.extra, &settings_now, &known_refs);
+    let gating_allowed = gate.allowed_families(&known, &settings_now).len();
     serde_json::json!({
+        "gatingActive": gate.active,
+        "gatingCanEdit": gate.can_edit,
+        "gatingAllowedFamilies": gating_allowed,
         "state": state_word,
         "fileName": report.file_name,
         "fingerprint": report.fingerprint,

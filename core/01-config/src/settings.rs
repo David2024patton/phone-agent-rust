@@ -155,6 +155,60 @@ pub struct Settings {
     /// a secret-shaped value wherever config values render.
     /// Matches the original SecretRedactor marker.
     pub workspace_config_redaction_marker: String,
+    /// Per-workspace tool gating (U13): the master switch
+    /// for gating tools from a trusted workspace document's
+    /// tools object. When off, no document gates any tool.
+    /// Gating only ever narrows what a run may do; it never
+    /// widens past the approvals ladder or the BLOCKED floor.
+    pub workspace_gating_enabled: bool,
+    /// Per-workspace tool gating: the document key, inside
+    /// the trusted extra map, that carries the gate object.
+    pub workspace_gating_tools_key: String,
+    /// Per-workspace tool gating: the gate object key whose
+    /// array value lists the only families a run may use.
+    pub workspace_gating_allow_key: String,
+    /// Per-workspace tool gating: the gate object key whose
+    /// array value lists families a run may not use. Deny
+    /// wins over allow when a family sits in both.
+    pub workspace_gating_deny_key: String,
+    /// Per-workspace tool gating: the gate object key whose
+    /// boolean value says whether this workspace may edit.
+    /// False mirrors the original read only binding.
+    pub workspace_gating_can_edit_key: String,
+    /// Per-workspace tool gating: the second spelling of
+    /// the can edit key, the camelCase spelling the
+    /// original's grant record uses.
+    pub workspace_gating_can_edit_alias_key: String,
+    /// Per-workspace tool gating: the families removed at
+    /// availability time when a workspace may not edit.
+    /// The workspace family itself stays, because its read
+    /// tools remain usable; its write tools are refused at
+    /// route time instead.
+    pub workspace_gating_edit_families: Vec<String>,
+    /// Per-workspace tool gating: the family whose tools
+    /// are the file tools. While a workspace may not edit,
+    /// this is the only family that stays available, which
+    /// mirrors the original: commands and integrations are
+    /// unavailable while a selected workspace is read only,
+    /// and the file tools stay, with writes refused per
+    /// call at route time.
+    pub workspace_gating_file_family: String,
+    /// Per-workspace tool gating: cap on entries in one
+    /// allow or deny array. Entries past the cap are
+    /// ignored and counted, never applied.
+    pub workspace_gating_max_list_entries: u32,
+    /// Per-workspace tool gating: the refusal text for a
+    /// write call in a workspace that may not edit. The
+    /// placeholder {workspace} takes the workspace label.
+    pub workspace_gating_read_only_message: String,
+    /// Per-workspace tool gating: the refusal text for a
+    /// command or integration call while a workspace may
+    /// not edit.
+    pub workspace_gating_commands_message: String,
+    /// Per-workspace tool gating: the refusal text for a
+    /// call whose family the gate does not allow. The
+    /// placeholder {family} takes the family id.
+    pub workspace_gating_unavailable_message: String,
     /// Hugging Face hub search (NG12): the switch for the
     /// Hugging Face source on the Local models Explore tab.
     /// When off, the source chip is not offered and the
@@ -4901,6 +4955,26 @@ impl Default for Settings {
             workspace_config_app_layer_label: "App settings".to_owned(),
             workspace_config_workspace_layer_label: "Workspace document".to_owned(),
             workspace_config_redaction_marker: "[redacted]".to_owned(),
+            workspace_gating_enabled: true,
+            workspace_gating_tools_key: "tools".to_owned(),
+            workspace_gating_allow_key: "allow".to_owned(),
+            workspace_gating_deny_key: "deny".to_owned(),
+            workspace_gating_can_edit_key: "can_edit".to_owned(),
+            workspace_gating_can_edit_alias_key: "canEdit".to_owned(),
+            workspace_gating_edit_families: vec![
+                "actions".to_owned(),
+                "settings_tools".to_owned(),
+            ],
+            workspace_gating_file_family: "workspace".to_owned(),
+            workspace_gating_max_list_entries: 64,
+            workspace_gating_read_only_message:
+                "This workspace is read only in this run. Change the workspace document to allow edits."
+                    .to_owned(),
+            workspace_gating_commands_message:
+                "Commands and integrations are unavailable while this workspace is read only. Use the file tools, or change the workspace document to allow edits."
+                    .to_owned(),
+            workspace_gating_unavailable_message:
+                "The {family} family is unavailable in this workspace.".to_owned(),
             hub_search_enabled: true,
             hub_search_base_url: "https://huggingface.co/api/models".to_owned(),
             hub_search_query_max_chars: 120,

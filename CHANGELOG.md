@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 0.36.104 (build 147) - 2026-12-27
+- Per-workspace tool gating (U13): a trusted workspace
+  document can now gate the tools a run in that workspace
+  may use, through a tools object in the document: an
+  allow list, a deny list (deny wins), and a can_edit
+  grant. The gate is parsed in pa-workspace-config from
+  the trusted document's extra map, so an unapproved or
+  changed document gates nothing.
+- Availability and route enforcement share the gate, as
+  in the original: the agent begin scrub removes gated
+  families (after the Pal restriction, so the two
+  intersect and neither restores the other), and the
+  workspace registry route checks each workspace tool
+  call. While can_edit is false, only the file tools
+  stay available: write calls are refused with a read
+  only message and command calls with a commands
+  unavailable message.
+- The gate only narrows. It never widens past the
+  approvals ladder and never unblocks a package on the
+  BLOCKED floor. The Workspace config screen shows the
+  gate state (can edit and the allowed family count).
+  All key names, caps, family lists, and messages are
+  named workspace_gating_* settings.
 ## 0.36.103 (build 146 placeholder) - 2026-12-27
 - Plain-chat compaction (U9): a plain chat turn now
   compacts like an agent run does. Before the turn runs,
