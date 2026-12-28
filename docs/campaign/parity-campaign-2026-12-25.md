@@ -1,6 +1,16 @@
+# Landing target is main (David's decision, 2026-12-27 20:26 EST)
+
+From the sync merge on, main is the campaign's landing target.
+
+- Sync merge: PR #114, "Bring main up to date with the shipped line (phase1-chat-apk sync)", merged into main with the MERGE method (not squash) at merge commit 729b7829fc8bef9e0c3ae7e223f057c32e6a4ca8. The clean point was Clean Point A: 0.36.64 fully landed through PR #56, the feed at versionCode 108 (0.36.64), and the STATUS commit 25326c01c756f96a773b47031d53e67dde88b7a5 on phase1-chat-apk. That head is now an ancestor of main (verified with git merge-base --is-ancestor), which makes later restacks onto main mechanical.
+- Finishers land into main from now on. Parked branches restack onto main, not onto phase1-chat-apk.
+- All 57 open draft PRs that were based on phase1-chat-apk (PR #57 through PR #113) were retargeted to base main on 2026-12-27; a read-back sample (PR #57, #85, #113) confirms baseRefName main, and no open PR remains based on phase1-chat-apk.
+- phase1-chat-apk is NOT deleted. It stays as a branch pointer at the merge point (25326c01c756f96a773b47031d53e67dde88b7a5, the 0.36.64 STATUS commit) for history.
+- Historical mentions of phase1-chat-apk as the landing branch in the dated entries below, in landing notes, and in DRIFT files are history and were not rewritten.
+
 # Campaign records home (moved 2026-12-27, David's order)
 
-This note and the campaign's records now live INSIDE the repo, which is the source of truth: docs/campaign/ on branch phase1-chat-apk. Rules from the move:
+This note and the campaign's records now live INSIDE the repo, which is the source of truth: docs/campaign/ on branch main (before the 2026-12-27 sync merge, on branch phase1-chat-apk). Rules from the move:
 - New campaign records (new landing notes, study notes, decision notes) are written directly into docs/campaign/ in the repo, not into the old scratch folder.
 - Landing notes for releases still in flight keep their scratch path until their release lands, so no running lane loses its page mid-work; at each landing, that release's note is imported into docs/campaign/ as part of its records commit and the scratch copy is removed.
 - This running note is updated in its repo home; the scratch copy is a frozen pointer from the move on.
@@ -121,7 +131,7 @@ David's new standing rule is 20 in parallel on every project. The wall is the la
 - The parent personally launched five pre-gating lanes for 0.36.56, 0.36.57, 0.36.58, 0.36.59, 0.36.60 (stacked rebases onto each predecessor's current head, full server gates, force-push with lease, landing notes updated; no merge, no publish). The coordinator does not duplicate those five.
 - The coordinator's finisher chain keeps landing in numeric order from 0.36.52. At a pre-gated release, the finisher verifies the landed tree equals or contains the pre-gated stacked tree; if equal, its gates carry and the landing runs fast (verdict, ready, merge, build, publish, read-back, STATUS). If a landing's conflict resolution changes content under a downstream stack, the affected pre-gate lanes are flagged for a re-stack in their notes.
 - Refill rule on the coordinator's roster: the roster stands at 20 running (19 build lanes 0.36.64 to 0.36.82 plus the 0.36.52 finisher). As lanes finish, slots refill in this priority: first pre-gate lanes for parked releases in landing order (0.36.53, 0.36.54, 0.36.55, then 0.36.61, 0.36.62, 0.36.63, then newly parked releases as the build lanes deliver them), then new-build lanes for the unbuilt remainder after 0.36.82 in sweep order (0.36.83 onward). A finished lane's slot does not sit empty while work remains.
-- Pre-gate lane shape: rebase the parked branch onto the current phase1-chat-apk HEAD, full server gates, force-push with lease, landing note updated with the base hash and gate counts, no merge, no publish.
+- Pre-gate lane shape: rebase the parked branch onto the current main HEAD (before the 2026-12-27 sync merge this read phase1-chat-apk HEAD; main is the landing target from that merge on), full server gates, force-push with lease, landing note updated with the base hash and gate counts, no merge, no publish.
 - REBOOT: ubuntu-server reboots at 02:00 EST tonight. Every lane checkpoints into its landing note before 02:00 if a run would straddle it; after the server returns, emulators and the feed door are re-verified before proofs resume.
 
 ## Proof debt and reboot state (2026-12-27 02:13 EST)
