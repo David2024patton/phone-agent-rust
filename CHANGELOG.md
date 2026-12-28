@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## 0.36.103 (build 146 placeholder) - 2026-12-27
+- Plain-chat compaction (U9): a plain chat turn now
+  compacts like an agent run does. Before the turn runs,
+  its history is estimated against the serving model's
+  window, and when it crosses the same trigger the agent
+  loop uses, the older messages fold into a summary
+  through the same chunked compaction plan, the same
+  summary judge, and the same limits, all in the Rust
+  core. The newest messages are kept word for word, the
+  stored thread is never changed by a fold, and a failed
+  summary call is retried once, then lands the fallback
+  trim whose marker names the drop in plain words. A
+  compaction the core rejects fails the turn with the
+  core's plain reason, and a history that still does not
+  fit after compaction stops the turn with the original's
+  too-large line instead of sending an oversized request
+  or compacting a second time in the same turn.
+- The local provider no longer silently drops history:
+  a local plain turn packs the whole history through the
+  core, every system entry joined as the system text and
+  the conversation as a role-labeled transcript under a
+  named character cap, with any cap drop counted and
+  marked in the prompt itself. A raw step's system
+  entries ride the same path instead of being dropped.
+- One new named setting, plain_compaction_local_prompt_
+  max_chars, beside the existing compaction settings;
+  the plain path reuses the existing compaction switch
+  and every existing compaction limit. Media turns and
+  Pal agent-loop turns are unchanged: the agent loop
+  already compacts, and media tokens are not part of
+  the text estimate.
 ## 0.36.102 (build 145 placeholder) - 2026-12-27
 - U7: the built-in Alpha83 provider card on the Providers
   screen is now backed by the real serving provider. Before,

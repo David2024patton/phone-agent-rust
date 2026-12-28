@@ -349,16 +349,35 @@ public class LocalProvider implements Provider {
     }
 
     /**
-     * List-based generate: the local session takes one user
-     * message per turn, so this reduces the history to its
-     * last user message exactly like the interface default,
-     * except that a "system" entry is first lifted out and
-     * held for the single-message generate to apply through
-     * the bridge's per-thread system prompt override.
+     * List-based generate: the local session takes one
+     * system text and one prompt per turn, so the history
+     * is packed into exactly those two by the core's plain
+     * compaction packer (U9): every system entry is joined
+     * into the system text, and the non-system messages
+     * become the prompt, the single user message alone or
+     * a role-labeled transcript capped by the named
+     * setting with any cap drop counted and marked, never
+     * silent. Before U9 this path silently dropped
+     * everything but the last user message and the last
+     * system entry. Any failure of the packer falls back
+     * to that previous reduction, with a diagnostic, so a
+     * packer problem can never lose a turn.
      */
     @Override
     public void generate(final java.util.List<String[]> messages,
                          final GenListener l) {
+        try {
+            String json = Core.nativePlainLocalPrompt(
+                historyJson(messages));
+            JSONObject packed = new JSONObject(json);
+            pendingSystem = packed.optString("system", "");
+            generate(packed.optString("prompt", ""), l);
+            return;
+        } catch (Throwable t) {
+            Core.nativeDiag("local provider history pack failed, "
+                + "using the last user message: "
+                + t.getClass().getSimpleName());
+        }
         String lastUser = "";
         String system = "";
         if (messages != null) {
@@ -373,6 +392,24 @@ public class LocalProvider implements Provider {
         }
         pendingSystem = system;
         generate(lastUser, l);
+    }
+
+    /** One history as the core's message JSON: an array of
+     *  {"role","content"} objects, the shape the plain
+     *  compaction packer reads. */
+    private static String historyJson(
+            final java.util.List<String[]> messages) throws Exception {
+        JSONArray rows = new JSONArray();
+        if (messages != null) {
+            for (String[] m : messages) {
+                if (m == null || m.length < 2) continue;
+                JSONObject row = new JSONObject();
+                row.put("role", m[0] == null ? "" : m[0]);
+                row.put("content", m[1] == null ? "" : m[1]);
+                rows.put(row);
+            }
+        }
+        return rows.toString();
     }
 
     @Override
@@ -390,7 +427,43 @@ public class LocalProvider implements Provider {
      */
     public void generateRaw(final String messagesJson,
                             final int maxTokens, final GenListener l) {
+        // The system entries ride the same pendingSystem
+        // path as a list-based generate (U9): a step whose
+        // messages carry a system instruction (a compaction
+        // summary call is the plain path's case) must not
+        // silently lose it the way the old last-user-only
+        // reduction did.
+        pendingSystem = systemText(messagesJson);
         generate(lastUserText(messagesJson), maxTokens, l);
+    }
+
+    /**
+     * Reduces a messages JSON array to its system entries'
+     * contents joined, in order. On any parse failure the
+     * system reads as empty, exactly as a messages array
+     * with no system row does.
+     */
+    private static String systemText(String messagesJson) {
+        if (messagesJson == null) return "";
+        try {
+            JSONArray rows = new JSONArray(messagesJson);
+            StringBuilder system = new StringBuilder();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                if ("system".equals(row.optString("role", ""))) {
+                    String text = row.optString("content", "");
+                    if (text.isEmpty()) continue;
+                    if (system.length() > 0) system.append("\n\n");
+                    system.append(text);
+                }
+            }
+            return system.toString();
+        } catch (Exception e) {
+            Core.nativeDiag("local provider raw system parse failed,"
+                + " using no system text");
+            return "";
+        }
     }
 
     /** The instruction a tools step opens with: the one reply

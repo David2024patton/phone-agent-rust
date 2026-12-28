@@ -236,6 +236,7 @@ mod multimodal_jni;
 mod output_rules_jni;
 mod pals_jni;
 mod perception_jni;
+mod plain_compact_jni;
 mod poster;
 mod privilege_jni;
 mod pro_creation_jni;
