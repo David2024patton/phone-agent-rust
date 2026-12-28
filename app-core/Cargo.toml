@@ -74,5 +74,6 @@ pa-tools-browser = { path = "../core/30-tools-browser" }
 pa-subagents = { path = "../core/31-subagents" }
 pa-telegram = { path = "../core/32-telegram" }
 pa-image-text = { path = "../core/33-image-text" }
+pa-live-mode = { path = "../core/34-live-mode" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

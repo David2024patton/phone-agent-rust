@@ -400,5 +400,44 @@
         <receiver
             android:name=".HandsStopReceiver"
             android:exported="false" />
+        <activity
+            android:name=".LiveActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- Digital assistant (parity KG29): the
+             floating panel over other apps. Bound by
+             Android only while this app is the chosen
+             digital assistant; the panel is a
+             VoiceInteractionSession window, never a
+             draw-over-other-apps overlay. -->
+        <service
+            android:name=".AssistantPanelService"
+            android:exported="true"
+            android:label="Alpha83 assistant"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/alpha_assistant" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".AssistantPanelSessionService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <!-- Android requires an assistant to name a
+             recognizer; this one declines politely,
+             like the original's, because the panel is
+             text first. -->
+        <service
+            android:name=".AssistantRecognitionService"
+            android:exported="true"
+            android:label="Alpha83 assistant"
+            android:permission="android.permission.BIND_RECOGNITION_SERVICE">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

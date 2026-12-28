@@ -383,15 +383,9 @@ public class SettingsActivity extends Activity {
         Section standalone = new Section("", false);
         standalone.rows.add(new RowData(R.drawable.ic_hand,
             "Assistant over other apps",
-            "Ask about any screen without leaving the app you are in",
-            () -> SlotActivity.open(this,
-                "Assistant over other apps", "Phase 8",
-                "Phase 8 builds the hands: the assistant seeing "
-                    + "the screen and acting on it one verified "
-                    + "gesture at a time. An assistant that floats "
-                    + "over other apps is not named as its own "
-                    + "step in the plan, so this row is a slot "
-                    + "until that work is scheduled.")));
+            "The floating panel, its availability check, and Live Mode",
+            () -> startActivity(new Intent(this,
+                LiveActivity.class))));
         sections.add(standalone);
 
         Section ai = new Section("AI & models", false);
@@ -510,12 +504,9 @@ public class SettingsActivity extends Activity {
                 VoiceActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_wave,
             "Live Mode",
-            "Hands-free voice planning on a fast model",
-            () -> SlotActivity.open(this, "Live Mode", NO_PHASE,
-                "Live Mode is not built yet. It is a hands-free "
-                    + "voice mode on a fast model. Voice today "
-                    + "is dictation and spoken replies, under "
-                    + "Voice and speech.")));
+            "Hands-free voice planning beside the chat, plus the floating panel",
+            () -> startActivity(new Intent(this,
+                LiveActivity.class))));
         sections.add(assistant);
 
         Section integrations = new Section("Integrations", false);

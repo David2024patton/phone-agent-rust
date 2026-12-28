@@ -1341,6 +1341,65 @@ pub struct Settings {
     /// cap fold into the total count line. Core: read by
     /// core/29-brief through app-core.
     pub assistant_brief_max_approval_kinds: u32,
+    /// Live Mode (parity KG29): the master switch for
+    /// the hands-free voice conversation, with
+    /// `live_mode_enabled = true` in the settings file
+    /// as its named opt-in. Default OFF, the original's
+    /// shape: Live Mode is experimental, and a settings
+    /// import never turns it on. When off, no Live
+    /// session may start. Core: read by core/34-live-mode
+    /// through app-core.
+    pub live_mode_enabled: bool,
+    /// Live Mode (parity KG29): how far the live
+    /// assistant may reach, spelled `talk`, `read`, or
+    /// `start_tasks`. Default `read`: read-only tools,
+    /// never a change. Core: read by core/34-live-mode
+    /// through app-core.
+    pub live_mode_access: String,
+    /// Live Mode (parity KG29): speak each reply aloud
+    /// before listening again. Default on. Core: read
+    /// by core/34-live-mode through app-core.
+    pub live_mode_speak_replies: bool,
+    /// Live Mode (parity KG29): quiet time after speech
+    /// before an utterance counts as finished, in
+    /// milliseconds. Default 1200, clamped to the
+    /// original's 600 to 3000 range in the live crate.
+    /// Core: read by core/34-live-mode through app-core.
+    pub live_mode_silence_ms: i64,
+    /// Live Mode (parity KG29): the saved provider id
+    /// for the live model. Empty uses the chat's own
+    /// model, the original's null. Core: read by
+    /// core/34-live-mode through app-core.
+    pub live_mode_provider_id: String,
+    /// Live Mode (parity KG29): the saved live model
+    /// name. Empty uses the provider's own model.
+    /// Core: read by core/34-live-mode through app-core.
+    pub live_mode_model: String,
+    /// Live Mode (parity KG29): cap on the saved live
+    /// transcript, in characters. Default 60000, the
+    /// original's MAX_TRANSCRIPT_CHARS. Core: read by
+    /// core/34-live-mode through app-core.
+    pub live_mode_max_transcript_chars: u32,
+    /// Live Mode (parity KG29): cap on one live reply,
+    /// in output tokens. Default 2048, the original's
+    /// MAX_OUTPUT_TOKENS. Core: read by
+    /// core/34-live-mode through app-core.
+    pub live_mode_max_output_tokens: u32,
+    /// Live Mode (parity KG29): how long a session
+    /// waits for speech playback to start before
+    /// listening anyway, in milliseconds. Default
+    /// 20000, the original's speech start timeout.
+    /// Core: read by core/34-live-mode through app-core.
+    pub live_mode_speech_start_timeout_ms: i64,
+    /// Floating assistant panel (parity KG29): the
+    /// master switch for the panel surface and its
+    /// settings row, with `assistant_panel_enabled =
+    /// true` in the settings file as its named opt-in.
+    /// Default off. The assistant role itself is the
+    /// user's to grant in system settings; this switch
+    /// only governs our surface. Core: read by
+    /// core/34-live-mode through app-core.
+    pub assistant_panel_enabled: bool,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -4775,6 +4834,16 @@ impl Default for Settings {
             assistant_brief_time: "07:30".to_owned(),
             assistant_brief_max_runs: 8,
             assistant_brief_max_approval_kinds: 6,
+            live_mode_enabled: false,
+            live_mode_access: "read".to_owned(),
+            live_mode_speak_replies: true,
+            live_mode_silence_ms: 1200,
+            live_mode_provider_id: String::new(),
+            live_mode_model: String::new(),
+            live_mode_max_transcript_chars: 60_000,
+            live_mode_max_output_tokens: 2_048,
+            live_mode_speech_start_timeout_ms: 20_000,
+            assistant_panel_enabled: false,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),

@@ -53,6 +53,7 @@ members = [
   "core/31-subagents",
   "core/32-telegram",
   "core/33-image-text",
+  "core/34-live-mode",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

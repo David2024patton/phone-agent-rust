@@ -1747,6 +1747,7 @@ dependencies = [
  "pa-image-text",
  "pa-inference",
  "pa-key-pool",
+ "pa-live-mode",
  "pa-mcp-client",
  "pa-memory",
  "pa-model-store",
@@ -1958,6 +1959,14 @@ name = "pa-key-pool"
 version = "0.1.0"
 dependencies = [
  "pa-config",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-live-mode"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]
