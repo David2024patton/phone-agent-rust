@@ -129,6 +129,8 @@ public final class ChatStore {
         public int messageCount;
         public boolean archived;
         public boolean pinned;
+        public String projectId = "";
+        public String folderId = "";
         public String providerId;
         public String modelId;
         public String systemPrompt;
@@ -233,6 +235,15 @@ public final class ChatStore {
         full.pinned = on;
         save(ctx, full);
         return true;
+    }
+
+    /** KG2: assign one thread to a project and folder (empty clears). */
+    public static boolean setProject(Context ctx, String id, String projectId, String folderId) {
+        ThreadData full = load(ctx, id);
+        if (full == null) { Core.nativeDiag("projects: assign found no thread " + id); return false; }
+        full.projectId = projectId == null ? "" : projectId;
+        full.folderId = folderId == null ? "" : folderId;
+        save(ctx, full); return true;
     }
 
     /**
@@ -436,6 +447,8 @@ public final class ChatStore {
             o.put("archived", t.archived);
             o.put("pinned", t.pinned);
             o.put("providerId", t.providerId == null ? "" : t.providerId);
+            o.put("projectId", t.projectId == null ? "" : t.projectId);
+            o.put("folderId", t.folderId == null ? "" : t.folderId);
             o.put("modelId", t.modelId == null ? "" : t.modelId);
             o.put("systemPrompt", t.systemPrompt == null ? "" : t.systemPrompt);
             o.put("thinkingLevel",
@@ -570,6 +583,8 @@ public final class ChatStore {
         t.archived = o.optBoolean("archived", false);
         t.pinned = o.optBoolean("pinned", false);
         t.providerId = o.optString("providerId", "");
+        t.projectId = o.optString("projectId", "");
+        t.folderId = o.optString("folderId", "");
         t.modelId = o.optString("modelId", "");
         t.kind = o.optString("kind", "");
         t.crewId = o.optString("crewId", "");

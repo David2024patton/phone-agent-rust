@@ -1751,6 +1751,7 @@ dependencies = [
  "pa-perception",
  "pa-privilege-bridge",
  "pa-pro-creation",
+ "pa-projects",
  "pa-provider-router",
  "pa-reasoning-cel",
  "pa-skills",
@@ -1985,6 +1986,14 @@ version = "0.1.0"
 dependencies = [
  "pa-config",
  "pa-pals",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-projects"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 

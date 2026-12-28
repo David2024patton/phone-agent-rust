@@ -2447,6 +2447,22 @@ pub struct Settings {
     /// characters; longer names are trimmed to the cap
     /// when a memory is saved under them. Rust-only.
     pub memory_project_name_max_chars: u32,
+    /// Projects (KG2): master switch for projects and thread folders.
+    pub projects_enabled: bool,
+    /// Projects (KG2): cap on a project name, in characters.
+    pub projects_name_max_chars: u32,
+    /// Projects (KG2): cap on a folder name, in characters.
+    pub projects_folder_name_max_chars: u32,
+    /// Projects (KG2): most projects held at once.
+    pub projects_max_projects: u32,
+    /// Projects (KG2): most folders in one project.
+    pub projects_max_folders_per_project: u32,
+    /// Projects (KG2): label for the create project action.
+    pub projects_create_label: String,
+    /// Projects (KG2): label for the create folder action.
+    pub projects_create_folder_label: String,
+    /// Projects (KG2): empty state text when no projects exist.
+    pub projects_empty_label: String,
     /// Skills (Phase 10): the master switch for the
     /// whole skills module, with `skills_enabled =
     /// false` in the settings file as its named
@@ -3457,6 +3473,14 @@ impl Default for Settings {
             memory_scope_shared_label: "Shared".to_owned(),
             memory_scope_project_label: "Project".to_owned(),
             memory_project_name_max_chars: 80,
+            projects_enabled: true,
+            projects_name_max_chars: 80,
+            projects_folder_name_max_chars: 80,
+            projects_max_projects: 200,
+            projects_max_folders_per_project: 50,
+            projects_create_label: "New project".to_owned(),
+            projects_create_folder_label: "New folder".to_owned(),
+            projects_empty_label: "No projects yet.".to_owned(),
             skills_enabled: true,
             skill_body_max_bytes: 32768,
             skills_loaded_heading:
@@ -4543,6 +4567,8 @@ mod tests {
         assert_eq!(s.memory_scope_shared_label, "Shared");
         assert_eq!(s.memory_scope_project_label, "Project");
         assert_eq!(s.memory_project_name_max_chars, 80);
+        assert!(s.projects_enabled);
+        assert_eq!(s.projects_max_projects, 200);
     }
 
     #[test]

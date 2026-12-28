@@ -241,6 +241,13 @@ public final class Core {
     /** Chat thread store (see ChatStore): summaries JSON, one
      *  thread's full JSON, save, and delete. */
     public static native String nativeListThreads();
+    public static native String nativeListProjects();
+    public static native boolean nativeCreateProject(String id, String name, long nowMs);
+    public static native boolean nativeRenameProject(String id, String name, long nowMs);
+    public static native boolean nativeDeleteProject(String id);
+    public static native boolean nativeCreateFolder(String projectId, String folderId, String name, long nowMs);
+    public static native boolean nativeRenameFolder(String projectId, String folderId, String name, long nowMs);
+    public static native boolean nativeDeleteFolder(String projectId, String folderId);
     public static native String nativeLoadThread(String id);
     public static native boolean nativeSaveThread(String json);
     public static native boolean nativeDeleteThread(String id);

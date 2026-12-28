@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 0.36.64 (build 108) - 2026-12-27
+- Projects and thread folders (parity KG2). The Code
+  mode Projects tab now lists real projects instead of
+  the bare "No projects yet." stub: a New project
+  button creates a project, folders can be created
+  inside a project, and chats can be assigned to a
+  project or one of its folders from the Add chat
+  picker. Assigned chats list under their project and
+  folder and open on tap; unassigned chats stay listed
+  in their own section.
+- Deleting a project clears its chats assignments
+  first; chats are never deleted with a project.
+- New module core/30-projects holds the project and
+  folder store; thread records carry projectId and
+  folderId. New settings: projects_enabled (on),
+  projects_name_max_chars (80),
+  projects_folder_name_max_chars (80),
+  projects_max_projects (200), and
+  projects_max_folders_per_project (50).
 ## 0.36.63 (build 107) - 2026-12-26
 - Verify before claiming (David's phone test item 4):
   open_app and launch_app now check the real
