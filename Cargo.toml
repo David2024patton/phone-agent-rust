@@ -49,7 +49,6 @@ members = [
   "core/30-projects",
   "core/30-provider-chatgpt",
   "core/30-key-pool",
-  "core/30-global-proxy",
   "core/30-tools-browser",
   "core/30-tools-envdiag",
   "core/31-subagents",

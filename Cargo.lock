@@ -1747,7 +1747,6 @@ dependencies = [
  "pa-first-run",
  "pa-github-provision",
  "pa-github-workspace",
- "pa-global-proxy",
  "pa-image-text",
  "pa-inference",
  "pa-key-pool",
@@ -1973,14 +1972,6 @@ dependencies = [
  "pa-connector-github",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "pa-global-proxy"
-version = "0.1.0"
-dependencies = [
- "pa-config",
- "serde",
 ]
 
 [[package]]

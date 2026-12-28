@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 0.36.124 follow-up - 2026-12-28
+- Removed the unused KG13 global proxy surface (crate,
+  JNI, activity, settings keys). The KG9 per-provider proxy
+  and ProviderControlsActivity remain the one proxy path.
+
 ## 0.36.124 (rollup) - 2026-12-28
 - Front-door docs fix (README, TODO, DECISIONS). This build
   also rolls up releases 0.36.71 to 0.36.122 onto main in one

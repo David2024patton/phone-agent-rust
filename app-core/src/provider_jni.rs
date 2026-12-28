@@ -159,11 +159,6 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
         "thinkingCustomLevelsMax": s.thinking_custom_levels_max,
         "thinkingCustomLevelNameMaxChars": s.thinking_custom_level_name_max_chars,
         "thinkingMappingMaxChars": s.thinking_mapping_max_chars,
-        "globalProxyEnabled": s.global_proxy_enabled,
-        "globalProxyDefaultPort": s.global_proxy_default_port,
-        "globalProxyHostMaxChars": s.global_proxy_host_max_chars,
-        "globalProxyUsernameMaxChars": s.global_proxy_username_max_chars,
-        "globalProxyPasswordMaxChars": s.global_proxy_password_max_chars,
     })
     .to_string();
     string_to_jstring(&mut env, &json)

@@ -573,21 +573,6 @@ pub struct Settings {
     /// characters, the original's 4096 rule. The password
     /// itself lives only in the KeyVault; this is its cap.
     pub provider_proxy_password_max_chars: u64,
-    /// Global proxy (KG13): the feature switch. When false the
-    /// saved global proxy is ignored and provider traffic goes
-    /// by the per-provider setting alone. Java: read through
-    /// `GlobalProxy` in the shell, which mirrors these values.
-    pub global_proxy_enabled: bool,
-    /// Global proxy: port a fresh custom proxy starts with,
-    /// matching the original's ProviderProxy default.
-    pub global_proxy_default_port: u32,
-    /// Global proxy: longest host the editor accepts, matching
-    /// the original's validation bound.
-    pub global_proxy_host_max_chars: u32,
-    /// Global proxy: longest username the editor accepts.
-    pub global_proxy_username_max_chars: u32,
-    /// Global proxy: longest password the editor accepts.
-    pub global_proxy_password_max_chars: u32,
     /// Stream stall guard: master switch for the guard that
     /// cuts a streaming reply whose door has gone silent
     /// (KG18, the original's stream stall timeout). The guard
@@ -5417,11 +5402,6 @@ impl Default for Settings {
             provider_proxy_default_port: 8080,
             provider_proxy_username_max_chars: 1024,
             provider_proxy_password_max_chars: 4096,
-            global_proxy_enabled: true,
-            global_proxy_default_port: 8080,
-            global_proxy_host_max_chars: 253,
-            global_proxy_username_max_chars: 1024,
-            global_proxy_password_max_chars: 4096,
             provider_stream_stall_enabled: true,
             provider_stream_stall_timeout_seconds: 900,
             provider_stream_stall_local_timeout_seconds: 600,
