@@ -58,8 +58,10 @@ import java.util.Locale;
  * My models / Explore / Performance tabs, an "On this phone"
  * banner with real free RAM and free storage, a Storage card, and
  * on Explore the Suggested section with our three real tiers.
- * Surfaces we do not ship yet (Performance content, Safetensors,
- * Hugging Face browse) are labeled slots, never fake catalogs.
+ * The Performance tab is the real device dashboard (PerfTab)
+ * and the Safetensors sub-tab is a real on-device conversion
+ * to GGUF (KG14, 0.36.74). Surfaces we do not ship yet are
+ * labeled slots, never fake catalogs.
  * Explore also carries the two real imports: "Import file" (a
  * file pick) and "From link" (a pasted GGUF link, downloaded at
  * an unknown length through DownloadService).
@@ -88,6 +90,9 @@ public class OnboardingActivity extends Activity {
 
     private static final int REQ_NOTIFICATIONS = 41;
     private static final int REQ_IMPORT_FILE = 42;
+    private static final int REQ_IMPORT_SAFETENSORS_TREE = 43;
+    /** The live Performance tab, stopped on tab switch. */
+    private PerfTab perfTab;
     /** File name a pasted link gets when its path names no file. */
     private static final String LINK_DEFAULT_FILE_NAME = "linked-model.gguf";
     private static final int COPY_BUFFER_BYTES = 1 << 16;
@@ -904,6 +909,15 @@ public class OnboardingActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_IMPORT_SAFETENSORS_TREE) {
+            if (resultCode != RESULT_OK || data == null
+                    || data.getData() == null) {
+                diag("safetensors import: pick cancelled");
+                return;
+            }
+            importSafetensorsTree(data.getData());
+            return;
+        }
         if (requestCode != REQ_IMPORT_FILE) return;
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             diag("local models import: pick cancelled");
@@ -1321,6 +1335,10 @@ public class OnboardingActivity extends Activity {
     // ----- pick-only Local models screen --------------------------
 
     private void refreshPickOnly() {
+        if (perfTab != null) {
+            perfTab.stop();
+            perfTab = null;
+        }
         buildBanner();
         buildTabs();
         LinearLayout page = new LinearLayout(this);
@@ -1586,10 +1604,7 @@ public class OnboardingActivity extends Activity {
         }
 
         if (formatTab == FORMAT_SAFETENSORS) {
-            page.addView(slotCard("Safetensors",
-                "This tab is a labeled slot. Alpha83 loads GGUF models "
-                    + "today; there is no Safetensors catalog or loader in "
-                    + "this build."));
+            buildSafetensorsTab(page);
             return;
         }
 
@@ -1794,8 +1809,13 @@ public class OnboardingActivity extends Activity {
                         if (file.toLowerCase(java.util.Locale.US)
                                 .endsWith(".safetensors")) {
                             slotDialog("View files",
-                                "Safetensors files cannot be converted "
-                                    + "on this phone yet. Pick a GGUF "
+                                "A single safetensors file cannot be "
+                                    + "converted on its own: conversion "
+                                    + "needs the model's whole folder "
+                                    + "(config.json and tokenizer.json "
+                                    + "beside the weights). Use Import "
+                                    + "safetensors folder on the "
+                                    + "Safetensors tab, or pick a GGUF "
                                     + "instead.");
                             return;
                         }
@@ -1808,12 +1828,260 @@ public class OnboardingActivity extends Activity {
         }).start();
     }
 
+    // ----- safetensors (Explore, pick-only, KG14) -----------
+
+    /**
+     * The Safetensors format tab: real on-device conversion.
+     * The local engine loads GGUF, so a safetensors model is
+     * converted to GGUF on this phone first, the same shape
+     * as the original. The tab explains that, names the
+     * architectures the converter takes, and offers the
+     * folder import. Conversion itself lives in Rust
+     * (pa-model-store); this shell copies the picked folder,
+     * runs the conversion on a worker thread, and registers
+     * the converted GGUF through UserModels.
+     */
+    private void buildSafetensorsTab(LinearLayout page) {
+        boolean enabled = true;
+        String architectures = "qwen2, qwen3, llama";
+        try {
+            org.json.JSONObject cfg =
+                new org.json.JSONObject(Core.nativeSafetensorsConfigJson());
+            enabled = cfg.optBoolean("enabled", true);
+            org.json.JSONArray arch = cfg.optJSONArray("architectures");
+            if (arch != null && arch.length() > 0) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < arch.length(); i++) {
+                    if (i > 0) sb.append(", ");
+                    sb.append(arch.optString(i));
+                }
+                architectures = sb.toString();
+            }
+        } catch (Exception e) {
+            diag("safetensors tab: config read failed: " + e);
+        }
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        cardLp.setMargins(0, UiTheme.dp(this, 12), 0, 0);
+        card.setLayoutParams(cardLp);
+        TextView head = UiTheme.text(this, UiTheme.TEXT_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        head.setText("Safetensors");
+        card.addView(head);
+        TextView body = UiTheme.text(this, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_MUTED, false);
+        body.setText("Safetensors models are converted to GGUF on this "
+            + "phone, then run by the same local engine as every other "
+            + "model here. The converter takes dense " + architectures
+            + " models with a BPE tokenizer and a chat template. "
+            + "Anything else is refused in plain words, with the "
+            + "preconverted GGUF as the way in.");
+        body.setPadding(0, UiTheme.dp(this, 6), 0, 0);
+        card.addView(body);
+        TextView note = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        note.setText("Converted files stay in the F16 GGUF the "
+            + "converter writes; this build does not shrink them to "
+            + "Q4, so a converted model takes about twice the space "
+            + "of its Q4 GGUF would.");
+        note.setPadding(0, UiTheme.dp(this, 6), 0, 0);
+        card.addView(note);
+        page.addView(card);
+
+        Button importFolder = UiTheme.secondaryButton(this,
+            "Import safetensors folder");
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        btnLp.setMargins(0, UiTheme.dp(this, 12), 0, 0);
+        importFolder.setLayoutParams(btnLp);
+        importFolder.setEnabled(enabled);
+        importFolder.setOnClickListener(v -> launchSafetensorsPicker());
+        page.addView(importFolder);
+        TextView hint = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        hint.setText("Pick the folder holding the model's "
+            + ".safetensors files with config.json and "
+            + "tokenizer.json beside them.");
+        page.addView(hint);
+        statusLine = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        statusLine.setPadding(0, UiTheme.dp(this, 10), 0, 0);
+        page.addView(statusLine);
+    }
+
+    /** The system folder pick behind the safetensors import. */
+    private void launchSafetensorsPicker() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        try {
+            startActivityForResult(pick, REQ_IMPORT_SAFETENSORS_TREE);
+            diag("safetensors import: folder pick launched");
+        } catch (Exception e) {
+            diag("safetensors import: no folder picker available: " + e);
+            slotDialog("Import safetensors folder",
+                "This phone has no folder picker to offer, so a model "
+                    + "folder cannot be picked here.");
+        }
+    }
+
+    /**
+     * Copy the picked folder's flat files into a staging
+     * folder in the app folder, ask Rust for the conversion
+     * plan, convert, and register the GGUF. Runs on a worker
+     * thread; every failure cleans up and says why.
+     */
+    private void importSafetensorsTree(final Uri treeUri) {
+        Toast.makeText(this, "Copying model folder...",
+            Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String failure = null;
+            String okName = null;
+            File staging = new File(getFilesDir(),
+                "safetensors-import-" + System.currentTimeMillis());
+            try {
+                if (!staging.mkdirs()) {
+                    throw new Exception("the staging folder could not be made");
+                }
+                copyTreeFiles(treeUri, staging);
+                String planJson = Core.nativeSafetensorsPlanJson(
+                    staging.getAbsolutePath());
+                org.json.JSONObject plan = new org.json.JSONObject(planJson);
+                if (!plan.optBoolean("ok", false)) {
+                    failure = plan.optString("error",
+                        "the model folder was refused");
+                } else {
+                    long needed = plan.optLong("storageNeededBytes", 0);
+                    long free = ModelCatalog.freeStorageBytes(this);
+                    if (needed > 0 && free < needed) {
+                        failure = "not enough free storage to convert "
+                            + "this model: the conversion needs about "
+                            + formatUsed(needed) + " and this phone has "
+                            + formatUsed(free) + " free";
+                    } else {
+                        runOnUiThread(() -> Toast.makeText(this,
+                            "Converting to GGUF. This can take a while...",
+                            Toast.LENGTH_LONG).show());
+                        String name = "safetensors-model.gguf";
+                        while (new File(getFilesDir(), name).exists()) {
+                            name = "imported-" + name;
+                        }
+                        File out = new File(getFilesDir(),
+                            name + ".converting");
+                        String resultJson = Core.nativeSafetensorsConvertJson(
+                            staging.getAbsolutePath(),
+                            out.getAbsolutePath());
+                        org.json.JSONObject result =
+                            new org.json.JSONObject(resultJson);
+                        if (!result.optBoolean("ok", false)) {
+                            out.delete();
+                            failure = result.optString("error",
+                                "the conversion failed");
+                        } else if (!out.renameTo(new File(getFilesDir(), name))) {
+                            out.delete();
+                            failure = "the converted file could not be "
+                                + "moved into place";
+                        } else {
+                            UserModels.register(this, name,
+                                new File(getFilesDir(), name).length());
+                            okName = name;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                failure = "the import failed: " + e.getMessage();
+            }
+            deleteTree(staging);
+            final String failText = failure;
+            final String doneName = okName;
+            runOnUiThread(() -> {
+                if (failText != null) {
+                    diag("safetensors import FAILED: " + failText);
+                    slotDialog("Import safetensors folder",
+                        "The model was not imported: " + failText + ".");
+                    return;
+                }
+                diag("safetensors import done: " + doneName);
+                models.clear();
+                models.addAll(ModelCatalog.load(this));
+                libraryModels.clear();
+                libraryModels.addAll(ModelCatalog.loadLibrary(this));
+                tab = TAB_MY_MODELS;
+                refreshPickOnly();
+                Toast.makeText(this, "Converted " + doneName
+                    + ". It is under My models.", Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
+    /**
+     * Copy the flat files of a picked document tree into
+     * `dest`, using the framework DocumentsContract queries.
+     * Subfolders are skipped: the converter reads one flat
+     * folder, as in the original's LocalModelDocuments.
+     */
+    private void copyTreeFiles(Uri treeUri, File dest) throws Exception {
+        String treeId = android.provider.DocumentsContract
+            .getTreeDocumentId(treeUri);
+        Uri children = android.provider.DocumentsContract
+            .buildChildDocumentsUriUsingTree(treeUri, treeId);
+        String[] columns = {
+            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+        };
+        int copied = 0;
+        try (Cursor c = getContentResolver().query(children, columns,
+                null, null, null)) {
+            if (c == null) throw new Exception("the folder could not be read");
+            while (c.moveToNext()) {
+                String docId = c.getString(0);
+                String display = c.getString(1);
+                String mime = c.getString(2);
+                if (display == null || mime == null
+                        || android.provider.DocumentsContract.Document
+                            .MIME_TYPE_DIR.equals(mime)) {
+                    continue;
+                }
+                String name = sanitizeFileName(display.trim());
+                Uri doc = android.provider.DocumentsContract
+                    .buildDocumentUriUsingTree(treeUri, docId);
+                File target = new File(dest, name);
+                try (InputStream in = getContentResolver()
+                        .openInputStream(doc);
+                     OutputStream out = new FileOutputStream(target)) {
+                    if (in == null) {
+                        throw new Exception("a file in the folder "
+                            + "could not be opened: " + display);
+                    }
+                    byte[] buf = new byte[COPY_BUFFER_BYTES];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                }
+                copied++;
+            }
+        }
+        diag("safetensors import: copied " + copied + " files");
+        if (copied == 0) {
+            throw new Exception("no files were found in the picked folder");
+        }
+    }
+
+    private void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteTree(k);
+        f.delete();
+    }
+
     private void buildPerformanceTab(LinearLayout page) {
-        page.addView(slotCard("Performance",
-            "This tab is a labeled slot. Typing speed and download "
-                + "measurements for your models will live here once "
-                + "the measuring exists; nothing is invented for it "
-                + "today."));
+        ModelEntry current = ModelCatalog.currentEntry(this, libraryModels);
+        String currentName = current == null ? null : TierCard.modelName(current);
+        boolean anyDownloaded =
+            ModelCatalog.downloadedCount(this, libraryModels) > 0;
+        perfTab = new PerfTab(this, page, currentName, anyDownloaded);
+        perfTab.start();
     }
 
     private View slotCard(String title, String body) {
@@ -1836,6 +2104,10 @@ public class OnboardingActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (perfTab != null) {
+            perfTab.stop();
+            perfTab = null;
+        }
         poller.removeCallbacksAndMessages(null);
     }
 }

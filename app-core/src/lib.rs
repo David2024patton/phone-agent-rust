@@ -201,6 +201,7 @@ mod pro_creation_jni;
 mod projects_jni;
 mod provider_jni;
 mod router_jni;
+mod safetensors_jni;
 mod saved;
 mod saved_jni;
 mod settings_jni;

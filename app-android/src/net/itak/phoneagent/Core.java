@@ -106,6 +106,18 @@ public final class Core {
     public static native String nativeHubParse(String body,
         String format, long totalRamBytes, String abi);
     public static native String nativeHubErrorForStatus(int status);
+    /** Safetensors local models (KG14, 0.36.74): the
+     *  settings JSON (switch, supported architectures, the
+     *  Performance tab sampling values), the conversion
+     *  plan JSON for a copied model folder, and the
+     *  conversion itself, which writes a GGUF the local
+     *  engine loads. All conversion logic lives in Rust
+     *  (pa-model-store); the shell copies the picked folder
+     *  and renders the outcome. */
+    public static native String nativeSafetensorsConfigJson();
+    public static native String nativeSafetensorsPlanJson(String dir);
+    public static native String nativeSafetensorsConvertJson(
+        String dir, String outPath);
     /** Workspace config documents (NG33, 0.36.49): the
      *  per-workspace harness.json / harness.jsonc document
      *  layered over the app settings, gated by a trust
