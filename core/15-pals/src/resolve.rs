@@ -62,6 +62,34 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Settings tools (find and change settings)",
         },
         KnownFamily {
+            id: "browser",
+            display: "Browser (web pages in the in-app browser)",
+        },
+        KnownFamily {
+            id: "mcp",
+            display: "MCP servers (connected tools)",
+        },
+        KnownFamily {
+            id: "git_tools",
+            display: "Git tools (local repository)",
+        },
+        KnownFamily {
+            id: "shell_tools",
+            display: "Shell tools (background, packages, logcat, doctor)",
+        },
+        KnownFamily {
+            id: "transfer_tools",
+            display: "Transfer tools (FTP and SFTP sync, FTP sharing, remote workspaces)",
+        },
+        KnownFamily {
+            id: "envdiag",
+            display: "Environment tools (CodeGraph, LSP, plugins, doctor, env status)",
+        },
+        KnownFamily {
+            id: "subagents",
+            display: "Subagents (delegate tasks to child agents)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -188,6 +216,13 @@ mod tests {
                 "actions",
                 "workspace",
                 "settings_tools",
+                "browser",
+                "mcp",
+                "git_tools",
+                "shell_tools",
+                "transfer_tools",
+                "envdiag",
+                "subagents",
                 "memory",
                 "skills",
                 "github_read",

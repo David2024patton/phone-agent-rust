@@ -11,10 +11,16 @@
 //! threads while the main thread waits for the command
 //! to exit. No clock kills the command (David's ruling,
 //! 2026-12-22): it runs until it exits or the run's own
-//! stop machinery ends it. When it is still running past
-//! the notice threshold in the config, one plain notice
-//! line is recorded on the outcome for the shell's diag
-//! log, so a long command stays visible.
+//! stop machinery ends it. That stop machinery is real
+//! since KG17: the command spawns in its own process
+//! group, the poll loop watches the run cancel latch on
+//! every poll, and a landed stop kills the whole group,
+//! shell and children together, so the step settles as
+//! stopped instead of running to its natural end (the
+//! DRIFT-0.36.11 remainder, now closed). When it is still
+//! running past the notice threshold in the config, one
+//! plain notice line is recorded on the outcome for the
+//! shell's diag log, so a long command stays visible.
 
 use std::io::Read as _;
 use std::process::{Command, Stdio};
@@ -461,8 +467,44 @@ fn append_line(text: &str, line: &str) -> String {
     }
 }
 
+/// Kill a running Bash command and everything it
+/// spawned (KG17). The command was spawned as a process
+/// group leader, so a group SIGKILL reaches the shell
+/// and its children together, the original's command
+/// cancellation shape. When the group kill is not
+/// available, killing the shell alone is the fallback:
+/// better a stopped shell with orphaned children than a
+/// command that ignores the stop entirely.
+fn kill_command_group(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let pgid = child.id() as libc::pid_t;
+        // SAFETY: killpg is a plain signal send to a
+        // process group id we spawned ourselves above;
+        // a group that already exited answers ESRCH,
+        // which is ignored on purpose.
+        let sent = unsafe { libc::killpg(pgid, libc::SIGKILL) };
+        if sent == 0 {
+            return;
+        }
+    }
+    let _ = child.kill();
+}
+
 /// Run the Bash tool.
 pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome {
+    run_with_latch(config, arguments, crate::cancel::latch())
+}
+
+/// `run` against one cancel latch: production passes the
+/// shared run latch from the cancel module, and tests pass
+/// their own, so a test that lands a stop can never cut a
+/// sibling test's long command through the shared latch.
+pub(crate) fn run_with_latch(
+    config: &WorkspaceConfig,
+    arguments: &Value,
+    cancel_latch: &std::sync::atomic::AtomicBool,
+) -> WorkspaceToolOutcome {
     let Some(command) = arguments
         .get("command")
         .and_then(Value::as_str)
@@ -492,6 +534,15 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
         .arg("-c")
         .arg(command)
         .current_dir(&config.root);
+    // The command runs in its own process group (KG17),
+    // so a run stop can kill the shell and everything it
+    // spawned with one group kill, instead of orphaning
+    // the children the way killing the shell alone would.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        command_builder.process_group(0);
+    }
     if let Some(gitconfig) = &config.git_config_global {
         command_builder.env("GIT_CONFIG_GLOBAL", gitconfig);
         command_builder.env("GIT_CONFIG_NOSYSTEM", "1");
@@ -531,10 +582,27 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
     }
     let started = Instant::now();
     let mut notices: Vec<String> = Vec::new();
+    let mut stopped = false;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {
+                if cancel_latch.load(std::sync::atomic::Ordering::SeqCst) {
+                    // The run was stopped mid command
+                    // (KG17): kill the whole process group
+                    // so children die with the shell, then
+                    // reap the shell and settle as stopped.
+                    kill_command_group(&mut child);
+                    stopped = true;
+                    match child.wait() {
+                        Ok(status) => break status,
+                        Err(e) => {
+                            return WorkspaceToolOutcome::error(format!(
+                                "Bash could not reap the stopped command: {e}"
+                            ));
+                        }
+                    }
+                }
                 if config.bash_notice_ms > 0
                     && notices.is_empty()
                     && started.elapsed() >= Duration::from_millis(config.bash_notice_ms)
@@ -544,7 +612,7 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
                         config.bash_notice_ms
                     ));
                 }
-                std::thread::sleep(Duration::from_millis(10));
+                std::thread::sleep(Duration::from_millis(config.bash_poll_ms.max(1)));
             }
             Err(e) => {
                 return WorkspaceToolOutcome::error(format!(
@@ -560,6 +628,21 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
         .recv_timeout(Duration::from_millis(500))
         .unwrap_or_default();
     let captured = combined_output(config, &stdout, &stderr);
+    if stopped {
+        // The latch is consumed: the next run (or a steered
+        // turn in this one) starts from a clear latch, and
+        // the agent begin clears the shared one again
+        // regardless.
+        cancel_latch.store(false, std::sync::atomic::Ordering::SeqCst);
+        let mut outcome =
+            WorkspaceToolOutcome::error(append_line(&captured, "[stopped by the user]"));
+        outcome.notices = notices;
+        outcome.notices.push(
+            "bash: the run stop landed mid command; the command process group was killed"
+                .to_string(),
+        );
+        return outcome;
+    }
     let line = match status.code() {
         Some(code) => format!("[exit code {code}]"),
         None => "[killed by signal]".to_string(),
@@ -574,6 +657,43 @@ mod tests {
     use super::*;
     use crate::test_support::{test_config, TempWorkspace};
     use serde_json::json;
+
+    #[test]
+    fn run_stop_kills_a_long_command_mid_run() {
+        // KG17: the DRIFT-0.36.11 remainder. A stop that
+        // lands while a command runs must cut the command
+        // (and its process group), not wait out its full
+        // length: sleep 30 settles stopped in well under
+        // half that when the latch is set mid run.
+        let ws = TempWorkspace::new();
+        let config = test_config(&ws.root);
+        // A private latch, never the shared run latch: a
+        // stop landed here must not cut a sibling test's
+        // long command running in parallel.
+        let latch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let runner_config = config.clone();
+        let runner_latch = latch.clone();
+        let started = std::time::Instant::now();
+        let handle = std::thread::spawn(move || {
+            run_with_latch(
+                &runner_config,
+                &json!({"command": "sleep 30; echo should-not-print"}),
+                &runner_latch,
+            )
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        latch.store(true, std::sync::atomic::Ordering::SeqCst);
+        let out = handle.join().expect("bash thread panicked");
+        let elapsed = started.elapsed();
+        assert!(out.is_error, "{}", out.text);
+        assert!(out.text.contains("[stopped by the user]"), "{}", out.text);
+        assert!(!out.text.contains("should-not-print"), "{}", out.text);
+        assert!(
+            elapsed < std::time::Duration::from_secs(10),
+            "stop took {elapsed:?}, the command was not cut mid run"
+        );
+        assert!(!latch.load(std::sync::atomic::Ordering::SeqCst));
+    }
 
     #[test]
     fn echo_output_and_exit_code() {

@@ -95,6 +95,7 @@ pub struct StreamSession {
     finish_reason: Option<String>,
     done: bool,
     tool_calls: BTreeMap<u64, ToolCall>,
+    stall: Option<crate::stall::StallGuard>,
 }
 
 impl StreamSession {
@@ -134,6 +135,42 @@ impl StreamSession {
     pub fn feed(&mut self, bytes: &[u8]) -> String {
         let facts = self.parser.feed(bytes);
         self.absorb(facts)
+    }
+
+    /// Arm the stall guard (KG18) on this session, starting
+    /// its first window at `now_ms` on the caller's
+    /// monotonic clock. From then on [`StreamSession::feed_at`]
+    /// reports every read as proof of life, and
+    /// [`StreamSession::check_stall`] is the watchdog's
+    /// question. A session with no guard behaves exactly as
+    /// before.
+    pub fn set_stall_guard(&mut self, windows: crate::stall::StallWindows, who: &str, now_ms: u64) {
+        self.stall = Some(crate::stall::StallGuard::new(windows, who, now_ms));
+    }
+
+    /// Feed raw stream bytes read at `now_ms`: any bytes at
+    /// all are proof of life for the stall guard (a
+    /// keep-alive line included), and visible text counts
+    /// as output, ending the guard's first-output window.
+    pub fn feed_at(&mut self, bytes: &[u8], now_ms: u64) -> String {
+        if let Some(guard) = &mut self.stall {
+            guard.touch(now_ms);
+        }
+        let visible = self.feed(bytes);
+        if !visible.is_empty() {
+            if let Some(guard) = &mut self.stall {
+                guard.note_output(now_ms);
+            }
+        }
+        visible
+    }
+
+    /// The watchdog's question: has this stream been
+    /// silent for the whole window in force? Returns the
+    /// fired stall once, and None when no guard is armed,
+    /// the stream is alive, or the guard already fired.
+    pub fn check_stall(&mut self, now_ms: u64) -> Option<crate::stall::Stall> {
+        self.stall.as_mut().and_then(|guard| guard.check(now_ms))
     }
 
     /// End of stream: returns any remaining visible text,
@@ -610,6 +647,30 @@ mod tests {
             serde_json::json!({"thinkingBudget": 128, "includeThoughts": true})
         );
         assert!(v.get("model").is_none());
+    }
+
+    #[test]
+    fn session_stall_guard_fires_on_silence_and_not_on_a_slow_stream() {
+        let windows =
+            crate::stall::StallWindows::resolve(true, 90, 600, 300, 600, 30, 3600, false, false);
+        // Silent past the window: fires with the plain cause.
+        let mut s = StreamSession::new();
+        s.set_stall_guard(windows, "The model", 0);
+        s.feed_at(CHUNK, 1_000);
+        assert!(s.check_stall(90_999).is_none());
+        let stall = s.check_stall(91_000).expect("guard fires");
+        assert!(stall.plain.contains("sent nothing for 90s"));
+
+        // A slow stream that keeps arriving never fires,
+        // even over many windows of total time.
+        let mut s = StreamSession::new();
+        s.set_stall_guard(windows, "The model", 0);
+        let mut now = 0u64;
+        for _ in 0..20 {
+            now += 60_000;
+            s.feed_at(b": keep-alive\n\n", now);
+            assert!(s.check_stall(now).is_none());
+        }
     }
 
     #[test]

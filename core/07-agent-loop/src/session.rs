@@ -56,13 +56,14 @@ use serde_json::Value;
 use crate::announce::{text_announced_unoffered, unoffered_line};
 use crate::assembly::{assemble, AssemblyInput};
 use crate::budget::TaskBudget;
-use crate::classify::{classify, ClassifyInput, FailureClass, NextMove};
+use crate::classify::{classify, Classification, ClassifyInput, FailureClass, NextMove};
 use crate::compact::{
     fallback_trim, judge_summary, needs_compaction, needs_compaction_scaled, split_for_summary,
     summary_message, summary_request_messages, CompactionLimits, CompactionPlan, CompactionStep,
     SummaryJudge,
 };
 use crate::estimate::estimate_tokens;
+use crate::goal::{self, GoalState};
 use crate::grouping::{group_consecutive, groups_json};
 use crate::hygiene;
 use crate::nudges::{
@@ -75,7 +76,10 @@ use crate::overflow::{reported_tokens, ContextBudget};
 use crate::plan::{Plan, Proof};
 use crate::policy::{decide_call, PolicyOutcome};
 use crate::registry::{EmptyRegistry, ToolClass, ToolRegistry};
+use crate::side_question::{self, SideThread};
 use crate::state::RunState;
+use crate::steering::{self, SteeringMode, SteeringQueue};
+use crate::subagent::SubagentBook;
 use crate::validate::validate_call;
 use crate::wire::{
     parse_begin, parse_command, parse_compaction_outcome, parse_outcome, Outcome, ToolCall,
@@ -307,6 +311,12 @@ pub struct AgentSession {
     /// A circle noticed while resolving calls in the
     /// current batch, acted on when the batch drains.
     tool_circled: Option<(String, u32)>,
+    /// KG16: the last step-level tool error fed back to
+    /// the model (its code plus cause text) and how many
+    /// times in a row that same error has been fed back.
+    /// The repeat guard beside agent_tool_error_feedback_limit.
+    tool_error_feedback_key: String,
+    tool_error_feedback_count: u32,
     /// The chat thread this run belongs to, from the
     /// begin call's "thread_id" (Phase 9). Empty means
     /// no thread, so no session checkpoint is emitted.
@@ -367,6 +377,14 @@ pub struct AgentSession {
     /// catalog does not price falls through to the table
     /// and the heuristics.
     price_catalog: pa_cloud_brain::Catalog,
+    /// KG19 loop extras: the steering queue for this run.
+    steering_queue: SteeringQueue,
+    /// KG19 loop extras: this chat's side question thread.
+    side_thread: SideThread,
+    /// KG19 loop extras: this session's subagent book.
+    subagents: SubagentBook,
+    /// KG19 loop extras: the goal this session carries.
+    goal_state: Option<GoalState>,
 }
 
 impl AgentSession {
@@ -431,6 +449,8 @@ impl AgentSession {
             pending_tool_calls: Vec::new(),
             pending_head_arguments: None,
             tool_circled: None,
+            tool_error_feedback_key: String::new(),
+            tool_error_feedback_count: 0,
             thread_id: String::new(),
             task_budget: TaskBudget::off(),
             chat_turn: false,
@@ -444,6 +464,10 @@ impl AgentSession {
             price_provider: String::new(),
             price_model: String::new(),
             price_catalog: pa_cloud_brain::Catalog::default(),
+            steering_queue: SteeringQueue::new(),
+            side_thread: SideThread::new(),
+            subagents: SubagentBook::new(),
+            goal_state: None,
         };
         session.pulse("agent_run_started");
 
@@ -1449,6 +1473,19 @@ impl AgentSession {
                 return self.state_action("The command could not be read, so nothing changed.");
             }
         };
+        // KG19 loop extras: their commands are answered
+        // before the terminal check, because a goal check,
+        // a subagent report, and a held steering queue all
+        // live exactly at and past the end of a turn.
+        match command.name.as_str() {
+            "steer" | "steer_take" | "side_question" | "side_answer" | "subagent_spawn"
+            | "subagent_report" | "subagent_status" | "subagent_stop" | "goal_set"
+            | "goal_status" | "goal_clear" | "goal_pause" | "goal_resume" | "goal_extend"
+            | "goal_check_request" | "goal_check" => {
+                return self.command_loop_extra(&command);
+            }
+            _ => {}
+        }
         if self.state.is_terminal() {
             return self.state_action(&format!(
                 "This run is already {}, so the command changed nothing.",
@@ -1502,6 +1539,482 @@ impl AgentSession {
     }
 
     // -- commands -------------------------------------------------
+
+    // -- KG19 loop extras -----------------------------------
+    //
+    // Steering, side questions, subagents, and goals ride
+    // the command channel. Every handler answers with an
+    // action object through `out`, logs its decision to
+    // the trail in plain words, and pulses event names
+    // only (never message, prompt, or output text).
+
+    fn command_loop_extra(&mut self, command: &crate::wire::Command) -> String {
+        match command.name.as_str() {
+            "steer" => self.extra_steer(command),
+            "steer_take" => self.extra_steer_take(),
+            "side_question" => self.extra_side_question(command),
+            "side_answer" => self.extra_side_answer(command),
+            "subagent_spawn" => self.extra_subagent_spawn(command),
+            "subagent_report" => self.extra_subagent_report(command),
+            "subagent_status" => self.extra_subagent_status(command),
+            "subagent_stop" => self.extra_subagent_stop(command),
+            "goal_set" => self.extra_goal_set(command),
+            "goal_status" => self.extra_goal_status(),
+            "goal_clear" => {
+                self.goal_state = None;
+                self.log("goal cleared");
+                self.pulse("agent_goal_cleared");
+                self.out(serde_json::json!({ "action": "goal_cleared" }))
+            }
+            "goal_pause" => {
+                let paused = match &mut self.goal_state {
+                    Some(goal) if goal.status == goal::GoalStatus::Active => {
+                        goal.status = goal::GoalStatus::Paused;
+                        true
+                    }
+                    _ => false,
+                };
+                if paused {
+                    self.log("goal paused by the user");
+                    self.pulse("agent_goal_paused");
+                    self.out(serde_json::json!({ "action": "goal_paused" }))
+                } else {
+                    self.state_action("There is no active goal to pause.")
+                }
+            }
+            "goal_resume" => self.extra_goal_resume(),
+            "goal_extend" => self.extra_goal_extend(command),
+            "goal_check_request" => self.extra_goal_check_request(),
+            "goal_check" => self.extra_goal_check(command),
+            _ => self.state_action("That loop extra is not understood."),
+        }
+    }
+
+    fn extra_steer(&mut self, command: &crate::wire::Command) -> String {
+        let prompt_id = command
+            .raw
+            .get("prompt_id")
+            .and_then(Value::as_str)
+            .unwrap_or("prompt");
+        if !self.settings.loop_steering_enabled {
+            self.log("steering refused: loop_steering_enabled is false");
+            return self.state_action(
+                "Steering is switched off (loop_steering_enabled is false), so the message was not queued.",
+            );
+        }
+        if self
+            .steering_queue
+            .push(prompt_id, &command.text, &self.settings)
+        {
+            let queued = self.steering_queue.len();
+            self.log(&format!(
+                "steering queued ({queued} waiting, mode {})",
+                self.settings.loop_steering_mode
+            ));
+            self.pulse("agent_steering_queued");
+            self.out(serde_json::json!({
+                "action": "steering_queued",
+                "queued": queued,
+                "mode": self.settings.loop_steering_mode,
+            }))
+        } else {
+            self.state_action("An empty steering message was not queued.")
+        }
+    }
+
+    fn extra_steer_take(&mut self) -> String {
+        let drained = self.steering_queue.take();
+        self.log(&format!(
+            "steering taken for the next turn: {} message(s)",
+            drained.len()
+        ));
+        if !drained.is_empty() {
+            self.pulse("agent_steering_drained");
+        }
+        let messages: Vec<Value> = drained.iter().map(steering::stored_message).collect();
+        self.out(serde_json::json!({
+            "action": "steering",
+            "messages": messages,
+        }))
+    }
+
+    fn extra_side_question(&mut self, command: &crate::wire::Command) -> String {
+        if !self.settings.loop_side_questions_enabled {
+            self.log("side question refused: loop_side_questions_enabled is false");
+            return self.state_action(
+                "Side questions are switched off (loop_side_questions_enabled is false).",
+            );
+        }
+        if command.text.trim().is_empty() {
+            return self.state_action("A side question needs its question text.");
+        }
+        let messages = side_question::request_messages(
+            &self.messages,
+            &command.text,
+            self.side_thread.turns(),
+            &self.settings,
+        );
+        let mut allowed: Vec<String> = Vec::new();
+        let mut refused: Vec<String> = Vec::new();
+        for name in &self.tool_names {
+            let class = self.registry.tool_info(name).map(|info| info.class);
+            if side_question::allows(name, class) {
+                allowed.push(name.clone());
+            } else {
+                refused.push(name.clone());
+            }
+        }
+        self.log(&format!(
+            "side question built on the live prefix: {} message(s), {} read-only tool(s) allowed, {} refused",
+            messages.len(),
+            allowed.len(),
+            refused.len()
+        ));
+        self.pulse("agent_side_question");
+        self.out(serde_json::json!({
+            "action": "side_question",
+            "messages": messages,
+            "max_rounds": self.settings.loop_side_question_max_rounds,
+            "allowed_tools": allowed,
+            "refused_tools": refused,
+            "round_limit_note": side_question::ROUND_LIMIT_NOTE,
+        }))
+    }
+
+    fn extra_side_answer(&mut self, command: &crate::wire::Command) -> String {
+        // The answer joins the side thread only. It never
+        // enters the stored messages, so the main task
+        // never sees the exchange.
+        self.side_thread
+            .record(&command.text, &command.note, &self.settings);
+        self.log("side answer recorded in the side thread only");
+        self.pulse("agent_side_answer");
+        self.out(serde_json::json!({
+            "action": "side_recorded",
+            "thread_turns": self.side_thread.turns().len(),
+        }))
+    }
+
+    fn extra_subagent_spawn(&mut self, command: &crate::wire::Command) -> String {
+        let raw = &command.raw;
+        let id = raw
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        if id.is_empty() {
+            return self.state_action("A subagent spawn needs the task call's id.");
+        }
+        let background = raw
+            .get("background")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let depth = raw.get("depth").and_then(Value::as_u64).unwrap_or(0) as u32;
+        match self.subagents.spawn(
+            &id,
+            &command.note,
+            &command.text,
+            background,
+            depth,
+            &self.settings,
+        ) {
+            Ok(run) => {
+                self.log(&format!(
+                    "subagent {} spawned ({}, {})",
+                    run.id,
+                    run.status.as_str(),
+                    if background {
+                        "background"
+                    } else {
+                        "foreground"
+                    }
+                ));
+                self.pulse("agent_subagent_spawned");
+                self.out(serde_json::json!({
+                    "action": "run_subagent",
+                    "task_id": run.id,
+                    "name": run.name,
+                    "prompt": run.prompt,
+                    "background": run.background,
+                    "status": run.status.as_str(),
+                }))
+            }
+            Err(why) => {
+                self.log(&format!("subagent spawn refused: {why}"));
+                self.pulse("agent_subagent_refused");
+                self.state_action(&why)
+            }
+        }
+    }
+
+    fn extra_subagent_report(&mut self, command: &crate::wire::Command) -> String {
+        let raw = &command.raw;
+        let id = raw.get("id").and_then(Value::as_str).unwrap_or("");
+        if self.subagents.get(id).is_none() {
+            return self.state_action("No subagent with that task_id in this chat.");
+        }
+        if let Some(step) = raw.get("step").and_then(Value::as_str) {
+            self.subagents.record_step(id, step);
+            return self.out(serde_json::json!({
+                "action": "subagent_noted",
+                "task_id": id,
+            }));
+        }
+        self.subagents
+            .finish(id, command.allow, &command.text, &self.settings);
+        let promoted = self.subagents.promote_next(&self.settings);
+        let (status, report) = {
+            let run = self.subagents.get(id).unwrap();
+            (run.status, run.report(&self.settings))
+        };
+        self.log(&format!("subagent {id} finished: {}", status.as_str()));
+        self.pulse("agent_subagent_finished");
+        let mut payload = serde_json::json!({
+            "action": "subagent_finished",
+            "task_id": id,
+            "status": status.as_str(),
+            "report": report,
+        });
+        if let Some(next) = promoted {
+            payload["promoted"] = Value::String(next);
+        }
+        self.out(payload)
+    }
+
+    fn extra_subagent_status(&mut self, command: &crate::wire::Command) -> String {
+        let id = command.raw.get("id").and_then(Value::as_str);
+        let reports: Vec<String> = match id {
+            Some(wanted) => match self.subagents.get(wanted) {
+                Some(run) => vec![run.report(&self.settings)],
+                None => {
+                    return self.state_action("No subagent with that task_id in this chat.");
+                }
+            },
+            None => self
+                .subagents
+                .list()
+                .iter()
+                .map(|run| run.report(&self.settings))
+                .collect(),
+        };
+        self.out(serde_json::json!({
+            "action": "subagent_status",
+            "active": self.subagents.active_count(),
+            "report": if reports.is_empty() {
+                "No subagents in this chat.".to_owned()
+            } else {
+                reports.join("\n\n")
+            },
+        }))
+    }
+
+    fn extra_subagent_stop(&mut self, command: &crate::wire::Command) -> String {
+        let id = command.raw.get("id").and_then(Value::as_str).unwrap_or("");
+        if self.subagents.stop(id) {
+            self.log(&format!("subagent {id} stop requested"));
+            self.pulse("agent_subagent_stop");
+            self.out(serde_json::json!({
+                "action": "subagent_stop_requested",
+                "task_id": id,
+            }))
+        } else {
+            self.state_action("No live subagent with that task_id in this chat.")
+        }
+    }
+
+    fn extra_goal_set(&mut self, command: &crate::wire::Command) -> String {
+        if !self.settings.loop_goals_enabled {
+            self.log("goal refused: loop_goals_enabled is false");
+            return self.state_action("Goals are switched off (loop_goals_enabled is false).");
+        }
+        let parsed = goal::command(&command.text, &self.settings);
+        let text = match parsed {
+            goal::GoalCommand::Set(text) => text,
+            goal::GoalCommand::Clear => {
+                self.goal_state = None;
+                self.pulse("agent_goal_cleared");
+                return self.out(serde_json::json!({ "action": "goal_cleared" }));
+            }
+            goal::GoalCommand::Status => return self.extra_goal_status(),
+        };
+        let mut goal = GoalState::new(&text, &self.settings);
+        if let Some(limit) = command.raw.get("turn_limit").and_then(Value::as_u64) {
+            goal.turn_limit =
+                (limit as u32).clamp(1, self.settings.loop_goal_max_turn_limit.max(1));
+        }
+        if let Some(command_text) = command.raw.get("check_command").and_then(Value::as_str) {
+            goal.check_command = Some(command_text.to_owned());
+        }
+        if let Some(keep) = command.raw.get("keep_improving").and_then(Value::as_bool) {
+            goal.keep_improving = keep;
+        }
+        let kickoff = goal::kickoff(&goal.text, goal.check_command.as_deref());
+        self.log(&format!(
+            "goal set: {} turn(s) allowed, judge checked after each turn",
+            goal.turn_limit
+        ));
+        self.pulse("agent_goal_set");
+        self.goal_state = Some(goal);
+        self.out(serde_json::json!({
+            "action": "goal_set",
+            "kickoff": kickoff,
+        }))
+    }
+
+    fn extra_goal_status(&mut self) -> String {
+        match &self.goal_state {
+            None => self.out(serde_json::json!({
+                "action": "goal_status",
+                "goal": Value::Null,
+                "text": "No goal is set.",
+            })),
+            Some(goal) => {
+                let parts_done = goal.parts.iter().filter(|p| p.done).count();
+                self.out(serde_json::json!({
+                    "action": "goal_status",
+                    "goal": serde_json::to_value(goal).unwrap_or(Value::Null),
+                    "text": format!(
+                        "Goal {}: {} of {} turn(s) used, {} of {} part(s) done.{}",
+                        goal.status.as_str(),
+                        goal.turns_used(),
+                        goal.turn_limit,
+                        parts_done,
+                        goal.parts.len(),
+                        goal.last_reason
+                            .as_deref()
+                            .map(|r| format!(" Last check: {r}"))
+                            .unwrap_or_default(),
+                    ),
+                }))
+            }
+        }
+    }
+
+    fn extra_goal_resume(&mut self) -> String {
+        let Some(goal) = &self.goal_state else {
+            return self.state_action("There is no goal to resume.");
+        };
+        if goal.status == goal::GoalStatus::Met {
+            return self.state_action("That goal is already met.");
+        }
+        let message = goal::resume(goal);
+        if let Some(goal) = &mut self.goal_state {
+            if goal.status == goal::GoalStatus::Blocked || goal.status == goal::GoalStatus::Paused {
+                goal.status = goal::GoalStatus::Active;
+            }
+        }
+        self.log("goal resumed by the user");
+        self.pulse("agent_goal_resumed");
+        self.out(serde_json::json!({
+            "action": "goal_resumed",
+            "message": message,
+        }))
+    }
+
+    fn extra_goal_extend(&mut self, command: &crate::wire::Command) -> String {
+        let extra = command
+            .raw
+            .get("turns")
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as u32;
+        let limit = match &mut self.goal_state {
+            Some(goal) => {
+                goal.extend(extra, &self.settings);
+                Some(goal.turn_limit)
+            }
+            None => None,
+        };
+        match limit {
+            Some(turn_limit) => {
+                self.log(&format!(
+                    "goal extended: the limit is now {turn_limit} turn(s)"
+                ));
+                self.pulse("agent_goal_extended");
+                self.out(serde_json::json!({
+                    "action": "goal_extended",
+                    "turn_limit": turn_limit,
+                }))
+            }
+            None => self.state_action("There is no goal to extend."),
+        }
+    }
+
+    fn extra_goal_check_request(&mut self) -> String {
+        let Some(goal) = &self.goal_state else {
+            return self.state_action("There is no goal to check.");
+        };
+        if !goal.status.checking() {
+            return self.state_action("This goal is not being checked right now.");
+        }
+        let prompt = goal::judge_prompt(goal, &self.settings);
+        self.log("goal check built: the judge reads the conversation and answers one JSON verdict");
+        self.pulse("agent_goal_check");
+        self.out(serde_json::json!({
+            "action": "goal_check",
+            "judge_prompt": prompt,
+            "messages": self.messages.clone(),
+            "cold_system_prompt": goal::COLD_SYSTEM_PROMPT,
+            "tool_refusal": goal::TOOL_REFUSAL,
+        }))
+    }
+
+    fn extra_goal_check(&mut self, command: &crate::wire::Command) -> String {
+        let Some(mut goal) = self.goal_state.clone() else {
+            return self.state_action("There is no goal to check.");
+        };
+        let Some(verdict) = goal::parse_verdict(&command.text, &self.settings) else {
+            self.log(
+                "goal check: the judge reply carried no readable verdict; the goal is unchanged",
+            );
+            self.pulse("agent_goal_check_failed");
+            return self.state_action(
+                "The goal check could not be read, so the goal is unchanged and no turn was started.",
+            );
+        };
+        let outcome = goal.apply(&verdict, &self.settings);
+        self.log(&format!(
+            "goal check: {} ({})",
+            outcome.as_str(),
+            verdict.reason
+        ));
+        self.pulse("agent_goal_verdict");
+        let result = match outcome {
+            goal::GoalOutcome::Met => {
+                self.pulse("agent_goal_met");
+                serde_json::json!({
+                    "action": "goal_met",
+                    "reason": verdict.reason,
+                })
+            }
+            goal::GoalOutcome::Blocked => {
+                self.pulse("agent_goal_blocked");
+                serde_json::json!({
+                    "action": "goal_blocked",
+                    "reason": verdict.reason,
+                })
+            }
+            goal::GoalOutcome::Continue | goal::GoalOutcome::Improve => {
+                if goal.begin_auto_turn() {
+                    let message = goal::continuation(&goal, &verdict);
+                    self.pulse("agent_goal_continue");
+                    serde_json::json!({
+                        "action": "goal_continue",
+                        "message": message,
+                        "turn": goal.turns_used(),
+                        "turn_limit": goal.turn_limit,
+                    })
+                } else {
+                    self.pulse("agent_goal_limit");
+                    serde_json::json!({
+                        "action": "goal_limit",
+                        "reason": verdict.reason,
+                    })
+                }
+            }
+        };
+        self.goal_state = Some(goal);
+        self.out(result)
+    }
 
     fn command_pause(&mut self) -> String {
         if self.state == RunState::Paused {
@@ -2045,6 +2558,10 @@ impl AgentSession {
         if !outcome.ok {
             return self.advance_failure(outcome);
         }
+        // A step that landed breaks any run of identical
+        // tool errors being fed back (KG16).
+        self.tool_error_feedback_key.clear();
+        self.tool_error_feedback_count = 0;
 
         // Task budget, checked at the loop head before
         // anything the reply asks for runs (NG15): a limit
@@ -2752,6 +3269,105 @@ impl AgentSession {
         }
     }
 
+    /// KG16 ToolError feedback, the original's shape: a
+    /// tool call that fails with the ToolError class does
+    /// not fail the run. The error, in plain words naming
+    /// the real cause, goes back to the model as that
+    /// call's result (one tool message per call the failed
+    /// step carried, each recorded as an error tool event),
+    /// and the run continues to the next step so the model
+    /// can react and recover. When the failed step carried
+    /// no call to attach the result to, the error rides a
+    /// harness feedback note in the history instead, the
+    /// same road the ANSWER nudge takes, and the run still
+    /// continues. The approvals floor is untouched: this
+    /// path only runs for a step that already failed in
+    /// execution, never for a call the policy blocked,
+    /// which is stopped before it runs and never reaches
+    /// here. One guard: the identical error fed back again
+    /// and again is a loop, not a recovery, so after
+    /// agent_tool_error_feedback_limit identical repeats
+    /// in a row the run stops with the cause named.
+    fn feed_back_tool_error(
+        &mut self,
+        outcome: &Outcome,
+        classification: &Classification,
+    ) -> NextAction {
+        let cause = if !outcome.error_message.trim().is_empty() {
+            outcome.error_message.clone()
+        } else {
+            classification.message.clone()
+        };
+        let key = format!("{}:{cause}", outcome.error_code);
+        if key == self.tool_error_feedback_key {
+            self.tool_error_feedback_count += 1;
+        } else {
+            self.tool_error_feedback_key = key;
+            self.tool_error_feedback_count = 1;
+        }
+        let limit = self.settings.agent_tool_error_feedback_limit;
+        if limit > 0 && self.tool_error_feedback_count > limit {
+            self.log(&format!(
+                "the same tool error was fed back {limit} times in a row and came back again, so the run stops instead of looping: {cause}"
+            ));
+            return self.fail(
+                FailureClass::ToolError,
+                &format!(
+                    "The run stopped: the same tool error came back {} times in a row, and feeding it back to the model did not fix it. Last error: {cause}",
+                    self.tool_error_feedback_count
+                ),
+            );
+        }
+        self.pulse("agent_tool_error_feedback");
+        if outcome.tool_calls.is_empty() {
+            self.messages.push(serde_json::json!({
+                "role": "user",
+                "content": format!(
+                    "[Tool error feedback] The last tool step failed: {cause} Treat this as that call's result: change course and continue, or answer with what you already know and say plainly that the tool failed if it matters."
+                ),
+            }));
+            self.log(&format!(
+                "step-level tool error fed back as a harness note because the failed step carried no call to attach it to, and the run continues: {cause}"
+            ));
+            return self.tool_queue_tail();
+        }
+        let mut assistant = serde_json::json!({
+            "role": "assistant",
+            "content": outcome.text,
+        });
+        assistant["tool_calls"] =
+            Value::Array(outcome.tool_calls.iter().map(|c| c.raw.clone()).collect());
+        self.messages.push(assistant);
+        for call in &outcome.tool_calls {
+            let class_word = self
+                .registry
+                .tool_info(&call.name)
+                .map(|i| i.class.as_str());
+            self.tool_events.push(serde_json::json!({
+                "name": call.name,
+                "arguments": call.arguments,
+                "result": cause,
+                "is_error": true,
+                "proof": "error",
+                "rung": self.approval_rung,
+                "class": class_word,
+                "approval": "not_asked",
+            }));
+            self.tool_names.push(call.name.clone());
+            self.last_batch.push((call.name.clone(), cause.clone()));
+            self.messages.push(serde_json::json!({
+                "role": "tool",
+                "tool_call_id": call.id,
+                "content": cause,
+            }));
+        }
+        self.log(&format!(
+            "step-level tool error fed back to the model as the result of {} call(s), and the run continues: {cause}",
+            outcome.tool_calls.len()
+        ));
+        self.tool_queue_tail()
+    }
+
     fn advance_failure(&mut self, outcome: &Outcome) -> NextAction {
         let classification = classify(&ClassifyInput {
             ok: outcome.ok,
@@ -2930,14 +3546,7 @@ impl AgentSession {
                     self.fail(FailureClass::BadOutput, &classification.message)
                 }
             }
-            FailureClass::ToolError => {
-                // A step-level tool error in this build: the
-                // registry is empty, there is no tool to
-                // blame or feed back to, so the run surfaces
-                // it as failed with the class kept honest.
-                self.log("a step-level tool error cannot feed back in this build (no tools are connected), so the run surfaces it as failed");
-                self.fail(FailureClass::ToolError, &classification.message)
-            }
+            FailureClass::ToolError => self.feed_back_tool_error(outcome, &classification),
             FailureClass::Failure => self.fail_recoverable(
                 FailureClass::Failure,
                 &classification.message,
@@ -3248,8 +3857,34 @@ impl AgentSession {
         // the estimate below is taken from the shrunk
         // copy so compaction and hygiene never
         // double-count the same text.
+        // KG19 steering: in auto mode the queue drains at
+        // this step boundary. Drained messages join the
+        // stored history in their typed form; the sent
+        // copy below carries the wrapped form, so a live
+        // step and a rebuilt history agree.
+        if SteeringMode::from_setting(&self.settings.loop_steering_mode) == SteeringMode::Auto
+            && !self.steering_queue.is_empty()
+        {
+            let drained = self.steering_queue.take();
+            self.log(&format!(
+                "steering: {} message(s) arrived while the run worked and join this step",
+                drained.len()
+            ));
+            self.pulse("agent_steering_drained");
+            for message in &drained {
+                self.messages.push(steering::stored_message(message));
+            }
+        }
         let (mut sent, hygiene_report) =
             hygiene::shrink_tool_results(&self.messages, &self.settings);
+        for message in sent.iter_mut() {
+            if steering::is_steering(message) {
+                if let Some(content) = message.get("content").and_then(Value::as_str) {
+                    let wrapped = steering::for_model(content);
+                    message["content"] = Value::String(wrapped);
+                }
+            }
+        }
         if hygiene_report.truncated_tools > 0 || hygiene_report.evicted_images > 0 {
             self.pulse("agent_hygiene");
             self.log(&format!(

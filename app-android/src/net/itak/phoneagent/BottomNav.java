@@ -1,0 +1,240 @@
+package net.itak.phoneagent;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The bottom navigation bar (0.36.116, David's feature):
+ * one shared module carrying the app's primary sections
+ * under the chat, in the shape of the bar David circled in
+ * his Muse app screenshot. Every screen the bar appears
+ * on attaches this same component; there are no per-screen
+ * copies.
+ *
+ * Sections and their real surfaces:
+ * - Chats: HomeActivity, the conversation list home.
+ * - Assistant: HomeActivity with the home mode set to
+ *   Assistant (the Phase 21 mode segment's plain side).
+ * - Code: HomeActivity with the home mode set to Code.
+ * - Pros: PalsActivity.
+ * - Settings: SettingsActivity.
+ *
+ * The bar is always a sibling in the host's layout, never
+ * an overlay: hosts give their content the space above it,
+ * so it never covers a composer or any input, and it sits
+ * above the system navigation. Navigation never finishes
+ * the current activity, so unsent composer input and any
+ * in-flight chat state survive a section switch: the chat
+ * activity stays on the stack under the section opened,
+ * and Back returns to it with its input intact.
+ *
+ * Icons are the app's existing drawn set (the same PNG
+ * glyphs the home segment and doors use); no emoji.
+ * Telemetry is Beacon names and counts only: one pulse
+ * per tap, one diag line per navigation, no content.
+ */
+public final class BottomNav {
+
+    /** The bar's sections, in bar order. The label and the
+     *  drawn icon for each section live here, in one named
+     *  table, so no layout code buries them. */
+    public enum Section {
+        CHATS("Chats", R.drawable.ic_layers),
+        ASSISTANT("Assistant", R.drawable.ic_chat),
+        CODE("Code", R.drawable.ic_code),
+        PROS("Pros", R.drawable.ic_person),
+        SETTINGS("Settings", R.drawable.ic_gear);
+
+        final String label;
+        final int iconRes;
+
+        Section(String label, int iconRes) {
+            this.label = label;
+            this.iconRes = iconRes;
+        }
+    }
+
+    // Bar geometry, in dp, named here rather than buried
+    // in layout calls.
+    private static final int ICON_DP = 22;
+    private static final int CELL_PAD_V_DP = 6;
+    private static final int CELL_MARGIN_H_DP = 4;
+    private static final int CELL_RADIUS_DP = 12;
+    private static final int DIVIDER_DP = 1;
+
+    private final Activity act;
+    private final LinearLayout bar;
+    private final List<LinearLayout> cells = new ArrayList<>();
+    private final List<ImageView> icons = new ArrayList<>();
+    private final List<TextView> labels = new ArrayList<>();
+    private Section active;
+
+    private BottomNav(Activity act, Section active) {
+        this.act = act;
+        this.active = active;
+        bar = new LinearLayout(act);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setBackgroundColor(UiTheme.COLOR_BG);
+
+        View divider = new View(act);
+        divider.setBackgroundColor(UiTheme.COLOR_EDGE);
+        bar.addView(divider, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            UiTheme.dp(act, DIVIDER_DP)));
+
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        bar.addView(row, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        for (Section s : Section.values()) {
+            row.addView(buildCell(s));
+        }
+        restyle();
+    }
+
+    /** Build the bar for a host activity, marking the
+     *  section the host belongs to. The host adds view()
+     *  as the last child of a vertical layout so the bar
+     *  takes its own space at the bottom. */
+    public static BottomNav attach(Activity act, Section active) {
+        return new BottomNav(act, active);
+    }
+
+    public View view() { return bar; }
+
+    /** The section currently marked active. */
+    public Section active() { return active; }
+
+    /** Move the active mark (a host whose section changes
+     *  in place, like HomeActivity's mode segment, calls
+     *  this so the bar and the screen never disagree). */
+    public void setActive(Section section) {
+        if (section == active) return;
+        active = section;
+        restyle();
+    }
+
+    private LinearLayout buildCell(final Section section) {
+        LinearLayout cell = new LinearLayout(act);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER);
+        int padV = UiTheme.dp(act, CELL_PAD_V_DP);
+        cell.setPadding(0, padV, 0, padV);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = UiTheme.dp(act, CELL_MARGIN_H_DP);
+        lp.rightMargin = UiTheme.dp(act, CELL_MARGIN_H_DP);
+        lp.topMargin = UiTheme.dp(act, CELL_MARGIN_H_DP);
+        lp.bottomMargin = UiTheme.dp(act, CELL_MARGIN_H_DP);
+        cell.setLayoutParams(lp);
+        cell.setContentDescription(section.label);
+        cell.setClickable(true);
+
+        ImageView icon = UiTheme.iconView(act, section.iconRes,
+            ICON_DP, UiTheme.COLOR_MUTED);
+        // iconView returns a fixed-size view; center it in
+        // the vertical cell.
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+            UiTheme.dp(act, ICON_DP), UiTheme.dp(act, ICON_DP));
+        ilp.gravity = Gravity.CENTER_HORIZONTAL;
+        icon.setLayoutParams(ilp);
+        cell.addView(icon);
+        icons.add(icon);
+
+        TextView label = UiTheme.text(act, UiTheme.TEXT_CHIP,
+            UiTheme.COLOR_MUTED, false);
+        label.setText(section.label);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.gravity = Gravity.CENTER_HORIZONTAL;
+        label.setLayoutParams(tlp);
+        cell.addView(label);
+        labels.add(label);
+
+        cells.add(cell);
+        cell.setOnClickListener(v -> onTap(section));
+        return cell;
+    }
+
+    private void restyle() {
+        Section[] order = Section.values();
+        for (int i = 0; i < order.length; i++) {
+            boolean on = order[i] == active;
+            int tint = on ? UiTheme.COLOR_TEXT : UiTheme.COLOR_MUTED;
+            cells.get(i).setBackground(on
+                ? UiTheme.rounded(act, UiTheme.COLOR_SEG_SELECTED,
+                    CELL_RADIUS_DP)
+                : null);
+            icons.get(i).setColorFilter(tint);
+            labels.get(i).setTextColor(tint);
+            labels.get(i).setTypeface(null,
+                on ? android.graphics.Typeface.BOLD
+                   : android.graphics.Typeface.NORMAL);
+        }
+    }
+
+    private void onTap(Section section) {
+        Core.nativePulse("bottom_nav_tap");
+        Core.nativeDiag("bottom nav: tap " + section.label
+            + " from " + act.getClass().getSimpleName());
+        if (section == active) return;
+        switch (section) {
+            case PROS:
+                if (!(act instanceof PalsActivity)) {
+                    act.startActivity(new Intent(act, PalsActivity.class));
+                }
+                break;
+            case SETTINGS:
+                if (!(act instanceof SettingsActivity)) {
+                    act.startActivity(new Intent(act, SettingsActivity.class));
+                }
+                break;
+            case CHATS:
+                goHome(Section.CHATS, -1);
+                break;
+            case ASSISTANT:
+                goHome(Section.ASSISTANT, UiSettings.MODE_CHAT);
+                break;
+            case CODE:
+                goHome(Section.CODE, UiSettings.MODE_CODE);
+                break;
+        }
+    }
+
+    /**
+     * Land on the home surface for a section. When the host
+     * already is HomeActivity the switch happens in place.
+     * Otherwise a plain startActivity pushes HomeActivity
+     * over the current activity: nothing is finished, so a
+     * chat left behind keeps its unsent composer text and
+     * its run state, and Back returns to it untouched.
+     */
+    private void goHome(Section section, int mode) {
+        if (act instanceof HomeActivity) {
+            HomeActivity home = (HomeActivity) act;
+            if (mode >= 0) {
+                home.bottomNavGoMode(mode);
+            } else {
+                home.bottomNavGoChats();
+            }
+            return;
+        }
+        Intent i = new Intent(act, HomeActivity.class);
+        i.putExtra(HomeActivity.EXTRA_NAV_SECTION, section.name());
+        if (mode >= 0) {
+            i.putExtra(HomeActivity.EXTRA_NAV_MODE, mode);
+        }
+        act.startActivity(i);
+    }
+}

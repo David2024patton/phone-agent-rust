@@ -363,6 +363,141 @@ fn installed_registry_error_is_a_real_answer_not_the_no_tools_text() {
     assert!(!trail.contains("no tool is connected"), "{trail}");
 }
 
+fn failed_outcome(code: &str, message: &str, calls: Vec<Value>) -> String {
+    serde_json::json!({
+        "ok": false,
+        "text": "",
+        "thought": false,
+        "tool_calls": calls,
+        "finish_reason": null,
+        "error_code": code,
+        "error_message": message,
+        "usage": {"prompt": 10, "completion": 5, "total": 15},
+        "duration_ms": 5,
+    })
+    .to_string()
+}
+
+#[test]
+fn step_level_tool_error_is_fed_back_as_the_calls_result_and_the_run_continues() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "read the file" }]),
+    );
+    s.set_registry(Box::new(EchoRegistry));
+    let mut script = Script::new(vec![
+        failed_outcome(
+            "tool_call_failed",
+            "the file service is not connected",
+            vec![call("c1", "echo", "{\"a\":1}")],
+        ),
+        text_outcome("the tool failed, so here is what I know"),
+    ]);
+    let d = script.report(&mut s);
+    // The run did not fail: it asks for the next step.
+    assert_eq!(d["action"], "call_model", "{d}");
+    assert_eq!(d["state"], "running", "{d}");
+    // The error text is the tool message for that call.
+    let messages = d["messages"].as_array().unwrap();
+    let tool_message = messages
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .expect("tool message");
+    assert_eq!(tool_message["content"], "the file service is not connected");
+    assert_eq!(tool_message["tool_call_id"], "c1");
+    // The ledger event records it as an error result.
+    assert_eq!(d["tool_events"][0]["is_error"], true);
+    assert_eq!(d["tool_events"][0]["proof"], "error");
+    assert_eq!(
+        d["tool_events"][0]["result"],
+        "the file service is not connected"
+    );
+    assert!(trail_text(&d).contains("fed back"), "{}", trail_text(&d));
+    // And the model can finish on the next step.
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "the tool failed, so here is what I know");
+}
+
+#[test]
+fn step_level_tool_error_without_a_call_is_fed_back_as_a_note_and_the_run_continues() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "read the file" }]),
+    );
+    let mut script = Script::new(vec![failed_outcome(
+        "tool_execution_error",
+        "the workspace door dropped the call",
+        vec![],
+    )]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model", "{d}");
+    let messages = d["messages"].as_array().unwrap();
+    let note = messages
+        .iter()
+        .find(|m| {
+            m["content"]
+                .as_str()
+                .map(|c| c.contains("[Tool error feedback]"))
+                .unwrap_or(false)
+        })
+        .expect("feedback note");
+    assert!(note["content"]
+        .as_str()
+        .unwrap()
+        .contains("the workspace door dropped the call"));
+}
+
+#[test]
+fn identical_tool_errors_stop_feeding_back_past_the_named_limit() {
+    let mut settings = settings();
+    settings.agent_tool_error_feedback_limit = 2;
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "read the file" }]),
+    );
+    let fail = || {
+        failed_outcome(
+            "tool_call_failed",
+            "the file service is not connected",
+            vec![call("c1", "echo", "{}")],
+        )
+    };
+    let mut script = Script::new(vec![fail(), fail(), fail()]);
+    assert_eq!(script.report(&mut s)["action"], "call_model");
+    assert_eq!(script.report(&mut s)["action"], "call_model");
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "failed", "{d}");
+    assert_eq!(d["class"], "tool_error");
+    assert!(d["message"]
+        .as_str()
+        .unwrap()
+        .contains("the file service is not connected"));
+}
+
+#[test]
+fn non_tool_error_failure_still_fails_the_run() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    );
+    let mut script = Script::new(vec![failed_outcome(
+        "server_error",
+        "the door broke in a new way",
+        vec![],
+    )]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "failed", "{d}");
+    assert_eq!(d["class"], "failure");
+}
+
 #[test]
 fn default_registry_still_answers_no_tools_text() {
     let settings = settings();
@@ -446,6 +581,58 @@ fn step_ceiling_finishes_with_a_plain_report() {
     let report = d["report"].as_str().unwrap();
     assert!(report.contains("step ceiling of 2 steps"), "{report}");
     assert_eq!(d["steps_used"], 3);
+}
+
+#[test]
+fn default_limits_leave_a_long_circling_run_untouched() {
+    // KG15 + U10 (0.36.75): with the shipped defaults
+    // (agent_max_steps 0, agent_turn_token_budget 0,
+    // agent_circle_threshold 0, taken from
+    // Settings::default() itself) a run is stopped by no
+    // ceiling, budget, or circle detector. The script
+    // crosses every old default: 12 steps (old ceiling
+    // 8), the same call every time (old circle threshold
+    // 3), and a first reply reporting 200,000 tokens
+    // (old budget 100,000). It ends only when the model
+    // answers with text.
+    let defaults = Settings::default();
+    assert_eq!(defaults.agent_max_steps, 0);
+    assert_eq!(defaults.agent_turn_token_budget, 0);
+    assert_eq!(defaults.agent_circle_threshold, 0);
+    let mut st = settings();
+    st.agent_max_steps = defaults.agent_max_steps;
+    st.agent_turn_token_budget = defaults.agent_turn_token_budget;
+    st.agent_circle_threshold = defaults.agent_circle_threshold;
+    let (mut s, _) = begin(
+        &st,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "keep going" }]),
+    );
+    let big = serde_json::json!({
+        "ok": true, "text": "", "thought": false,
+        "tool_calls": [call("c", "read", "{\"a\":1}")],
+        "finish_reason": "tool_calls", "error_code": "",
+        "error_message": "",
+        "usage": {"prompt": 10, "completion": 5, "total": 200_000},
+        "duration_ms": 5,
+    })
+    .to_string();
+    let same = tool_outcome(vec![call("c", "read", "{\"a\":1}")]);
+    let mut reports = vec![big];
+    reports.extend((0..11).map(|_| same.clone()));
+    reports.push(text_outcome("done at last"));
+    let mut script = Script::new(reports);
+    for _ in 0..12 {
+        let d = script.report(&mut s);
+        assert_eq!(d["action"], "call_model", "{d}");
+    }
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "done at last");
+    let report = d["report"].as_str().unwrap_or("");
+    assert!(!report.contains("step ceiling"), "{report}");
+    assert!(!report.contains("per-turn budget"), "{report}");
+    assert!(!report.contains("walking in a circle"), "{report}");
 }
 
 #[test]

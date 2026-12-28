@@ -56,6 +56,22 @@ public final class Core {
     public static native void nativePulse(String event);
     public static native boolean nativePulseIsOn();
     public static native void nativePulseSetOn(boolean on);
+    /** The reopen last conversation switch (0.36.114): the
+     *  named core setting reopen_last_conversation_enabled,
+     *  on by default. Read by the Settings switch row and
+     *  written by its toggle, through the core's settings
+     *  save road. */
+    public static native boolean nativeReopenLastConversationEnabled();
+    public static native boolean nativeSetReopenLastConversationEnabled(
+        boolean on);
+    /** The cold start reopen decision (0.36.114) as one
+     *  JSON object: {"route":"thread","threadId":...} or
+     *  {"route":"home","reason":...}. The shell supplies
+     *  the remembered thread id and whether that thread
+     *  still exists; the core decides. Reason names only,
+     *  never thread content. */
+    public static native String nativeReopenDecisionJson(
+        String lastThreadId, boolean threadExists);
     public static native long nativeHeartbeatMs();
     /** The run record heartbeat interval in milliseconds: how
      *  often a live run rewrites its record heartbeat and
@@ -90,6 +106,19 @@ public final class Core {
     public static native String nativeCompanionFor(String fileName,
         String[] existingFileNames);
     public static native String nativeLibraryJson(long totalRamBytes);
+    /** Per-model local limits (U5, 0.36.101): the effective
+     *  limits record for one local model plus the sheet data
+     *  around it (presets, estimate, fit, warnings) as one
+     *  JSON object, the validated save of one record into
+     *  the settings file, and the last save refusal text
+     *  ("" when the last save landed). All limits logic
+     *  lives in Rust (pa-config); the shell only renders
+     *  the sheet and moves strings across this seam. */
+    public static native String nativeLocalLimitsJson(
+        String modelId, int cores, long totalRamBytes);
+    public static native boolean nativeSaveLocalLimits(
+        String modelId, String limitsJson);
+    public static native String nativeLocalLimitsError();
     /** Hugging Face hub search (NG12, 0.36.28): the hub
      *  settings as one JSON object, the search URL for a
      *  query, format, sort, and limit, the parsed result
@@ -106,6 +135,18 @@ public final class Core {
     public static native String nativeHubParse(String body,
         String format, long totalRamBytes, String abi);
     public static native String nativeHubErrorForStatus(int status);
+    /** Safetensors local models (KG14, 0.36.74): the
+     *  settings JSON (switch, supported architectures, the
+     *  Performance tab sampling values), the conversion
+     *  plan JSON for a copied model folder, and the
+     *  conversion itself, which writes a GGUF the local
+     *  engine loads. All conversion logic lives in Rust
+     *  (pa-model-store); the shell copies the picked folder
+     *  and renders the outcome. */
+    public static native String nativeSafetensorsConfigJson();
+    public static native String nativeSafetensorsPlanJson(String dir);
+    public static native String nativeSafetensorsConvertJson(
+        String dir, String outPath);
     /** Workspace config documents (NG33, 0.36.49): the
      *  per-workspace harness.json / harness.jsonc document
      *  layered over the app settings, gated by a trust
@@ -181,12 +222,176 @@ public final class Core {
      *  starters, empty} or {show:false, reason}. A stored
      *  brief for today is served as stored; a fresh one
      *  is assembled only once the brief time is crossed. */
+    /** Telegram settings (KG27) as one JSON document:
+     *  switches, mode, bot username, paired state, and the
+     *  named Bot API door. Never the bot token: the token
+     *  lives in KeyVault only, under the
+     *  telegram_connection record. */
+    public static native String nativeTelegramSettingsJson();
+    /** Save the non secret Telegram settings from one
+     *  JSON document (KG27). A document carrying a token
+     *  field is refused whole. */
+    public static native boolean nativeTelegramSaveSettingsJson(
+        String json);
+    /** Validate a bot token against the named door
+     *  (KG27): format check, then getMe. The answer
+     *  carries the bot id and username or the plain
+     *  problem word; the token never appears in it. */
+    public static native String nativeTelegramValidateJson(
+        String token, String baseUrl);
+    /** One pairing scan (KG27): look in the updates at
+     *  the offset for the pairing code from a private
+     *  account that owns its chat. */
+    public static native String nativeTelegramPairScanJson(
+        String token, String baseUrl, String code, long offset);
+    /** One gateway step (KG27): poll, process, deliver,
+     *  with the token handed in from KeyVault. The answer
+     *  counts what happened and lists the prompts queued
+     *  for the agent path. */
+    public static native String nativeTelegramStepJson(
+        String token);
+    /** The agent path's answer for one queued Telegram
+     *  request (KG27): {requestId, text} or
+     *  {requestId, error}. */
+    public static native boolean nativeTelegramCompleteJson(
+        String json);
+    /** The gateway store rows for the Telegram screen
+     *  (KG27): request ids, status words, previews. */
+    public static native String nativeTelegramRequestsJson();
+    /** Live Mode settings (parity KG29) as one JSON
+     *  document: {enabled, access, speakReplies,
+     *  silenceMs, providerId, model, maxTranscriptChars,
+     *  maxOutputTokens, speechStartTimeoutMs,
+     *  panelEnabled}. */
+    public static native String nativeLiveSettingsJson();
+    /** Save the Live Mode settings from one JSON
+     *  document in the nativeLiveSettingsJson shape;
+     *  false when the document or the save is refused. */
+    public static native boolean nativeLiveSaveSettingsJson(
+        String json);
+    /** The Live Mode system prompt and the start_task
+     *  schema for one access level (talk, read, or
+     *  start_tasks), plus whether a session may start. */
+    public static native String nativeLivePromptJson(
+        String access);
+    /** Format {exchanges} into the one saved Live
+     *  transcript message, or parse {text} back into
+     *  exchanges. */
+    public static native String nativeLiveTranscriptJson(
+        String json);
+    /** One step of the Live session phase machine:
+     *  {session, action, text, reply, failure, speak}
+     *  in, the new wire state and a counts-only diag
+     *  note out. */
+    public static native String nativeLiveSessionJson(
+        String json);
+    /** The floating panel availability verdict and
+     *  plain report from device facts, plus one panel
+     *  state step (parity KG29). */
+    public static native String nativeLivePanelJson(
+        String json);
+    /** The voice route for one Live turn (parity
+     *  U17): the saved engine and the saved or default
+     *  voice, the same for every turn. */
+    public static native String nativeLiveVoiceRouteJson(
+        String json);
+    /** Every snippet in the snippets store (KG33) as
+     *  {snippets: [{id, name, body, hint, takesArgument}]},
+     *  sorted by name: the Snippets surface's list. */
+    public static native String nativeSnippetsListJson();
+    /** Create a snippet (blank id) or edit the one
+     *  holding id (KG33). Answers {ok:true, id} or
+     *  {ok:false, error} with the validation refusal in
+     *  plain words. */
+    public static native String nativeSnippetsSaveJson(
+        String id, String name, String body);
+    /** Delete the snippet holding id (KG33); true when
+     *  one was removed. */
+    public static native boolean nativeSnippetsDelete(String id);
+    /** The one snippet expansion the composer send runs
+     *  (KG33): a leading slash word naming a snippet
+     *  becomes the snippet's body (words after the name
+     *  fill its $ARG markers); a word a usable skill owns
+     *  and anything else go back exactly as typed. */
+    public static native String nativeSnippetsExpand(String text);
+    /** The snippets slash list state for the composer
+     *  text at the cursor (KG33): {show:false}, or
+     *  {show:true, start, end, rows} with the ranked
+     *  snippet rows for the slash word being typed. */
+    public static native String nativeSnippetsSlashJson(
+        String text, int cursor);
+    /** The Usage and stats screen's figures (KG44) for
+     *  one period: the shell passes one input JSON
+     *  document (nowMs, tzOffsetMinutes, period, the
+     *  thread records reduced to identity fields plus
+     *  message roles and timestamps, and the run
+     *  records) and gets back the aggregated report
+     *  (sessions, turns, messages, runs, steps, run
+     *  time, task budget tokens and estimated cost with
+     *  known flags, by-model rows, and the named gaps
+     *  for figures our records do not carry). */
+    public static native String nativeUsageStatsJson(String inputJson);
     public static native String nativeBriefJson(String inputJson);
     /** The named reassembly action for the morning
      *  brief: assemble a fresh brief from the current
      *  stores and save it over today's. Same answer shape
      *  as nativeBriefJson. */
     public static native String nativeBriefRebuildJson(String inputJson);
+    /** Backup and restore (KG41): the Backups screen's
+     *  named settings as JSON: {enabled, extension,
+     *  prefix, includedNote, exclusionNote}. The notes are
+     *  the plain words the screen shows about what a
+     *  backup holds and what it never holds. */
+    public static native String nativeBackupConfigJson();
+    /** Backup and restore (KG41): build one backup
+     *  package from the live settings and every chat.
+     *  Answers {ok:true, text, chats, messages, stripped}
+     *  or {ok:false, error} with a plain refusal. The
+     *  package never carries credential fields; stripped
+     *  counts the fields left out. */
+    public static native String nativeBackupExport(long nowMs);
+    /** Backup and restore (KG41): validate a package
+     *  text whole and report what a restore would do,
+     *  writing nothing. Answers {ok:true, restoredChats,
+     *  restoredMessages, skippedChats,
+     *  skippedCredentialFields, settingsRestored, report}
+     *  or {ok:false, error}. */
+    public static native String nativeBackupPreview(String text);
+    /** Backup and restore (KG41): validate a package
+     *  text whole, then apply it: chats merge (existing
+     *  chats are kept, never overwritten) and settings
+     *  are replaced. Same answer shape as the preview. */
+    public static native String nativeBackupRestore(String text);
+    /** The PowerUps checklist (KG42) for the first-run
+     *  flow: the shell passes the live capability facts
+     *  as one JSON document and gets back
+     *  {rows:[{id,title,body,done,verb}], doneCount,
+     *  rowCount}. Rows are built from the facts only, in
+     *  core/30-first-run. */
+    public static native String nativeFirstRunChecklistJson(
+        String factsJson);
+    /** Whether the named first-run step ("storage",
+     *  "restore", or "powerups") is switched on in the
+     *  named settings (KG42). */
+    public static native boolean nativeFirstRunStepEnabled(
+        String step);
+    /** The named cap on a picked backup file's display
+     *  name on the restore step (KG42). */
+    public static native long nativeFirstRunRestoreNameMaxChars();
+    /** The named beat, in milliseconds, before the
+     *  storage step advances on its own after the
+     *  all-files grant lands (KG42). */
+    public static native long nativeFirstRunStorageAdvanceDelayMs();
+    /** Settle one server return package (Phase 14 step 3)
+     *  into the phone thread that started its run. The
+     *  answer is a receipt {outcome, reason, artifacts,
+     *  artifactBytes, wireBytes, event}: the returned
+     *  turn is appended once per run, a missing thread
+     *  and a failed or partial return settle as recorded
+     *  outcomes with the reason in plain words in the
+     *  thread where a thread exists. */
+    public static native String nativeServerReturnSettleJson(
+        String wireJson);
     /** Set the morning brief switch (Phase 21 step 2)
      *  and persist the settings; false when the save
      *  failed. */
@@ -231,12 +436,35 @@ public final class Core {
      *  plain reason the shell can show verbatim. */
     public static native String nativeOcrImage(byte[] bytes,
         String ocrModelsDir);
+    /** The image text settings (KG28, core/33-image-text),
+     *  as one JSON object: {enabled, maxEdge,
+     *  cacheDirName}. */
+    public static native String nativeImageTextSettingsJson();
+    /** Save the Read text in images switch from one JSON
+     *  document: {enabled}. */
+    public static native boolean nativeImageTextSaveSettingsJson(
+        String json);
+    /** Read one image's text on the device (KG28): the
+     *  cache beside the image answers first, on a miss
+     *  the documents OCR engine reads the file. Input
+     *  JSON: {name, caption, imagePath, imagesDir,
+     *  modelsDir}. Answers {ok, text, block, cached,
+     *  chars} or {ok:false, reason}. */
+    public static native String nativeImageTextReadJson(
+        String docJson);
+    /** The view_image_ocr tool wire (KG28). Input JSON:
+     *  {image, imagesDir, modelsDir}. Answers {ok, text,
+     *  proof}. */
+    public static native String nativeViewImageOcrJson(
+        String docJson);
     public static native String nativeVoiceSessionStartJson();
     public static native String nativeVoiceSessionPushJson(byte[] pcmLe16);
     public static native String nativeVoiceSessionStopJson();
     public static native String nativeVoiceTranscribeJson(String wavPath,
         String doorAuth);
     public static native String nativeVoiceDoorHealthJson(String doorAuth);
+    public static native String nativeVoiceWerGradeJson(String referenceText,
+        String transcriptText);
     public static native String nativeVoiceSpeakTextJson(String replyText);
     /** Chat thread store (see ChatStore): summaries JSON, one
      *  thread's full JSON, save, and delete. */
@@ -302,8 +530,37 @@ public final class Core {
     /** The configured update feed URL (the feed_url setting),
      *  so surfaces can name the door the check actually uses. */
     public static native String nativeFeedUrl();
+    /** Marketplace (KG34): the catalog door and fetch
+     *  settings from the named marketplace_* settings. */
+    public static native String nativeMarketplaceConfigJson();
+    /** Marketplace: parse a fetched catalog document and
+     *  answer its listings with installed state. */
+    public static native String nativeMarketplaceCatalogJson(String catalogText);
+    /** Marketplace: land one listing's bundle (its
+     *  SKILL.md text) through the one skill store, with
+     *  its pin and install record. */
+    public static native String nativeMarketplaceInstallJson(String listingJson,
+        String bundleText);
+    /** Marketplace: remove one installed listing back
+     *  out through the same store. */
+    public static native String nativeMarketplaceRemoveJson(String listingJson);
     public static native String nativeDownloadUpdate(String apkUrl,
         long expectedBytes, int versionCode, ProgressCallback cb);
+    /** Ask the in-flight update download to pause at the
+     *  next buffer boundary (0.36.111). The download returns
+     *  the paused sentinel from nativeDownloadUpdate and the
+     *  part file stays as the resume point. A fresh
+     *  nativeDownloadUpdate call clears the request first. */
+    public static native void nativeUpdateRequestPause();
+    /** The background update download service configuration
+     *  (0.36.112), as one JSON object from the named settings
+     *  (update_download_*), read by UpdateDownloadService. */
+    public static native String nativeUpdateDownloadServiceJson();
+    /** The update download notification text for one
+     *  progress reading, worded by core/29-update-download
+     *  so the notification and the card agree. */
+    public static native String nativeUpdateDownloadNotification(
+        String phase, String versionName, long doneBytes, long totalBytes);
     /** External provider data layer (see ProviderPresets,
      *  ProviderStore, KeyVault): preset and config JSON, request
      *  building, streaming decode, model list parsing, error
@@ -312,6 +569,24 @@ public final class Core {
      *  strings and bytes across this seam. */
     public static native String nativeProviderPresetsJson();
     public static native String nativeProviderConfigJson();
+    /** Global proxy (KG13): the core validation verdict
+     *  for one draft proxy setting: the first problem in
+     *  plain words, or an empty string when usable. The
+     *  password argument is checked, never stored here. */
+    public static native String nativeGlobalProxyError(
+        String mode, String type, String host, int port,
+        String username, String password);
+    /** U4 providers list order: the order caps, the apply
+     *  step (ids plus the stored order in, display order out),
+     *  and one move step (the answer is the new order to
+     *  persist). All order logic lives in Rust
+     *  (provider_order); the Java side only persists. */
+    public static native String nativeProviderOrderConfigJson();
+    public static native String nativeProviderOrderApplyJson(
+        String idsJson, String orderJson);
+    public static native String nativeProviderOrderMoveJson(
+        String orderJson, String availableJson, String visibleJson,
+        String id, int direction);
     public static native String nativeProviderBuildRequestJson(
         String messagesJson, String model, int maxTokens,
         String thinkingPatchJson, String mappingPatchJson);
@@ -364,6 +639,22 @@ public final class Core {
         long handle);
     public static native String nativeProviderStreamFinish(long handle);
     public static native void nativeProviderStreamFree(long handle);
+    /** KG18 stream stall guard: arm the guard on a stream
+     *  session for one door, with the windows resolved from
+     *  the named settings. `who` names who went quiet in
+     *  the plain-words cause (the model or provider). */
+    public static native void nativeStreamStallArm(long handle,
+        String baseUrl, boolean thinking, String who, long nowMs);
+    /** KG18: feed bytes read at `nowMs` (monotonic), so the
+     *  stall guard sees the proof of life. Same visible
+     *  text answer as nativeProviderStreamFeed. */
+    public static native String nativeProviderStreamFeedAt(long handle,
+        byte[] chunk, long nowMs);
+    /** KG18: the watchdog's question for one session, as
+     *  {"fired":true,"message":..,"plain":..} when the
+     *  guard fired, or "" while the stream is alive. */
+    public static native String nativeStreamStallCheckJson(long handle,
+        long nowMs);
     public static native String nativeProviderModelsJson(String body);
     public static native String nativeProviderClassifyJson(int status,
         String body);
@@ -422,6 +713,8 @@ public final class Core {
         String customIdsJson, String savedModel);
     public static native String nativeHarnessZenGateJson(String poolJson,
         String customIdsJson, String modelId);
+    public static native String nativeHarnessCardJson(String poolJson,
+        boolean cardEnabled, boolean isActive);
     public static native String nativeHarnessProbePlanJson(String modelId);
     public static native boolean nativeHarnessProbeAccepts(int status,
         String body);
@@ -442,6 +735,17 @@ public final class Core {
     public static native String nativeRouterReport(long handle,
         String outcomeJson);
     public static native void nativeRouterEnd(long handle);
+    /** Configurable fallback chains (KG11): the user's own
+     *  chain from the live settings as one JSON object
+     *  (switch, targets in order, bounds, card labels), and
+     *  the save seam. The save validates the chain in Rust
+     *  first: an invalid chain is refused, nothing is
+     *  written, and the answer is false. All chain logic
+     *  lives in Rust; the Java side only moves strings
+     *  across this seam. */
+    public static native String nativeRouterChainJson();
+    public static native boolean nativeSetRouterFallbackChain(
+        String chainJson);
     /** Agent loop (see the Phase 5 run path): session begin
      *  returning a handle plus the first action, outcome and
      *  compaction reports and commands that each return the
@@ -464,6 +768,29 @@ public final class Core {
      *  from it). No session handle: these are the loaded
      *  settings, not one run's state. */
     public static native String nativeAgentConfigJson();
+    /** Run stop for workspace tool steps (KG17): sets the
+     *  workspace run cancel latch in the core, so a stop
+     *  that lands while a tool step (above all a Bash
+     *  command) is running cuts that step mid run instead
+     *  of waiting for it to finish. Called by
+     *  ChatEngine.cancelStep beside the provider cancel. */
+    public static native void nativeRequestRunCancel();
+    /** Plain-chat compaction (U9, see PlainChatCompactor):
+     *  start checks one plain history against one window
+     *  and returns the first step JSON, report feeds one
+     *  summary call outcome back and returns the next
+     *  step, end drops a plan unsettled, and the local
+     *  prompt packer turns a history into the local
+     *  provider's system plus prompt. All compaction logic
+     *  lives in Rust; the Java side only drives the
+     *  summary calls and acts on the step it gets back. */
+    public static native String nativePlainCompactStart(
+        String historyJson, long windowTokens);
+    public static native String nativePlainCompactReport(long handle,
+        boolean ok, String text, String finishReason,
+        boolean hasToolCalls);
+    public static native void nativePlainCompactEnd(long handle);
+    public static native String nativePlainLocalPrompt(String historyJson);
     /** The read_tool_output tool definition (history
      *  hygiene) as a tools array JSON; the agent session
      *  executes that tool itself against stored history. */
@@ -529,6 +856,13 @@ public final class Core {
     public static native String nativeGitlabHealth(String token,
         String baseUrl);
     public static native String nativeGitlabToolsJson();
+    /** Refresh redemption with rotation (0.36.105, the
+     *  GitLab half of U23): trades the stored refresh
+     *  token at the token endpoint built from the base
+     *  address for a fresh token pair; the shell replaces
+     *  the stored pair on done. */
+    public static native String nativeGitlabRefresh(String refreshToken,
+        String baseUrl);
     /** Forgejo connector (see ForgejoActivity): PKCE
      *  challenge building, code exchange and refresh for the
      *  browser sign-in door, a health check for a stored
@@ -545,6 +879,11 @@ public final class Core {
     public static native String nativeForgejoHealth(String token,
         String instanceUrl);
     public static native String nativeForgejoToolsJson();
+    /** The Forgejo OAuth setup check: pure, no network;
+     *  says whether the browser sign-in can start and
+     *  what is missing when it cannot. */
+    public static native String nativeForgejoSetup(String instanceUrl,
+        String clientId);
     /** Bitbucket connector (see BitbucketActivity): a
      *  health check for an Atlassian API token plus the
      *  account email, and the read tool definitions. There
@@ -632,6 +971,14 @@ public final class Core {
     public static native String nativeCustomSettingGet(String sectionId, String key);
     public static native boolean nativeCustomSettingSet(String sectionId, String key, String value);
     public static native boolean nativeCustomSettingRemove(String sectionId, String key);
+    /** Model visibility (KG10): the state and labels as
+     *  JSON, one provider's visible set save, one
+     *  provider's reset, and the ensure-visible wire the
+     *  custom model add path uses. */
+    public static native String nativeModelVisibilityJson();
+    public static native boolean nativeModelVisibilitySave(String providerId, String modelIdsJson);
+    public static native boolean nativeModelVisibilityRemove(String providerId);
+    public static native boolean nativeModelVisibilityEnsure(String providerId, String modelId);
     public static native String nativeToolGrammar(String toolsJson);
     public static native String nativeParseToolCall(String text);
     /** Workspace tools (0.36.0, see the workspace tools
@@ -653,12 +1000,80 @@ public final class Core {
      *  sheet. All settings tools logic lives in Rust;
      *  the Java side only moves strings across this
      *  seam. */
+    /** Transfer tools (KG23, 0.36.83): read the
+     *  toggle-filtered transfer tool definitions (FTP
+     *  and SFTP sync, the FTP share server, and remote
+     *  workspaces), read the transfer settings sheet
+     *  JSON, and save that sheet. The sheet never
+     *  carries a credential or a saved profile. All
+     *  transfer logic lives in Rust; the Java side only
+     *  moves strings across this seam. */
+    public static native String nativeTransferToolsJson();
+    public static native String nativeTransferSettingsJson();
+    public static native boolean nativeSaveTransferSettings(
+        String json);
+    public static native String nativeSubagentToolsJson();
+    public static native String nativeSubagentSettingsJson();
+    public static native boolean nativeSaveSubagentSettings(
+        String json);
+    public static native String nativeSubagentRunsJson();
     public static native String nativeSettingsToolsJson();
+    /** Settings search depth (KG40, 0.36.96): the named
+     *  config values the settings search index and the
+     *  anchor landing run on (deep index switch, highlight
+     *  duration, scroll margin, tint strength, settle
+     *  attempts), as one JSON object. */
+    public static native String nativeSettingsSearchConfigJson();
     public static native String nativeSettingsCatalogJson();
     public static native String nativeSettingsToolsSettingsJson();
     public static native boolean nativeSaveSettingsToolsSettings(
         String json);
+    public static native String nativeBrowserToolsJson();
+    public static native String nativeBrowserSettingsJson();
+    public static native boolean nativeSaveBrowserSettings(
+        String json);
+    /** MCP client (0.36.81, see McpActivity and the
+     *  Connected tools settings row): read the configured
+     *  servers with their live statuses as one JSON
+     *  object, add servers from a pasted definition,
+     *  remove one, flip one's switch, and run one server's
+     *  explicit Test probe (connect, discover, report,
+     *  disconnect), plus the discovered set's tool
+     *  definitions. All MCP logic lives in Rust
+     *  (pa-mcp-client); the Java side only moves strings
+     *  across this seam. A paste can carry header values,
+     *  so it is never logged. */
+    public static native String nativeMcpServersJson();
+    public static native String nativeMcpAddJson(
+        String paste);
+    public static native String nativeMcpRemoveJson(
+        String name);
+    public static native String nativeMcpSetEnabled(
+        String name, boolean enabled);
+    public static native String nativeMcpTestJson(
+        String name);
+    public static native String nativeMcpToolsJson();
+    /** Git tools (KG22, 0.36.82): read the
+     *  toggle-filtered local git tool definitions and
+     *  the git settings sheet JSON. All git tools logic
+     *  lives in Rust; the Java side only moves strings
+     *  across this seam. */
+    public static native String nativeGitToolsJson();
+    public static native String nativeGitSettingsJson();
+    public static native boolean nativeSaveGitSettings(
+        String json);
+    /** Shell tools (KG22, 0.36.82): read the
+     *  toggle-filtered shell tools remainder
+     *  definitions and the shell settings sheet JSON.
+     *  All shell tools logic lives in Rust. */
+    public static native String nativeShellToolsJson();
+    public static native String nativeShellSettingsJson();
+    public static native boolean nativeSaveShellSettings(
+        String json);
     public static native String nativeWorkspaceToolsJson();
+    public static native String nativeEnvDiagToolsJson();
+    public static native String nativeEnvDiagStatus();
+    public static native String nativeEnvDiagDoctor();
     public static native String nativeWorkspaceSettingsJson();
     public static native String nativeWorkspaceSnapshotJson();
     public static native boolean nativeSaveWorkspaceSettings(
@@ -689,6 +1104,21 @@ public final class Core {
      *  moves strings across this seam. */
     public static native String nativeDraftsJson();
     public static native String nativeDraftsCommand(String commandJson);
+    /** Device link (Phase 14, the connection release,
+     *  see DevicesActivity): read the Devices sheet JSON
+     *  for one filter and search text (switch, title,
+     *  pairing hint, counts, and the rows: filters,
+     *  devices with their real connection states, the
+     *  honest empty row, one connect row) and run one
+     *  device link command (pair, remove, line_open,
+     *  line_drop, note_handoff, note_settled,
+     *  reconnect_failed, reconnected, start_run)
+     *  returning its result JSON. All device link logic
+     *  lives in Rust (pa-device-link); pairing material
+     *  never appears in a result. The Java side only
+     *  moves strings across this seam. */
+    public static native String nativeDeviceLinkSheetJson(String filter, String search);
+    public static native String nativeDeviceLinkCommand(String commandJson);
     /** Perception (Phase 8, see the perception settings
      *  sheet and the accessibility service): read the
      *  toggle-filtered perception tool definitions, read
@@ -929,6 +1359,39 @@ public final class Core {
         String outcome);
     public static native String nativeJobsBriefJson(long nowMs,
         long utcOffsetSecs);
+    /* Skill attach (KG32, core/35-skill-attach): the chat
+     * skill picker sheet's grouped rows for one search
+     * query, the composer's slash list state for the text
+     * at the cursor, the slash pick decision, and the
+     * compose step that turns an attached skill plus the
+     * typed note into the "/name note" text the existing
+     * slash loader loads. These wires never load a skill
+     * themselves; they are doors into the one loader. */
+    public static native String nativeSkillAttachPickerJson(String query);
+    public static native String nativeSkillAttachSlashJson(String text,
+        int cursor);
+    public static native String nativeSkillAttachPickJson(String name,
+        String text, int start, int end);
+    public static native String nativeSkillAttachCompose(String attached,
+        String typed);
+    public static native String nativeAutomationsStateJson(long nowMs,
+        long utcOffsetSecs);
+    public static native String nativeAutomationsSave(String id,
+        String name, String stepsJson, String scheduleJson, long nowMs);
+    public static native String nativeAutomationsPause(String id,
+        long nowMs);
+    public static native String nativeAutomationsResume(String id,
+        long nowMs);
+    public static native String nativeAutomationsDelete(String id,
+        long nowMs);
+    public static native String nativeAutomationsStartRun(String id,
+        long nowMs);
+    public static native String nativeAutomationsLaunchDue(long nowMs,
+        long utcOffsetSecs);
+    public static native String nativeAutomationsRecordStepLink(
+        String runId, String threadId, String runRecordId);
+    public static native String nativeAutomationsStepOutcome(String runId,
+        String outcome, String detail, long nowMs);
     public static native String nativeCatalogConfigJson();
     public static native int nativeCatalogLoad(String cacheJson);
     public static native String nativeCatalogLookup(String providerKey,

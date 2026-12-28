@@ -56,19 +56,19 @@ fn now_unix() -> i64 {
 /// loaded settings. The catalog and the pins are loaded
 /// fresh from those paths on every call, so no answer is
 /// ever built from a stale copy.
-struct SkillsCore {
+pub(crate) struct SkillsCore {
     /// The folder holding the owner's own playbooks.
-    user_root: PathBuf,
+    pub(crate) user_root: PathBuf,
     /// The pins file path.
-    pins_path: PathBuf,
+    pub(crate) pins_path: PathBuf,
     /// The loaded settings.
-    settings: pa_config::Settings,
+    pub(crate) settings: pa_config::Settings,
 }
 
 impl SkillsCore {
     /// Build the core from the open slot. `None` when the
     /// skills store is not open.
-    fn from_slot() -> Option<SkillsCore> {
+    pub(crate) fn from_slot() -> Option<SkillsCore> {
         let guard = state::SKILLS.lock();
         let slot = guard.as_ref()?;
         Some(SkillsCore {
@@ -107,7 +107,7 @@ impl SkillsCore {
     /// project folder merged by precedence, with each
     /// winner's enabled stamp set from the persisted
     /// disabled-names setting.
-    fn catalog(&self) -> Catalog {
+    pub(crate) fn catalog(&self) -> Catalog {
         let mut catalog = pa_skills::load_catalog(
             &self.user_root,
             self.project_root().as_deref(),
@@ -125,7 +125,7 @@ impl SkillsCore {
     }
 
     /// The pin store at the slot's path, loaded fresh.
-    fn pins(&self) -> PinStore {
+    pub(crate) fn pins(&self) -> PinStore {
         PinStore::load(&self.pins_path)
     }
 
@@ -136,7 +136,7 @@ impl SkillsCore {
 
     /// Whether a playbook may load: built in, or pinned by
     /// the owner to its current text.
-    fn usable(pins: &PinStore, skill: &Skill) -> bool {
+    pub(crate) fn usable(pins: &PinStore, skill: &Skill) -> bool {
         matches!(
             Self::state_of(pins, skill),
             PinState::BuiltIn | PinState::Approved
@@ -2010,6 +2010,28 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSkillsValidateUser<'l
         .to_string(),
     };
     string_to_jstring(&mut env, &json)
+}
+
+/// The invocable skill slash names, for the snippets
+/// expansion in `crate::snippets_jni`: a usable skill
+/// keeps its slash word ahead of a snippet of the same
+/// name, the original's precedence. Empty when the
+/// skills store is not open.
+pub(crate) fn invocable_skill_names() -> Vec<String> {
+    match SkillsCore::from_slot() {
+        Some(core) => {
+            let catalog = core.catalog();
+            let pins = core.pins();
+            let usable: Vec<Skill> = catalog
+                .skills
+                .iter()
+                .filter(|skill| SkillsCore::usable(&pins, skill))
+                .cloned()
+                .collect();
+            pa_skills::slash_names(&usable)
+        }
+        None => Vec::new(),
+    }
 }
 
 /// `nativeSkillsSlashNames()`: the names the chat composer

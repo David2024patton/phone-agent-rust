@@ -24,16 +24,21 @@ pub mod capability;
 pub mod classify;
 pub mod compact;
 pub mod estimate;
+pub mod goal;
 pub mod grouping;
 pub mod hygiene;
 pub mod nudges;
 pub mod overflow;
+pub mod plain_compact;
 pub mod plan;
 pub mod policy;
 pub mod registry;
 pub mod retry;
 pub mod session;
+pub mod side_question;
 pub mod state;
+pub mod steering;
+pub mod subagent;
 pub mod validate;
 pub mod wire;
 
@@ -49,6 +54,11 @@ pub use compact::{
     SUMMARY_PROMPT,
 };
 pub use estimate::estimate_tokens;
+pub use goal::{
+    command as goal_command, continuation as goal_continuation, effective_outcome, judge_prompt,
+    kickoff as goal_kickoff, kickoff_goal, parse_verdict, resume as goal_resume, GoalCheck,
+    GoalCommand, GoalOutcome, GoalPart, GoalState, GoalStatus, GoalVerdict,
+};
 pub use grouping::{group_consecutive, Group, ToolCallRef};
 pub use hygiene::{
     for_model as hygiene_for_model, is_read_tool_output, read_tool_output, read_tool_output_schema,
@@ -58,6 +68,11 @@ pub use overflow::{
     format_token_count, is_overflow, reported_limit, reported_tokens, ContextBudget, Recovery,
 };
 pub use pa_approvals::{StandingAnswer, StandingAnswers, TierBook};
+pub use plain_compact::{
+    history_tokens as plain_history_tokens, local_prompt as plain_local_prompt, LocalPrompt,
+    PlainCompaction, PlainStart, PlainStep, FALLBACK_NOTE as PLAIN_FALLBACK_NOTE,
+    TOO_LARGE_LINE as PLAIN_TOO_LARGE_LINE,
+};
 pub use plan::{Plan, PlanStep, Proof};
 pub use policy::{
     action_class, app_package, decide_call, interim_ask_reason, non_waivable_for,
@@ -66,5 +81,16 @@ pub use policy::{
 pub use registry::{EmptyRegistry, ToolClass, ToolInfo, ToolOutcome, ToolRegistry, NO_TOOLS_TEXT};
 pub use retry::{is_retryable, is_retryable_code, RetryInput, RetryVerdict};
 pub use session::AgentSession;
+pub use side_question::{
+    allows as side_allows, close_pending_calls, follow_up_prompt, prompt as side_prompt,
+    refusal as side_refusal, request_messages as side_request_messages, SideThread, SideTurn,
+    PENDING_RESULT as SIDE_PENDING_RESULT, ROUND_LIMIT_NOTE as SIDE_ROUND_LIMIT_NOTE,
+};
 pub use state::{can_move, RunState};
+pub use steering::{
+    for_model as steering_for_model, is_steering, message_id as steering_message_id,
+    sent_message as steering_sent_message, stored_message as steering_stored_message,
+    SteeringMessage, SteeringMode, SteeringQueue,
+};
+pub use subagent::{SubagentBook, SubagentRun, SubagentStatus};
 pub use validate::validate_call;

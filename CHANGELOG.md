@@ -1,3 +1,1436 @@
+# CHANGELOG
+
+## 0.36.124 (rollup) - 2026-12-28
+- Front-door docs fix (README, TODO, DECISIONS). This build
+  also rolls up releases 0.36.71 to 0.36.122 onto main in one
+  integration merge. Every activity is now portrait locked,
+  and a local reply stamp keeps its quant while the top bar
+  pill stays the clean name plus Local or API.
+
+## 0.36.122 (build 165) - 2026-12-27
+- Home header model entry resolution fix (the 0.36.115
+  follow-up): the home pill now resolves its entry through
+  ModelScope, the one road the chat header's restore path
+  uses, so an active remote selection names the home pill
+  with the remote model's name and the API word instead of
+  falling back to a local model with the Local word.
+- The home fallback stands when nothing is selected: the
+  first downloaded local model, as before.
+- Picking a model in the home picker now writes the stored
+  shape the resolver reads, mirroring the chat screen's
+  pick: a remote pick leaves the ProviderStore active pair
+  the picker sheet stored and writes no empty model_file;
+  a local pick clears the active provider and saves the
+  local selection.
+- Resolution and picks are counted on the Beacon pulse by
+  event name only and written to the diag channel in plain
+  words. The pill label rule, the picker card, and
+  per-reply stamps are untouched. This release closes no
+  parity ledger item.
+
+## 0.36.121 (build 164) - 2026-12-27
+- Phase 14 connection release (the Antigravity
+  release): QR pairing, the Devices sheet, the
+  "start a run" framing, and the secure always-open
+  line shape, in the new module core/30-device-link.
+- QR pairing: the computer side shows a pairing code
+  while its own named Remote Control setting is on;
+  a payload that does not affirmatively carry that
+  setting on is refused with plain words, proven by
+  test. Pairing material is credential material: the
+  token prints nowhere, is stored nowhere in the
+  registry, and rides no diagnostic line or pulse.
+- The Devices sheet: All devices / Remote filter
+  rows, search, device rows carrying their real
+  connection state from the registry, the honest
+  "No devices connected" empty state, and one
+  Connect a Computer row. Labels and words are named
+  settings (device_link_*).
+- The line: websocket frame kinds (hello, handoff,
+  result, ping, pong, bye) and the reconnect state
+  machine. A drop marks the device unreachable and
+  fails any in-flight handoff with its reason;
+  reconnect pacing is named settings and stops at
+  the named attempt cap. No hang, no silent retry
+  loop.
+- Start a run: a run against a paired computer is
+  framed in the run record (device, placement marker
+  server, the frame label) only through the placement
+  gate seam and only while the device reads
+  connected; the frame carries the approvals rung it
+  was given unchanged.
+- Honest gaps are in docs/DRIFT-0.36.121.md: the
+  computer-side counterpart is that side's own
+  module, no live websocket transport ships in this
+  release, and the seams to 0.36.117 to 0.36.120 are
+  pre-gate verification items. The Phase 14 phase
+  gate (plan steps 5 and 6, the real tailnet round
+  trip and failure proof) is the obligation of this
+  release's final landing, stated exactly in the
+  DRIFT.
+- This release closes no parity ledger item; the
+  ledger carries no Phase 14 row.
+
+## 0.36.120 (build 163) - 2026-12-27
+- Phase 14 step 4, placement settings: the one placement
+  gate for offloading work to the user's own home
+  computer, in core/16-cloud-brain (placement module),
+  enforced against request metadata only (data class
+  names, estimated sizes, the Pro id, and the user's
+  manual choice for the job), never payload contents.
+  The request type the gate reads carries no payload
+  field at all, so a placement decision cannot read
+  message text, file contents, or tool inputs by
+  construction.
+- The never-offload list (the named setting
+  never_offload_classes from Phase 1) is enforced first:
+  a job carrying a listed class is refused over the
+  master switch, the Pro rule, the size rules, and the
+  manual choice alike.
+- New named settings in core/01-config, all conservative
+  by default: offload_enabled (master switch, off),
+  offload_allowed_pro_ids (empty: no Pro may offload),
+  offload_allow_no_pro_jobs (off: a job with no Pro
+  context falls back to the global deny posture),
+  offload_min_estimated_tokens (4096) and
+  offload_min_estimated_bytes (65536) as the size floor
+  (either measure reaching its floor qualifies), and
+  offload_max_estimated_bytes (0: no ceiling).
+- The gate is exposed through the PlacementGate seam for
+  the handoff rule (0.36.118) to consult at its
+  pre-gate; nothing calls it yet, so this release changes
+  no existing behavior. Diagnostics and the Beacon pulse
+  (placement_decided) carry reason names, class names,
+  and sizes only.
+
+## 0.36.119 (build 162, placeholder code) - 2026-12-27
+- Phase 14 step 3: the return path. Results and artifacts
+  produced by a run executing on the user's own computer
+  come back to the phone chat that started the job, and
+  server turns are marked in diagnostics. Everything
+  stays on the user's own machines; no vendor cloud in
+  the middle.
+- The return package is a new named, versioned structure
+  in the new crate core/30-server-return
+  (pa-server-return), the companion to step 2's handoff
+  context package: run id, originating thread id, the
+  server placement marker, the producing model's name,
+  the reply text, the run's tool outcomes, and artifact
+  references (name, size, SHA-256, and the bytes only
+  under the named inline cap). Fixture tests prove the
+  round trip field for field.
+- Verification refuses a package whole, never truncated:
+  unknown version, wrong placement, any cap passed, or
+  an inline artifact whose bytes fail their size or hash
+  check. Every limit is a named setting in 01-config
+  (server_return_enabled, server_return_max_package_bytes,
+  server_return_max_inline_artifact_bytes,
+  server_return_max_artifacts, server_return_max_reply_chars,
+  server_return_show_placement).
+- Settlement lands the returned turn in the ORIGINATING
+  thread through the same thread store path local turns
+  use (app-core return_jni over crate::threads), stamped
+  with the producing model and, while the placement
+  setting shows it, the server placement mark. A return
+  for a thread that no longer exists settles as a
+  recorded outcome, appended nowhere. A failed or
+  partial return settles with the reason in plain words
+  in the thread, and settlement is idempotent per run: a
+  re-delivered package is recognized and never appended
+  twice, proven by tests at the crate and store levels.
+- Diagnostics and the Beacon event (server_return_settled)
+  carry the placement marker with counts, sizes, and
+  reason names only, never content.
+- What this release does not do: no live transport
+  carries a package yet (the handoff of step 2,
+  0.36.118, and the connection release 0.36.121 own the
+  road), and the live round trip on the real tailnet is
+  the Phase 14 phase gate at the final Phase 14 landing.
+
+## 0.36.118 (build 161) - 2026-12-27
+- Phase 14 step 2: the handoff rule. New module
+  core/29-handoff decides, as one pure function over the
+  run state, whether work moves from the phone to the
+  user's own server, and it may only be considered at a
+  tool-result boundary: never mid-tool, never
+  mid-generation. The context package that moves is a
+  named, versioned structure built from the phone's saved
+  state only (stored messages and the run record), never
+  from unsaved in-flight buffers.
+- Approvals stay on the phone while the server works:
+  the approval relay routes each server-side ask back to
+  the phone through the same approvals ladder (rungs 0
+  to 3, the BLOCKED floor of 23 packages refused at every
+  rung, no override), blocks the step until the phone
+  answers, and never decides an ask on the computer side
+  or by timer.
+- The never-offload principle binds now: the decision
+  refuses jobs whose metadata carries a never-offload
+  class, a BLOCKED floor package, or a package over the
+  named size caps, judged from classes, packages, counts,
+  and sizes only, never payload contents. Placement
+  settings proper are step 4 (0.36.120) and arrive
+  through the placement seam this release defines.
+- No server is not a failure: with no server provider
+  configured, or a refusal from it, the run simply
+  continues on the phone. New named settings in
+  core/01-config: handoff_enabled,
+  handoff_context_max_bytes, handoff_context_max_messages,
+  handoff_min_tool_results. Diagnostics and telemetry
+  carry event names, counts, sizes, and reason names
+  only.
+
+## 0.36.117 (build 160, placeholder code) - 2026-12-27
+- Phase 14 step 1: the server provider shape. A new "Use
+  my server" provider joins the provider catalog: the
+  user's home computer presenting itself to the harness
+  as an OpenAI-style API door, so the heavy models on the
+  user's own machine can think for the phone and
+  everything stays on the user's own machines.
+- The provider is shaped from named settings, never from
+  shipped addresses: server_provider_enabled,
+  server_provider_label, server_provider_base_url (the
+  public https door), server_provider_alt_base_url (the
+  tailnet door), server_provider_key_policy,
+  server_provider_default_model, and
+  server_provider_default_window in 01-config. Both doors
+  start empty; the user names their own machine. Each
+  door passes the same base URL rule as every provider
+  door, and a refused door is dropped with a plain-words
+  diag line, never handed on.
+- The server shelf sizes the models a home door is known
+  to serve (the reference seat, AlphaSi, at its real
+  131,072 token window) and feeds the one catalog
+  surface: catalog lookup falls back to the shelf for the
+  server provider, and catalog search lists the shelf
+  beside every other provider's models. No price is ever
+  quoted for the user's own machine.
+- What this release does not do: no handoff rule (step 2,
+  0.36.118), no return path marking (step 3, 0.36.119),
+  no placement settings (step 4, 0.36.120), and no QR
+  pairing or Devices sheet (0.36.121). The phase gate
+  (steps 5 and 6, the real tailnet round trip and the
+  killed-server fallback) runs at the final Phase 14
+  landing.
+## 0.36.116 (build 159) - 2026-12-27
+- Bottom navigation bar (David feature). A bottom nav
+  bar now sits under the chat carrying the app's primary
+  sections: Chats, Assistant, Code, Pros, and Settings,
+  with the active section marked. It is one shared
+  module (BottomNav) attached by the home surface, the
+  thread screen, the Pros screen, and the Settings
+  screen; it takes its own space at the bottom of each
+  layout, above the system navigation, and never covers
+  the composer. Every section leads to the app's real
+  surface for it: Chats is the home conversation list,
+  Assistant and Code are the home surface in that mode,
+  Pros is the Pros screen, and Settings is the Settings
+  screen. Section switches never finish the screen left
+  behind, so unsent composer text and in-flight chat
+  state survive a switch away and back. Icons are the
+  app's existing drawn set; the top bar and its model
+  pill are untouched.
+
+## 0.36.115 (build 158) - 2026-12-27
+- The header model pill now shows the clean model name
+  plus where the model runs, and nothing else:
+  "Qwen3.5-Local" for an on-device model, "Qwen3.5-API"
+  for a remote one (David's format, 2026-12-27). The
+  quant and the size no longer appear on the pill, on
+  either the chat header or the home header; both render
+  the one shared rule in ModelEntry.pillLabel, which cuts
+  the trailing quant and size segments from the model's
+  display name. The size, quant, and full detail still
+  show on the model's card in the picker the pill opens;
+  the picker card is unchanged, and per-reply model
+  stamps are unchanged.
+
+## 0.36.114 (build 157) - 2026-12-27
+- Reopen the last conversation. The app now remembers
+  the conversation you were last in and, on a cold
+  start, opens back onto that conversation instead of
+  the home list. A new named setting,
+  reopen_last_conversation_enabled, turns this off and
+  on; it is ON by default and lives as a switch row,
+  "Reopen last conversation", in Settings under Your
+  assistant. With the switch off, the app starts on the
+  home list exactly as before. If the remembered
+  conversation no longer exists, the app falls back to
+  the home list with no error. The remembered id rides
+  the existing UiSettings prefs road (written whenever
+  a conversation is opened, and now also when a chat
+  screen pauses with its thread in front of you); the
+  start decision itself is made once in the core, with
+  diagnostics and telemetry carrying the reason name
+  only, never a thread id, title, or content. This is
+  a David feature, not a parity ledger item; no ledger
+  row flips.
+
+## 0.36.113 (build 156) - 2026-12-27
+- Rotation lock (David's phone-test fix, 2026-12-27):
+  the app no longer rotates. Every one of the 38
+  activities declared in the manifest now carries
+  android:screenOrientation="portrait", so no screen
+  can turn sideways. This also fixes the download box
+  vanishing when the phone was turned sideways in the
+  middle of a download: with no rotation there is no
+  sideways turn to lose it. No other manifest behavior
+  changed. Full activity inventory in DRIFT-0.36.113.
+
+## 0.36.112 (build 155) - 2026-12-27
+- Background update download: the self-update download
+  now runs in its own foreground service
+  (UpdateDownloadService), so it keeps running when you
+  switch to another app. The service shows the progress
+  notification Android requires, with live byte counts
+  from the same download engine, and holds a wake lock
+  for the transfer. The download itself is unchanged:
+  the same resumable part file, the same byte count and
+  SHA-256 verification before anything is called ready.
+  When you come back to the app, the update card shows
+  the download at its real progress, or ready when it
+  finished while you were away. This closes the 0.36.11
+  remainder, where a download only survived as a paused
+  record after the app was backgrounded. New named
+  settings (update_download_*) cover the service
+  switch, its notification channel and id, the progress
+  cadence, and the wake lock bound; the state hand-off
+  seam lives in core/29-update-download with host tests.
+
+## 0.36.111 (build 154 placeholder) - 2026-12-27
+- Updater state honesty, David's phone fix: a fresh
+  update download now shows the downloading shape from
+  its first frame. Before, the card first showed a
+  Resume state and then flipped to downloading, because
+  "paused" was guessed from a downloading record with
+  nothing running at that instant, and a fresh start
+  passes through exactly that instant before its worker
+  claims the download.
+- Paused is now an explicit updater phase, in the Rust
+  state machine in core/03-downloader (update_state)
+  and in the persisted Java record (PHASE_PAUSED). It
+  is entered only by a real user pause: the running
+  download's card gains a Pause action that stops the
+  native download at the next buffer boundary through
+  the new pausable engine seam, part file preserved.
+  The Resume label and action appear only in that
+  phase, and resuming returns to downloading through
+  the same check() road, Range-resuming the part file.
+- A downloading record with nothing running and no
+  pause on record (the process died mid download) now
+  reads as stopped, with a Continue download action,
+  on the card and on the Settings Updates row. It is
+  never called paused and never shows Resume. This
+  also retires the 0.36.21 remainder wording ("Download
+  paused at 0 of 0 MB") for states nobody paused.
+- Byte count and checksum verification are unchanged.
+  State transitions emit diagnostics event names and
+  counts only (update_state_fresh_start,
+  update_state_pause, update_state_resume). Seam tests
+  cover the transitions: a fresh start never yields a
+  Resume state, a pause yields Resume, a resume returns
+  to downloading, and the pausable engine ends a paused
+  download with its part file preserved.
+- Defect fix, not a parity ledger item: no
+  PARITY-LEDGER row moves. Record: DRIFT-0.36.111.
+
+## 0.36.110 (build 153) - 2026-12-27
+- Records only: parity item KG39 (GitHub writes)
+  moves from OPEN to PHONE-PROOF. The write path
+  itself shipped in 0.19.0 and is unchanged here:
+  prepare, push, and open a pull request, plus issue
+  comments, all off by default behind the "GitHub
+  write tools" toggle on the Approvals screen, every
+  write behind its own approval at the rung in force,
+  proven end to end against fixtures. What remains is
+  the first live write, which is David's on his
+  phone: DRIFT-0.36.110.md carries the exact steps,
+  what each step should show, and what result closes
+  the row. No code, settings, or surface changed in
+  this release.
+
+## 0.36.109 (build 152 placeholder) - 2026-12-27
+- KG37 Forgejo OAuth, built to the decision point: the
+  baked-in Codeberg default instance is removed, so
+  forgejo_instance_url ships empty and the Forgejo
+  screen asks for the address of your own instance
+  before either door can run. A new oauth_setup module
+  checks the setup (missing instance, invalid instance,
+  missing client ID, or ready) and carries the steps
+  for registering an OAuth application on your own
+  instance; the exchange, refresh, and health wires run
+  the same check before any call. The one open decision,
+  public client with PKCE or confidential client with a
+  secret, is stated exactly in DRIFT-0.36.109; KG37
+  stays open on that decision and the phone proof.
+## 0.36.108 (build 151 placeholder) - 2026-12-27
+- Records only, no code change: parity ledger KG43
+  (version-bound partial downloads) is closed by
+  reading, in DRIFT-0.36.108. The original's updater
+  never resumes a partial download, so it never had
+  the mixing hole that shipped a corrupt update file
+  in 0.31.0. Ours, since the 0.32.0 fix, binds each
+  partial download to its version code and byte
+  count, deletes every other update's leftover part
+  before downloading, refuses an update whose size
+  is unknown, discards a part that is too long,
+  resumes only its own part, and checks the finished
+  file's length, SHA-256 fingerprint, package, and
+  signing certificate before anything installs. The
+  comparison, file by file and behavior by behavior,
+  and the engine tests that pin the resume behavior
+  are recorded in DRIFT-0.36.108.
+
+## 0.36.107 (placeholder build 150) - 2026-12-27
+- WER ceiling enforcement (ledger U28): the word error
+  rate ceiling for the voice path is enforced now, not
+  just carried. A new grade in core/05-voice-in measures
+  a transcript against words that are known to be right
+  (a graded clip, a calibration check, the gate a
+  transcription road must pass) and compares the rate
+  with the named ceiling setting. A grade over the
+  ceiling is flagged in plain words on the diag channel
+  and in the grade reply, and the transcript is kept:
+  a breach never drops the user's words. A transcription
+  road whose measured rate breaches the ceiling is
+  refused at the WER road gate, in plain words naming
+  both numbers. Enforcement has a named opt-out,
+  voice_wer_enforcement_enabled; with it off the grade
+  still measures and reports. Live dictation has no
+  known right words, so it is not graded and nothing
+  claims it is. The shell reaches the grade through
+  nativeVoiceWerGradeJson and the VoiceWer consumer.
+## 0.36.106 (build 149 placeholder) - 2026-12-27
+- Installer session checks (U25): the system installer
+  leg of a self-update now checks the downloaded file
+  itself before any install session is created. The
+  file's minimum Android version must not be newer than
+  the device's, its built-in code must include a kind
+  this device can run, and its signing certificate must
+  be this app's own. A file that fails any check is
+  refused with the reason in plain words on the pop-up
+  and in the diagnostics log, and nothing is installed.
+  The checks are a named setting
+  (update_session_checks_enabled) with the ABI folder
+  prefix beside it (update_session_abi_lib_prefix).
+## 0.36.105 (build 148 placeholder) - 2026-12-27
+- GitLab refresh token rotation (ledger U23, GitLab
+  half; the GitHub half closed in 0.36.46): a stored
+  GitLab sign-in now renews itself. Near access token
+  expiry the app redeems the stored refresh token at
+  the instance token endpoint and replaces the stored
+  pair, so a spent refresh token is never used twice.
+  The skew and the failure throttle are named settings
+  (gitlab_refresh_before_expiry_seconds and
+  gitlab_refresh_failure_throttle_seconds, 60 each).
+  Device flow replies now carry their lifetimes, and
+  the connector screen saves the grant deadlines at
+  sign-in and after each refresh. No client secret
+  exists or was created. The live GitLab refresh on a
+  real account is David's phone test, named in
+  DRIFT-0.36.105.
+
+## 0.36.104 (build 147) - 2026-12-27
+- Per-workspace tool gating (U13): a trusted workspace
+  document can now gate the tools a run in that workspace
+  may use, through a tools object in the document: an
+  allow list, a deny list (deny wins), and a can_edit
+  grant. The gate is parsed in pa-workspace-config from
+  the trusted document's extra map, so an unapproved or
+  changed document gates nothing.
+- Availability and route enforcement share the gate, as
+  in the original: the agent begin scrub removes gated
+  families (after the Pal restriction, so the two
+  intersect and neither restores the other), and the
+  workspace registry route checks each workspace tool
+  call. While can_edit is false, only the file tools
+  stay available: write calls are refused with a read
+  only message and command calls with a commands
+  unavailable message.
+- The gate only narrows. It never widens past the
+  approvals ladder and never unblocks a package on the
+  BLOCKED floor. The Workspace config screen shows the
+  gate state (can edit and the allowed family count).
+  All key names, caps, family lists, and messages are
+  named workspace_gating_* settings.
+## 0.36.103 (build 146 placeholder) - 2026-12-27
+- Plain-chat compaction (U9): a plain chat turn now
+  compacts like an agent run does. Before the turn runs,
+  its history is estimated against the serving model's
+  window, and when it crosses the same trigger the agent
+  loop uses, the older messages fold into a summary
+  through the same chunked compaction plan, the same
+  summary judge, and the same limits, all in the Rust
+  core. The newest messages are kept word for word, the
+  stored thread is never changed by a fold, and a failed
+  summary call is retried once, then lands the fallback
+  trim whose marker names the drop in plain words. A
+  compaction the core rejects fails the turn with the
+  core's plain reason, and a history that still does not
+  fit after compaction stops the turn with the original's
+  too-large line instead of sending an oversized request
+  or compacting a second time in the same turn.
+- The local provider no longer silently drops history:
+  a local plain turn packs the whole history through the
+  core, every system entry joined as the system text and
+  the conversation as a role-labeled transcript under a
+  named character cap, with any cap drop counted and
+  marked in the prompt itself. A raw step's system
+  entries ride the same path instead of being dropped.
+- One new named setting, plain_compaction_local_prompt_
+  max_chars, beside the existing compaction settings;
+  the plain path reuses the existing compaction switch
+  and every existing compaction limit. Media turns and
+  Pal agent-loop turns are unchanged: the agent loop
+  already compacts, and media tokens are not part of
+  the text estimate.
+## 0.36.102 (build 145 placeholder) - 2026-12-27
+- U7: the built-in Alpha83 provider card on the Providers
+  screen is now backed by the real serving provider. Before,
+  the card carried its own display constants (15 of 15
+  models, always Active) that no serving path read, its
+  name area had no tap target, its overflow and Manage
+  models opened slot pages, and its Enabled toggle wrote a
+  flag nothing served through.
+- A new core decision (16-cloud-brain harness_card) computes
+  the card from the real pool: the total is the live pool
+  size (2 on the fallback pool, the refreshed size after a
+  catalog refresh), the enabled count follows both the
+  harness config switch and the card toggle, and the card
+  counts as serving, and may say Active, only while it is
+  enabled, the pool is non-empty, and its record is the
+  active selection. The shell reaches it through
+  nativeHarnessCardJson.
+- Opening Providers now ensures the serving record behind
+  the card (preset harness, catalog name, Zen base, default
+  model from the named settings), the card name tap selects
+  that record as the active provider with the model
+  sanitized against the live pool, the overflow and Manage
+  models open its real edit form, and Your providers no
+  longer duplicates it as a second row.
+- The Enabled toggle now governs serving: it syncs the
+  record enabled flag, clears the active selection when the
+  active serving provider is switched off, and the Harness
+  generate road refuses plainly while the provider is off.
+
+## 0.36.101 (build 144) - 2026-12-27
+- Per-model local limits (U5): every local model now has
+  its own limits record and settings sheet, in the
+  original's shape. The record holds total memory, chat
+  history, and reply length in tokens, writing and reading
+  thread counts, the processor choice, the thinking mode,
+  and the speed boost mode, with the original's defaults
+  (2048, 1536, 512, 4 threads) and its validation messages.
+  Before this release two hard constants in the local
+  provider (4096 tokens, 4 threads) governed every model.
+- The sheet opens from a downloaded model's card menu, on
+  the Local models surface. Memory presets (Short, Medium,
+  Long) split 3 to 1 between history and reply, the sheet
+  shows the memory estimate and whether it fits, the
+  warnings ride along, and the exact numbers sit under
+  Fine-tune. The processor choice stays behind the named
+  experimental setting, off by default, as in the original.
+  A refused save shows the core's reason in a popup and
+  opens Fine-tune.
+- Records live in the settings file, one per model, beside
+  the learned context limits. The local provider reads the
+  saved record when it loads its model: the load uses the
+  record's context and threads, and each reply is capped
+  at the record's reply length. A model the catalog does
+  not carry keeps the old fallback values.
+
+## 0.36.100 (build 143) - 2026-12-27
+- Providers list reorder (ledger U4): the Providers list
+  is now one list under one persisted order, like the
+  original. The built-in Alpha83 card and every saved
+  provider record render in the stored order, and each
+  card carries Move up and Move down actions that swap it
+  with its visible neighbor; a direction with no visible
+  neighbor that way is shown muted and does nothing. The
+  order survives restarts and covers the built-in provider
+  and the saved records together.
+- The order logic is a one-for-one port of the original's
+  ProviderListPreferences in the Rust core
+  (core/16-cloud-brain provider_order: decode, encode,
+  apply, move), reached through three new Core natives.
+  The shell only persists the order string
+  (ProviderListOrder). The original's backup caps on the
+  order (100 entries, 500 chars per id) are named settings
+  (provider_order_max_entries, provider_order_max_id_chars)
+  applied at the persistence edges, where ours drops the
+  overflow instead of refusing.
+- Deliberate shape difference, recorded in
+  DRIFT-0.36.100: the original maps each provider's
+  enabled flag from a separate disabled id set inside its
+  apply step; ours keeps the enabled flag on the record
+  itself, so the ported apply orders ids only. The free
+  router shelf keeps its own separate order, as before.
+## 0.36.99 (build 113) - 2026-12-27
+- Usage and stats screen (KG44): the Settings Usage row
+  now opens a real usage screen instead of a slot page,
+  in the original's shape: a period picker (Today,
+  1 week, 1 month, Lifetime) over local-calendar
+  windows, a hero card, an activity breakdown, a
+  by-model list, and a how-usage-is-counted card.
+- Every figure is counted from records the app already
+  keeps, through one read path in the new
+  core/30-usage-stats crate: sessions, turns, and
+  messages from chat records; agent runs, steps, run
+  time, tokens, and estimated cost from run records
+  (the task budget's spent totals). No second tracking
+  store was added. The period lengths and the by-model
+  cap are named settings in core/01-config
+  (usage_stats_today_days, usage_stats_week_days,
+  usage_stats_month_days, usage_stats_max_model_rows).
+- Figures our records do not carry are shown as
+  unavailable, never as zeroes dressed as data: the
+  input and output token split, cached tokens and the
+  cache hit rate, provider request counts for plain
+  chats, and AI code change line counts. The counting
+  card names each gap. An empty period shows an honest
+  empty state. DRIFT-0.36.99 carries the per-figure
+  source map.
+## 0.36.98 (build 141) - 2026-12-27
+- First-run flow shape (parity KG42). The flow gains
+  the three steps the original has and ours did not,
+  in the original's order: a storage step, a restore
+  step, and a PowerUps capability checklist, inserted
+  around our existing welcome, model, provider, and
+  privacy steps and before the closing summary. The
+  step list is live: the restore step joins only when
+  Restore is picked on the welcome screen, and each
+  new step has its own named opt-out in core/01-config
+  (first_run_storage_step_enabled,
+  first_run_restore_step_enabled,
+  first_run_powerups_step_enabled).
+- Welcome gains the Restore from a backup card beside
+  Start fresh. The storage step offers All files
+  access through the system's own settings door and a
+  media grant, each on its own card with its own Allow
+  button; the pill reads Skip for now until a grant
+  lands, and an all-files grant advances the flow on
+  its own. The PowerUps rows are built in the new
+  core/30-first-run crate from capability facts read
+  live off the device (notifications, all files,
+  Shizuku by its real state, microphone, battery),
+  so a row never claims a capability the build does
+  not have; a granted row shows the check and no
+  button, an open row carries its own verb.
+- The restore step is a door into the backup and
+  restore path (KG41): a picked file is recorded by
+  RestoreDoor as the pending restore, plainly worded
+  as pending, and nothing is restored by this release.
+  The wiring task for the 0.36.97 landing finisher is
+  named in DRIFT-0.36.98, and KG42 closes with that
+  part note.
+## 0.36.97 (build 140) - 2026-12-27
+- Settings and chat backup and restore (parity KG41).
+  The Backups row in Settings (Data & sync) is no
+  longer a slot: it opens a real Backups screen that
+  writes one backup package holding your settings and
+  your chats with their messages, through the system
+  file picker, and restores from a picked package.
+- A backup never carries credentials: API keys,
+  sign-in tokens, pairing codes, and keystore material
+  are left out, and the screen says so in plain words
+  (after a restore, sign in again where the app asks).
+  The file is not encrypted, and the screen says to
+  keep it private because it holds your chats.
+- Restore is honest and all-or-nothing: the package
+  is checked whole (format, version, counts, and a
+  checksum) before anything changes, so a damaged or
+  foreign file is refused with its reason and nothing
+  is applied. Before a restore runs, a preview says
+  what would come back; the confirmation says
+  settings will be replaced and chats already on the
+  phone are kept, never overwritten or duplicated.
+  The result report names what was restored, what
+  was skipped, and why.
+- All values are named settings (backup_enabled and
+  its opt-out, the package format and version, the
+  file naming, the size and count caps, and the two
+  surface wordings). New module core/33-backup with
+  debugging, linting, and Beacon telemetry (event
+  names and counts only) from birth.
+## 0.36.96 (build 139) - 2026-12-27
+- Settings search depth (parity KG40). The settings
+  search no longer only filters the top-level rows by
+  title and subtitle: it searches an index of pages
+  plus the controls inside them, built from the same
+  data the pages render (the Settings rows as built,
+  the three tool settings sheets the core hands over,
+  and the Voice page's entries declared beside its
+  cards). A result for a control shows its path (page,
+  then the sections holding it) and, when chosen, opens
+  its page, expands the section holding it, scrolls to
+  the control, and highlights it briefly, the
+  original's landing shape.
+- The landing values are named settings:
+  settings_search_enabled (default on; off restores
+  the old filter), settings_search_highlight_ms
+  (2,600), settings_search_scroll_margin_dp (72),
+  settings_search_highlight_alpha_percent (55), and
+  settings_search_settle_attempts (8). Search queries
+  and anchor labels never ride the diagnostic or
+  telemetry channels; events and counts only.
+
+## 0.36.95 (build 138) - 2026-12-27
+- The generic GitHub door and GitHub search (parity
+  KG38). Two new tools in the GitHub family, in
+  core/19-connector-github/src/api_door.rs:
+  github_api takes a method, an API path, and an
+  optional JSON body, and returns the reply shaped
+  and capped; github_search searches repositories,
+  code, issues, commits, or users and returns compact
+  numbered results with URLs.
+- The fences ride with the door: GET reads ride the
+  stored credential; POST, PUT, and PATCH are writes
+  that run only with the GitHub write tools switch
+  on and an approval grant for the exact call, the
+  same grant rule as the fenced write tools, consumed
+  by the run; DELETE is refused outright, always.
+  Method rules, caps, and search kinds and limits are
+  named settings (github_api_door_enabled,
+  github_api_allowed_methods,
+  github_api_max_output_chars,
+  github_api_max_body_chars,
+  github_search_default_results,
+  github_search_max_results, github_search_kinds).
+- This release closes parity item KG38. The live
+  GitHub leg is David's phone end test, written out
+  in docs/DRIFT-0.36.95.md.
+
+## 0.36.94 (build 137) - 2026-12-27
+- Bundled skills parity (parity KG36). The bundle now
+  carries the original's development skills beside the
+  ten per-phone-app playbooks and the capability
+  router: 33 bundled skills in the one skill store,
+  loaded through the same path as every other skill.
+  22 of the original's 24 are ported in our SKILL.md
+  format, with tool names renamed to the tools Alpha83
+  actually carries, em dashes rewritten, and the old
+  product name scrubbed. androidharness-environment
+  ships as alpha83-environment, rewritten for Alpha83's
+  workspaces, privilege levels, and skill store.
+  android-build's support files (Gradle reference,
+  release reference, build script, hello-java template)
+  and popular-web-designs' brand catalog ride along as
+  support files through skill_view.
+- Two skills are recorded not applicable in
+  DRIFT-0.36.94, not silently skipped: asstest (its
+  checks assert the original's own tool implementations
+  that Alpha83 does not carry in that shape; the adapted
+  doctor covers the self-test job) and browser (no
+  browser tool family exists yet, KG20; a port would
+  teach tools that are not there).
+- New setting skills_bundled_expected_count (33) pins
+  the bundle size; the bundle tests pin every bundled
+  skill parsing cleanly, names unique across the whole
+  bundle, and no em dash or old product name in any
+  bundled text. A skill's tool list stays data and
+  never authorizes anything by itself.
+- This release closes parity ledger item KG36.
+
+## 0.36.93 (build 136) - 2026-12-27
+- Scheduled automations as saved workflows (parity
+  KG35). New crate core/29-automations: a workflow is a
+  name, an ordered list of steps, and one schedule,
+  kept in its own store with the run history (every
+  run reads back step by step) and an act log. Steps
+  are the original's task body pieces made list items:
+  a prompt step (an agent prompt run), a check step
+  (a verification command with attempts, retrying with
+  the failure as feedback, the original's verification
+  loop), and a playbook step that invokes a named
+  playbook from the skills catalog, which is ours
+  alone (the original has no skill step; U21 stays a
+  known gap, read and recorded in DRIFT-0.36.93).
+  Schedules are the original's four kinds (manual,
+  once, hourly, daily) plus weekly; the daily and
+  weekly attachments serialize exactly like the
+  standing jobs schedule from 0.36.53, and the join
+  that wires both stores to one due check at landing
+  is written out in DRIFT-0.36.93.
+- A workflow run is a sequence of ordinary agent runs,
+  one Code thread per step under the active Pro, so
+  every step rides the approvals ladder like a live
+  run; a workflow holds no approval state of its own.
+  A run that cannot start or is refused is recorded
+  blocked with its reason in the history, never
+  silently. Schedules decide when a run starts, never
+  when it is killed.
+- The Home tools "Scheduled tasks" row, the slot the
+  original's automation editor occupied, now opens the
+  Scheduled automations surface: the workflow list
+  with schedules and last outcomes, the run history,
+  and an editor that builds a workflow by name, steps,
+  and schedule. New named settings: automations_enabled
+  and the automations caps and check interval in
+  core/01-config.
+- This release closes parity ledger item KG35
+  (open count 55 to 54).
+## 0.36.92 (build 135, placeholder code) - 2026-12-27
+- Skill and plugin marketplace install flow (parity
+  KG34). A new Marketplace surface in Settings,
+  beside Playbooks: it reads listings from the
+  configured catalog door (the new named setting
+  marketplace_catalog_url; no live catalog is baked
+  in), searches them, and opens a listing to show its
+  name, source, publisher, version, and what it
+  contains. Install lands the listing's skill through
+  the one skill store (the skill_manage road), pinned
+  by name plus source, with an install record beside
+  the pins file; the listing then reads as Installed,
+  and Remove takes it back out through the same
+  store. Installing grants no approvals and widens no
+  tool's authority. A plugin listing that carries
+  more than its skill (a server, a hook, an agent) is
+  refused in plain words until a later build can land
+  those parts. Failures state their reason (catalog
+  unreachable, listing malformed, install refused)
+  and log the same cause on the diag channel.
+- This release closes KG34. Ledger open count 55 to
+  54.
+
+## 0.36.91 (build 134) - 2026-12-27
+- Snippets as their own store (parity KG33). A
+  snippet is a saved prompt with a name: make one in
+  Settings, Snippets (New snippet, tap a row to edit,
+  Delete behind a confirmation), then type its slash
+  name in any chat composer and the message that goes
+  out is the snippet's text, through the same send
+  path as typed text. Words typed after the name
+  fill every $ARG in the prompt. A slash word a skill
+  owns still loads the skill: skills keep precedence,
+  as in the original.
+- The store is its own module (core/36-snippets) and
+  its own file, not part of the skills store: a
+  snippet is the user's own words, carries no tools
+  and no approval weight, and its text never rides
+  the diag or telemetry channels (event names and
+  counts only). Name and body caps are named settings
+  (snippets_name_max_chars 200,
+  snippets_body_max_chars 100,000, the original's own
+  validation numbers), and the composer's snippets
+  slash list caps at snippets_slash_cap (12).
+- While a slash word is typed, a snippets list docks
+  over the composer with the matching snippets, best
+  match first; tapping one places its slash word in
+  the composer to finish and send by hand. Join note
+  for the landing: this list and the KG32 skill slash
+  list (0.36.90) are separate panels until the
+  finisher joins them into one menu (DRIFT-0.36.91,
+  JOIN-KG32-KG33-SLASH-MENU).
+- Ledger: KG33 CLOSED, open count 55 to 54.
+## 0.36.90 (build 133) - 2026-12-27
+- Attach a skill from chat (parity KG32). The chat
+  gains the two discoverable surfaces the original
+  has: a skill picker sheet and a slash list. The
+  picker opens from the composer's plus sheet
+  ("Attach a skill"), lists the attachable skills
+  grouped by category with a Search skills field,
+  each row "/name" with its source word (bundled,
+  yours, workspace) and description, and the
+  original's empty texts. Typing a slash in the
+  composer brings the slash list docked over the
+  composer: skills ranked exact, prefix, contains,
+  then description, filtered by what was typed, the
+  first row highlighted, the "Nothing matches"
+  note when none do, and a hint row once a whole
+  skill word is followed by text.
+- Picking on either surface attaches the skill: a
+  chip showing "/name" and its source word stands
+  over the composer, the hint reads "Add a note or
+  send", and Send composes "/name note" (or "/name"
+  alone) through the new module core/35-skill-attach
+  and the existing slash loader loads it, the same
+  one load path a typed slash name takes. There is
+  no second skill engine, and attaching grants
+  nothing: a skill's allowed-tools list stays data
+  and every tool call still rides the approvals
+  ladder. Only skills the loader may load (enabled,
+  user-invocable, built in or pinned) appear on
+  either surface.
+- Caps are named settings: skill_attach_picker_cap
+  (100), skill_attach_slash_cap (12),
+  skill_attach_token_max_chars (48, the original's
+  menu token cap), and
+  skill_attach_description_max_chars (120). Beacon
+  pulses carry the skill_attach_* event names and
+  counts only, never skill text or queries.
+- This release closes parity ledger item KG32.
+
+## 0.36.89 (build 132) - 2026-12-27
+- Live Mode and the floating assistant panel
+  (parity KG29, with U17), in core/34-live-mode
+  (pa-live-mode): the hands-free voice conversation
+  beside the chat and the panel over other apps are
+  code now, not slots.
+- Live Mode: the system prompt per access level
+  (Talk, Read, Read and start tasks; default Read),
+  short plain spoken replies, the start_task tool
+  gated to its level and to an explicit go-ahead,
+  the session phase machine (starting, listening,
+  thinking, speaking, paused) with the failure
+  rollback and the partial-reply record, and the
+  conversation saved into the chat as one transcript
+  message in the original's exact saved form.
+  Settings mirror the original: off by default,
+  speak replies on, quiet time 1200 ms inside 600
+  to 3000, the chat's own model unless a live model
+  is saved, transcript cap 60,000 characters, reply
+  cap 2,048 tokens.
+- The floating panel is a VoiceInteractionSession
+  window while this app is the chosen digital
+  assistant, never a draw-over-other-apps overlay:
+  no overlay permission is requested. Its services
+  (assistant, session, and the declining recognizer
+  Android requires) are declared, and the
+  availability check (active, unsupported, other
+  profile, pick, pick on Samsung) with its plain
+  report runs on the Live surface.
+- Voice routing (U17) is a tested contract: the
+  same saved TTS engine and the saved or default
+  voice speak every Live reply; nothing changes
+  per turn. Transcription follows the saved voice
+  engine, the cloud whisper road unless the engine
+  is the inbuilt one.
+- Honest gaps, in DRIFT-0.36.89: the in-surface
+  streaming reply rides the chat door in this
+  release (utterances, speaking, and the transcript
+  run on the Live surface; Send plan hands the
+  conversation to the chat), and the microphone,
+  the assistant role grant, and spoken replies on
+  a real phone are PHONE-PROOF.
+
+## 0.36.88 (build 131) - 2026-12-27
+- Offline OCR, the images-as-text remainder (parity
+  KG28). New module core/33-image-text (pa-image-text):
+  when the loaded model cannot see images and the new
+  Read text in images switch is on (setting
+  image_text_enabled, default on, the original's
+  default), a picture or screenshot is read on the
+  phone and the message goes out carrying the read
+  text in the original's exact block wording instead
+  of the picture. A picture is read once: its text is
+  kept in a cache beside the image (image_text_cache_
+  dir_name, "text"), and the decode edge cap is a
+  named setting (image_text_max_edge, 2400).
+- The view_image_ocr tool reads one named image the
+  app holds and returns its block. The recognizer runs
+  through the documents module's sceptre engine, wired
+  at the app-core seam: one OCR engine in the app, no
+  cloud OCR road, nothing leaves the device for a read.
+- Chat wiring: ChatEngine's media path substitutes the
+  read text through the ordinary text path instead of
+  refusing when the loaded model lacks vision and the
+  switch is on; audio attachments still refuse as
+  before. A new Read text in images surface under
+  Settings carries the switch, the OCR models state,
+  and the read proof. Diag and telemetry for the
+  family carry event names and counts only, never
+  recognized text.
+## 0.36.87 (build 130) - 2026-12-27
+- Telegram remote control (parity KG27), in
+  core/32-telegram (pa-telegram): a private bot paired
+  with one account drives the agent from a phone chat.
+  The paired owner's private chat (chat id equal to
+  user id) is the whole allowlist; a message from any
+  other chat does nothing and says nothing, proven by
+  the crate's allowlist refusal tests.
+- The bot token is a secret: it lives in KeyVault only
+  under the telegram_connection record as one encrypted
+  connection record, is never logged, never in
+  telemetry, never in the gateway store or the settings
+  file, and never in a backup. Setup validates the
+  BotFather token shape, calls getMe, and pairs with a
+  16 hex character code that lives ten minutes, sent as
+  /pair <code> from the account to pair.
+- The gateway store is durable in the original's shape:
+  the update offset advances in the same atomic change
+  as the requests it carried, text over the named
+  12,000 character cap is rejected with a reply, the
+  prompt queue caps at 100, terminal rows prune to 200,
+  interrupted deliveries recover as PENDING or
+  UNCERTAIN, and button actions are one shot with a ten
+  minute expiry and a decision fingerprint.
+- Commands answer directly (/help, /status, /projects,
+  /chats, /model, /new, /mode ACT or PLAN, /stop,
+  /retry, /resume, /pause, /pair, /ask, /answer); a
+  plain message queues a prompt for the agent path, and
+  replies return chunked at 3,000 characters with the
+  original's HTML rendering. Telegram can only answer a
+  decision a run already raised; a remote sender never
+  gains a rung on the approvals ladder.
+- Every value is a named telegram_* setting in
+  core/01-config, including the Bot API door
+  (telegram_base_url), so a stub door can stand in for
+  Telegram in tests and in the emulator proof.
+- The Telegram screen (Settings, Integrations) connects
+  the bot, pairs the owner, switches the runtime, and
+  drives one gateway step with Poll once, listing the
+  gateway requests on screen.
+
+## 0.36.86 (build 129) - 2026-12-27
+- Subagents as tools (parity KG26) plus the subagent
+  model override (parity U6). A new tool family,
+  subagents, carries four tools in the original's
+  shape: task delegates a self-contained job to a
+  child agent and returns only its final answer as
+  the tool result; subagent_status, subagent_wait,
+  and subagent_stop read and control the child runs.
+  Every delegate is a child run with its own record
+  in the new core/31-subagents crate, and the record
+  carries its parent run link; the parent run record
+  gains the child id in its children array. A child
+  run ends finished, failed, stopped, or detected
+  interrupted, never killed by a clock: there is no
+  step cap and no run time limit, and the wait tool's
+  seconds budget caps only the wait call itself.
+- A child acts through the same tool registry and
+  approvals ladder as the parent run and never gains
+  a tool or a rung the parent does not hold: the
+  subagent tools themselves, ask_user, and remember
+  are excluded by name, and the offered set is
+  filtered by tool class (read-only classes by
+  default; action classes only when the subagent
+  action tools setting is on, and never for a
+  background delegate).
+- U6: the subagent settings carry a global model
+  override (provider id plus model) that wins for
+  every subagent; without it, a per-task model is
+  resolved against the door catalog in the original's
+  order (exact, then case-insensitive, then a unique
+  vendor suffix), and without that the child runs on
+  the parent run's own provider and model. The Tools
+  screen gains a Subagents section: the family
+  switch, the background and action switches, the
+  per-tool switches, the override fields, and the
+  child runs list. All values are named settings in
+  core/01-config; the family charges through the
+  subagents_family_token_estimate setting.
+- This release closes parity ledger items KG26 and
+  U6. The ledger count moves 55 to 53 on this
+  branch's base, recomputed from the rows.
+
+## 0.36.85 (build 128) - 2026-12-27
+- The CodeGraph, language-server, plugins, doctor, and
+  env_status cluster (parity KG25, with U12 settled).
+  New crate core/30-tools-envdiag serves nine tools in
+  one family: codegraph_explore, codegraph_node,
+  codegraph_impact, codegraph_affected, and
+  codegraph_sync over a built-in workspace code index
+  (declarations and call edges, saved under the named
+  index folder); lsp (diagnostics, definition,
+  references, hover, symbols) over the same index;
+  app_plugins (list, search, inspect, install, enable,
+  disable, auto_update, uninstall over a JSON plugin
+  store, world-acting on the approvals ladder); doctor
+  (the GitHub check list: login, account type, plan,
+  granted scopes with missing-scope warnings, the
+  token file mode, git transport, and the free-plan
+  rulesets probe); and env_status (the live environment
+  report). The app-settings half of KG25 was already
+  shipped as NG32 in 0.36.48 and is not duplicated.
+  The env_status and doctor reports are also on screen
+  in the new Environment screen under Settings,
+  Integrations. All values are named envdiag_*
+  settings. DRIFT-0.36.85.md carries the per-piece
+  record, the deliberate differences (built-in indexer
+  rather than the external CodeGraph CLI, the index
+  language server rather than plugin-shipped servers,
+  local plugin catalogs only), and the proof shape.
+## 0.36.84 (build 127) - 2026-12-27
+- File history, rewind, and the patch tools (parity
+  KG24). The workspace family grows from ten tools to
+  fourteen: MultiEdit, ApplyPatch, FileHistory, and
+  FileRestore, in core/25-tools-workspace.
+- Checkpoints: before Write, Edit, MultiEdit, or
+  ApplyPatch changes a file, its current content is
+  saved in the workspace history store (.harness/file-
+  history) as a version with its SHA-256, size, time,
+  and reason, deduped by hash, capped at the new
+  workspace_history_max_bytes setting (32 MiB, the
+  original's cap). FileHistory lists up to
+  workspace_history_list_max versions (50).
+- Rewind: FileRestore restores a missing file by
+  default; overwriting an existing file needs its
+  exact current SHA-256, and the current content is
+  checkpointed before it is replaced, matching the
+  original's WorkspaceFileHistory restore shape.
+- Patch tools: MultiEdit applies ordered fuzzy edits
+  (exact, line ending, then indentation tolerance;
+  ambiguity is an error) atomically. ApplyPatch
+  applies a unified diff atomically across hunks and
+  files, with create and delete sections and a dry
+  run, validated whole before anything is written.
+- New settings: workspace_history_enabled (on),
+  tool_workspace_multi_edit_enabled (off),
+  tool_workspace_apply_patch_enabled (off),
+  tool_workspace_file_history_enabled (on),
+  tool_workspace_file_restore_enabled (off),
+  workspace_history_dir, workspace_history_subdir,
+  workspace_history_max_bytes,
+  workspace_history_list_max, and
+  workspace_patch_search_window (40). The patch tools
+  are world acting and ride the approvals ladder and
+  the BLOCKED floor like the other workspace tools.
+
+
+## 0.36.83 (build 126) - 2026-12-27
+- File transfer tool families (parity KG23). A new
+  family, transfer_tools (core/30-tools-transfer),
+  with nine agent tools in the original's shape:
+  transfer_sync_preview and transfer_sync_apply (FTP
+  and SFTP sync: SHA-256 preview first, replacements
+  only with the replace flag, the destination
+  rechecked before every publish, nothing ever
+  deleted, 512 MB per file and 1 GB or 10,000 entries
+  per sync, generated and version control folders
+  skipped), transfer_share_start,
+  transfer_share_status, and transfer_share_stop (a
+  passive-only FTP server over the workspace: login
+  required, no active mode, no shell commands, no
+  symbolic links, read only unless a writable share
+  is asked for, loopback unless the local network is
+  asked for), and remote_stat, remote_list,
+  remote_read, and remote_write (an SFTP remote
+  workspace in the original's SshFs shape: pinned
+  SHA256 host key, path containment, 32 MiB read cap,
+  staged write published by rename).
+- FTP sync and the FTP server are real network code.
+  SFTP rides a transport seam: this build bundles no
+  SSH library, so SFTP sync and the remote workspace
+  tools answer with a plain not-provisioned sentence
+  until an SSH backend is provisioned. The seam, the
+  containment rules, and the atomic write flow are
+  proven with a fake backend. FTP sends passwords and
+  files unencrypted, and the Tools screen says so.
+- Every limit, port, and toggle is a named setting
+  (tools_transfer_enabled, the per-tool switches, and
+  the transfer_* caps in core/01-config). The world
+  acting tools ride the existing approvals ladder
+  through their class; no second gate was built. The
+  Tools screen gains a Transfer tools section with
+  the master switch and one switch per tool.
+
+## 0.36.82 (build 125) - 2026-12-27
+- Local git tools (parity KG22). The original's ten
+  git tools now exist as core/30-tools-git, one module
+  per tool: git_status, git_diff, git_log, git_show,
+  and git_branch read on their own; git_commit,
+  git_branch_manage, git_checkout, git_push, and
+  git_pull act on the world and ride the approvals
+  ladder. Command shapes are the original's: the
+  safe.directory and no-auto-maintenance arguments on
+  every segment, commits excluding the app's .harness
+  runtime folder at any depth, the identity
+  auto-configure flow, the index lock retry, the
+  dubious ownership self-heal, and the push upstream
+  self-heal. Honest remainder: no git binary runs
+  under the app on device yet (the NG28 and NG29
+  finding), so on a phone the tools answer with the
+  original's git-not-available sentence until a
+  working binary is provisioned; the family is proven
+  against the real git on the host.
+- Shell tools remainder (parity KG22). The eleven
+  shell family tools beyond foreground Bash now exist
+  as core/31-tools-shell, one module per tool:
+  shell_background, bg_list, and bg_kill over a file
+  store in the workspace .harness folder; pkg_install,
+  pkg_search, and pkg_list on a package backend seam
+  (no backend is provisioned in this build, so they
+  answer with the original's environment-not-ready
+  sentence); read_logcat; device_owner_shell, which
+  refuses plainly because no device owner route is
+  enrolled; android_sdk_install, which plans the
+  original's package set and rides the same seam;
+  env_status; and doctor.
+- Both families are named settings end to end: master
+  switches, per-tool switches (read tools on, acting
+  tools off, until allowed), caps, and labels in the
+  app settings file, with Git tools and Shell tools
+  sections in Chat tools, and Pal families git_tools
+  and shell_tools.
+
+## 0.36.81 (build 124 placeholder) - 2026-12-27
+- MCP client support (parity KG21). Settings,
+  Connected tools is now a live MCP servers screen:
+  add a server by pasting the standard mcpServers
+  JSON, one server object, or a claude mcp add line;
+  each server shows the state its last connection
+  reached and how many tools it offers.
+- Servers connect over stdio (a command on the
+  device), Streamable HTTP, or the legacy HTTP+SSE
+  transport. A run connects the enabled servers and
+  discovers their tools first (initialize, then
+  tools/list); only the tools a server actually
+  answered with are offered to the model, under
+  mcp__<server>__<tool> names, and every MCP tool
+  call asks first, like every other tool that acts
+  on the world.
+- A server that does not answer, is turned off, or
+  dies claims no tools and never blocks a run. A
+  server that answers 401 shows a Needs
+  authorization state and offers no tools; the
+  sign-in flow itself is not built yet.
+- New settings: tools_mcp_enabled (on),
+  mcp_family_token_estimate (1500),
+  mcp_handshake_timeout_ms (15000),
+  mcp_call_timeout_ms (60000),
+  mcp_http_connect_timeout_ms (15000),
+  mcp_http_read_timeout_ms (300000),
+  mcp_remote_protocol_version (2025-06-18),
+  mcp_stdio_protocol_version (2024-11-05),
+  mcp_server_name_max_chars (32),
+  mcp_tool_name_max_chars (64), mcp_max_servers
+  (32), and mcp_result_max_chars (65536), plus the
+  store file and client identity settings.
+## 0.36.80 (build 123) - 2026-12-27
+- The browser tool family (parity KG20). Fifteen
+  tools over an offscreen WebView host: navigate,
+  click, type, scroll, get_dom, read, eval,
+  screenshot, get_logs, wait_for, back, forward,
+  refresh, get_url, and open_external. Pages render
+  in a browser window nobody has to watch, workspace
+  files are served from the app workspace folder, and
+  every navigation or action result is checked
+  against the real page state before it is reported.
+- The read-only browser tools are on by default; the
+  nine world-acting tools are off until you turn them
+  on. The Tools screen gains a Browser tools section
+  with the family switch and one row per tool.
+- New settings: the browser family switches and
+  limits (timeouts, log and DOM caps, read sizes,
+  screenshots folder, workspace host, viewport).
+
+## 0.36.79 (build 122) - 2026-12-27
+- Loop extras (parity KG19), the whole bundle in one
+  release, one module per extra in core/07-agent-loop,
+  all driven through the agent session's command
+  channel and the new Loop extras screen (Settings).
+- Steering messages between steps: a message sent
+  while a run works queues and joins the next step in
+  auto mode, wrapped so the model knows it arrived
+  mid-task; after-task mode holds messages for the
+  next turn. steering ids carry the steer- prefix.
+- Side questions (/btw): a question is built on the
+  run's live context, answered on the side, and never
+  enters the chat or touches the main task. Only
+  read-only tools may run in one; the named exclusion
+  list (task, subagent controls, network writes,
+  prompts) stays out. Threads keep their newest
+  exchanges under the live prefix.
+- Subagents in the loop: the task family. Spawn,
+  status, report, and stop, bound to the session,
+  capped by the named parallelism setting; a subagent
+  cannot spawn subagents. Every delegate runs under
+  the same approvals ladder and BLOCKED floor as the
+  parent; nothing here widens a permission.
+- Goals with a judge and auto-continue: set a goal and
+  a separate judge model call checks each finished
+  turn (met, continue, blocked, improve), splitting
+  the goal into parts. A continue verdict starts the
+  next turn on its own with the saved continuation
+  message. The judge is a model verdict, never a
+  timer; the only bound is the goal's turn count, a
+  named setting the user can extend. Blocked goals
+  wait for the user.
+- New settings: the loop_steering, loop_side,
+  loop_subagent, and loop_goal families in
+  core/01-config (switches, modes, caps, and labels).
+## 0.36.78 (build 121) - 2026-12-27
+- Stream stall guard (parity KG18). A streaming reply
+  whose door goes silent is now cut by a guard instead
+  of hanging forever: the guard watches for proof of
+  life, and every byte that arrives, a keep-alive line
+  included, resets its window, so a slow but living
+  stream never fires it. Only a stream that stops
+  arriving at all fires it, and the turn then settles
+  with the plain-words cause in the thread: the model
+  sent nothing for the window mid-reply, so the
+  connection looked dead, with a note that running
+  tools never counts toward the window. The same cause
+  lands on the diag channel at the same moment.
+- The windows are the original's: 15 minutes by
+  default, 10 minutes for a door on this device or the
+  local network, 5 minutes before a reasoning request's
+  first output, and 10 minutes before a self-hosted
+  door's first output. Every value is a named setting
+  (provider_stream_stall_*), including the master
+  switch and the watchdog check interval; a timeout of
+  zero means Never, matching the original's picker.
+## 0.36.77 (build 120) - 2026-12-27
+- Mid-step cancellation (parity KG17). The Stop button
+  now lands inside a running step instead of waiting
+  for the step to finish on its own, on every path:
+  a local generate is cut mid stream through a cancel
+  token the inference session checks once per token,
+  a remote step's in-flight request is aborted and
+  settles as cancelled (never as a success with partial
+  text), and a running Bash command is killed with its
+  whole process group, settling the step as stopped
+  with "[stopped by the user]" in the result. The run
+  record settles as stopped in every case. This also
+  closes the DRIFT-0.36.11 remainder (a stop did not
+  cut an in-flight Bash command; a sleep 45 ran its
+  full 45 seconds).
+- New setting: workspace_bash_poll_ms (default 10),
+  the Bash poll interval the stop lands within.
+- Diagnostics and telemetry: generate_cancel_requested
+  and generate_cancelled pulses (event names only),
+  plus plain diag lines at each cancel and settle.
+## 0.36.76 (build 119) - 2026-12-27
+- ToolError feedback (parity KG16). A tool call that
+  fails with the session-level ToolError class no
+  longer fails the whole run: the error, in plain
+  words naming the real cause, goes back to the model
+  as that call's result, and the run continues so the
+  model can react and recover. This matches the
+  original, where every tool failure lands as that
+  call's error result.
+- A failed step that carried no call to attach the
+  result to feeds the error back as a harness note in
+  the history instead, and the run still continues.
+- New setting: agent_tool_error_feedback_limit (3).
+  The identical tool error fed back that many times
+  in a row stops the run with the cause named, so a
+  recovery loop cannot spin forever. A step that
+  lands resets the count.
+- Other failure classes are unchanged: a plain
+  failure still settles the run as failed, limits
+  still reroute, and overflow still compacts. A call
+  the approvals policy blocks still never runs.
+- Door classify fix found by this release's proof:
+  the provider door classifier sorted failures by
+  HTTP status alone and dropped the door's own error
+  code, so a tool error from a real door could never
+  reach the ToolError class. A tool-worded door code
+  now keeps the stable tool_error code, with the
+  door's own words still shown as the message.
+## 0.36.75 (build 118) - 2026-12-27
+- Loop limits now match the original by default
+  (parity KG15 and U10). The original's default
+  maxIterations is 0, unlimited, at every call site,
+  and its loop has no step ceiling, per-turn token
+  budget, or circle detector. Our three hardening
+  settings now default the same way: agent_max_steps
+  0 (unlimited), agent_turn_token_budget 0
+  (unlimited), agent_circle_threshold 0 (off). A run
+  with no limits set is no longer stopped by any of
+  them, which also matches the standing
+  no-time-limits rule.
+- The hardening is still there when you want it:
+  set any of the three settings to a positive value
+  in the settings file and that guard turns on at
+  that value, with the same plain-words stop reports
+  as before.
+- NG15 per-task budgets are unchanged: they are
+  limits you set on a task, not loop defaults.
+## 0.36.74 (build 117) - 2026-12-27
+- Safetensors local models (parity KG14). The Explore
+  Safetensors sub-tab is real: pick a model folder and
+  its weights are converted to GGUF on this phone, then
+  run by the same local engine as every other model.
+  The converter (pa-model-store) takes dense Qwen 2/2.5,
+  Qwen 3, and Llama BPE models with config.json and
+  tokenizer.json beside the weights, and refuses
+  anything else in plain words with the preconverted
+  GGUF as the way in. Converted files stay F16 GGUF:
+  this build does not shrink them to Q4, so a converted
+  model takes about twice the space a Q4 GGUF would.
+- The Performance tab is real: a live device dashboard
+  in the original's card shape (device header, Memory
+  with the available-history line, Storage, CPU with
+  per-core clocks, GPU, Thermal, Local engine, and a
+  More specs expander), sampled every 2 seconds while
+  the tab is open. Counters Android hides read
+  Unavailable, never an invented number. The Benchmark
+  button follows the original's rule (a downloaded
+  model first) and is a labeled slot beyond that.
+- New settings: safetensors_enabled (on),
+  safetensors_supported_architectures,
+  safetensors_header_max_bytes,
+  safetensors_max_vocab,
+  safetensors_output_bytes_per_parameter,
+  safetensors_storage_multiple, perf_sample_interval_ms,
+  perf_history_samples, perf_history_gap_reset_ms.
+## 0.36.73 (build 116) - 2026-12-27
+- Global proxy for provider traffic (parity KG13).
+  The Providers screen's Global proxy row now opens a
+  real editor instead of a "Not built yet" slot: System
+  default, Direct, or one Custom HTTP or SOCKS5 proxy
+  for every provider connection, with optional HTTP
+  credentials. The password is kept in the encrypted
+  key vault, never in preferences or logs.
+- Provider traffic honors the setting: chat requests,
+  connection probes, and provider model lists all open
+  through the one GlobalProxy door. A proxy that fails
+  validation refuses the connection in plain words;
+  traffic never falls back to direct behind your back.
+- Precedence: a provider with its own proxy set
+  (per-provider proxy, KG9) keeps its own; the global
+  proxy covers the rest. Validation is the core's rule
+  (pa-global-proxy), asked through
+  nativeGlobalProxyError, so the editor and the core
+  refuse the same drafts.
+- New settings: global_proxy_enabled (on),
+  global_proxy_default_port (8080),
+  global_proxy_host_max_chars (253),
+  global_proxy_username_max_chars (1024), and
+  global_proxy_password_max_chars (4096).
+## 0.36.72 (build 115) - 2026-12-27
+- Your own fallback chain (parity KG11). The Fallbacks
+  screen gains a Your fallback chain card: turn it on,
+  add doors in the order you want them tried, and a
+  failure walks your chain in your order. Any saved
+  provider door can join the chain, paid and keyed
+  doors included, because you named them yourself.
+- Off by default, and nothing changes while it is off:
+  the free model router keeps walking the free shelf
+  only, in shelf order, exactly as before. While the
+  chain is on, the router never tries a door outside
+  your chain, every hop is written down in the
+  diagnostics with its reason, and the reply still
+  names the model that actually answered.
+- The chain follows the original's rules: at most 4
+  targets, no repeats, 3 same-door retries on an
+  ordinary rate limit before moving on (0 to 5 allowed),
+  and an optional same-provider-only rule. A chain that
+  breaks the rules is refused at save time, and the
+  router says so in the diagnostics and stays on the
+  free shelf road.
+- Every chain value is a named setting: the switch,
+  the targets, the retry count, the caps, and the card
+  wording all live in the settings as router_fallback_chain
+  values.
+
+## 0.36.71 (build 114) - 2026-12-27
+- Model visibility (parity KG10). You can now hide
+  models from the model picker, per provider: the
+  picker's Edit list opens the new Manage models sheet,
+  where each provider's list (the on-device models and
+  every connected provider) carries a checkbox per
+  model, a search, a selected count, and select or
+  clear over the search results. Save commits the lists
+  you edited. The same sheet opens from Models and
+  providers, under Manage models.
+- A hidden model has no row anywhere in the picker:
+  not in the full list, not in a provider's section,
+  not in Recent or Favourites, and not in the catalog
+  search results. Until you customize a provider's
+  list it shows everything; after that, new models a
+  provider gains stay hidden until you show them, and
+  a model that is temporarily missing is not forgotten.
+- Hiding never changes a saved selection. A chat whose
+  model you hide keeps that model and keeps working;
+  the global pick, per chat picks, Pal picks, and
+  planning picks are all left exactly as stored, and
+  unhiding brings the row back with the selection
+  untouched.
+- New settings: model_visibility_enabled (on), the
+  per provider visible sets in model_visibility_selected,
+  and the sheet's labels, all named in the settings file.
 ## 0.36.70 (build 114) - 2026-12-27
 - Custom provider headers and per-provider proxy
   (parity KG9). Each provider can carry up to 20
@@ -26,8 +1459,6 @@
   provider_proxy_default_port (8080),
   provider_proxy_username_max_chars (1024),
   provider_proxy_password_max_chars (4096).
-# CHANGELOG
-
 ## 0.36.69 (build 113) - 2026-12-27
 - Multiple API keys per provider with rotation (parity
   KG8). A provider can now hold up to 20 named keys, each

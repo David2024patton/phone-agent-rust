@@ -339,6 +339,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabPoll<'local>(
             access_token,
             refresh_token,
             scope,
+            expires_in,
+            refresh_token_expires_in,
         } => {
             let mut object = serde_json::json!({
                 "status": "done",
@@ -347,6 +349,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabPoll<'local>(
             });
             if let Some(refresh) = refresh_token {
                 object["refresh_token"] = serde_json::Value::String(refresh);
+            }
+            if let Some(expires) = expires_in {
+                object["expires_in"] = serde_json::json!(expires);
+            }
+            if let Some(refresh_expires) = refresh_token_expires_in {
+                object["refresh_token_expires_in"] = serde_json::json!(refresh_expires);
             }
             ("done", object)
         }
@@ -442,6 +450,90 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabHealth<'local>(
         "detail": report.detail,
     })
     .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
+/// `nativeGitlabRefresh(String refreshToken, String
+/// baseUrl)`: redeem a stored refresh token at the token
+/// endpoint built from the base address, with rotation
+/// (0.36.105, the GitLab half of U23). Returns
+/// `{"status":"done","access_token":..,...}` carrying
+/// the fresh access token and, when GitLab sent one, the
+/// fresh refresh token that replaces the spent one, plus
+/// the granted scope and both lifetimes; or
+/// `{"status":"error","kind":..,"error":"plain words"}`.
+/// The shell writes a done answer's tokens to KeyVault,
+/// replacing the spent pair. Neither token ever reaches
+/// a diagnostic line or a pulse.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGitlabRefresh<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    refresh_token: JString<'local>,
+    base_url: JString<'local>,
+) -> JString<'local> {
+    let refresh_text = jstring_to_string(&mut env, &refresh_token);
+    let base_text = jstring_to_string(&mut env, &base_url);
+    let settings = state::settings_or_default();
+    let base = base_or_setting(&settings, &base_text);
+    if !settings.gitlab_enabled {
+        let json = serde_json::json!({
+            "status": "error",
+            "kind": "incomplete",
+            "error": "GitLab is switched off in settings (gitlab_enabled is false), so this cannot run.",
+        })
+        .to_string();
+        return string_to_jstring(&mut env, &json);
+    }
+    if refresh_text.trim().is_empty() {
+        let json = serde_json::json!({
+            "status": "error",
+            "kind": "incomplete",
+            "error": "No refresh token is stored, so there is nothing to redeem.",
+        })
+        .to_string();
+        return string_to_jstring(&mut env, &json);
+    }
+    let http = UreqHttp::new(&settings);
+    let token_url = pa_connector_gitlab::token_url(&base);
+    let outcome = pa_connector_gitlab::redeem_refresh(
+        &http,
+        &token_url,
+        &settings.gitlab_client_id,
+        &refresh_text,
+    );
+    let json = match outcome {
+        pa_connector_gitlab::RefreshOutcome::Done { grant } => {
+            state::diag_log("gitlab: refresh redeemed, tokens rotated");
+            let mut object = serde_json::json!({
+                "status": "done",
+                "access_token": grant.access_token,
+                "scope": grant.scope,
+            });
+            if let Some(refresh) = grant.refresh_token {
+                object["refresh_token"] = serde_json::Value::String(refresh);
+            }
+            if let Some(expires) = grant.expires_in {
+                object["expires_in"] = serde_json::json!(expires);
+            }
+            if let Some(refresh_expires) = grant.refresh_token_expires_in {
+                object["refresh_token_expires_in"] = serde_json::json!(refresh_expires);
+            }
+            object.to_string()
+        }
+        pa_connector_gitlab::RefreshOutcome::Failed { kind, message } => {
+            state::diag_log(&format!("gitlab: refresh failed, {}", kind.diagnostic()));
+            let mut object = serde_json::json!({
+                "status": "error",
+                "kind": kind.name(),
+                "error": message,
+            });
+            if let Some(word) = kind.error_word() {
+                object["error_word"] = serde_json::json!(word);
+            }
+            object.to_string()
+        }
+    };
     string_to_jstring(&mut env, &json)
 }
 

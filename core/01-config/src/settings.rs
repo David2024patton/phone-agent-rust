@@ -155,6 +155,60 @@ pub struct Settings {
     /// a secret-shaped value wherever config values render.
     /// Matches the original SecretRedactor marker.
     pub workspace_config_redaction_marker: String,
+    /// Per-workspace tool gating (U13): the master switch
+    /// for gating tools from a trusted workspace document's
+    /// tools object. When off, no document gates any tool.
+    /// Gating only ever narrows what a run may do; it never
+    /// widens past the approvals ladder or the BLOCKED floor.
+    pub workspace_gating_enabled: bool,
+    /// Per-workspace tool gating: the document key, inside
+    /// the trusted extra map, that carries the gate object.
+    pub workspace_gating_tools_key: String,
+    /// Per-workspace tool gating: the gate object key whose
+    /// array value lists the only families a run may use.
+    pub workspace_gating_allow_key: String,
+    /// Per-workspace tool gating: the gate object key whose
+    /// array value lists families a run may not use. Deny
+    /// wins over allow when a family sits in both.
+    pub workspace_gating_deny_key: String,
+    /// Per-workspace tool gating: the gate object key whose
+    /// boolean value says whether this workspace may edit.
+    /// False mirrors the original read only binding.
+    pub workspace_gating_can_edit_key: String,
+    /// Per-workspace tool gating: the second spelling of
+    /// the can edit key, the camelCase spelling the
+    /// original's grant record uses.
+    pub workspace_gating_can_edit_alias_key: String,
+    /// Per-workspace tool gating: the families removed at
+    /// availability time when a workspace may not edit.
+    /// The workspace family itself stays, because its read
+    /// tools remain usable; its write tools are refused at
+    /// route time instead.
+    pub workspace_gating_edit_families: Vec<String>,
+    /// Per-workspace tool gating: the family whose tools
+    /// are the file tools. While a workspace may not edit,
+    /// this is the only family that stays available, which
+    /// mirrors the original: commands and integrations are
+    /// unavailable while a selected workspace is read only,
+    /// and the file tools stay, with writes refused per
+    /// call at route time.
+    pub workspace_gating_file_family: String,
+    /// Per-workspace tool gating: cap on entries in one
+    /// allow or deny array. Entries past the cap are
+    /// ignored and counted, never applied.
+    pub workspace_gating_max_list_entries: u32,
+    /// Per-workspace tool gating: the refusal text for a
+    /// write call in a workspace that may not edit. The
+    /// placeholder {workspace} takes the workspace label.
+    pub workspace_gating_read_only_message: String,
+    /// Per-workspace tool gating: the refusal text for a
+    /// command or integration call while a workspace may
+    /// not edit.
+    pub workspace_gating_commands_message: String,
+    /// Per-workspace tool gating: the refusal text for a
+    /// call whose family the gate does not allow. The
+    /// placeholder {family} takes the family id.
+    pub workspace_gating_unavailable_message: String,
     /// Hugging Face hub search (NG12): the switch for the
     /// Hugging Face source on the Local models Explore tab.
     /// When off, the source chip is not offered and the
@@ -198,6 +252,45 @@ pub struct Settings {
     /// estimate plus overhead must stay within to count
     /// as likely fitting.
     pub hub_fit_ram_fraction: f64,
+    /// Safetensors local models (KG14): the switch for the
+    /// Safetensors format sub-tab and its on-device conversion
+    /// to GGUF. When off, the sub-tab is not offered.
+    pub safetensors_enabled: bool,
+    /// Safetensors conversion: the `model_type` values in a
+    /// model's config.json this converter supports, the
+    /// original's dense set. Anything else is refused with
+    /// the preconverted-GGUF wording.
+    pub safetensors_supported_architectures: Vec<String>,
+    /// Safetensors conversion: the largest safetensors header
+    /// (the JSON tensor index at the front of a shard) the
+    /// parser accepts, in bytes. The original caps at 64 MiB.
+    pub safetensors_header_max_bytes: u64,
+    /// Safetensors conversion: the largest tokenizer
+    /// vocabulary the converter accepts.
+    pub safetensors_max_vocab: u64,
+    /// Safetensors conversion: bytes per parameter in the
+    /// converted GGUF this build writes. Our converter writes
+    /// the F16 GGUF directly (2 bytes per parameter) and does
+    /// not run the original's Q4_K_M quantize step; the plan
+    /// estimate uses this so the number shown is the number
+    /// the file will really take.
+    pub safetensors_output_bytes_per_parameter: f64,
+    /// Safetensors conversion: total storage a conversion
+    /// needs as a multiple of the source bytes (source files,
+    /// the converted output, and working room). The original
+    /// warns at 3x.
+    pub safetensors_storage_multiple: u64,
+    /// Performance tab (KG14): how often the live device
+    /// sample refreshes while the tab is open, in
+    /// milliseconds. The original samples every 2 seconds.
+    pub perf_sample_interval_ms: u64,
+    /// Performance tab: how many available-memory samples
+    /// the history line keeps. The original keeps 30.
+    pub perf_history_samples: u32,
+    /// Performance tab: a gap between samples longer than
+    /// this, in milliseconds, resets the history line. The
+    /// original resets after 4 seconds.
+    pub perf_history_gap_reset_ms: u64,
     /// Chip class by SoC name, for the Local models "Suggested for
     /// your phone" subtitle. Keys are the exact strings Android
     /// reports as `Build.SOC_MODEL` (API 31+); values are the
@@ -234,6 +327,23 @@ pub struct Settings {
     /// Self-update: the public releases feed the app polls.
     /// Java: `Updater.FEED_URL`.
     pub feed_url: String,
+    /// Marketplace: the catalog door the marketplace
+    /// surface reads its listings from. Empty means no
+    /// catalog is configured and the surface says so.
+    pub marketplace_catalog_url: String,
+    /// Marketplace: base that relative bundle paths in
+    /// a listing resolve against. Empty resolves beside
+    /// the catalog URL.
+    pub marketplace_bundle_base_url: String,
+    /// Marketplace: catalog and bundle fetch timeout,
+    /// in milliseconds.
+    pub marketplace_fetch_timeout_ms: u64,
+    /// Marketplace: most listings one catalog document
+    /// may carry onto the surface.
+    pub marketplace_listing_cap: u32,
+    /// Marketplace: longest listing description the
+    /// surface shows, in characters.
+    pub marketplace_description_max_chars: u32,
     /// Self-update: total download attempts before giving up.
     /// Java: the `attempt <= 30` loop bound in `Updater`.
     pub update_max_attempts: u32,
@@ -267,6 +377,18 @@ pub struct Settings {
     /// UpdateInstallPolicy MAX_APK_BYTES).
     /// Java: `UpdateInstallPolicy.MAX_APK_BYTES`.
     pub update_install_max_apk_bytes: u64,
+    /// Self-update: whether the PackageInstaller session path
+    /// runs its own minSdk, ABI, and signer checks before a
+    /// session is created (U25). On by default; turning it off
+    /// leaves the session path with only the verifyUpdateFile
+    /// gate Updater.install re-runs.
+    /// Java: `InstallerSessionChecks.ENABLED`.
+    pub update_session_checks_enabled: bool,
+    /// Self-update: the folder prefix native libraries live
+    /// under inside an APK; the session ABI check reads the
+    /// second path segment of every entry under it.
+    /// Java: `InstallerSessionChecks.ABI_LIB_PREFIX`.
+    pub update_session_abi_lib_prefix: String,
     /// Self-update foreground check: delay after the main
     /// activity resumes before the automatic check fires, in
     /// milliseconds. Original: the 2,000 ms delay in
@@ -288,6 +410,75 @@ pub struct Settings {
     /// relative links resolve beside the feed. Original: the
     /// hard-coded GitHub blob base in UpdateDialog.
     pub update_release_base_url: String,
+    /// Self-update background download (0.36.112): the
+    /// master switch for running the update download in
+    /// the foreground service (UpdateDownloadService),
+    /// so it keeps running when the user switches to
+    /// another app. Named opt-out is
+    /// `update_download_enabled = false`, which returns
+    /// the download to the Updater's own thread.
+    /// Java: read through `Core.nativeUpdateDownloadServiceJson`.
+    pub update_download_enabled: bool,
+    /// Self-update background download: the notification
+    /// channel id the service's progress notification
+    /// posts on. Java: read through
+    /// `Core.nativeUpdateDownloadServiceJson`.
+    pub update_download_channel_id: String,
+    /// Self-update background download: the notification
+    /// id the service's progress notification uses.
+    /// Distinct from the model download's id 1, so the
+    /// two services never replace each other's notice.
+    pub update_download_notification_id: i64,
+    /// Self-update background download: minimum gap
+    /// between progress notification updates, in
+    /// milliseconds. The live fields the card polls
+    /// update on every engine callback; only the
+    /// notification keeps this cadence.
+    pub update_download_progress_notify_ms: u64,
+    /// Self-update background download: the longest the
+    /// service holds its wake lock for one download, in
+    /// milliseconds (the model download's own one hour
+    /// bound). The lock releases when the download ends,
+    /// well before this bound on any real update.
+    pub update_download_wake_lock_max_ms: u64,
+
+    /// Settings search depth (0.36.96, KG40): the master
+    /// switch for the deep settings search index, with
+    /// `settings_search_enabled = false` in the settings
+    /// file as its named opt-out. When off, the settings
+    /// search falls back to filtering the top-level rows by
+    /// title and subtitle, the pre-KG40 behavior. Java:
+    /// read through `Core.nativeSettingsSearchConfigJson`
+    /// by `SettingsSearchIndex`.
+    pub settings_search_enabled: bool,
+    /// Settings search depth (0.36.96, KG40): how long a
+    /// landed-on anchor keeps its highlight tint before it
+    /// clears, in milliseconds. The original's value: its
+    /// settings screen clears the highlight 2,600 ms after
+    /// the page opens. Java: `SettingsAnchorLand`.
+    pub settings_search_highlight_ms: u64,
+    /// Settings search depth (0.36.96, KG40): how far below
+    /// the top of the viewport a landed-on anchor is
+    /// scrolled to, in dp. The original's value: its anchor
+    /// scroll margin is 72 dp, so the target lands near the
+    /// top instead of at the bottom edge. Java:
+    /// `SettingsAnchorLand`.
+    pub settings_search_scroll_margin_dp: u32,
+    /// Settings search depth (0.36.96, KG40): the highlight
+    /// tint strength on a landed-on anchor, as a percent of
+    /// full opacity. The original's value: its anchor tint
+    /// is the accent container color at 0.55 alpha. Java:
+    /// `SettingsAnchorLand`.
+    pub settings_search_highlight_alpha_percent: u32,
+    /// Settings search depth (0.36.96, KG40): how many
+    /// times the landing retries while it waits for the
+    /// anchor's position to settle (sections above it may
+    /// still be opening, and pages that rebuild on resume
+    /// replace their rows). The original waits up to about
+    /// 1,200 ms for the anchor to stop moving; the Java
+    /// landing spreads this many attempts over a similar
+    /// window. Java: `SettingsAnchorLand`.
+    pub settings_search_settle_attempts: u32,
 
     /// Inference context size, in tokens.
     /// Java: `nativeLoad(path, 4096, 4)` in `MainActivity`.
@@ -382,6 +573,79 @@ pub struct Settings {
     /// characters, the original's 4096 rule. The password
     /// itself lives only in the KeyVault; this is its cap.
     pub provider_proxy_password_max_chars: u64,
+    /// Global proxy (KG13): the feature switch. When false the
+    /// saved global proxy is ignored and provider traffic goes
+    /// by the per-provider setting alone. Java: read through
+    /// `GlobalProxy` in the shell, which mirrors these values.
+    pub global_proxy_enabled: bool,
+    /// Global proxy: port a fresh custom proxy starts with,
+    /// matching the original's ProviderProxy default.
+    pub global_proxy_default_port: u32,
+    /// Global proxy: longest host the editor accepts, matching
+    /// the original's validation bound.
+    pub global_proxy_host_max_chars: u32,
+    /// Global proxy: longest username the editor accepts.
+    pub global_proxy_username_max_chars: u32,
+    /// Global proxy: longest password the editor accepts.
+    pub global_proxy_password_max_chars: u32,
+    /// Stream stall guard: master switch for the guard that
+    /// cuts a streaming reply whose door has gone silent
+    /// (KG18, the original's stream stall timeout). The guard
+    /// fires only on no bytes arriving for the whole window;
+    /// a slow stream that keeps arriving never fires it.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_enabled: bool,
+    /// Stream stall guard: how long a silent stream waits
+    /// before the guard fires, in seconds. The original's
+    /// default is 15 minutes (900). Zero means Never: the
+    /// guard never fires. Values outside the clamp range
+    /// below are clamped by the guard module, matching the
+    /// original's picker range of 0.5 to 60 minutes.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_timeout_seconds: u64,
+    /// Stream stall guard: the window for a door on this
+    /// device or the local network, in seconds. The
+    /// original gives local models 10 minutes (600).
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_local_timeout_seconds: u64,
+    /// Stream stall guard: how long a reasoning request may
+    /// stay fully silent before its first output, in
+    /// seconds. The original gives a thinking request
+    /// 5 minutes (300) before its first output.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_first_output_seconds: u64,
+    /// Stream stall guard: how long a self-hosted door may
+    /// stay silent before its first output, in seconds. The
+    /// original gives 10 minutes (600): a local server
+    /// sends nothing while it reads the prompt.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_self_hosted_first_output_seconds: u64,
+    /// Stream stall guard: the smallest window the guard
+    /// accepts, in seconds (the original's picker floor).
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_min_seconds: u64,
+    /// Stream stall guard: the largest window the guard
+    /// accepts, in seconds (the original's picker ceiling).
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_max_seconds: u64,
+    /// Stream stall guard: how often the shell watchdog
+    /// asks the guard whether the stream has gone silent,
+    /// in milliseconds.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_check_interval_ms: u64,
+    /// Providers list order (U4): cap on the entries in the one
+    /// persisted provider order. The original's SettingsBackup
+    /// refuses a stored order past 100 entries; ours drops the
+    /// overflow at the persistence edges instead.
+    /// Java: read through `Core.nativeProviderOrderConfigJson`
+    /// by the provider list order store in the shell.
+    pub provider_order_max_entries: u32,
+    /// Providers list order (U4): cap on one provider id's
+    /// length, in chars, in the persisted order. The original's
+    /// SettingsBackup refuses an id past 500 chars; ours drops
+    /// such an id at the persistence edges instead.
+    /// Java: read through `Core.nativeProviderOrderConfigJson`.
+    pub provider_order_max_id_chars: u32,
     /// Harness pool: the pooled free provider door (NG9) is on.
     /// The named opt-out: set false and the harness preset
     /// stops pooling free routes.
@@ -473,6 +737,91 @@ pub struct Settings {
     /// Privilege bridge: cap on the output one privileged
     /// command returns, in characters.
     pub privilege_max_output_chars: u32,
+    /// Server provider (Phase 14 step 1): the "Use my server"
+    /// provider is on. The named opt-out: set false and the
+    /// home computer door leaves the provider catalog entirely.
+    /// Java: read through `Core.nativeProviderPresetsJson`,
+    /// which appends the shaped server preset while this is on.
+    pub server_provider_enabled: bool,
+    /// Server provider: the display label of the home computer
+    /// door in the provider catalog. A blank stored value reads
+    /// as the shipped label in pa-cloud-brain.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_label: String,
+    /// Server provider: the public door of the user's own home
+    /// computer, an OpenAI-style base URL (the https door).
+    /// Empty until the user names their machine: no home
+    /// address is shipped in the app, because every user's
+    /// server is their own. The tailnet door below is the
+    /// other standard way in; both doors carry the same
+    /// header routing.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_base_url: String,
+    /// Server provider: the tailnet door of the same home
+    /// computer (a 100.64.0.0/10 address over the user's own
+    /// tailnet), or empty. Plain http is allowed here only
+    /// because the tailnet rule in pa-cloud-brain already
+    /// trusts that range, with its plaintext warning.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_alt_base_url: String,
+    /// Server provider: whether the home door needs an API
+    /// key, one of "required", "optional", or "none". A home
+    /// llama-server usually takes no key ("none" or
+    /// "optional"); a keyed front door says "required". Any
+    /// other stored word reads as "optional" in
+    /// pa-cloud-brain, never as a silent "required".
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_key_policy: String,
+    /// Server provider: the model preselected for the home
+    /// door, or empty to let the picker start from the door's
+    /// own /models answer and the server shelf.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_default_model: String,
+    /// Server provider: context window, in tokens, carried by
+    /// the preset for its default model when neither the
+    /// catalog nor the server shelf publishes one; 0 means
+    /// unknown, and an unknown window is never treated as too
+    /// small by the router.
+    /// Java: read through `Core.nativeProviderPresetsJson`.
+    pub server_provider_default_window: u32,
+    /// Server return (Phase 14 step 3): the return path is
+    /// on. The named opt-out: set false and a return package
+    /// from the user's own computer is refused at the door
+    /// with its reason in diagnostics, never appended.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_enabled: bool,
+    /// Server return: the largest return package, in bytes
+    /// of its JSON form, the phone accepts. A bigger package
+    /// fails verification with its reason in plain words; it
+    /// is never truncated into a partial append.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_max_package_bytes: u64,
+    /// Server return: the largest artifact whose bytes may
+    /// ride inside the package itself. A bigger artifact
+    /// travels as a reference only (name, size, hash), and
+    /// the phone fetches it through the server door or
+    /// reports it missing, per the return module's rules.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_max_inline_artifact_bytes: u64,
+    /// Server return: the most artifacts one return package
+    /// may carry. Past the cap the package fails
+    /// verification; a run that made more files says so in
+    /// its reply text instead.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_max_artifacts: u32,
+    /// Server return: the longest reply text, in chars, one
+    /// return package may carry. Past the cap the package
+    /// fails verification rather than appending a cut reply.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_max_reply_chars: u32,
+    /// Server return: the returned turn shows its placement
+    /// in the thread (the producing model name on the
+    /// message, the tree's truthfulness pattern). Off hides
+    /// the visible mark; diagnostics keep the placement
+    /// marker either way, because the debugging law outranks
+    /// invisibility in the log layer.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_show_placement: bool,
     /// Thinking ladder (NG10): the stored level name a fresh
     /// install starts with, one of the ladder words (off,
     /// minimal, low, medium, high, xhigh, max, ultra). Ours
@@ -581,6 +930,66 @@ pub struct Settings {
     /// read through the router config JSON; the dashboard
     /// router surface shows it as the max switches per turn.
     pub router_max_switches_per_turn: u32,
+    /// Provider router, configurable fallback chains (KG11,
+    /// the original's FallbackPolicy): the master switch for
+    /// the user's own fallback chain. OFF by default, so the
+    /// shipped road stays the free-shelf-only auto-router:
+    /// it switches only to free no-signup shelves, in shelf
+    /// order, and logs every switch with its reason. When
+    /// this switch is on and the chain below names at least
+    /// one valid target, a failure walks the user's chain in
+    /// the user's order instead, and no door outside the
+    /// chain is ever attempted. Java: read and written
+    /// through the router chain JSON seam
+    /// (`pa_provider_router::chain`); the Fallbacks screen
+    /// shows it as the fallback chain switch.
+    pub router_fallback_chain_enabled: bool,
+    /// Provider router, configurable fallback chains (KG11):
+    /// the user's chain as (provider record id, model id)
+    /// pairs, in the order the user arranged them. Empty by
+    /// default. Only these doors may be attempted while the
+    /// chain switch is on; a paid or signup door is reached
+    /// only when the user put it in this list themselves.
+    /// Java: read and written through the router chain JSON
+    /// seam; the Fallbacks screen edits it.
+    pub router_fallback_chain_targets: Vec<(String, String)>,
+    /// Provider router, configurable fallback chains (KG11):
+    /// when on, the chain may only walk doors on the same
+    /// provider as the first chain target (the original's
+    /// sameProviderOnly). Off by default.
+    pub router_fallback_chain_same_provider_only: bool,
+    /// Provider router, configurable fallback chains (KG11):
+    /// bounded same-door retries on an ordinary rate limit
+    /// while walking the chain, before the walk moves to
+    /// the next chain target. The original's FallbackPolicy
+    /// default is 3; its valid range is 0 through
+    /// `router_fallback_chain_max_retries`. Java: read
+    /// through the router chain JSON seam.
+    pub router_fallback_chain_retries: u32,
+    /// Provider router, configurable fallback chains (KG11):
+    /// the widest same-door retry count a chain may carry
+    /// and still be valid (the original's FallbackPolicy
+    /// range top, 5). A chain naming more is invalid and
+    /// the router stays on the default road, saying so in
+    /// the trail.
+    pub router_fallback_chain_max_retries: u32,
+    /// Provider router, configurable fallback chains (KG11):
+    /// cap on chain targets (the original's
+    /// FallbackPolicy.MAX_TARGETS, 4). A longer chain is
+    /// invalid and the router stays on the default road.
+    pub router_fallback_chain_max_targets: u32,
+    /// Provider router, configurable fallback chains (KG11):
+    /// character cap on one chain target's provider id and
+    /// on its model id (the original's FallbackPolicy cap,
+    /// 500). A longer id makes the chain invalid.
+    pub router_fallback_chain_target_max_chars: u32,
+    /// Provider router, configurable fallback chains (KG11):
+    /// title of the chain card on the Fallbacks screen.
+    pub router_fallback_chain_title: String,
+    /// Provider router, configurable fallback chains (KG11):
+    /// plain-words explanation under the chain card title
+    /// on the Fallbacks screen.
+    pub router_fallback_chain_explanation: String,
     /// Agent loop step retry (NG14): cap on retries of one
     /// step after a transient failure, the original's
     /// RetryPolicy MAX_RETRIES. A retry is a wait, never a
@@ -642,6 +1051,66 @@ pub struct Settings {
     /// that route work off the device. Java: the provider
     /// settings surface reads the class names from here.
     pub never_offload_classes: Vec<String>,
+    /// Handoff (Phase 14 step 2): the master switch for moving
+    /// a run from the phone to the user's own server at a
+    /// tool-result boundary. When off, no handoff is ever
+    /// considered and every run stays on the phone. Named
+    /// opt-out is `handoff_enabled = false` in the settings
+    /// file. Core: read by core/29-handoff.
+    pub handoff_enabled: bool,
+    /// Handoff: cap on the saved-context package that moves to
+    /// the server, in bytes of its JSON form. A package over
+    /// the cap is not sent; the run stays on the phone.
+    /// Core: read by core/29-handoff.
+    pub handoff_context_max_bytes: u64,
+    /// Handoff: cap on saved messages in one context package.
+    /// Core: read by core/29-handoff.
+    pub handoff_context_max_messages: u32,
+    /// Handoff: a handoff is considered only after at least
+    /// this many tool results have landed in the run, so a
+    /// short job never pays the move. Core: read by
+    /// core/29-handoff.
+    pub handoff_min_tool_results: u32,
+    /// Placement (Phase 14 step 4): the master switch for
+    /// offloading work to the user's own home computer (the
+    /// "Use my server" door from step 1). Default OFF: no job
+    /// offloads unless the owner turns this on AND the job
+    /// passes every other placement rule in
+    /// core/16-cloud-brain's placement module, the one
+    /// placement gate. The safe default is deny, matching the
+    /// never-offload principle: work stays on the phone until
+    /// the owner allows it off, by name. Java: read through
+    /// the provider settings surface.
+    pub offload_enabled: bool,
+    /// Placement: the Pro ids whose jobs may offload when the
+    /// master switch is on. Empty (the default) allows no Pro
+    /// at all. A job whose Pro is not named here is refused by
+    /// the placement gate with the ProNotAllowed reason.
+    /// Core: read by the placement module in
+    /// core/16-cloud-brain.
+    pub offload_allowed_pro_ids: Vec<String>,
+    /// Placement: whether a job with NO Pro context may
+    /// offload. Default false: a job with no Pro falls back to
+    /// the global posture, which is deny, unless the owner
+    /// turns this on. When on, a no-Pro job is judged by the
+    /// master switch, the never-offload list, the size rules,
+    /// and the manual choice only.
+    pub offload_allow_no_pro_jobs: bool,
+    /// Placement: size rule, estimated tokens. A job counts
+    /// as big enough to offload when its estimated tokens
+    /// reach this value OR its estimated bytes reach
+    /// `offload_min_estimated_bytes`. Default 4096: small
+    /// turns stay on the phone, where they are already fast.
+    pub offload_min_estimated_tokens: u64,
+    /// Placement: size rule, estimated bytes. See
+    /// `offload_min_estimated_tokens`.
+    pub offload_min_estimated_bytes: u64,
+    /// Placement: size ceiling, estimated bytes. 0 (the
+    /// default) means no ceiling. Above 0, a job estimated
+    /// larger than this is refused with the TooLarge reason:
+    /// the owner can keep very large jobs local even when
+    /// they would otherwise qualify.
+    pub offload_max_estimated_bytes: u64,
     /// Pals (Phase 4): the master switch for the Pal presets
     /// feature, with `pals_enabled = false` in the settings file
     /// as its named opt-out. When off, the Pals core exports
@@ -750,13 +1219,22 @@ pub struct Settings {
     /// Core: read by the Phase 5 agent loop in app-core.
     pub compaction_enabled: bool,
     /// Agent loop (Phase 5): loop ceiling per turn, in steps.
-    /// A run stops at this many steps even if the model still
-    /// wants another tool call. Core: read by the Phase 5
-    /// agent loop in app-core.
+    /// Ours-only hardening (KG15), opt-in: the original's
+    /// loop is unlimited and its maxIterations default is 0.
+    /// The default here is 0, unlimited, matching the
+    /// original (U10) and David's no-time-limits law. A
+    /// positive value stops a run at that many steps even
+    /// if the model still wants another tool call. Core:
+    /// read by the Phase 5 agent loop in app-core.
     pub agent_max_steps: u32,
     /// Agent loop (Phase 5): per-turn token budget across all
-    /// steps of one run, in tokens. Core: read by the Phase 5
-    /// agent loop in app-core.
+    /// steps of one run, in tokens. Ours-only hardening
+    /// (KG15), opt-in: the original has no per-turn budget.
+    /// The default is 0, unlimited; a positive value stops
+    /// the run once its spent tokens pass the budget. This
+    /// is the loop default only; NG15 per-task budgets are
+    /// user-set records and are untouched by this value.
+    /// Core: read by the Phase 5 agent loop in app-core.
     pub agent_turn_token_budget: u64,
     /// Task budgets (NG15): the most minutes a per-task
     /// time limit may name, one year, matching the
@@ -819,9 +1297,22 @@ pub struct Settings {
     pub model_price_heur_default_output_usd: f64,
     /// Agent loop (Phase 5): how many identical consecutive
     /// tool calls count as the loop walking in a circle and
-    /// stop the run. Core: read by the Phase 5 agent loop in
+    /// stop the run. Ours-only hardening (KG15), opt-in:
+    /// the original has no circle detector. The default is
+    /// 0, off; a positive value turns the detector on at
+    /// that count. Core: read by the Phase 5 agent loop in
     /// app-core.
     pub agent_circle_threshold: u32,
+    /// Agent loop (KG16): how many times in a row the same
+    /// step-level tool error may be fed back to the model
+    /// as that call's result before the run stops instead.
+    /// Feeding an error back only helps when the model can
+    /// change course; the identical error returning again
+    /// and again is a loop, not a recovery. 0 turns the
+    /// repeat guard off (the step ceiling still bounds the
+    /// run). Core: read by the Phase 5 agent loop in
+    /// app-core.
+    pub agent_tool_error_feedback_limit: u32,
     /// Compaction (Phase 5): estimated conversation tokens as
     /// a fraction of the window that triggers compaction.
     /// David's standing order, 2026-12-19, after his
@@ -894,6 +1385,14 @@ pub struct Settings {
     /// file. Core: read by the Phase 5 agent loop in
     /// app-core.
     pub compaction_no_progress_limit: u32,
+    /// Plain-chat compaction (U9): the character cap on the
+    /// history transcript a local plain turn packs into its
+    /// one prompt, after plain compaction has folded the
+    /// history to the local window. Older messages past the
+    /// cap are left out only under the folded marker, never
+    /// silently. Core: read by the plain compaction module
+    /// in core/07-agent-loop.
+    pub plain_compaction_local_prompt_max_chars: u32,
     /// Overflow window learning (NG13): how many times one
     /// run may recover from a door's "the request is too
     /// long for this model" rejection by compacting and
@@ -935,12 +1434,105 @@ pub struct Settings {
     /// Phase 5 agent loop at begin and by the shell's
     /// window choice.
     pub learned_context_limits: std::collections::BTreeMap<String, u64>,
+    /// Per-model local limits (U5): the memory preset sizes
+    /// the local model settings sheet offers, in tokens.
+    /// Each preset splits 3 to 1 between input and output.
+    /// Java: read through `Core.nativeLocalLimitsJson` by
+    /// the local model settings sheet.
+    pub local_limits_presets: Vec<u32>,
+    /// Per-model local limits (U5): the context a model's
+    /// default record starts from, in tokens, before the
+    /// model's max context caps it. The original's record
+    /// default and its spec defaultContext rule share this
+    /// value.
+    pub local_limits_default_context: u32,
+    /// Per-model local limits (U5): the trained length the
+    /// sheet caps presets by and warns past, in tokens. Our
+    /// catalog carries no per-model trained length, so this
+    /// one named value stands for every local model until
+    /// the catalog learns one; it is the original spec's
+    /// own default maxContext.
+    pub local_limits_model_max_context: u32,
+    /// Per-model local limits (U5): ceiling on the thread
+    /// count a default record takes from the device core
+    /// count. The original clamps cores into 1..=4.
+    pub local_limits_default_threads_max: u32,
+    /// Per-model local limits (U5): runtime room added to a
+    /// model's file size in the sheet's memory estimate, in
+    /// bytes (640 MiB in the original's estimatedMemory).
+    pub local_limits_runtime_overhead_bytes: u64,
+    /// Per-model local limits (U5): KV cache bytes per
+    /// context token in the sheet's memory estimate. Our
+    /// catalog carries no per-model KV fact, so the shipped
+    /// value is 0 and the estimate counts the model file,
+    /// its companion, and the runtime room only.
+    pub local_limits_kv_bytes_per_token: u64,
+    /// Per-model local limits (U5): the experimental
+    /// section of the sheet (the processor choice) is shown.
+    /// Off by default, as the original's
+    /// localModelExperimental defaults false.
+    pub local_limits_experimental_enabled: bool,
+    /// Per-model local limits (U5): the saved record for
+    /// each local model, keyed by the catalog entry id.
+    /// This is state the user sets on the sheet, merged on
+    /// write one model at a time, and it survives restart
+    /// in the settings file. A model with no row runs on
+    /// the default record for its facts. Java: read and
+    /// written through `Core.nativeLocalLimitsJson` and
+    /// `Core.nativeSaveLocalLimits`.
+    #[serde(default)]
+    pub local_model_limits: std::collections::BTreeMap<String, crate::local_limits::LocalLimits>,
     /// Custom settings sections (NG31): the user created
     /// sections holding keyed values, persisted in this
     /// settings file beside the built in sections. Core:
     /// read and written in core/01-config custom_sections,
     /// surfaced by app-core custom_sections_jni and the
     /// Settings shell. Empty by default.
+    /// Model visibility (KG10): the per provider visible
+    /// model sets, the original's ModelVisibilityState
+    /// allowlist. Keys are provider ids (the picker's
+    /// "local" for on-device models), values are the model
+    /// ids shown for that provider. A provider with no
+    /// entry is uncustomized and shows its whole catalog;
+    /// an entry with an empty list hides every model for
+    /// that provider. This is state, not a user setting: it
+    /// is written one provider at a time through
+    /// model_visibility, survives restart in the settings
+    /// file, and never changes any stored model selection.
+    /// Core: read and written in core/01-config
+    /// model_visibility, surfaced by app-core
+    /// model_visibility_jni and the picker shell.
+    #[serde(default)]
+    pub model_visibility_selected: std::collections::BTreeMap<String, Vec<String>>,
+    /// Model visibility (KG10): the master switch. When
+    /// off, nothing is hidden and every picker list shows
+    /// the whole catalog. Named opt-out is
+    /// `model_visibility_enabled = false` in the settings
+    /// file. Core: read by the visibility rule in
+    /// core/01-config model_visibility.
+    pub model_visibility_enabled: bool,
+    /// Model visibility: the Manage models sheet title,
+    /// the original's settings_provider_manage_models.
+    pub model_visibility_title: String,
+    /// Model visibility: the sheet subtitle, the
+    /// original's settings_models_visibility_subtitle.
+    pub model_visibility_subtitle: String,
+    /// Model visibility: the sheet note, the original's
+    /// settings_models_visibility_note. It states the
+    /// selection law: existing chats keep their model.
+    pub model_visibility_note: String,
+    /// Model visibility: the sheet save button label, the
+    /// original's settings_models_visibility_save.
+    pub model_visibility_save_label: String,
+    /// Model visibility: the sheet search field label, the
+    /// original's settings_models_visibility_search.
+    pub model_visibility_search_label: String,
+    /// Model visibility: the sheet empty results line, the
+    /// original's settings_models_visibility_empty.
+    pub model_visibility_empty_label: String,
+    /// Model visibility: the local provider chip label on
+    /// the sheet, for the on-device model list.
+    pub model_visibility_local_label: String,
     #[serde(default)]
     pub custom_sections: Vec<crate::custom_sections::CustomSection>,
     /// Custom sections (NG31): cap on how many sections.
@@ -1115,6 +1707,253 @@ pub struct Settings {
     /// cap fold into the total count line. Core: read by
     /// core/29-brief through app-core.
     pub assistant_brief_max_approval_kinds: u32,
+    /// Live Mode (parity KG29): the master switch for
+    /// the hands-free voice conversation, with
+    /// `live_mode_enabled = true` in the settings file
+    /// as its named opt-in. Default OFF, the original's
+    /// shape: Live Mode is experimental, and a settings
+    /// import never turns it on. When off, no Live
+    /// session may start. Core: read by core/34-live-mode
+    /// through app-core.
+    pub live_mode_enabled: bool,
+    /// Live Mode (parity KG29): how far the live
+    /// assistant may reach, spelled `talk`, `read`, or
+    /// `start_tasks`. Default `read`: read-only tools,
+    /// never a change. Core: read by core/34-live-mode
+    /// through app-core.
+    pub live_mode_access: String,
+    /// Live Mode (parity KG29): speak each reply aloud
+    /// before listening again. Default on. Core: read
+    /// by core/34-live-mode through app-core.
+    pub live_mode_speak_replies: bool,
+    /// Live Mode (parity KG29): quiet time after speech
+    /// before an utterance counts as finished, in
+    /// milliseconds. Default 1200, clamped to the
+    /// original's 600 to 3000 range in the live crate.
+    /// Core: read by core/34-live-mode through app-core.
+    pub live_mode_silence_ms: i64,
+    /// Live Mode (parity KG29): the saved provider id
+    /// for the live model. Empty uses the chat's own
+    /// model, the original's null. Core: read by
+    /// core/34-live-mode through app-core.
+    pub live_mode_provider_id: String,
+    /// Live Mode (parity KG29): the saved live model
+    /// name. Empty uses the provider's own model.
+    /// Core: read by core/34-live-mode through app-core.
+    pub live_mode_model: String,
+    /// Live Mode (parity KG29): cap on the saved live
+    /// transcript, in characters. Default 60000, the
+    /// original's MAX_TRANSCRIPT_CHARS. Core: read by
+    /// core/34-live-mode through app-core.
+    pub live_mode_max_transcript_chars: u32,
+    /// Live Mode (parity KG29): cap on one live reply,
+    /// in output tokens. Default 2048, the original's
+    /// MAX_OUTPUT_TOKENS. Core: read by
+    /// core/34-live-mode through app-core.
+    pub live_mode_max_output_tokens: u32,
+    /// Live Mode (parity KG29): how long a session
+    /// waits for speech playback to start before
+    /// listening anyway, in milliseconds. Default
+    /// 20000, the original's speech start timeout.
+    /// Core: read by core/34-live-mode through app-core.
+    pub live_mode_speech_start_timeout_ms: i64,
+    /// Floating assistant panel (parity KG29): the
+    /// master switch for the panel surface and its
+    /// settings row, with `assistant_panel_enabled =
+    /// true` in the settings file as its named opt-in.
+    /// Default off. The assistant role itself is the
+    /// user's to grant in system settings; this switch
+    /// only governs our surface. Core: read by
+    /// core/34-live-mode through app-core.
+    pub assistant_panel_enabled: bool,
+    /// Snippets (KG33): cap on a snippet name's length
+    /// in characters. A snippet name is its slash
+    /// command. The default is the original's own
+    /// validation number (its backup merge MAX_NAME).
+    /// Core: read by the snippets store in
+    /// core/36-snippets through app-core.
+    pub snippets_name_max_chars: u32,
+    /// Snippets (KG33): cap on a snippet body's length
+    /// in characters. The default is the original's
+    /// own validation number (its backup merge
+    /// MAX_BODY). Core: read by core/36-snippets
+    /// through app-core.
+    pub snippets_body_max_chars: u32,
+    /// Snippets (KG33): cap on rows the composer's
+    /// snippets slash list shows at once, best matches
+    /// first. Core: read by core/36-snippets through
+    /// app-core.
+    pub snippets_slash_cap: u32,
+    /// Scheduled automations (parity KG35): the master
+    /// switch for saved workflows and their schedules,
+    /// with `automations_enabled = false` in the settings
+    /// file as its named opt-out. Default on. When off, no
+    /// workflow comes due and the Automations surface says
+    /// so; workflows stay stored. Core: read by
+    /// core/29-automations through app-core.
+    pub automations_enabled: bool,
+    /// Scheduled automations (parity KG35): cap on saved
+    /// workflows in the store, spelled
+    /// `automations_max_workflows`. Creating past the cap
+    /// is refused in plain words. Core: read by
+    /// core/29-automations through app-core.
+    pub automations_max_workflows: u32,
+    /// Scheduled automations (parity KG35): cap on steps
+    /// in one workflow, spelled `automations_max_steps`.
+    /// Core: read by core/29-automations through app-core.
+    pub automations_max_steps: u32,
+    /// Scheduled automations (parity KG35): cap on a
+    /// workflow name's length in characters, spelled
+    /// `automations_name_max_chars`. Core: read by
+    /// core/29-automations through app-core.
+    pub automations_name_max_chars: u32,
+    /// Scheduled automations (parity KG35): cap on one
+    /// step's text (a prompt, or a check command) in
+    /// characters, spelled `automations_step_text_max_chars`.
+    /// Core: read by core/29-automations through app-core.
+    pub automations_step_text_max_chars: u32,
+    /// Scheduled automations (parity KG35): the ceiling a
+    /// check step's max attempts is coerced to, spelled
+    /// `automations_check_attempts_cap`. The original
+    /// coerces maxAttempts to 1..20; the 20 lives here as a
+    /// named value. Core: read by core/29-automations
+    /// through app-core.
+    pub automations_check_attempts_cap: u32,
+    /// Scheduled automations (parity KG35): cap on run
+    /// history entries kept in the store, spelled
+    /// `automations_history_max`. The original trims its
+    /// history at 200; the number lives here as a named
+    /// value. Oldest entries past the cap are dropped.
+    /// Core: read by core/29-automations through app-core.
+    pub automations_history_max: u32,
+    /// Scheduled automations (parity KG35): how often
+    /// the shell's due check may run, in milliseconds,
+    /// spelled `automations_check_interval_ms`. A due
+    /// workflow that starts later than this after its
+    /// due instant is marked late. At the 0.36.53 join
+    /// this cadence folds into the standing jobs check
+    /// interval so one hook drives both stores. Core:
+    /// read by core/29-automations through app-core.
+    pub automations_check_interval_ms: u64,
+    /// Backup and restore (KG41): the master switch for the
+    /// Backups screen, with `backup_enabled = false` in the
+    /// settings file as its named opt-out. Default on. When
+    /// off, the screen explains that backups are off and no
+    /// package is written or read. Core: read by the backup
+    /// module in core/33-backup through app-core.
+    pub backup_enabled: bool,
+    /// Backup and restore (KG41): the format word stamped
+    /// into every package manifest. A restore accepts only
+    /// this word; anything else is a foreign package and is
+    /// refused whole. Core: read by core/33-backup.
+    pub backup_package_format: String,
+    /// Backup and restore (KG41): the package shape version
+    /// this build writes and the newest it can read. A
+    /// package from a newer version is refused whole.
+    /// Core: read by core/33-backup.
+    pub backup_package_version: u32,
+    /// Backup and restore (KG41): the file extension offered
+    /// for a new backup file in the save door. Core: read by
+    /// the Backups screen through app-core.
+    pub backup_file_extension: String,
+    /// Backup and restore (KG41): the file name prefix
+    /// offered for a new backup file; the date follows it.
+    /// Core: read by the Backups screen through app-core.
+    pub backup_file_name_prefix: String,
+    /// Backup and restore (KG41): the largest package, in
+    /// bytes, an export may write or a restore may read. A
+    /// larger package is refused whole. Core: read by
+    /// core/33-backup.
+    pub backup_max_package_bytes: u64,
+    /// Backup and restore (KG41): the most chats one package
+    /// may carry. More is refused whole. Core: read by
+    /// core/33-backup.
+    pub backup_max_chats: u32,
+    /// Backup and restore (KG41): the most messages one chat
+    /// in a package may carry. More is refused whole.
+    /// Core: read by core/33-backup.
+    pub backup_max_messages_per_chat: u32,
+    /// Backup and restore (KG41): the plain words on the
+    /// Backups screen saying what a backup holds. Core: read
+    /// by the Backups screen through app-core.
+    pub backup_included_note: String,
+    /// Backup and restore (KG41): the plain words on the
+    /// Backups screen saying what a backup never holds. The
+    /// exclusion is stated on the surface itself, by rule.
+    /// Core: read by the Backups screen through app-core.
+    pub backup_exclusion_note: String,
+    /// First-run flow (KG42): the master switch for the
+    /// storage step in the first-run flow, with
+    /// `first_run_storage_step_enabled = false` in the
+    /// settings file as its named opt-out. Default on. When
+    /// off, the flow skips the storage step entirely.
+    /// Core: read by the first-run checklist in
+    /// core/30-first-run through app-core; the shell reads
+    /// it through the same accessor.
+    pub first_run_storage_step_enabled: bool,
+    /// First-run flow (KG42): the master switch for the
+    /// restore step, with `first_run_restore_step_enabled
+    /// = false` in the settings file as its named opt-out.
+    /// Default on. The step only enters the step list when
+    /// the user picks Restore on the welcome screen, and
+    /// only when this switch is on.
+    pub first_run_restore_step_enabled: bool,
+    /// First-run flow (KG42): the master switch for the
+    /// PowerUps capability checklist step, with
+    /// `first_run_powerups_step_enabled = false` in the
+    /// settings file as its named opt-out. Default on.
+    pub first_run_powerups_step_enabled: bool,
+    /// First-run flow (KG42): cap on characters of a
+    /// picked backup file's display name shown on the
+    /// restore step. Longer names are cut with an ellipsis
+    /// marker in the shell, never silently.
+    pub first_run_restore_name_max_chars: u32,
+    /// First-run flow (KG42): the beat, in milliseconds,
+    /// between an all-files grant landing on the storage
+    /// step and the flow advancing on its own, matching
+    /// the original's shape (the badge turns into a check
+    /// first, then the page moves).
+    pub first_run_storage_advance_delay_ms: u64,
+    /// Usage and stats screen (KG44): days in the Today
+    /// period of the Usage screen. The original's Today
+    /// is 1. A value under 1 falls back to 1 in
+    /// core/30-usage-stats, never to an empty window.
+    /// Core: read by the usage aggregation in
+    /// core/30-usage-stats through app-core.
+    pub usage_stats_today_days: i64,
+    /// Usage and stats screen (KG44): days in the 1 week
+    /// period. The original's 1 week is 7. A value under
+    /// 1 falls back to 7 in core/30-usage-stats.
+    /// Core: read by the usage aggregation in
+    /// core/30-usage-stats through app-core.
+    pub usage_stats_week_days: i64,
+    /// Usage and stats screen (KG44): days in the 1 month
+    /// period. The original's 1 month is 30. A value
+    /// under 1 falls back to 30 in core/30-usage-stats.
+    /// Core: read by the usage aggregation in
+    /// core/30-usage-stats through app-core.
+    pub usage_stats_month_days: i64,
+    /// Usage and stats screen (KG44): cap on by-model
+    /// rows on the Usage screen. Rows past the cap fold
+    /// into a counted remainder line, never dropped
+    /// silently. Core: read by the usage aggregation in
+    /// core/30-usage-stats through app-core.
+    pub usage_stats_max_model_rows: u32,
+    /// Reopen last conversation (0.36.114): the master
+    /// switch for landing back on the conversation the
+    /// user was last in when the app cold starts, with
+    /// `reopen_last_conversation_enabled = false` in the
+    /// settings file as its named opt-out. Default on.
+    /// When on, the cold start routing in app-core reads
+    /// the remembered thread id once and opens that
+    /// conversation instead of the home list; a remembered
+    /// conversation that no longer exists falls back to
+    /// the home list with no error. When off, the start
+    /// behavior is the home list, exactly as before.
+    /// Shell: read and written through app-core (the
+    /// reopen JNI pair), surfaced as a switch row in
+    /// Settings.
+    pub reopen_last_conversation_enabled: bool,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -1191,6 +2030,56 @@ pub struct Settings {
     /// first write when he wants it. Core: read by the
     /// GitHub connector in app-core.
     pub github_write_tools_enabled: bool,
+    /// GitHub generic door (0.36.95, KG38): the master
+    /// switch for the `github_api` generic door and the
+    /// `github_search` tool, with
+    /// `github_api_door_enabled = false` in the settings
+    /// file as its named opt-out. When off, neither tool
+    /// is offered. Core: read by the GitHub connector in
+    /// app-core, which builds the door from these settings.
+    pub github_api_door_enabled: bool,
+    /// GitHub generic door (0.36.95, KG38): the HTTP
+    /// methods the generic door may send, named here so
+    /// the door's method rules are a setting, not a
+    /// literal in the door. The shipped set is GET (a
+    /// read, rides the stored credential), POST, PUT, and
+    /// PATCH (writes, each riding the same approval grant
+    /// rule as the fenced write tools). DELETE is refused
+    /// outright by the door even when a settings edit
+    /// lists it here: agents never hard-delete anything,
+    /// on any door. Core: read by the GitHub connector in
+    /// app-core.
+    pub github_api_allowed_methods: Vec<String>,
+    /// GitHub generic door (0.36.95, KG38): cap on the
+    /// characters of a door reply handed to the model,
+    /// with a truncation note past the cap. The original's
+    /// value. Core: read by the GitHub connector in
+    /// app-core.
+    pub github_api_max_output_chars: u32,
+    /// GitHub generic door (0.36.95, KG38): cap on the
+    /// characters of a door request body, counted on its
+    /// JSON text. A larger body is refused before any
+    /// grant is looked up and before any call leaves the
+    /// device. Core: read by the GitHub connector in
+    /// app-core.
+    pub github_api_max_body_chars: u32,
+    /// GitHub search (0.36.95, KG38): how many results a
+    /// `github_search` call returns when the call names no
+    /// limit. The original's value. Core: read by the
+    /// GitHub connector in app-core.
+    pub github_search_default_results: u32,
+    /// GitHub search (0.36.95, KG38): the most results one
+    /// `github_search` call may ask for; a larger limit in
+    /// the call is clamped to this. The original's value.
+    /// Core: read by the GitHub connector in app-core.
+    pub github_search_max_results: u32,
+    /// GitHub search (0.36.95, KG38): the search kinds
+    /// `github_search` may run, named here so the scope
+    /// list is a setting, not a literal in the tool. The
+    /// shipped set is the original's five: repositories,
+    /// code, issues, commits, users. Core: read by the
+    /// GitHub connector in app-core.
+    pub github_search_kinds: Vec<String>,
     /// GitHub workspace (NG28): the master switch for the
     /// GitHub workspace import, connect, and publish screen,
     /// with `github_workspace_enabled = false` in the
@@ -1416,6 +2305,22 @@ pub struct Settings {
     /// at roughly 150 tokens per tool, is 8 * 150 = 1200
     /// tokens. Core: read by the Phase 5 context assembly
     /// in app-core.
+    /// GitLab connector: how close to access token expiry,
+    /// in seconds, the stored refresh token is redeemed,
+    /// the original's 60 second skew (0.36.105, U23). A
+    /// stored OAuth sign-in whose access token expires
+    /// within this window is refreshed (with rotation)
+    /// before use. Core: read by the GitLab connector in
+    /// app-core and mirrored by the shell's fallback
+    /// constant.
+    pub gitlab_refresh_before_expiry_seconds: u64,
+    /// GitLab connector: after a refresh attempt fails,
+    /// how long, in seconds, before another attempt is
+    /// made, the original's 60 second failure throttle.
+    /// Keeps a dead refresh token from being hammered on
+    /// every screen open. Core: read by the GitLab
+    /// connector screen in the shell.
+    pub gitlab_refresh_failure_throttle_seconds: u64,
     pub gitlab_family_token_estimate: u64,
     /// Forgejo connector: the master switch for the whole
     /// Forgejo, Gitea, and Codeberg connector, with
@@ -1427,9 +2332,17 @@ pub struct Settings {
     /// Forgejo connector: the instance address. Codeberg,
     /// any Gitea server, and any Forgejo server all work by
     /// changing only this address. The API root is this
-    /// address plus `/api/v1`. Core: read by the Forgejo
-    /// connector in app-core.
+    /// address plus `/api/v1`. Empty by default: Forgejo is
+    /// self-hosted, so the instance is the user's own and
+    /// no third party instance ships in the app. Core:
+    /// read by the Forgejo connector in app-core.
     pub forgejo_instance_url: String,
+    /// Forgejo connector: the longest instance address the
+    /// OAuth setup check accepts, in characters. A longer
+    /// value is refused in plain words before any sign-in
+    /// is attempted. Core: read by the Forgejo connector
+    /// in app-core.
+    pub forgejo_instance_url_max_chars: u64,
     /// Forgejo connector: the OAuth application id for the
     /// PKCE sign-in. A user registers an OAuth app on their
     /// own instance and pastes its id here. Empty means the
@@ -1995,6 +2908,87 @@ pub struct Settings {
     /// rule instead of padding. Core: read by the
     /// shell through app-core.
     pub drafts_empty_text: String,
+    /// Device link (Phase 14, the connection release):
+    /// the master switch for pairing with and running
+    /// work on the user's own computers, with
+    /// `device_link_enabled = false` in the settings
+    /// file as its named opt-out. When off, pairing is
+    /// refused, the Devices sheet is not offered, and
+    /// no run frames against a paired computer. Core:
+    /// read by core/30-device-link through app-core.
+    pub device_link_enabled: bool,
+    /// Device link (Phase 14): the label the Devices
+    /// sheet carries. The default is "Devices". Core:
+    /// read by the shell through app-core.
+    pub device_link_sheet_label: String,
+    /// Device link (Phase 14): the label of the sheet's
+    /// all-devices filter row, from the Antigravity
+    /// study shape. The default is "All devices".
+    /// Core: read by core/30-device-link.
+    pub device_link_all_label: String,
+    /// Device link (Phase 14): the label of the sheet's
+    /// remote filter row. The default is "Remote".
+    /// Core: read by core/30-device-link.
+    pub device_link_remote_label: String,
+    /// Device link (Phase 14): the plain words shown
+    /// when no computer is paired, from the study
+    /// shape. The default is "No devices connected".
+    /// Core: read by core/30-device-link.
+    pub device_link_empty_text: String,
+    /// Device link (Phase 14): the label of the one
+    /// connect row on the Devices sheet. The default
+    /// is "Connect a Computer...". Core: read by
+    /// core/30-device-link.
+    pub device_link_connect_label: String,
+    /// Device link (Phase 14): the plain words the
+    /// pairing surface shows before a scan: pairing
+    /// only works while the computer side's own named
+    /// Remote Control setting is on, because that
+    /// setting is what makes the computer show its
+    /// pairing code at all. The default names the
+    /// computer-side steps from the study notes.
+    /// Core: read by the shell through app-core.
+    pub device_link_pairing_hint: String,
+    /// Device link (Phase 14): cap on one pairing
+    /// payload, in characters. A longer payload is
+    /// refused whole, never truncated into a partial
+    /// pairing. The default is 2,048. Core: read by
+    /// core/30-device-link.
+    pub device_link_pairing_payload_max_chars: u32,
+    /// Device link (Phase 14): cap on a paired
+    /// computer's display name, in characters. The
+    /// default is 60. Core: read by core/30-device-link.
+    pub device_link_device_name_max_chars: u32,
+    /// Device link (Phase 14): cap on paired computers
+    /// held in the registry at once. The default is
+    /// 16. Core: read by core/30-device-link.
+    pub device_link_max_devices: u32,
+    /// Device link (Phase 14): the first wait before a
+    /// dropped line tries to reconnect, in
+    /// milliseconds. Later waits double up to
+    /// `device_link_reconnect_max_delay_ms`. The
+    /// default is 2,000. Core: read by
+    /// core/30-device-link.
+    pub device_link_reconnect_base_delay_ms: u64,
+    /// Device link (Phase 14): the longest wait
+    /// between reconnect tries, in milliseconds. The
+    /// default is 30,000. Core: read by
+    /// core/30-device-link.
+    pub device_link_reconnect_max_delay_ms: u64,
+    /// Device link (Phase 14): how many reconnect tries
+    /// a dropped line makes before it settles as
+    /// unreachable. There is no silent endless retry:
+    /// at the cap the device reads unreachable on the
+    /// sheet and stays there until the user or a new
+    /// open retries. The default is 3. Core: read by
+    /// core/30-device-link.
+    pub device_link_reconnect_max_attempts: u32,
+    /// Device link (Phase 14): the words a run record
+    /// carries when a run was started against a paired
+    /// computer, so the record says where the work ran.
+    /// The default is "Started on". Core: read by
+    /// core/30-device-link.
+    pub device_link_run_frame_label: String,
     /// Multimodal (0.20.0): the master switch for
     /// multimodal models, the ones that take a companion
     /// mmproj file and gain senses (seeing photos, hearing
@@ -2135,12 +3129,26 @@ pub struct Settings {
     /// core/05-voice-in.
     pub voice_memory_fit_min_free_mb: u64,
     /// Voice (Phase 13 part two): the word error rate
-    /// ceiling, in percent, that the on-device Whisper
-    /// road must beat at its part-two gate. Named here
-    /// per the plan; nothing measures against it in
-    /// this release. Core: read by the part-two gate in
-    /// core/05-voice-in when that road lands.
+    /// ceiling, in percent, that a transcription graded
+    /// against a known reference must not pass. Enforced
+    /// by the WER grade in core/05-voice-in (module
+    /// `wer`): a grade over the ceiling is a breach,
+    /// flagged in plain words on the diag channel, and
+    /// the road gate built on the grade refuses a road
+    /// whose measured rate breaches it. Core: read by
+    /// the WER grade and the road gate in
+    /// core/05-voice-in, and by the grade wire in
+    /// app-core.
     pub voice_wer_ceiling_percent: u32,
+    /// Voice (Phase 13 part two): the master switch for
+    /// WER ceiling enforcement, with
+    /// `voice_wer_enforcement_enabled = false` in the
+    /// settings file as its named opt-out. When off, the
+    /// WER grade in core/05-voice-in still measures and
+    /// reports the rate, but a breach is not flagged and
+    /// the road gate does not refuse on it. Core: read
+    /// by the WER grade in core/05-voice-in.
+    pub voice_wer_enforcement_enabled: bool,
     /// Voice out (Phase 13 part one): character cap on
     /// the first spoken chunk of a reply, kept small so
     /// the first sound comes fast. Core: read by the
@@ -2651,6 +3659,69 @@ pub struct Settings {
     /// edited text is empty and the message carries no
     /// media, so there is nothing to resend.
     pub message_edit_empty_refusal: String,
+    /// Loop extras (KG19): the master switch for steering
+    /// messages between steps. When off, a message sent
+    /// while a run works is refused by the loop extras
+    /// door and the chat keeps its plain next-turn shape.
+    /// Rust-only. Core: core/07-agent-loop steering.
+    pub loop_steering_enabled: bool,
+    /// Loop extras (KG19): what a steering message does:
+    /// "auto" reads it at the run's next step, "after_task"
+    /// holds it until the task ends and it starts the next
+    /// turn. The original's SteeringMode words. Rust-only.
+    pub loop_steering_mode: String,
+    /// Loop extras (KG19): cap on steering messages held
+    /// for one run; past the cap the oldest is dropped and
+    /// the trail says so. Rust-only.
+    pub loop_steering_max_queued: u32,
+    /// Loop extras (KG19): the master switch for side
+    /// questions (/btw). Rust-only.
+    pub loop_side_questions_enabled: bool,
+    /// Loop extras (KG19): model rounds one side question
+    /// may spend, the original's MAX_ROUNDS. Rust-only.
+    pub loop_side_question_max_rounds: u32,
+    /// Loop extras (KG19): finished exchanges one side
+    /// thread replays, the original's MAX_THREAD_TURNS.
+    /// Rust-only.
+    pub loop_side_thread_max_turns: u32,
+    /// Loop extras (KG19): the master switch for subagents
+    /// in the loop (the task tool family). Rust-only.
+    pub loop_subagents_enabled: bool,
+    /// Loop extras (KG19): subagents running at once, the
+    /// original's parallelism. Rust-only.
+    pub loop_subagent_parallelism: u32,
+    /// Loop extras (KG19): finished subagent runs kept per
+    /// session beside the live ones. Rust-only.
+    pub loop_subagent_keep_finished: u32,
+    /// Loop extras (KG19): cap on one subagent's stored
+    /// output, in characters. Rust-only.
+    pub loop_subagent_output_max_chars: u32,
+    /// Loop extras (KG19): cap on the task text inside one
+    /// subagent report line set, in characters. Rust-only.
+    pub loop_subagent_report_task_max_chars: u32,
+    /// Loop extras (KG19): the master switch for goals
+    /// with a judge and auto-continue. Rust-only.
+    pub loop_goals_enabled: bool,
+    /// Loop extras (KG19): goal turns a new goal starts
+    /// with, the original's DEFAULT_TURN_LIMIT. A turn
+    /// count, never a clock: David's no-time-limits law.
+    /// Rust-only.
+    pub loop_goal_default_turn_limit: u32,
+    /// Loop extras (KG19): the largest turn limit a goal
+    /// may carry, the original's MAX_TURN_LIMIT. Rust-only.
+    pub loop_goal_max_turn_limit: u32,
+    /// Loop extras (KG19): cap on goal text, in characters,
+    /// the original's MAX_GOAL_CHARS. Rust-only.
+    pub loop_goal_max_chars: u32,
+    /// Loop extras (KG19): checks kept in one goal's
+    /// history, the original's MAX_HISTORY. Rust-only.
+    pub loop_goal_history_max: u32,
+    /// Loop extras (KG19): cap on one judge field (reason,
+    /// next, changed), in characters. Rust-only.
+    pub loop_goal_field_max_chars: u32,
+    /// Loop extras (KG19): cap on parts one check may name.
+    /// Rust-only.
+    pub loop_goal_parts_max: u32,
     /// Skills (Phase 10): the master switch for the
     /// whole skills module, with `skills_enabled =
     /// false` in the settings file as its named
@@ -2732,6 +3803,32 @@ pub struct Settings {
     /// total, ending in "...". Rust-only. Core: read
     /// by the Phase 10 skills module in core/13-skills.
     pub skill_catalog_description_max_chars: u64,
+    /// Skill attach (KG32): cap on rows the chat skill
+    /// picker sheet lists at once. Skills past the cap
+    /// stay reachable through the sheet's search, which
+    /// filters before the cap applies. Rust-only. Core:
+    /// read by the skill attach module in
+    /// core/35-skill-attach through app-core.
+    pub skill_attach_picker_cap: u32,
+    /// Skill attach (KG32): cap on rows the composer's
+    /// slash list shows at once, best matches first.
+    /// Rust-only. Core: read by the skill attach module
+    /// in core/35-skill-attach through app-core.
+    pub skill_attach_slash_cap: u32,
+    /// Skill attach (KG32): cap on the slash token's
+    /// length, in characters, for the composer's slash
+    /// list to treat it as a skill name being typed.
+    /// The original's menuQuery cap. Rust-only. Core:
+    /// read by the skill attach module in
+    /// core/35-skill-attach through app-core.
+    pub skill_attach_token_max_chars: u32,
+    /// Skill attach (KG32): cap on a skill description
+    /// as the picker sheet and the slash list show it,
+    /// in characters. A longer description is cut to
+    /// this many characters total, ending in "...".
+    /// Rust-only. Core: read by the skill attach module
+    /// in core/35-skill-attach through app-core.
+    pub skill_attach_description_max_chars: u64,
     /// Skills: cap on a whole user SKILL.md file, in
     /// characters, for the create, patch, and editor
     /// roads. Distinct from skill_body_max_bytes,
@@ -2752,6 +3849,17 @@ pub struct Settings {
     /// read by the Phase 10 skills module in
     /// core/13-skills and by app-core.
     pub skills_disabled_names: Vec<String>,
+    /// Skills: how many bundled skills the app expects
+    /// the built-in bundle to carry: the ten per-app
+    /// playbooks, the capability router, and the
+    /// development skills ported in 0.36.94 (KG36).
+    /// The skills catalog test pins the real bundle
+    /// against this number, so a skill added or dropped
+    /// without updating the setting fails the gates
+    /// instead of drifting silently. Rust-only. Core:
+    /// read by the Phase 10 skills module in
+    /// core/13-skills.
+    pub skills_bundled_expected_count: u64,
     /// Workspace tools: the master switch for the
     /// whole workspace tools family, the file and shell
     /// family that works inside the app's workspace
@@ -2769,6 +3877,49 @@ pub struct Settings {
     /// context assembly in app-core, wired through
     /// app-core's workspace_jni.
     pub workspace_family_token_estimate: u64,
+    /// Envdiag tools (KG25): master switch for the
+    /// CodeGraph, LSP, plugins, doctor, and env_status
+    /// family, with `tools_envdiag_enabled = false` in
+    /// the settings file as its named opt-out. Core:
+    /// wired by app-core's envdiag_jni and run through
+    /// pa-tools-envdiag.
+    pub tools_envdiag_enabled: bool,
+    /// Envdiag tools: the context-budget estimate charged
+    /// when the family is loaded, in tokens. Arithmetic:
+    /// nine tools at roughly 150 tokens per tool is 1350.
+    pub envdiag_family_token_estimate: u64,
+    /// Envdiag tools: per-tool switches. The read-only
+    /// tools ship on; app_plugins acts on the world, so
+    /// it ships off. Named in the settings file as
+    /// `tool_envdiag_<name>_enabled`.
+    pub tool_envdiag_codegraph_explore_enabled: bool,
+    pub tool_envdiag_codegraph_node_enabled: bool,
+    pub tool_envdiag_codegraph_impact_enabled: bool,
+    pub tool_envdiag_codegraph_affected_enabled: bool,
+    pub tool_envdiag_codegraph_sync_enabled: bool,
+    pub tool_envdiag_lsp_enabled: bool,
+    pub tool_envdiag_app_plugins_enabled: bool,
+    pub tool_envdiag_doctor_enabled: bool,
+    pub tool_envdiag_env_status_enabled: bool,
+    /// Envdiag tools: caps and names, spelled
+    /// `envdiag_max_files`, `envdiag_max_file_bytes`,
+    /// `envdiag_max_results`, `envdiag_default_impact_depth`,
+    /// `envdiag_default_affected_depth`, `envdiag_max_depth`,
+    /// `envdiag_index_dir_name`, `envdiag_plugins_dir_name`,
+    /// `envdiag_catalog_dir_name`, `envdiag_github_api_base`.
+    pub envdiag_max_files: u32,
+    pub envdiag_max_file_bytes: u64,
+    pub envdiag_max_results: u32,
+    pub envdiag_default_impact_depth: u32,
+    pub envdiag_default_affected_depth: u32,
+    pub envdiag_max_depth: u32,
+    pub envdiag_index_dir_name: String,
+    pub envdiag_plugins_dir_name: String,
+    pub envdiag_catalog_dir_name: String,
+    pub envdiag_github_api_base: String,
+    /// Envdiag tools: the headline tool names env_status
+    /// probes on the PATH, spelled `envdiag_headline_tools`.
+    pub envdiag_headline_tools: Vec<String>,
     /// Workspace tools: switch for the glob tool,
     /// which lists paths in the workspace folder. It
     /// is read-only, so it ships on. Named opt-out is
@@ -2854,6 +4005,16 @@ pub struct Settings {
     /// workspace_jni and run through
     /// pa-tools-workspace.
     pub workspace_bash_notice_ms: u64,
+    /// Workspace tools: how often the bash poll loop
+    /// wakes to check whether the command finished or
+    /// the run was stopped, in milliseconds, spelled
+    /// `workspace_bash_poll_ms` in the settings file.
+    /// This is the granularity of the mid step stop for
+    /// a running bash command (KG17): a stop lands
+    /// within one poll of the press. Core: wired by
+    /// app-core's workspace_jni and run through
+    /// pa-tools-workspace.
+    pub workspace_bash_poll_ms: u64,
     /// Workspace tools: the most output one bash call
     /// returns, in bytes, spelled
     /// `workspace_bash_max_output_bytes` in the
@@ -2887,6 +4048,244 @@ pub struct Settings {
     /// app-core's workspace_jni and run through
     /// pa-tools-workspace.
     pub workspace_snapshot_names_cap: u32,
+    /// Git tools (KG22): the master switch for the
+    /// local git tools family, the ten git tools over
+    /// the workspace repository, with
+    /// `tools_git_enabled = false` in the settings file
+    /// as its named opt-out. When off, no git tool is
+    /// offered to any brain. Core: wired by app-core's
+    /// git_jni and run through pa-tools-git
+    /// (core/30-tools-git).
+    pub tools_git_enabled: bool,
+    /// Git tools: the context-budget estimate charged
+    /// when the git tools family is loaded, in tokens.
+    /// Arithmetic: ten tools with schemas, at roughly
+    /// 150 tokens per tool, is 10 * 150 = 1500 tokens.
+    /// Core: read by the context assembly in app-core.
+    pub git_family_token_estimate: u64,
+    /// Git tools: switch for git_status, which shows
+    /// the workspace repository's branch and changed
+    /// files. It is read-only, so it ships on. Named
+    /// opt-out is `tool_git_status_enabled = false` in
+    /// the settings file.
+    pub tool_git_status_enabled: bool,
+    /// Git tools: switch for git_diff, which shows
+    /// unstaged or staged changes. It is read-only, so
+    /// it ships on.
+    pub tool_git_diff_enabled: bool,
+    /// Git tools: switch for git_commit, which stages
+    /// and commits. It acts on the world, so it ships
+    /// off; the approvals ladder still decides every
+    /// call when it is on. Named opt-in is
+    /// `tool_git_commit_enabled = true` in the
+    /// settings file.
+    pub tool_git_commit_enabled: bool,
+    /// Git tools: switch for git_log, which shows
+    /// recent commit history. It is read-only, so it
+    /// ships on.
+    pub tool_git_log_enabled: bool,
+    /// Git tools: switch for git_show, which shows one
+    /// commit. It is read-only, so it ships on.
+    pub tool_git_show_enabled: bool,
+    /// Git tools: switch for git_branch, which lists
+    /// branches. It is read-only, so it ships on.
+    pub tool_git_branch_enabled: bool,
+    /// Git tools: switch for git_branch_manage, which
+    /// creates or deletes a branch. It acts on the
+    /// world, so it ships off.
+    pub tool_git_branch_manage_enabled: bool,
+    /// Git tools: switch for git_checkout, which
+    /// switches branches or restores files. It acts on
+    /// the world, so it ships off.
+    pub tool_git_checkout_enabled: bool,
+    /// Git tools: switch for git_push, which pushes to
+    /// a remote. It acts on the world, so it ships off.
+    pub tool_git_push_enabled: bool,
+    /// Git tools: switch for git_pull, which pulls a
+    /// remote. It acts on the world, so it ships off.
+    pub tool_git_pull_enabled: bool,
+    /// Git tools: how long one git command may run
+    /// before it is killed, in milliseconds, spelled
+    /// `git_command_timeout_ms` in the settings file:
+    /// the original's 60 second git timeout.
+    pub git_command_timeout_ms: u64,
+    /// Git tools: how long the shorter check commands
+    /// (the dubious ownership config fix) may run, in
+    /// milliseconds.
+    pub git_check_timeout_ms: u64,
+    /// Git tools: the cap on characters one git call
+    /// returns, spelled `git_max_output_chars` in the
+    /// settings file: the original's 24,000.
+    pub git_max_output_chars: u32,
+    /// Git tools: the default commit count for
+    /// git_log, spelled `git_log_default_limit` in the
+    /// settings file.
+    pub git_log_default_limit: u32,
+    /// Git tools: the largest commit count git_log
+    /// accepts, spelled `git_log_max_limit` in the
+    /// settings file.
+    pub git_log_max_limit: u32,
+    /// Git tools: the most index lock retries for one
+    /// git call, spelled `git_lock_max_retries` in the
+    /// settings file.
+    pub git_lock_max_retries: u32,
+    /// Git tools: the base delay between index lock
+    /// retries, in milliseconds; the delay doubles per
+    /// attempt, the original's shape.
+    pub git_lock_retry_base_ms: u64,
+    /// Git tools: the name git_commit configures when
+    /// git has no identity, spelled
+    /// `git_identity_name` in the settings file: the
+    /// original's auto-configured identity.
+    pub git_identity_name: String,
+    /// Git tools: the email paired with
+    /// git_identity_name.
+    pub git_identity_email: String,
+    /// Shell tools (KG22): the master switch for the
+    /// shell tools family remainder (background jobs,
+    /// packages, logcat, device owner shell, SDK
+    /// install, env status, doctor), with
+    /// `tools_shell_enabled = false` in the settings
+    /// file as its named opt-out. The foreground shell
+    /// tool is the workspace family's Bash and keeps
+    /// its own switch. Core: wired by app-core's
+    /// shell_jni and run through pa-tools-shell
+    /// (core/31-tools-shell).
+    pub tools_shell_enabled: bool,
+    /// Shell tools: the context-budget estimate
+    /// charged when the shell tools family is loaded,
+    /// in tokens. Arithmetic: eleven tools with
+    /// schemas, at roughly 150 tokens per tool, is
+    /// 11 * 150 = 1650 tokens. Core: read by the
+    /// context assembly in app-core.
+    pub shell_family_token_estimate: u64,
+    /// Shell tools: switch for shell_background, which
+    /// starts a background shell job. It acts on the
+    /// world, so it ships off.
+    pub tool_shell_background_enabled: bool,
+    /// Shell tools: switch for bg_list, which lists
+    /// background jobs. It is read-only, so it ships
+    /// on.
+    pub tool_bg_list_enabled: bool,
+    /// Shell tools: switch for bg_kill, which stops a
+    /// background job. It acts on the world, so it
+    /// ships off.
+    pub tool_bg_kill_enabled: bool,
+    /// Shell tools: switch for pkg_install, which
+    /// installs packages into the Linux environment.
+    /// It acts on the world, so it ships off.
+    pub tool_pkg_install_enabled: bool,
+    /// Shell tools: switch for pkg_search, which
+    /// searches the package repository. It is
+    /// read-only, so it ships on.
+    pub tool_pkg_search_enabled: bool,
+    /// Shell tools: switch for pkg_list, which lists
+    /// installed packages. It is read-only, so it
+    /// ships on.
+    pub tool_pkg_list_enabled: bool,
+    /// Shell tools: switch for read_logcat, which
+    /// reads recent device log lines. It is read-only,
+    /// so it ships on.
+    pub tool_read_logcat_enabled: bool,
+    /// Shell tools: switch for device_owner_shell,
+    /// which runs through the device owner route. It
+    /// is sensitive, so it ships off.
+    pub tool_device_owner_shell_enabled: bool,
+    /// Shell tools: switch for android_sdk_install,
+    /// which installs the Android build toolchain. It
+    /// acts on the world, so it ships off.
+    pub tool_android_sdk_install_enabled: bool,
+    /// Shell tools: switch for env_status, which
+    /// reports the environment's state. It is
+    /// read-only, so it ships on.
+    pub tool_env_status_enabled: bool,
+    /// Shell tools: switch for doctor, which runs the
+    /// environment health checks. It is read-only, so
+    /// it ships on.
+    pub tool_doctor_enabled: bool,
+    /// Shell tools: the cap on the log tail one
+    /// bg_list row shows, in characters, spelled
+    /// `shell_bg_log_tail_chars` in the settings
+    /// file: the original's 800.
+    pub shell_bg_log_tail_chars: u32,
+    /// Shell tools: the cap on the command preview one
+    /// bg_list row shows, in characters: the
+    /// original's 100.
+    pub shell_bg_command_preview_chars: u32,
+    /// Shell tools: the cap on the command preview
+    /// shell_background echoes back, in characters:
+    /// the original's 80.
+    pub shell_bg_start_preview_chars: u32,
+    /// Shell tools: how long bg_kill waits for the
+    /// job's exit record after sending the kill, in
+    /// milliseconds.
+    pub shell_bg_kill_wait_ms: u64,
+    /// Shell tools: the logcat program name or path,
+    /// spelled `shell_logcat_path` in the settings
+    /// file.
+    pub shell_logcat_path: String,
+    /// Shell tools: the default line count for
+    /// read_logcat.
+    pub shell_logcat_default_lines: u32,
+    /// Shell tools: the largest line count
+    /// read_logcat accepts.
+    pub shell_logcat_max_lines: u32,
+    /// Shell tools: how long one read_logcat run may
+    /// take, in milliseconds.
+    pub shell_logcat_timeout_ms: u64,
+    /// Shell tools: how long one environment probe
+    /// (env_status, doctor) may take, in milliseconds.
+    pub shell_probe_timeout_ms: u64,
+    /// Shell tools: the cap on characters one probe
+    /// returns.
+    pub shell_probe_max_output_chars: u32,
+    /// Shell tools: the package backend install
+    /// command template, with {packages} where the
+    /// quoted package names go, spelled
+    /// `shell_pkg_install_command` in the settings
+    /// file. Empty means no package backend is
+    /// configured, and the package tools answer with
+    /// the environment-not-ready sentence.
+    pub shell_pkg_install_command: String,
+    /// Shell tools: the package backend search
+    /// command template, with {query} where the
+    /// quoted query goes.
+    pub shell_pkg_search_command: String,
+    /// Shell tools: the package backend list command
+    /// (no placeholder).
+    pub shell_pkg_list_command: String,
+    /// Shell tools: how long one package backend run
+    /// may take, in milliseconds: the original's ten
+    /// minute install budget.
+    pub shell_pkg_timeout_ms: u64,
+    /// Shell tools: the cap on characters one package
+    /// run returns.
+    pub shell_pkg_max_output_chars: u32,
+    /// Shell tools: the Android SDK base packages, a
+    /// comma separated list, spelled
+    /// `shell_sdk_base_packages` in the settings file:
+    /// the original's AndroidBuildToolsSetup base
+    /// packages.
+    pub shell_sdk_base_packages: String,
+    /// Shell tools: the extra package
+    /// android_sdk_install adds when gradle is asked
+    /// for.
+    pub shell_sdk_gradle_package: String,
+    /// Shell tools: the lowest supported Android
+    /// platform for android_sdk_install.
+    pub shell_sdk_api_min: u32,
+    /// Shell tools: the highest supported Android
+    /// platform for android_sdk_install.
+    pub shell_sdk_api_max: u32,
+    /// Shell tools: the platform android_sdk_install
+    /// uses when none is named.
+    pub shell_sdk_api_default: u32,
+    /// Shell tools: the device owner route word,
+    /// spelled `shell_device_owner_route` in the
+    /// settings file: "none" (this build has no
+    /// device owner enrollment) or "shell" (the named
+    /// test route through the ordinary shell road).
+    pub shell_device_owner_route: String,
     /// Settings tools (NG32): the master switch for
     /// the agent settings tools family, the find and
     /// change tools over the settings catalog, with
@@ -2895,6 +4294,148 @@ pub struct Settings {
     /// settings tool is offered to any brain. Core:
     /// wired by app-core's settings_jni and run through
     /// pa-tools-settings (core/29-tools-settings).
+    /// Transfer tools (KG23): the master switch for
+    /// the file transfer tools family (FTP and SFTP
+    /// sync, the FTP share server, and remote
+    /// workspaces), with `tools_transfer_enabled =
+    /// false` in the settings file as its named
+    /// opt-out. When off, no transfer tool is offered
+    /// to any brain. Core: wired by app-core's
+    /// transfer_jni and run through pa-tools-transfer
+    /// (core/30-tools-transfer).
+    pub tools_transfer_enabled: bool,
+    /// Transfer tools: the context-budget estimate
+    /// charged when the transfer tools family is
+    /// loaded, in tokens. Arithmetic: nine tools with
+    /// schemas, at roughly 150 tokens per tool, is
+    /// 9 * 150 = 1350 tokens. Core: read by the
+    /// context assembly in app-core.
+    pub transfer_family_token_estimate: u64,
+    /// Transfer tools: switch for
+    /// transfer_sync_preview, which previews a sync by
+    /// SHA-256 hash without moving files. Read-only,
+    /// so it ships on. Named opt-out is
+    /// `tool_transfer_sync_preview_enabled = false`.
+    pub tool_transfer_sync_preview_enabled: bool,
+    /// Transfer tools: switch for transfer_sync_apply,
+    /// which copies the previewed sync files. It acts
+    /// on the world, so it ships off; the approvals
+    /// ladder still decides every call when it is on.
+    /// Named opt-in is
+    /// `tool_transfer_sync_apply_enabled = true`.
+    pub tool_transfer_sync_apply_enabled: bool,
+    /// Transfer tools: switch for transfer_share_start,
+    /// which starts the FTP share server. World-acting,
+    /// ships off. Named opt-in is
+    /// `tool_transfer_share_start_enabled = true`.
+    pub tool_transfer_share_start_enabled: bool,
+    /// Transfer tools: switch for
+    /// transfer_share_status, which reports whether the
+    /// FTP share is running. Read-only, ships on.
+    pub tool_transfer_share_status_enabled: bool,
+    /// Transfer tools: switch for transfer_share_stop.
+    /// World-acting, ships off. Named opt-in is
+    /// `tool_transfer_share_stop_enabled = true`.
+    pub tool_transfer_share_stop_enabled: bool,
+    /// Transfer tools: switch for remote_stat, which
+    /// stats one file in the SFTP remote workspace.
+    /// Read-only, ships on.
+    pub tool_remote_stat_enabled: bool,
+    /// Transfer tools: switch for remote_list, which
+    /// lists one folder in the SFTP remote workspace.
+    /// Read-only, ships on.
+    pub tool_remote_list_enabled: bool,
+    /// Transfer tools: switch for remote_read, which
+    /// reads one file from the SFTP remote workspace.
+    /// Read-only, ships on.
+    pub tool_remote_read_enabled: bool,
+    /// Transfer tools: switch for remote_write, which
+    /// writes one file into the SFTP remote workspace.
+    /// World-acting, ships off. Named opt-in is
+    /// `tool_remote_write_enabled = true`.
+    pub tool_remote_write_enabled: bool,
+    /// Transfer tools: the largest file one transfer
+    /// may move, in bytes, spelled
+    /// `transfer_max_file_bytes` in the settings file.
+    /// The original takes 512 MB. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_max_file_bytes: u64,
+    /// Transfer tools: the largest total one sync may
+    /// move, in bytes, spelled
+    /// `transfer_max_total_bytes`. The original takes
+    /// 1 GB. Core: read by pa-tools-transfer.
+    pub transfer_max_total_bytes: u64,
+    /// Transfer tools: the most entries one sync or
+    /// listing may visit, spelled
+    /// `transfer_max_entries`. The original takes
+    /// 10,000. Core: read by pa-tools-transfer.
+    pub transfer_max_entries: u32,
+    /// Transfer tools: the deepest folder depth one
+    /// sync walk may descend, spelled
+    /// `transfer_max_depth`. The original takes 32.
+    /// Core: read by pa-tools-transfer.
+    pub transfer_max_depth: u32,
+    /// Transfer tools: the port the FTP share server
+    /// listens on, spelled `transfer_share_port`. The
+    /// original takes 2121. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_share_port: u32,
+    /// Transfer tools: the username the FTP share
+    /// server requires, spelled
+    /// `transfer_share_username`. Empty means sharing
+    /// cannot start until one is set. Core: read by
+    /// pa-tools-transfer; never printed to a log.
+    pub transfer_share_username: String,
+    /// Transfer tools: the password the FTP share
+    /// server requires, spelled
+    /// `transfer_share_password`. Held in the settings
+    /// file like the original's share password entry;
+    /// never printed to a log, a pulse, or a tool
+    /// result. Core: read by pa-tools-transfer.
+    pub transfer_share_password: String,
+    /// Transfer tools: whether the FTP share starts
+    /// read only, spelled `transfer_share_read_only`.
+    /// The original ships read only. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_share_read_only: bool,
+    /// Transfer tools: whether the FTP share accepts
+    /// connections from the local network, spelled
+    /// `transfer_share_lan`. Off means loopback only.
+    /// Core: read by pa-tools-transfer.
+    pub transfer_share_lan: bool,
+    /// Transfer tools: the most clients the FTP share
+    /// server serves at once, spelled
+    /// `transfer_share_max_clients`. The original
+    /// takes 4. Core: read by pa-tools-transfer.
+    pub transfer_share_max_clients: u32,
+    /// Transfer tools: how long one FTP connection
+    /// step may wait, in milliseconds, spelled
+    /// `transfer_connect_timeout_ms`. The original
+    /// takes 15 seconds. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_connect_timeout_ms: u64,
+    /// Transfer tools: the largest file a remote
+    /// workspace read returns, in bytes, spelled
+    /// `transfer_remote_read_max_bytes`. The original
+    /// takes 32 MiB. Core: read by pa-tools-transfer.
+    pub transfer_remote_read_max_bytes: u64,
+    /// Transfer tools: the saved sync connection as a
+    /// JSON profile, spelled `transfer_sync_profile_json`
+    /// in the settings file. It carries the profile's
+    /// password or key, so it is never printed to a
+    /// log, a pulse, or a tool result; the settings
+    /// catalog marks credential shaped rows hidden.
+    /// Empty means no sync connection is saved. Core:
+    /// read by pa-tools-transfer.
+    pub transfer_sync_profile_json: String,
+    /// Transfer tools: whether an SFTP backend is
+    /// provisioned for SFTP sync and remote workspaces,
+    /// spelled `transfer_sftp_backend_ready`. This
+    /// build bundles no SSH library, so it ships false
+    /// and SFTP calls answer with the plain
+    /// not-provisioned sentence. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_sftp_backend_ready: bool,
     pub tools_settings_enabled: bool,
     /// Settings tools: the context-budget estimate
     /// charged when the settings tools family is
@@ -2953,6 +4494,113 @@ pub struct Settings {
     /// catalog names that one page for every row.
     /// Core: read by pa-tools-settings.
     pub settings_tools_page_label: String,
+    /// Subagents (KG26): the master switch for the
+    /// subagent tool family (task, subagent_status,
+    /// subagent_wait, subagent_stop), with
+    /// `subagents_enabled = false` in the settings
+    /// file as its named opt-out. When off, no
+    /// subagent tool is offered to any brain. Ships
+    /// on, matching the original's subagentsEnabled
+    /// default. Core: wired by app-core's
+    /// subagent_jni and run through pa-subagents
+    /// (core/31-subagents).
+    pub subagents_enabled: bool,
+    /// Subagents: the context-budget estimate charged
+    /// when the subagent family is loaded, in tokens.
+    /// Arithmetic: four tools with schemas, at roughly
+    /// 150 tokens per tool, is 4 * 150 = 600 tokens.
+    /// Core: read by the context assembly in app-core.
+    pub subagents_family_token_estimate: u64,
+    /// Subagents: switch for the task tool, which
+    /// spawns a child agent run. Spawning is
+    /// read-only, so it ships on with the master.
+    pub tool_task_enabled: bool,
+    /// Subagents: switch for subagent_status. Read-only,
+    /// ships on.
+    pub tool_subagent_status_enabled: bool,
+    /// Subagents: switch for subagent_wait. Read-only,
+    /// ships on.
+    pub tool_subagent_wait_enabled: bool,
+    /// Subagents: switch for subagent_stop. Read-only
+    /// (it stops only a delegate of the same run), ships
+    /// on.
+    pub tool_subagent_stop_enabled: bool,
+    /// Subagents: whether a task call may run in the
+    /// background and return a task_id at once. The
+    /// original's Allow background delegation, default
+    /// off. Background delegates are always read-only.
+    pub subagent_background_allowed: bool,
+    /// Subagents: whether a foreground delegate may use
+    /// action tools (the parent registry's non-read-only
+    /// classes) under the parent run's own classes. The
+    /// original's subagentFullAccess, default off. A
+    /// child never gains a tool or a class the parent
+    /// does not hold either way.
+    pub subagent_action_tools_allowed: bool,
+    /// Subagents (U6): the global subagent model
+    /// override's provider id. When it names a provider,
+    /// every subagent runs on that provider's door,
+    /// chosen by the shell from its provider store.
+    /// Empty means no override: subagents use the
+    /// parent run's provider. Core: read by app-core's
+    /// subagent_jni and the shell's begin builder.
+    pub subagent_model_override_provider_id: String,
+    /// Subagents (U6): the global subagent model
+    /// override's model id. When non-empty it wins for
+    /// every subagent over the task call's own model
+    /// argument, exactly the original's rule. Empty
+    /// means the override provider's default model, or
+    /// the per-task resolution when no provider override
+    /// is set either.
+    pub subagent_model_override: String,
+    /// Subagents: the file name (inside the app files
+    /// folder) holding the child run records, the
+    /// original's persisted SubagentRuns store.
+    pub subagent_runs_file_name: String,
+    /// Subagents: the most characters in a delegate's
+    /// name. The original takes 40.
+    pub subagent_name_max_chars: u32,
+    /// Subagents: the most characters of a finished
+    /// child's output kept on its run record. The
+    /// original takes 32,000.
+    pub subagent_output_max_chars: u32,
+    /// Subagents: the most prompt characters a status
+    /// report prints. The original takes 1,000.
+    pub subagent_report_prompt_chars: u32,
+    /// Subagents: the most result characters a status
+    /// report prints. The original takes 16,000.
+    pub subagent_report_output_chars: u32,
+    /// Subagents: the most characters in one step line
+    /// kept on a child record. The original takes 240.
+    pub subagent_step_max_chars: u32,
+    /// Subagents: how many step lines a child record
+    /// keeps. The original keeps the last 6.
+    pub subagent_steps_kept: u32,
+    /// Subagents: the most preview characters kept on a
+    /// child record. The original takes 360.
+    pub subagent_preview_max_chars: u32,
+    /// Subagents: how many finished child records are
+    /// kept per parent run beside the live ones. The
+    /// original keeps the last 39.
+    pub subagent_finished_kept: u32,
+    /// Subagents: the most rows one status list prints.
+    /// The original takes the last 20.
+    pub subagent_status_list_cap: u32,
+    /// Subagents: the default seconds one subagent_wait
+    /// call waits before answering with the current
+    /// state. The original takes 15. This caps the wait
+    /// call only; a child run itself has no time limit.
+    pub subagent_wait_default_seconds: u32,
+    /// Subagents: the most seconds one subagent_wait
+    /// call may ask for. The original takes 30.
+    pub subagent_wait_max_seconds: u32,
+    /// Subagents: how many background delegates may run
+    /// at once. The original's semaphore takes 2.
+    pub subagent_background_parallelism: u32,
+    /// Subagents (U6): how many catalog ids an unknown
+    /// task model refusal lists before the remainder is
+    /// counted. The original takes 25.
+    pub subagent_catalog_list_cap: u32,
     /// Workspace notes: the master switch for the
     /// workspace's own note files (the second memory
     /// system: notes that live in the workspace itself,
@@ -3013,7 +4661,287 @@ pub struct Settings {
     /// family, in tokens. Arithmetic: the family estimate
     /// grows from six tools to ten, four schemas at
     /// roughly 150 tokens per tool is 600 more tokens.
+    /// File history (KG24): master switch for checkpoints, with `workspace_history_enabled = false` as its named opt-out. Core: wired by app-core workspace_jni through pa-tools-workspace.
+    pub workspace_history_enabled: bool,
+    /// File history (KG24): switch for the MultiEdit tool. World acting, ships off. Named opt-in is `tool_workspace_multi_edit_enabled = true`.
+    pub tool_workspace_multi_edit_enabled: bool,
+    /// File history (KG24): switch for the ApplyPatch tool. World acting, ships off. Named opt-in is `tool_workspace_apply_patch_enabled = true`.
+    pub tool_workspace_apply_patch_enabled: bool,
+    /// File history (KG24): switch for the FileHistory tool. Read only, ships on.
+    pub tool_workspace_file_history_enabled: bool,
+    /// File history (KG24): switch for the FileRestore tool. World acting, ships off. Named opt-in is `tool_workspace_file_restore_enabled = true`.
+    pub tool_workspace_file_restore_enabled: bool,
+    /// File history (KG24): folder inside the workspace holding the history store, spelled `workspace_history_dir`. The original shape rides the `.harness` folder.
+    pub workspace_history_dir: String,
+    /// File history (KG24): subfolder inside the history folder, spelled `workspace_history_subdir`.
+    pub workspace_history_subdir: String,
+    /// File history (KG24): cap on one checkpointed file in bytes, spelled `workspace_history_max_bytes`. The original's MAX_BYTES is 32 MiB.
+    pub workspace_history_max_bytes: u32,
+    /// File history (KG24): most versions one FileHistory call lists, spelled `workspace_history_list_max`. The original lists 50.
+    pub workspace_history_list_max: u32,
+    /// File history (KG24): hunk search window for ApplyPatch in lines, spelled `workspace_patch_search_window`. The original slides 40 lines.
+    pub workspace_patch_search_window: u32,
     pub workspace_notes_family_token_estimate: u64,
+    /// Browser tools: the master switch for the whole
+    /// browser tools family (KG20), the fifteen tools
+    /// over the offscreen WebView host, with
+    /// `tools_browser_enabled = false` in the settings
+    /// file as its named opt-out. When off, no browser
+    /// tool is offered to any brain. Core: wired by
+    /// app-core's browser_jni and run through
+    /// pa-tools-browser.
+    pub tools_browser_enabled: bool,
+    /// Browser tools: the context-budget estimate
+    /// charged when the browser tool family is loaded,
+    /// in tokens. Arithmetic: fifteen tools with
+    /// schemas, at roughly 200 tokens per tool, is
+    /// 15 * 200 = 3000 tokens. Core: read by the
+    /// Phase 5 context assembly in app-core, wired
+    /// through app-core's browser_jni.
+    pub browser_family_token_estimate: u64,
+    /// Browser tools: switch for browser_navigate. It
+    /// acts on the world, so it ships off. Named
+    /// opt-in is `tool_browser_navigate_enabled = true`
+    /// in the settings file. Core: wired by app-core's
+    /// browser_jni and run through pa-tools-browser.
+    pub tool_browser_navigate_enabled: bool,
+    /// Browser tools: switch for browser_click. It acts
+    /// on the world, so it ships off. Named opt-in is
+    /// `tool_browser_click_enabled = true`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_click_enabled: bool,
+    /// Browser tools: switch for browser_type. It acts
+    /// on the world, so it ships off. Named opt-in is
+    /// `tool_browser_type_enabled = true`. Core: wired
+    /// by app-core's browser_jni.
+    pub tool_browser_type_enabled: bool,
+    /// Browser tools: switch for browser_scroll. It
+    /// acts on the world, so it ships off. Named
+    /// opt-in is `tool_browser_scroll_enabled = true`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_scroll_enabled: bool,
+    /// Browser tools: switch for browser_get_dom. It
+    /// is read-only, so it ships on. Named opt-out is
+    /// `tool_browser_get_dom_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_get_dom_enabled: bool,
+    /// Browser tools: switch for browser_read. It is
+    /// read-only, so it ships on. Named opt-out is
+    /// `tool_browser_read_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_read_enabled: bool,
+    /// Browser tools: switch for browser_eval. It runs
+    /// page JavaScript, so it ships off. Named opt-in
+    /// is `tool_browser_eval_enabled = true`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_eval_enabled: bool,
+    /// Browser tools: switch for browser_screenshot.
+    /// It is read-only, so it ships on. Named opt-out
+    /// is `tool_browser_screenshot_enabled = false`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_screenshot_enabled: bool,
+    /// Browser tools: switch for browser_get_logs. It
+    /// is read-only, so it ships on. Named opt-out is
+    /// `tool_browser_get_logs_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_get_logs_enabled: bool,
+    /// Browser tools: switch for browser_wait_for. It
+    /// is read-only, so it ships on. Named opt-out is
+    /// `tool_browser_wait_for_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_wait_for_enabled: bool,
+    /// Browser tools: switch for browser_back. It acts
+    /// on the world, so it ships off. Named opt-in is
+    /// `tool_browser_back_enabled = true`. Core: wired
+    /// by app-core's browser_jni.
+    pub tool_browser_back_enabled: bool,
+    /// Browser tools: switch for browser_forward. It
+    /// acts on the world, so it ships off. Named
+    /// opt-in is `tool_browser_forward_enabled = true`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_forward_enabled: bool,
+    /// Browser tools: switch for browser_refresh. It
+    /// acts on the world, so it ships off. Named
+    /// opt-in is `tool_browser_refresh_enabled = true`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_refresh_enabled: bool,
+    /// Browser tools: switch for browser_get_url. It
+    /// is read-only, so it ships on. Named opt-out is
+    /// `tool_browser_get_url_enabled = false`. Core:
+    /// wired by app-core's browser_jni.
+    pub tool_browser_get_url_enabled: bool,
+    /// Browser tools: switch for browser_open_external.
+    /// It hands a URL to the user's default browser, so
+    /// it ships off. Named opt-in is
+    /// `tool_browser_open_external_enabled = true`.
+    /// Core: wired by app-core's browser_jni.
+    pub tool_browser_open_external_enabled: bool,
+    /// Browser tools: how long browser_navigate waits
+    /// for its document to finish loading, in
+    /// milliseconds, spelled
+    /// `browser_navigate_timeout_ms`. The original's
+    /// NAVIGATE_TIMEOUT_MS is 20,000. Core: wired by
+    /// app-core's browser_jni into pa-tools-browser,
+    /// which passes it to the shell host on every call.
+    pub browser_navigate_timeout_ms: u64,
+    /// Browser tools: how long an action waits to
+    /// detect that its navigation began, in
+    /// milliseconds, spelled `browser_detect_ms`. The
+    /// original's detect window is 2,500. Core: wired
+    /// by app-core's browser_jni.
+    pub browser_detect_ms: u64,
+    /// Browser tools: the poll interval while waiting
+    /// for a page to start or settle, in milliseconds,
+    /// spelled `browser_poll_ms`. The original's
+    /// POLL_MS is 100. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_poll_ms: u64,
+    /// Browser tools: how long one page JavaScript
+    /// evaluation may run before the host calls it a
+    /// hang and unwedges the WebView, in milliseconds,
+    /// spelled `browser_eval_timeout_ms`. The
+    /// original's evalRaw timeout is 10,000. Core:
+    /// wired by app-core's browser_jni.
+    pub browser_eval_timeout_ms: u64,
+    /// Browser tools: how long browser_eval waits for
+    /// a staged promise to settle, in milliseconds,
+    /// spelled `browser_promise_timeout_ms`. The
+    /// original's awaitPromiseMs default is 10,000.
+    /// Core: wired by app-core's browser_jni.
+    pub browser_promise_timeout_ms: u64,
+    /// Browser tools: the default wait for
+    /// browser_wait_for, in milliseconds, spelled
+    /// `browser_wait_default_ms`. The original's
+    /// default is 5,000. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_wait_default_ms: u64,
+    /// Browser tools: the shortest wait
+    /// browser_wait_for accepts, in milliseconds,
+    /// spelled `browser_wait_min_ms`. The original
+    /// clamps to 250. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_wait_min_ms: u64,
+    /// Browser tools: the longest wait
+    /// browser_wait_for accepts, in milliseconds,
+    /// spelled `browser_wait_max_ms`. The original
+    /// clamps to 30,000. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_wait_max_ms: u64,
+    /// Browser tools: the most console log entries the
+    /// host keeps in its ring buffer, spelled
+    /// `browser_logs_max`. The original's MAX_LOGS is
+    /// 200. Core: wired by app-core's browser_jni.
+    pub browser_logs_max: u32,
+    /// Browser tools: the most agent actions the host
+    /// keeps in its activity trail, spelled
+    /// `browser_track_max`. The original's MAX_TRACK
+    /// is 50. Core: wired by app-core's browser_jni.
+    pub browser_track_max: u32,
+    /// Browser tools: the most interactive elements
+    /// one DOM indexing returns, spelled
+    /// `browser_dom_max_elements`. The original's DOM
+    /// script slices at 120. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_dom_max_elements: u32,
+    /// Browser tools: the most characters of page text
+    /// one DOM indexing returns, spelled
+    /// `browser_dom_text_max_chars`. The original's
+    /// DOM script caps the summary at 2,000. Core:
+    /// wired by app-core's browser_jni.
+    pub browser_dom_text_max_chars: u32,
+    /// Browser tools: the most characters of page text
+    /// the formatted state shows the model, spelled
+    /// `browser_state_text_excerpt_chars`. The
+    /// original's formatBrowserState takes 1,500.
+    /// Core: read by pa-tools-browser.
+    pub browser_state_text_excerpt_chars: u32,
+    /// Browser tools: the default character cap for
+    /// browser_read, spelled
+    /// `browser_read_default_chars`. The original's
+    /// default is 20,000. Core: read by
+    /// pa-tools-browser.
+    pub browser_read_default_chars: u32,
+    /// Browser tools: the lowest character cap
+    /// browser_read accepts, spelled
+    /// `browser_read_min_chars`. The original clamps
+    /// to 1,000. Core: read by pa-tools-browser.
+    pub browser_read_min_chars: u32,
+    /// Browser tools: the highest character cap
+    /// browser_read accepts, spelled
+    /// `browser_read_max_chars`. The original clamps
+    /// to 60,000. Core: read by pa-tools-browser.
+    pub browser_read_max_chars: u32,
+    /// Browser tools: the most image URLs one
+    /// browser_read image scan returns, spelled
+    /// `browser_read_max_images`. The original's scan
+    /// stops at 8. Core: read by pa-tools-browser.
+    pub browser_read_max_images: u32,
+    /// Browser tools: the default scroll distance for
+    /// browser_scroll, in page pixels, spelled
+    /// `browser_scroll_default_px`. The original's
+    /// default is 500. Core: read by pa-tools-browser.
+    pub browser_scroll_default_px: i64,
+    /// Browser tools: the most history step attempts
+    /// browser_back and browser_forward make before
+    /// reporting a stall, spelled
+    /// `browser_history_max_attempts`. The original's
+    /// MAX_HISTORY_STEPS is 5. Core: wired by
+    /// app-core's browser_jni.
+    pub browser_history_max_attempts: u32,
+    /// Browser tools: how long a history step waits
+    /// for a load already in flight before stepping,
+    /// in milliseconds, spelled
+    /// `browser_pending_load_ms`. The original's
+    /// awaitPendingLoad cap is 8,000. Core: wired by
+    /// app-core's browser_jni.
+    pub browser_pending_load_ms: u64,
+    /// Browser tools: how long the host waits for the
+    /// scroll position to read the same twice before
+    /// reporting state, in milliseconds, spelled
+    /// `browser_scroll_settle_ms`. The original's
+    /// awaitScrollSettle cap is 1,500. Core: wired by
+    /// app-core's browser_jni.
+    pub browser_scroll_settle_ms: u64,
+    /// Browser tools: the workspace folder screenshots
+    /// are saved under, spelled
+    /// `browser_screenshots_dir`. The original uses
+    /// .harness/screenshots; ours is .alpha83, the
+    /// name this app uses for its own state folder.
+    /// Core: wired by app-core's browser_jni.
+    pub browser_screenshots_dir: String,
+    /// Browser tools: the fixed host name workspace
+    /// pages are served under by request interception,
+    /// spelled `browser_workspace_host`. The original
+    /// uses harness.workspace; ours is
+    /// alpha83.workspace, this app's own name. Core:
+    /// wired by app-core's browser_jni.
+    pub browser_workspace_host: String,
+    /// Browser tools: the path prefix workspace pages
+    /// are served under on the workspace host, spelled
+    /// `browser_workspace_path_prefix`. The original
+    /// uses /ws/. Core: wired by app-core's
+    /// browser_jni.
+    pub browser_workspace_path_prefix: String,
+    /// Browser tools: the suffix appended to the
+    /// WebView user agent so a page can tell the agent
+    /// browser from a hand-held one, spelled
+    /// `browser_user_agent_suffix`. The original
+    /// appends AndroidHarnessAgent/1.0; ours names
+    /// this app. Core: wired by app-core's browser_jni.
+    pub browser_user_agent_suffix: String,
+    /// Browser tools: the layout width the offscreen
+    /// WebView is given so it renders like a phone
+    /// page, in pixels, spelled
+    /// `browser_viewport_width_px`. The original lays
+    /// the headless view out at 1080. Core: wired by
+    /// app-core's browser_jni.
+    pub browser_viewport_width_px: u32,
+    /// Browser tools: the layout height the offscreen
+    /// WebView is given, in pixels, spelled
+    /// `browser_viewport_height_px`. The original
+    /// lays the headless view out at 1920. Core: wired
+    /// by app-core's browser_jni.
+    pub browser_viewport_height_px: u32,
     /// Documents: the master switch for the documents
     /// module (core/27-documents), with
     /// `documents_enabled = false` in the settings file
@@ -3066,6 +4994,92 @@ pub struct Settings {
     /// points, spelled
     /// `documents_write_base_font_points`.
     pub documents_write_base_font_points: f64,
+    /// MCP client: the master switch for the whole MCP
+    /// tools family (core/30-mcp-client), the servers
+    /// the user configures under Settings, Connected
+    /// tools, with `tools_mcp_enabled = false` in the
+    /// settings file as its named opt-out. When off, no
+    /// MCP server is connected for any run and no MCP
+    /// tool is offered to any brain. Core: wired by
+    /// app-core's mcp_jni and run through pa-mcp-client.
+    pub tools_mcp_enabled: bool,
+    /// MCP client: the context-budget estimate charged
+    /// when the MCP tool family is loaded, in tokens.
+    /// The family's size is dynamic (it is whatever the
+    /// configured servers' discovery returned), so this
+    /// is a standing estimate in the other families'
+    /// shape: ten tools with schemas at roughly 150
+    /// tokens per tool is 10 * 150 = 1500 tokens. Core:
+    /// read by the Phase 5 context assembly in app-core.
+    pub mcp_family_token_estimate: u64,
+    /// MCP client: the file, under the app files dir,
+    /// the configured server list persists to, spelled
+    /// `mcp_servers_file`. The original's file name is
+    /// mcp-servers.json. Core: read by app-core's
+    /// mcp_jni into pa-mcp-client's McpConfig.
+    pub mcp_servers_file: String,
+    /// MCP client: the file, under the app files dir,
+    /// the connected-once markers persist to, spelled
+    /// `mcp_status_file`. The original's file name is
+    /// mcp-status.json.
+    pub mcp_status_file: String,
+    /// MCP client: how long the initialize handshake
+    /// and the tool discovery may take, in
+    /// milliseconds, spelled `mcp_handshake_timeout_ms`.
+    /// The original's handshake timeout is 15,000.
+    pub mcp_handshake_timeout_ms: u64,
+    /// MCP client: how long one tool call may take, in
+    /// milliseconds, spelled `mcp_call_timeout_ms`. The
+    /// original's call timeout is 60,000.
+    pub mcp_call_timeout_ms: u64,
+    /// MCP client: how long connecting to a remote
+    /// endpoint may take, in milliseconds, spelled
+    /// `mcp_http_connect_timeout_ms`. The original's
+    /// connect timeout is 15,000.
+    pub mcp_http_connect_timeout_ms: u64,
+    /// MCP client: how long reading one remote reply
+    /// may take, in milliseconds, spelled
+    /// `mcp_http_read_timeout_ms`. The original's read
+    /// timeout is five minutes, because MCP tools can
+    /// be slow.
+    pub mcp_http_read_timeout_ms: u64,
+    /// MCP client: the client name sent in the
+    /// initialize handshake, spelled `mcp_client_name`.
+    pub mcp_client_name: String,
+    /// MCP client: the client version sent in the
+    /// initialize handshake, spelled
+    /// `mcp_client_version`. Stamped per release.
+    pub mcp_client_version: String,
+    /// MCP client: the protocol version negotiated
+    /// with remote servers and sent as the
+    /// MCP-Protocol-Version header, spelled
+    /// `mcp_remote_protocol_version`. The original's
+    /// remote version is 2025-06-18.
+    pub mcp_remote_protocol_version: String,
+    /// MCP client: the protocol version negotiated
+    /// with stdio servers, spelled
+    /// `mcp_stdio_protocol_version`. The original
+    /// keeps the proven 2024-11-05 on stdio.
+    pub mcp_stdio_protocol_version: String,
+    /// MCP client: cap on the server part of an
+    /// exposed tool name (mcp__<server>__<tool>), in
+    /// chars, spelled `mcp_server_name_max_chars`. The
+    /// original takes 32.
+    pub mcp_server_name_max_chars: u32,
+    /// MCP client: cap on the tool part of an exposed
+    /// tool name, in chars, spelled
+    /// `mcp_tool_name_max_chars`. The original takes
+    /// 64.
+    pub mcp_tool_name_max_chars: u32,
+    /// MCP client: the most servers the store may
+    /// hold, spelled `mcp_max_servers`. Adds past the
+    /// cap are refused in plain words.
+    pub mcp_max_servers: u32,
+    /// MCP client: cap on the chars of result text one
+    /// tool call hands back to the model, spelled
+    /// `mcp_result_max_chars`. Longer results are cut
+    /// with a plain note saying so.
+    pub mcp_result_max_chars: u32,
     /// Standing jobs (Phase 21 step 3): the master switch
     /// for the standing jobs module (core/29-standing-jobs),
     /// spelled `standing_jobs_enabled`. When off, no job
@@ -3133,6 +5147,95 @@ pub struct Settings {
     /// surface shows ahead of a message addressed to the
     /// whole crew, in the composer.
     pub crew_address_all_label: String,
+    /// Telegram (KG27): the master switch for the Telegram
+    /// remote control bridge (core/32-telegram), with
+    /// `telegram_enabled = false` in the settings file as
+    /// its named opt-out. When off, no poll step runs and
+    /// the Telegram screen explains that it is off. Core:
+    /// read by app-core's telegram_jni.
+    pub telegram_enabled: bool,
+    /// Telegram (KG27): whether the runtime is switched on.
+    /// Ships off: pairing leaves it off and the owner turns
+    /// it on deliberately, the original's shape.
+    pub telegram_runtime_enabled: bool,
+    /// Telegram (KG27): the mode word, ACT or PLAN.
+    pub telegram_mode: String,
+    /// Telegram (KG27): the paired bot's username, public
+    /// information shown on the Telegram screen. The bot
+    /// token is NOT a setting: it lives in KeyVault only
+    /// under the telegram_connection record, never in this
+    /// file, never in a backup of it.
+    pub telegram_bot_username: String,
+    /// Telegram (KG27): the paired owner's chat id, 0 when
+    /// unpaired. This one chat is the whole allowlist: a
+    /// message from any other chat does nothing and says
+    /// nothing. The id is a routing value the owner pairs
+    /// themselves; it never rides telemetry.
+    pub telegram_owner_chat_id: i64,
+    /// Telegram (KG27): the selected project id.
+    pub telegram_project_id: String,
+    /// Telegram (KG27): the selected chat (session) id.
+    pub telegram_session_id: String,
+    /// Telegram (KG27): the Bot API base URL, a named
+    /// endpoint setting, spelled `telegram_base_url`. A
+    /// stub door can stand in for Telegram in tests by
+    /// naming its address here.
+    pub telegram_base_url: String,
+    /// Telegram (KG27): the gateway store file name under
+    /// the files dir's telegram folder.
+    pub telegram_gateway_file_name: String,
+    /// Telegram (KG27): most characters one inbound text
+    /// may carry. The original's cap is 12,000.
+    pub telegram_text_max_chars: u32,
+    /// Telegram (KG27): most prompts waiting in the queue.
+    pub telegram_queue_max: u32,
+    /// Telegram (KG27): characters per outbound chunk.
+    pub telegram_chunk_chars: u32,
+    /// Telegram (KG27): choices one menu page shows.
+    pub telegram_menu_page_size: u32,
+    /// Telegram (KG27): milliseconds a button action stays
+    /// live. The original's window is ten minutes.
+    pub telegram_action_expiry_ms: i64,
+    /// Telegram (KG27): milliseconds a pairing code stays
+    /// live. The original's window is ten minutes.
+    pub telegram_pairing_validity_ms: i64,
+    /// Telegram (KG27): terminal request rows kept.
+    pub telegram_terminal_kept: u32,
+    /// Telegram (KG27): sent delivery rows kept.
+    pub telegram_sent_kept: u32,
+    /// Telegram (KG27): long poll timeout seconds.
+    pub telegram_poll_timeout_seconds: u32,
+    /// Telegram (KG27): first reconnect backoff seconds.
+    pub telegram_backoff_base_seconds: u32,
+    /// Telegram (KG27): largest reconnect backoff seconds.
+    pub telegram_backoff_cap_seconds: u32,
+    /// Telegram (KG27): pause between deliveries, in
+    /// milliseconds, staying under Telegram's rate limit.
+    pub telegram_delivery_pause_ms: u32,
+    /// Image text (KG28): the Read text in images
+    /// switch, spelled `image_text_enabled`. On, a
+    /// model that cannot see images gets the text read
+    /// from a picture or screenshot on the device
+    /// instead of the picture, and the view_image_ocr
+    /// tool can run. The original's setting defaults
+    /// on, and so does this one. Core: read by
+    /// pa-image-text (core/33-image-text) through
+    /// app-core's image_text_jni.
+    pub image_text_enabled: bool,
+    /// Image text (KG28): cap on the long edge of a
+    /// decoded image, in pixels, spelled
+    /// `image_text_max_edge`. The original's value is
+    /// 2400: large enough for small print on a phone
+    /// screenshot, small enough to read quickly. Core:
+    /// carried by pa-image-text's config; the shell's
+    /// decoder honors it.
+    pub image_text_max_edge: u32,
+    /// Image text (KG28): the name of the folder beside
+    /// the images that holds the read-once text cache,
+    /// spelled `image_text_cache_dir_name`. The
+    /// original's layout is a `text` folder inside the
+    /// images folder, one `<name>.txt` per image.
+    pub image_text_cache_dir_name: String,
 }
 
 impl Settings {
@@ -3174,6 +5277,26 @@ impl Default for Settings {
             workspace_config_app_layer_label: "App settings".to_owned(),
             workspace_config_workspace_layer_label: "Workspace document".to_owned(),
             workspace_config_redaction_marker: "[redacted]".to_owned(),
+            workspace_gating_enabled: true,
+            workspace_gating_tools_key: "tools".to_owned(),
+            workspace_gating_allow_key: "allow".to_owned(),
+            workspace_gating_deny_key: "deny".to_owned(),
+            workspace_gating_can_edit_key: "can_edit".to_owned(),
+            workspace_gating_can_edit_alias_key: "canEdit".to_owned(),
+            workspace_gating_edit_families: vec![
+                "actions".to_owned(),
+                "settings_tools".to_owned(),
+            ],
+            workspace_gating_file_family: "workspace".to_owned(),
+            workspace_gating_max_list_entries: 64,
+            workspace_gating_read_only_message:
+                "This workspace is read only in this run. Change the workspace document to allow edits."
+                    .to_owned(),
+            workspace_gating_commands_message:
+                "Commands and integrations are unavailable while this workspace is read only. Use the file tools, or change the workspace document to allow edits."
+                    .to_owned(),
+            workspace_gating_unavailable_message:
+                "The {family} family is unavailable in this workspace.".to_owned(),
             hub_search_enabled: true,
             hub_search_base_url: "https://huggingface.co/api/models".to_owned(),
             hub_search_query_max_chars: 120,
@@ -3187,6 +5310,19 @@ impl Default for Settings {
             hub_fit_q4_bytes_per_parameter: 0.6,
             hub_fit_runtime_overhead_bytes: 900 * 1024 * 1024,
             hub_fit_ram_fraction: 0.55,
+            safetensors_enabled: true,
+            safetensors_supported_architectures: vec![
+                "qwen2".to_owned(),
+                "qwen3".to_owned(),
+                "llama".to_owned(),
+            ],
+            safetensors_header_max_bytes: 64 * 1024 * 1024,
+            safetensors_max_vocab: 10_000_000,
+            safetensors_output_bytes_per_parameter: 2.0,
+            safetensors_storage_multiple: 3,
+            perf_sample_interval_ms: 2_000,
+            perf_history_samples: 30,
+            perf_history_gap_reset_ms: 4_000,
             chip_class_by_soc: vec![
                 // Flagship tier SoCs.
                 ("SM8750".to_owned(), "flagship chip".to_owned()),
@@ -3220,6 +5356,11 @@ impl Default for Settings {
             progress_notify_ms: 1000,
 
             feed_url: "https://pulse.itak.live/feed/version.json".to_owned(),
+            marketplace_catalog_url: String::new(),
+            marketplace_bundle_base_url: String::new(),
+            marketplace_fetch_timeout_ms: 20_000,
+            marketplace_listing_cap: 200,
+            marketplace_description_max_chars: 300,
             update_max_attempts: 30,
             update_retry_sleep_ms: 4000,
             update_connect_timeout_ms: 20_000,
@@ -3228,10 +5369,23 @@ impl Default for Settings {
             update_privileged_install_timeout_ms: 120_000,
             update_privileged_install_max_output_chars: 4000,
             update_install_max_apk_bytes: 536_870_912,
+            update_session_checks_enabled: true,
+            update_session_abi_lib_prefix: "lib/".to_owned(),
             update_foreground_initial_delay_ms: 2000,
             update_foreground_retry_delays_ms: vec![0, 10_000, 30_000],
             update_foreground_success_cooldown_ms: 60_000,
             update_release_base_url: "https://pulse.itak.live/feed/".to_owned(),
+            update_download_enabled: true,
+            update_download_channel_id: "update_download".to_owned(),
+            update_download_notification_id: 2,
+            update_download_progress_notify_ms: 1000,
+            update_download_wake_lock_max_ms: 3_600_000,
+
+            settings_search_enabled: true,
+            settings_search_highlight_ms: 2600,
+            settings_search_scroll_margin_dp: 72,
+            settings_search_highlight_alpha_percent: 55,
+            settings_search_settle_attempts: 8,
 
             n_ctx: 4096,
             n_threads: 4,
@@ -3263,6 +5417,21 @@ impl Default for Settings {
             provider_proxy_default_port: 8080,
             provider_proxy_username_max_chars: 1024,
             provider_proxy_password_max_chars: 4096,
+            global_proxy_enabled: true,
+            global_proxy_default_port: 8080,
+            global_proxy_host_max_chars: 253,
+            global_proxy_username_max_chars: 1024,
+            global_proxy_password_max_chars: 4096,
+            provider_stream_stall_enabled: true,
+            provider_stream_stall_timeout_seconds: 900,
+            provider_stream_stall_local_timeout_seconds: 600,
+            provider_stream_stall_first_output_seconds: 300,
+            provider_stream_stall_self_hosted_first_output_seconds: 600,
+            provider_stream_stall_min_seconds: 30,
+            provider_stream_stall_max_seconds: 3600,
+            provider_stream_stall_check_interval_ms: 1000,
+            provider_order_max_entries: 100,
+            provider_order_max_id_chars: 500,
             harness_enabled: true,
             harness_zen_base_url: "https://opencode.ai/zen/v1".to_owned(),
             harness_kilo_base_url: "https://api.kilo.ai/api/gateway".to_owned(),
@@ -3285,6 +5454,19 @@ impl Default for Settings {
             privilege_command_timeout_ms: 30_000,
             privilege_ping_timeout_ms: 2_000,
             privilege_max_output_chars: 4_000,
+            server_provider_enabled: true,
+            server_provider_label: "Use my server".to_owned(),
+            server_provider_base_url: String::new(),
+            server_provider_alt_base_url: String::new(),
+            server_provider_key_policy: "optional".to_owned(),
+            server_provider_default_model: String::new(),
+            server_provider_default_window: 0,
+            server_return_enabled: true,
+            server_return_max_package_bytes: 8_388_608,
+            server_return_max_inline_artifact_bytes: 1_048_576,
+            server_return_max_artifacts: 64,
+            server_return_max_reply_chars: 200_000,
+            server_return_show_placement: true,
             thinking_default_level: "high".to_owned(),
             thinking_answer_reserve_tokens: 4_096,
             thinking_default_output_tokens: 32_768,
@@ -3301,6 +5483,16 @@ impl Default for Settings {
             router_rate_limit_retries: 2,
             router_rate_limit_retry_delay_ms: 3000,
             router_max_switches_per_turn: 4,
+            router_fallback_chain_enabled: false,
+            router_fallback_chain_targets: Vec::new(),
+            router_fallback_chain_same_provider_only: false,
+            router_fallback_chain_retries: 3,
+            router_fallback_chain_max_retries: 5,
+            router_fallback_chain_max_targets: 4,
+            router_fallback_chain_target_max_chars: 500,
+            router_fallback_chain_title: "Your fallback chain".to_owned(),
+            router_fallback_chain_explanation:
+                "Off by default. When a model fails, the free model router above walks the free shelf. Turn this on and arrange your own chain here, and a failure walks your chain in your order instead. Only the doors in your chain are ever tried, every hop is written down in the diagnostics, and the reply always names the model that actually answered.".to_owned(),
             retry_max_retries: 3,
             retry_base_delay_ms: 1000,
             retry_jitter_fraction: 0.3,
@@ -3314,6 +5506,16 @@ impl Default for Settings {
             catalog_window_sanity_max: 10_000_000,
             catalog_snapshot_date: "2026-12-20".to_owned(),
             never_offload_classes: vec!["private".to_owned()],
+            handoff_enabled: true,
+            handoff_context_max_bytes: 262_144,
+            handoff_context_max_messages: 512,
+            handoff_min_tool_results: 1,
+            offload_enabled: false,
+            offload_allowed_pro_ids: Vec::new(),
+            offload_allow_no_pro_jobs: false,
+            offload_min_estimated_tokens: 4096,
+            offload_min_estimated_bytes: 65_536,
+            offload_max_estimated_bytes: 0,
             pals_enabled: true,
             crew_pull_in_mode: "ask".to_owned(),
             crew_roster_enabled: true,
@@ -3334,8 +5536,8 @@ impl Default for Settings {
             dual_planning_enabled: true,
             chat_tool_call_grouping: true,
             compaction_enabled: true,
-            agent_max_steps: 8,
-            agent_turn_token_budget: 100_000,
+            agent_max_steps: 0,
+            agent_turn_token_budget: 0,
             task_budget_max_minutes: 525_600,
             task_usage_persist_interval_ms: 2_500,
             model_price_cache_read_multiplier: 0.25,
@@ -3348,7 +5550,8 @@ impl Default for Settings {
             model_price_heur_pro_output_usd: 6.0,
             model_price_heur_default_input_usd: 0.50,
             model_price_heur_default_output_usd: 2.0,
-            agent_circle_threshold: 3,
+            agent_circle_threshold: 0,
+            agent_tool_error_feedback_limit: 3,
             compaction_trigger_fraction: 0.75,
             compaction_summary_max_tokens: 4096,
             compaction_max_input_chars: 24_000,
@@ -3360,10 +5563,28 @@ impl Default for Settings {
             compaction_max_reduction_rounds: 8,
             compaction_keep_recent_messages: 6,
             compaction_no_progress_limit: 3,
+            plain_compaction_local_prompt_max_chars: 12_000,
             overflow_max_recoveries: 2,
             overflow_min_limit_tokens: 4096,
             overflow_max_estimate_scale: 4.0,
             learned_context_limits: std::collections::BTreeMap::new(),
+            model_visibility_selected: std::collections::BTreeMap::new(),
+            model_visibility_enabled: true,
+            model_visibility_title: "Manage models".to_owned(),
+            model_visibility_subtitle: "Choose what appears in your chat picker.".to_owned(),
+            model_visibility_note: "Existing chats keep their model. New catalog entries stay hidden after you customize a list.".to_owned(),
+            model_visibility_save_label: "Save selection".to_owned(),
+            model_visibility_search_label: "Search this provider".to_owned(),
+            model_visibility_empty_label: "No matching models".to_owned(),
+            model_visibility_local_label: "On this phone".to_owned(),
+            local_limits_presets: vec![2048, 4096, 8192],
+            local_limits_default_context: 2048,
+            local_limits_model_max_context: 8192,
+            local_limits_default_threads_max: 4,
+            local_limits_runtime_overhead_bytes: 640 * 1024 * 1024,
+            local_limits_kv_bytes_per_token: 0,
+            local_limits_experimental_enabled: false,
+            local_model_limits: std::collections::BTreeMap::new(),
             custom_sections: Vec::new(),
             custom_sections_max_sections: 24,
             custom_sections_max_name_chars: 40,
@@ -3445,6 +5666,51 @@ impl Default for Settings {
             assistant_brief_time: "07:30".to_owned(),
             assistant_brief_max_runs: 8,
             assistant_brief_max_approval_kinds: 6,
+            live_mode_enabled: false,
+            live_mode_access: "read".to_owned(),
+            live_mode_speak_replies: true,
+            live_mode_silence_ms: 1200,
+            live_mode_provider_id: String::new(),
+            live_mode_model: String::new(),
+            live_mode_max_transcript_chars: 60_000,
+            live_mode_max_output_tokens: 2_048,
+            live_mode_speech_start_timeout_ms: 20_000,
+            assistant_panel_enabled: false,
+            snippets_name_max_chars: 200,
+            snippets_body_max_chars: 100_000,
+            snippets_slash_cap: 12,
+            automations_enabled: true,
+            automations_max_workflows: 50,
+            automations_max_steps: 20,
+            automations_name_max_chars: 80,
+            automations_step_text_max_chars: 2000,
+            automations_check_attempts_cap: 20,
+            automations_history_max: 200,
+            automations_check_interval_ms: 60_000,
+            backup_enabled: true,
+            backup_package_format: "alpha83-backup".to_owned(),
+            backup_package_version: 1,
+            backup_file_extension: "alpha83backup".to_owned(),
+            backup_file_name_prefix: "alpha83-backup".to_owned(),
+            backup_max_package_bytes: 268_435_456,
+            backup_max_chats: 10_000,
+            backup_max_messages_per_chat: 100_000,
+            backup_included_note:
+                "A backup holds your settings and your chats, with their messages. Keep the file private: anyone who opens it can read your chats."
+                    .to_owned(),
+            backup_exclusion_note:
+                "Not in the backup: API keys, sign-in tokens, pairing codes, and keystore material never leave this phone. After a restore, sign in again where the app asks."
+                    .to_owned(),
+            first_run_storage_step_enabled: true,
+            first_run_restore_step_enabled: true,
+            first_run_powerups_step_enabled: true,
+            first_run_restore_name_max_chars: 48,
+            first_run_storage_advance_delay_ms: 750,
+            usage_stats_today_days: 1,
+            usage_stats_week_days: 7,
+            usage_stats_month_days: 30,
+            usage_stats_max_model_rows: 20,
+            reopen_last_conversation_enabled: true,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
@@ -3457,6 +5723,24 @@ impl Default for Settings {
             github_request_timeout_ms: 20_000,
             github_family_token_estimate: 1200,
             github_write_tools_enabled: false,
+            github_api_door_enabled: true,
+            github_api_allowed_methods: vec![
+                "GET".to_owned(),
+                "POST".to_owned(),
+                "PUT".to_owned(),
+                "PATCH".to_owned(),
+            ],
+            github_api_max_output_chars: 24_000,
+            github_api_max_body_chars: 60_000,
+            github_search_default_results: 10,
+            github_search_max_results: 30,
+            github_search_kinds: vec![
+                "repositories".to_owned(),
+                "code".to_owned(),
+                "issues".to_owned(),
+                "commits".to_owned(),
+                "users".to_owned(),
+            ],
             github_workspace_enabled: true,
             github_workspace_publish_enabled: false,
             github_workspace_git_path: "git".to_owned(),
@@ -3494,9 +5778,12 @@ impl Default for Settings {
             gitlab_poll_max_consecutive_errors: 6,
             gitlab_device_code_lifetime_seconds: 900,
             gitlab_request_timeout_ms: 20_000,
+            gitlab_refresh_before_expiry_seconds: 60,
+            gitlab_refresh_failure_throttle_seconds: 60,
             gitlab_family_token_estimate: 1200,
             forgejo_enabled: true,
-            forgejo_instance_url: "https://codeberg.org".to_owned(),
+            forgejo_instance_url: "".to_owned(),
+            forgejo_instance_url_max_chars: 256,
             forgejo_client_id: "".to_owned(),
             forgejo_redirect_uri: "alphaaide://oauth".to_owned(),
             forgejo_request_timeout_ms: 20_000,
@@ -3599,6 +5886,20 @@ impl Default for Settings {
             drafts_preview_chars: 80,
             drafts_list_label: "Drafts".to_owned(),
             drafts_empty_text: "No drafts are waiting. When the Assistant prepares a message, an email, or a write and the approval ask is refused, expires, or is put off, the finished work is held here for your tap.".to_owned(),
+            device_link_enabled: true,
+            device_link_sheet_label: "Devices".to_owned(),
+            device_link_all_label: "All devices".to_owned(),
+            device_link_remote_label: "Remote".to_owned(),
+            device_link_empty_text: "No devices connected".to_owned(),
+            device_link_connect_label: "Connect a Computer...".to_owned(),
+            device_link_pairing_hint: "Scan QR code. Enable Remote Control first. On your computer, open Settings, then Application, then Remote Control, and turn on Remote Control to show the QR code.".to_owned(),
+            device_link_pairing_payload_max_chars: 2_048,
+            device_link_device_name_max_chars: 60,
+            device_link_max_devices: 16,
+            device_link_reconnect_base_delay_ms: 2_000,
+            device_link_reconnect_max_delay_ms: 30_000,
+            device_link_reconnect_max_attempts: 3,
+            device_link_run_frame_label: "Started on".to_owned(),
             multimodal_enabled: true,
             media_max_image_bytes: 12_000_000,
             media_max_audio_seconds: 300,
@@ -3622,6 +5923,7 @@ impl Default for Settings {
             voice_vad_full_scale_rms: 4000,
             voice_memory_fit_min_free_mb: 256,
             voice_wer_ceiling_percent: 10,
+            voice_wer_enforcement_enabled: true,
             voice_speech_first_chunk_chars: 60,
             voice_speech_max_chunk_chars: 240,
             voice_tts_rate: 1.0,
@@ -3719,6 +6021,24 @@ impl Default for Settings {
             message_edit_confirm_title: "Edit this message?".to_owned(),
             message_edit_confirm_text: "Everything after this message will be deleted. The message is then resent with your new text.".to_owned(),
             message_edit_empty_refusal: "Write a message first.".to_owned(),
+            loop_steering_enabled: true,
+            loop_steering_mode: "auto".to_owned(),
+            loop_steering_max_queued: 20,
+            loop_side_questions_enabled: true,
+            loop_side_question_max_rounds: 6,
+            loop_side_thread_max_turns: 8,
+            loop_subagents_enabled: true,
+            loop_subagent_parallelism: 2,
+            loop_subagent_keep_finished: 39,
+            loop_subagent_output_max_chars: 32000,
+            loop_subagent_report_task_max_chars: 1000,
+            loop_goals_enabled: true,
+            loop_goal_default_turn_limit: 20,
+            loop_goal_max_turn_limit: 100,
+            loop_goal_max_chars: 4000,
+            loop_goal_history_max: 100,
+            loop_goal_field_max_chars: 600,
+            loop_goal_parts_max: 8,
             skills_enabled: true,
             skill_body_max_bytes: 32768,
             skills_loaded_heading:
@@ -3733,10 +6053,37 @@ impl Default for Settings {
             skills_compat_enabled: true,
             skills_command_file_max_bytes: 4_194_304,
             skill_catalog_description_max_chars: 80,
+            skill_attach_picker_cap: 100,
+            skill_attach_slash_cap: 12,
+            skill_attach_token_max_chars: 48,
+            skill_attach_description_max_chars: 120,
             skill_user_max_chars: 20_000,
             skills_disabled_names: Vec::new(),
+            skills_bundled_expected_count: 33,
             tools_workspace_enabled: true,
             workspace_family_token_estimate: 1500,
+            tools_envdiag_enabled: true,
+            envdiag_family_token_estimate: 1350,
+            tool_envdiag_codegraph_explore_enabled: true,
+            tool_envdiag_codegraph_node_enabled: true,
+            tool_envdiag_codegraph_impact_enabled: true,
+            tool_envdiag_codegraph_affected_enabled: true,
+            tool_envdiag_codegraph_sync_enabled: true,
+            tool_envdiag_lsp_enabled: true,
+            tool_envdiag_app_plugins_enabled: false,
+            tool_envdiag_doctor_enabled: true,
+            tool_envdiag_env_status_enabled: true,
+            envdiag_max_files: 2000,
+            envdiag_max_file_bytes: 512 * 1024,
+            envdiag_max_results: 25,
+            envdiag_default_impact_depth: 2,
+            envdiag_default_affected_depth: 5,
+            envdiag_max_depth: 10,
+            envdiag_index_dir_name: ".alpha83-codegraph".to_string(),
+            envdiag_plugins_dir_name: "plugins".to_string(),
+            envdiag_catalog_dir_name: "plugins-catalog".to_string(),
+            envdiag_github_api_base: "https://api.github.com".to_string(),
+            envdiag_headline_tools: vec!["bash".to_string(), "git".to_string(), "gh".to_string(), "python3".to_string(), "node".to_string(), "npm".to_string(), "pip".to_string()],
             tool_workspace_glob_enabled: true,
             tool_workspace_read_enabled: true,
             tool_workspace_write_enabled: false,
@@ -3747,10 +6094,91 @@ impl Default for Settings {
             workspace_write_max_bytes: 262_144,
             workspace_glob_max_results: 200,
             workspace_bash_notice_ms: 30_000,
+            workspace_bash_poll_ms: 10,
             workspace_bash_max_output_bytes: 65_536,
             workspace_shell_path: "/system/bin/sh".to_owned(),
             workspace_snapshot_max_entries: 5000,
             workspace_snapshot_names_cap: 8,
+            tools_git_enabled: true,
+            git_family_token_estimate: 1500,
+            tool_git_status_enabled: true,
+            tool_git_diff_enabled: true,
+            tool_git_commit_enabled: false,
+            tool_git_log_enabled: true,
+            tool_git_show_enabled: true,
+            tool_git_branch_enabled: true,
+            tool_git_branch_manage_enabled: false,
+            tool_git_checkout_enabled: false,
+            tool_git_push_enabled: false,
+            tool_git_pull_enabled: false,
+            git_command_timeout_ms: 60_000,
+            git_check_timeout_ms: 30_000,
+            git_max_output_chars: 24_000,
+            git_log_default_limit: 20,
+            git_log_max_limit: 100,
+            git_lock_max_retries: 3,
+            git_lock_retry_base_ms: 200,
+            git_identity_name: "Android Harness".to_owned(),
+            git_identity_email: "harness@android.local".to_owned(),
+            tools_shell_enabled: true,
+            shell_family_token_estimate: 1650,
+            tool_shell_background_enabled: false,
+            tool_bg_list_enabled: true,
+            tool_bg_kill_enabled: false,
+            tool_pkg_install_enabled: false,
+            tool_pkg_search_enabled: true,
+            tool_pkg_list_enabled: true,
+            tool_read_logcat_enabled: true,
+            tool_device_owner_shell_enabled: false,
+            tool_android_sdk_install_enabled: false,
+            tool_env_status_enabled: true,
+            tool_doctor_enabled: true,
+            shell_bg_log_tail_chars: 800,
+            shell_bg_command_preview_chars: 100,
+            shell_bg_start_preview_chars: 80,
+            shell_bg_kill_wait_ms: 500,
+            shell_logcat_path: "logcat".to_owned(),
+            shell_logcat_default_lines: 200,
+            shell_logcat_max_lines: 5000,
+            shell_logcat_timeout_ms: 30_000,
+            shell_probe_timeout_ms: 10_000,
+            shell_probe_max_output_chars: 2000,
+            shell_pkg_install_command: String::new(),
+            shell_pkg_search_command: String::new(),
+            shell_pkg_list_command: String::new(),
+            shell_pkg_timeout_ms: 600_000,
+            shell_pkg_max_output_chars: 24_000,
+            shell_sdk_base_packages: "openjdk-21,d8,apksigner,aapt2".to_owned(),
+            shell_sdk_gradle_package: "gradle".to_owned(),
+            shell_sdk_api_min: 26,
+            shell_sdk_api_max: 35,
+            shell_sdk_api_default: 34,
+            shell_device_owner_route: "none".to_owned(),
+            tools_transfer_enabled: true,
+            transfer_family_token_estimate: 1350,
+            tool_transfer_sync_preview_enabled: true,
+            tool_transfer_sync_apply_enabled: false,
+            tool_transfer_share_start_enabled: false,
+            tool_transfer_share_status_enabled: true,
+            tool_transfer_share_stop_enabled: false,
+            tool_remote_stat_enabled: true,
+            tool_remote_list_enabled: true,
+            tool_remote_read_enabled: true,
+            tool_remote_write_enabled: false,
+            transfer_max_file_bytes: 512 * 1024 * 1024,
+            transfer_max_total_bytes: 1024 * 1024 * 1024,
+            transfer_max_entries: 10_000,
+            transfer_max_depth: 32,
+            transfer_share_port: 2121,
+            transfer_share_username: String::new(),
+            transfer_share_password: String::new(),
+            transfer_share_read_only: true,
+            transfer_share_lan: false,
+            transfer_share_max_clients: 4,
+            transfer_connect_timeout_ms: 15_000,
+            transfer_remote_read_max_bytes: 32 * 1024 * 1024,
+            transfer_sync_profile_json: String::new(),
+            transfer_sftp_backend_ready: false,
             tools_settings_enabled: true,
             settings_family_token_estimate: 300,
             tool_app_settings_find_enabled: true,
@@ -3761,6 +6189,30 @@ impl Default for Settings {
             settings_tools_change_max_changes: 16,
             settings_tools_text_max_chars: 2000,
             settings_tools_page_label: "SETTINGS".to_owned(),
+            subagents_enabled: true,
+            subagents_family_token_estimate: 600,
+            tool_task_enabled: true,
+            tool_subagent_status_enabled: true,
+            tool_subagent_wait_enabled: true,
+            tool_subagent_stop_enabled: true,
+            subagent_background_allowed: false,
+            subagent_action_tools_allowed: false,
+            subagent_model_override_provider_id: String::new(),
+            subagent_model_override: String::new(),
+            subagent_runs_file_name: "subagent_runs.json".to_owned(),
+            subagent_name_max_chars: 40,
+            subagent_output_max_chars: 32_000,
+            subagent_report_prompt_chars: 1_000,
+            subagent_report_output_chars: 16_000,
+            subagent_step_max_chars: 240,
+            subagent_steps_kept: 6,
+            subagent_preview_max_chars: 360,
+            subagent_finished_kept: 39,
+            subagent_status_list_cap: 20,
+            subagent_wait_default_seconds: 15,
+            subagent_wait_max_seconds: 30,
+            subagent_background_parallelism: 2,
+            subagent_catalog_list_cap: 25,
             workspace_notes_enabled: true,
             tool_workspace_note_write_enabled: false,
             tool_workspace_note_read_enabled: true,
@@ -3772,8 +6224,61 @@ impl Default for Settings {
             workspace_notes_core_max_chars: 8_000,
             workspace_notes_topic_max_chars: 40_000,
             workspace_notes_core_max_lines: 120,
-            workspace_notes_search_max_results: 15,
+            workspace_notes_search_max_results: 15,            workspace_history_enabled: true,
+            tool_workspace_multi_edit_enabled: false,
+            tool_workspace_apply_patch_enabled: false,
+            tool_workspace_file_history_enabled: true,
+            tool_workspace_file_restore_enabled: false,
+            workspace_history_dir: ".harness".to_owned(),
+            workspace_history_subdir: "file-history".to_owned(),
+            workspace_history_max_bytes: 32 * 1024 * 1024,
+            workspace_history_list_max: 50,
+            workspace_patch_search_window: 40,
             workspace_notes_family_token_estimate: 600,
+            tools_browser_enabled: true,
+            browser_family_token_estimate: 3000,
+            tool_browser_navigate_enabled: false,
+            tool_browser_click_enabled: false,
+            tool_browser_type_enabled: false,
+            tool_browser_scroll_enabled: false,
+            tool_browser_get_dom_enabled: true,
+            tool_browser_read_enabled: true,
+            tool_browser_eval_enabled: false,
+            tool_browser_screenshot_enabled: true,
+            tool_browser_get_logs_enabled: true,
+            tool_browser_wait_for_enabled: true,
+            tool_browser_back_enabled: false,
+            tool_browser_forward_enabled: false,
+            tool_browser_refresh_enabled: false,
+            tool_browser_get_url_enabled: true,
+            tool_browser_open_external_enabled: false,
+            browser_navigate_timeout_ms: 20_000,
+            browser_detect_ms: 2_500,
+            browser_poll_ms: 100,
+            browser_eval_timeout_ms: 10_000,
+            browser_promise_timeout_ms: 10_000,
+            browser_wait_default_ms: 5_000,
+            browser_wait_min_ms: 250,
+            browser_wait_max_ms: 30_000,
+            browser_logs_max: 200,
+            browser_track_max: 50,
+            browser_dom_max_elements: 120,
+            browser_dom_text_max_chars: 2_000,
+            browser_state_text_excerpt_chars: 1_500,
+            browser_read_default_chars: 20_000,
+            browser_read_min_chars: 1_000,
+            browser_read_max_chars: 60_000,
+            browser_read_max_images: 8,
+            browser_scroll_default_px: 500,
+            browser_history_max_attempts: 5,
+            browser_pending_load_ms: 8_000,
+            browser_scroll_settle_ms: 1_500,
+            browser_screenshots_dir: ".alpha83/screenshots".to_owned(),
+            browser_workspace_host: "alpha83.workspace".to_owned(),
+            browser_workspace_path_prefix: "/ws/".to_owned(),
+            browser_user_agent_suffix: "Alpha83Agent/1.0".to_owned(),
+            browser_viewport_width_px: 1080,
+            browser_viewport_height_px: 1920,
             documents_enabled: true,
             documents_import_max_bytes: 26_214_400,
             documents_ocr_detector_url: "https://huggingface.co/xberg-io/sceptre-craft_mlt_25k/resolve/5569f7c684f6a0718aaad1c3d994ab8585b50df9/craft_mlt_25k.onnx".to_owned(),
@@ -3784,6 +6289,22 @@ impl Default for Settings {
             documents_write_page_size: "A4".to_owned(),
             documents_write_margin_points: 50.0,
             documents_write_base_font_points: 11.0,
+            tools_mcp_enabled: true,
+            mcp_family_token_estimate: 1500,
+            mcp_servers_file: "mcp-servers.json".to_owned(),
+            mcp_status_file: "mcp-status.json".to_owned(),
+            mcp_handshake_timeout_ms: 15_000,
+            mcp_call_timeout_ms: 60_000,
+            mcp_http_connect_timeout_ms: 15_000,
+            mcp_http_read_timeout_ms: 300_000,
+            mcp_client_name: "Alpha83".to_owned(),
+            mcp_client_version: "0.36.81".to_owned(),
+            mcp_remote_protocol_version: "2025-06-18".to_owned(),
+            mcp_stdio_protocol_version: "2024-11-05".to_owned(),
+            mcp_server_name_max_chars: 32,
+            mcp_tool_name_max_chars: 64,
+            mcp_max_servers: 32,
+            mcp_result_max_chars: 65_536,
             standing_jobs_enabled: true,
             standing_jobs_check_interval_ms: 60_000,
             standing_jobs_max_jobs: 50,
@@ -3798,6 +6319,30 @@ impl Default for Settings {
             crew_cap_note: "The crew reached the turn cap for one exchange, so the exchange stopped there.".to_owned(),
             crew_david_label: "You".to_owned(),
             crew_address_all_label: "Whole crew".to_owned(),
+            telegram_enabled: true,
+            telegram_runtime_enabled: false,
+            telegram_mode: "ACT".to_owned(),
+            telegram_bot_username: String::new(),
+            telegram_owner_chat_id: 0,
+            telegram_project_id: String::new(),
+            telegram_session_id: String::new(),
+            telegram_base_url: "https://api.telegram.org".to_owned(),
+            telegram_gateway_file_name: "gateway.json".to_owned(),
+            telegram_text_max_chars: 12_000,
+            telegram_queue_max: 100,
+            telegram_chunk_chars: 3_000,
+            telegram_menu_page_size: 12,
+            telegram_action_expiry_ms: 600_000,
+            telegram_pairing_validity_ms: 600_000,
+            telegram_terminal_kept: 200,
+            telegram_sent_kept: 200,
+            telegram_poll_timeout_seconds: 20,
+            telegram_backoff_base_seconds: 1,
+            telegram_backoff_cap_seconds: 30,
+            telegram_delivery_pause_ms: 1_100,
+            image_text_enabled: true,
+            image_text_max_edge: 2400,
+            image_text_cache_dir_name: "text".to_owned(),
         }
     }
 }
@@ -3875,6 +6420,21 @@ mod tests {
         assert_eq!(s.update_foreground_retry_delays_ms, vec![0, 10_000, 30_000]);
         assert_eq!(s.update_foreground_success_cooldown_ms, 60_000);
         assert_eq!(s.update_release_base_url, "https://pulse.itak.live/feed/");
+        assert!(s.update_download_enabled);
+        assert_eq!(s.update_download_channel_id, "update_download");
+        assert_eq!(s.update_download_notification_id, 2);
+        assert_eq!(s.update_download_progress_notify_ms, 1000);
+        assert_eq!(s.update_download_wake_lock_max_ms, 3_600_000);
+    }
+
+    #[test]
+    fn settings_search_defaults_match_the_original() {
+        let s = Settings::default();
+        assert!(s.settings_search_enabled);
+        assert_eq!(s.settings_search_highlight_ms, 2600);
+        assert_eq!(s.settings_search_scroll_margin_dp, 72);
+        assert_eq!(s.settings_search_highlight_alpha_percent, 55);
+        assert_eq!(s.settings_search_settle_attempts, 8);
     }
 
     #[test]
@@ -3884,6 +6444,8 @@ mod tests {
         assert_eq!(s.update_privileged_install_timeout_ms, 120_000);
         assert_eq!(s.update_privileged_install_max_output_chars, 4000);
         assert_eq!(s.update_install_max_apk_bytes, 536_870_912);
+        assert!(s.update_session_checks_enabled);
+        assert_eq!(s.update_session_abi_lib_prefix, "lib/");
     }
 
     #[test]
@@ -3928,7 +6490,67 @@ mod tests {
         assert_eq!(s.provider_proxy_default_port, 8080);
         assert_eq!(s.provider_proxy_username_max_chars, 1024);
         assert_eq!(s.provider_proxy_password_max_chars, 4096);
+        assert!(s.provider_stream_stall_enabled);
+        assert_eq!(s.provider_stream_stall_timeout_seconds, 900);
+        assert_eq!(s.provider_stream_stall_local_timeout_seconds, 600);
+        assert_eq!(s.provider_stream_stall_first_output_seconds, 300);
+        assert_eq!(
+            s.provider_stream_stall_self_hosted_first_output_seconds,
+            600
+        );
+        assert_eq!(s.provider_stream_stall_min_seconds, 30);
+        assert_eq!(s.provider_stream_stall_max_seconds, 3600);
+        assert_eq!(s.provider_stream_stall_check_interval_ms, 1000);
+        assert_eq!(s.provider_order_max_entries, 100);
+        assert_eq!(s.provider_order_max_id_chars, 500);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
+    }
+
+    #[test]
+    fn server_provider_defaults_match_phase14_step1() {
+        let s = Settings::default();
+        assert!(s.server_provider_enabled);
+        assert_eq!(s.server_provider_label, "Use my server");
+        // No home address ships in the app: both doors start
+        // empty and the user names their own machine.
+        assert_eq!(s.server_provider_base_url, "");
+        assert_eq!(s.server_provider_alt_base_url, "");
+        assert_eq!(s.server_provider_key_policy, "optional");
+        assert_eq!(s.server_provider_default_model, "");
+        assert_eq!(s.server_provider_default_window, 0);
+    }
+
+    #[test]
+    fn handoff_defaults_match_phase14_step2() {
+        let s = Settings::default();
+        assert!(s.handoff_enabled);
+        assert_eq!(s.handoff_context_max_bytes, 262_144);
+        assert_eq!(s.handoff_context_max_messages, 512);
+        assert_eq!(s.handoff_min_tool_results, 1);
+    }
+
+    #[test]
+    fn server_return_defaults_match_phase14_step3() {
+        let s = Settings::default();
+        assert!(s.server_return_enabled);
+        assert_eq!(s.server_return_max_package_bytes, 8_388_608);
+        assert_eq!(s.server_return_max_inline_artifact_bytes, 1_048_576);
+        assert_eq!(s.server_return_max_artifacts, 64);
+        assert_eq!(s.server_return_max_reply_chars, 200_000);
+        assert!(s.server_return_show_placement);
+    }
+
+    #[test]
+    fn placement_defaults_are_conservative_phase14_step4() {
+        let s = Settings::default();
+        // Deny unless allowed: master off, no Pro allowed,
+        // no-Pro jobs denied, size floors set, no ceiling.
+        assert!(!s.offload_enabled);
+        assert!(s.offload_allowed_pro_ids.is_empty());
+        assert!(!s.offload_allow_no_pro_jobs);
+        assert_eq!(s.offload_min_estimated_tokens, 4096);
+        assert_eq!(s.offload_min_estimated_bytes, 65_536);
+        assert_eq!(s.offload_max_estimated_bytes, 0);
     }
 
     #[test]
@@ -4020,6 +6642,22 @@ mod tests {
     }
 
     #[test]
+    fn loop_hardening_defaults_are_unlimited_kg15_u10() {
+        // KG15 + U10 (0.36.75): the original's default
+        // maxIterations is 0, unlimited, at every RunManager
+        // call site, and the original loop has no step
+        // ceiling, per-turn token budget, or circle
+        // detector. Parity is the default: all three
+        // ours-only hardening settings default to 0
+        // (unlimited or off) and stay available as opt-in
+        // named settings.
+        let s = Settings::default();
+        assert_eq!(s.agent_max_steps, 0);
+        assert_eq!(s.agent_turn_token_budget, 0);
+        assert_eq!(s.agent_circle_threshold, 0);
+    }
+
+    #[test]
     fn pals_switch_defaults_on() {
         // Phase 4: Pals ship on; the named opt-out is
         // pals_enabled = false in the settings file.
@@ -4035,8 +6673,8 @@ mod tests {
         assert!(s.dual_planning_enabled);
         assert!(s.chat_tool_call_grouping);
         assert!(s.compaction_enabled);
-        assert_eq!(s.agent_max_steps, 8);
-        assert_eq!(s.agent_turn_token_budget, 100_000);
+        assert_eq!(s.agent_max_steps, 0);
+        assert_eq!(s.agent_turn_token_budget, 0);
         assert_eq!(s.task_budget_max_minutes, 525_600);
         assert_eq!(s.task_usage_persist_interval_ms, 2_500);
         assert_eq!(s.model_price_cache_read_multiplier, 0.25);
@@ -4049,7 +6687,8 @@ mod tests {
         assert_eq!(s.model_price_heur_pro_output_usd, 6.0);
         assert_eq!(s.model_price_heur_default_input_usd, 0.50);
         assert_eq!(s.model_price_heur_default_output_usd, 2.0);
-        assert_eq!(s.agent_circle_threshold, 3);
+        assert_eq!(s.agent_circle_threshold, 0);
+        assert_eq!(s.agent_tool_error_feedback_limit, 3);
         assert_eq!(s.compaction_trigger_fraction, 0.75);
         assert_eq!(s.compaction_summary_max_tokens, 4096);
         assert_eq!(s.compaction_max_input_chars, 24_000);
@@ -4061,6 +6700,7 @@ mod tests {
         assert_eq!(s.compaction_max_reduction_rounds, 8);
         assert_eq!(s.compaction_keep_recent_messages, 6);
         assert_eq!(s.compaction_no_progress_limit, 3);
+        assert_eq!(s.plain_compaction_local_prompt_max_chars, 12_000);
         assert_eq!(s.overflow_max_recoveries, 2);
         assert_eq!(s.overflow_min_limit_tokens, 4096);
         assert_eq!(s.overflow_max_estimate_scale, 4.0);
@@ -4194,6 +6834,25 @@ mod tests {
     }
 
     #[test]
+    fn reopen_last_conversation_defaults_on() {
+        let s = Settings::default();
+        // Reopening the last conversation ships on; the
+        // named opt-out is
+        // reopen_last_conversation_enabled = false in the
+        // settings file.
+        assert!(s.reopen_last_conversation_enabled);
+        // An override file written before this setting
+        // existed carries no such key; the container
+        // default keeps the switch on for it.
+        let older: Settings = serde_json::from_str("{}").expect("empty override parses");
+        assert!(older.reopen_last_conversation_enabled);
+        // The named opt-out parses to off.
+        let off: Settings = serde_json::from_str("{\"reopen_last_conversation_enabled\": false}")
+            .expect("opt-out override parses");
+        assert!(!off.reopen_last_conversation_enabled);
+    }
+
+    #[test]
     fn output_rules_defaults_are_on() {
         let s = Settings::default();
         // The filter ships on; the named opt-outs are
@@ -4202,6 +6861,17 @@ mod tests {
         // the settings file.
         assert!(s.output_rules_enabled);
         assert!(s.output_rule_no_em_dash);
+    }
+
+    #[test]
+    fn image_text_defaults_match_kg28() {
+        let s = Settings::default();
+        // The original's Read text in images setting
+        // defaults on, its decode edge cap is 2400, and
+        // its text cache folder is named text.
+        assert!(s.image_text_enabled);
+        assert_eq!(s.image_text_max_edge, 2400);
+        assert_eq!(s.image_text_cache_dir_name, "text");
     }
 
     #[test]
@@ -4215,6 +6885,61 @@ mod tests {
         assert_eq!(s.assistant_brief_time, "07:30");
         assert_eq!(s.assistant_brief_max_runs, 8);
         assert_eq!(s.assistant_brief_max_approval_kinds, 6);
+    }
+
+    #[test]
+    fn snippets_defaults_match_kg33() {
+        let s = Settings::default();
+        // The caps carry the original's validation
+        // numbers: name 200, body 100,000. The slash
+        // list cap is positive.
+        assert_eq!(s.snippets_name_max_chars, 200);
+        assert_eq!(s.snippets_body_max_chars, 100_000);
+        assert_eq!(s.snippets_slash_cap, 12);
+    }
+
+    #[test]
+    fn backup_defaults_match_kg41() {
+        let s = Settings::default();
+        // Backups ship on; the named opt-out is
+        // backup_enabled = false in the settings file. The
+        // format word and version name the one package
+        // shape, and the caps are positive.
+        assert!(s.backup_enabled);
+        assert_eq!(s.backup_package_format, "alpha83-backup");
+        assert_eq!(s.backup_package_version, 1);
+        assert_eq!(s.backup_file_extension, "alpha83backup");
+        assert_eq!(s.backup_file_name_prefix, "alpha83-backup");
+        assert_eq!(s.backup_max_package_bytes, 268_435_456);
+        assert_eq!(s.backup_max_chats, 10_000);
+        assert_eq!(s.backup_max_messages_per_chat, 100_000);
+        assert!(s.backup_included_note.contains("settings and your chats"));
+        assert!(s.backup_exclusion_note.contains("never leave this phone"));
+    }
+
+    #[test]
+    fn first_run_defaults_match_kg42() {
+        let s = Settings::default();
+        // All three first-run steps ship on; each has its
+        // own named opt-out in the settings file.
+        assert!(s.first_run_storage_step_enabled);
+        assert!(s.first_run_restore_step_enabled);
+        assert!(s.first_run_powerups_step_enabled);
+        assert_eq!(s.first_run_restore_name_max_chars, 48);
+        assert_eq!(s.first_run_storage_advance_delay_ms, 750);
+    }
+
+    #[test]
+    fn usage_stats_defaults_match_kg44() {
+        let s = Settings::default();
+        // The Usage screen's periods are the original's:
+        // Today 1 day, 1 week 7 days, 1 month 30 days,
+        // and the by-model list caps at 20 rows with the
+        // remainder counted, never dropped silently.
+        assert_eq!(s.usage_stats_today_days, 1);
+        assert_eq!(s.usage_stats_week_days, 7);
+        assert_eq!(s.usage_stats_month_days, 30);
+        assert_eq!(s.usage_stats_max_model_rows, 20);
     }
 
     #[test]
@@ -4316,6 +7041,8 @@ mod tests {
         assert_eq!(s.gitlab_poll_max_consecutive_errors, 6);
         assert_eq!(s.gitlab_device_code_lifetime_seconds, 900);
         assert_eq!(s.gitlab_request_timeout_ms, 20_000);
+        assert_eq!(s.gitlab_refresh_before_expiry_seconds, 60);
+        assert_eq!(s.gitlab_refresh_failure_throttle_seconds, 60);
         // Eight read tools at roughly 150 tokens per tool.
         assert_eq!(s.gitlab_family_token_estimate, 1200);
     }
@@ -4324,7 +7051,10 @@ mod tests {
     fn forgejo_defaults_match_spec() {
         let s = Settings::default();
         assert!(s.forgejo_enabled);
-        assert_eq!(s.forgejo_instance_url, "https://codeberg.org");
+        // No instance ships: the user supplies the address
+        // of their own Forgejo or Gitea instance.
+        assert_eq!(s.forgejo_instance_url, "");
+        assert_eq!(s.forgejo_instance_url_max_chars, 256);
         // No OAuth app id ships: a user registers an OAuth
         // app on their own instance and pastes its id in.
         assert_eq!(s.forgejo_client_id, "");
@@ -4630,6 +7360,7 @@ mod tests {
         assert_eq!(s.voice_vad_full_scale_rms, 4000);
         assert_eq!(s.voice_memory_fit_min_free_mb, 256);
         assert_eq!(s.voice_wer_ceiling_percent, 10);
+        assert!(s.voice_wer_enforcement_enabled);
         assert_eq!(s.voice_speech_first_chunk_chars, 60);
         assert_eq!(s.voice_speech_max_chunk_chars, 240);
         assert_eq!(s.voice_tts_rate, 1.0);
@@ -4654,6 +7385,7 @@ mod tests {
             voice_vad_full_scale_rms: 8000,
             voice_memory_fit_min_free_mb: 512,
             voice_wer_ceiling_percent: 5,
+            voice_wer_enforcement_enabled: false,
             voice_speech_first_chunk_chars: 40,
             voice_speech_max_chunk_chars: 120,
             voice_tts_rate: 1.25,
@@ -4847,6 +7579,12 @@ mod tests {
         assert_eq!(s.memory_project_name_max_chars, 80);
         assert!(s.projects_enabled);
         assert_eq!(s.projects_max_projects, 200);
+        assert!(s.loop_steering_enabled);
+        assert_eq!(s.loop_steering_mode, "auto");
+        assert_eq!(s.loop_side_question_max_rounds, 6);
+        assert_eq!(s.loop_subagent_parallelism, 2);
+        assert_eq!(s.loop_goal_default_turn_limit, 20);
+        assert_eq!(s.loop_goal_max_turn_limit, 100);
     }
 
     #[test]
@@ -4895,8 +7633,16 @@ mod tests {
         assert!(s.skills_compat_enabled);
         assert_eq!(s.skills_command_file_max_bytes, 4_194_304);
         assert_eq!(s.skill_catalog_description_max_chars, 80);
+        // The skill attach caps (KG32, 0.36.90).
+        assert_eq!(s.skill_attach_picker_cap, 100);
+        assert_eq!(s.skill_attach_slash_cap, 12);
+        assert_eq!(s.skill_attach_token_max_chars, 48);
+        assert_eq!(s.skill_attach_description_max_chars, 120);
         assert_eq!(s.skill_user_max_chars, 20_000);
         assert!(s.skills_disabled_names.is_empty());
+        // The bundled skills count (0.36.94, KG36): the
+        // skills crate's bundle test pins the same number.
+        assert_eq!(s.skills_bundled_expected_count, 33);
         // The playbook caps per brain class row.
         assert_eq!(s.context_caps_for("local").unwrap().playbook, 1000);
         assert_eq!(s.context_caps_for("free").unwrap().playbook, 4000);
@@ -4957,6 +7703,7 @@ mod tests {
         assert_eq!(s.workspace_write_max_bytes, 262_144);
         assert_eq!(s.workspace_glob_max_results, 200);
         assert_eq!(s.workspace_bash_notice_ms, 30_000);
+        assert_eq!(s.workspace_bash_poll_ms, 10);
         assert_eq!(s.workspace_bash_max_output_bytes, 65_536);
         // Android's shell, as a setting so another
         // build can point elsewhere.
@@ -4965,6 +7712,46 @@ mod tests {
         // for the workspace state line.
         assert_eq!(s.workspace_snapshot_max_entries, 5000);
         assert_eq!(s.workspace_snapshot_names_cap, 8);
+        // Browser family (KG20): master on, read-only
+        // tools on, world-acting tools off.
+        assert!(s.tools_browser_enabled);
+        assert_eq!(s.browser_family_token_estimate, 3000);
+        assert!(s.tool_browser_get_dom_enabled);
+        assert!(s.tool_browser_read_enabled);
+        assert!(s.tool_browser_screenshot_enabled);
+        assert!(s.tool_browser_get_logs_enabled);
+        assert!(s.tool_browser_wait_for_enabled);
+        assert!(s.tool_browser_get_url_enabled);
+        assert!(!s.tool_browser_navigate_enabled);
+        assert!(!s.tool_browser_click_enabled);
+        assert!(!s.tool_browser_type_enabled);
+        assert!(!s.tool_browser_scroll_enabled);
+        assert!(!s.tool_browser_eval_enabled);
+        assert!(!s.tool_browser_back_enabled);
+        assert!(!s.tool_browser_forward_enabled);
+        assert!(!s.tool_browser_refresh_enabled);
+        assert!(!s.tool_browser_open_external_enabled);
+        assert_eq!(s.browser_navigate_timeout_ms, 20_000);
+        assert_eq!(s.browser_eval_timeout_ms, 10_000);
+        assert_eq!(s.browser_logs_max, 200);
+        assert_eq!(s.browser_workspace_host, "alpha83.workspace");
+        // The MCP family ships on; its numbers are the
+        // original's (15s handshake, 60s call, 15s
+        // connect, 5 minute read, name caps 32 and 64).
+        assert!(s.tools_mcp_enabled);
+        assert_eq!(s.mcp_family_token_estimate, 1500);
+        assert_eq!(s.mcp_servers_file, "mcp-servers.json");
+        assert_eq!(s.mcp_status_file, "mcp-status.json");
+        assert_eq!(s.mcp_handshake_timeout_ms, 15_000);
+        assert_eq!(s.mcp_call_timeout_ms, 60_000);
+        assert_eq!(s.mcp_http_connect_timeout_ms, 15_000);
+        assert_eq!(s.mcp_http_read_timeout_ms, 300_000);
+        assert_eq!(s.mcp_remote_protocol_version, "2025-06-18");
+        assert_eq!(s.mcp_stdio_protocol_version, "2024-11-05");
+        assert_eq!(s.mcp_server_name_max_chars, 32);
+        assert_eq!(s.mcp_tool_name_max_chars, 64);
+        assert_eq!(s.mcp_max_servers, 32);
+        assert_eq!(s.mcp_result_max_chars, 65_536);
     }
 
     #[test]
@@ -4975,6 +7762,27 @@ mod tests {
         assert_eq!(s.router_rate_limit_retries, 2);
         assert_eq!(s.router_rate_limit_retry_delay_ms, 3000);
         assert_eq!(s.router_max_switches_per_turn, 4);
+    }
+
+    #[test]
+    fn fallback_chain_defaults_are_off_and_empty() {
+        // KG11: the chain is a named setting, off by default,
+        // so the free-shelf-only auto-router stays the
+        // default road. Bounds match the original's
+        // FallbackPolicy (retries 3 of 0..5, at most 4
+        // targets, ids and models at most 500 chars).
+        let s = Settings::default();
+        assert!(!s.router_fallback_chain_enabled);
+        assert!(s.router_fallback_chain_targets.is_empty());
+        assert!(!s.router_fallback_chain_same_provider_only);
+        assert_eq!(s.router_fallback_chain_retries, 3);
+        assert_eq!(s.router_fallback_chain_max_retries, 5);
+        assert_eq!(s.router_fallback_chain_max_targets, 4);
+        assert_eq!(s.router_fallback_chain_target_max_chars, 500);
+        assert_eq!(s.router_fallback_chain_title, "Your fallback chain");
+        assert!(s
+            .router_fallback_chain_explanation
+            .contains("Off by default"));
     }
 
     #[test]

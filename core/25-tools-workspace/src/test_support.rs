@@ -50,6 +50,7 @@ pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
         write_max_bytes: 4_096,
         glob_max_results: 100,
         bash_notice_ms: 200,
+        bash_poll_ms: 5,
         bash_max_output_bytes: 8_192,
         shell_path: "/bin/sh".to_string(),
         snapshot_max_entries: 5000,
@@ -68,5 +69,11 @@ pub fn test_config(root: &std::path::Path) -> WorkspaceConfig {
         notes_topic_max_chars: 40_000,
         notes_core_max_lines: 120,
         notes_search_max_results: 15,
+        history_enabled: true,
+        history_dir: ".harness".to_string(),
+        history_subdir: "file-history".to_string(),
+        history_max_bytes: 4_096,
+        history_list_max: 50,
+        patch_search_window: 40,
     }
 }

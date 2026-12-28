@@ -141,6 +141,16 @@ public class WorkspaceConfigActivity extends Activity {
             addLine("Effective max tokens: app "
                 + cfg.optInt("appMaxTokens", 0) + ", effective "
                 + cfg.optInt("effectiveMaxTokens", 0) + ".", false);
+            if (cfg.optBoolean("gatingActive", false)) {
+                addLine("Tool gate: this document gates tools for"
+                    + " runs in this workspace. Can edit: "
+                    + (cfg.optBoolean("gatingCanEdit", true)
+                        ? "yes" : "no")
+                    + ". Families allowed: "
+                    + cfg.optInt("gatingAllowedFamilies", 0) + ".",
+                    false);
+                Core.nativePulse("workspace_gating_applied");
+            }
             JSONArray warnings = cfg.optJSONArray("warnings");
             if (warnings != null) {
                 for (int i = 0; i < warnings.length(); i++) {

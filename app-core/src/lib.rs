@@ -80,6 +80,11 @@
 //!   `multimodal_config_jni` holds their `Core` JNI exports
 //!   plus the companion pairing export (0.20.0) and the
 //!   multimodal master switch save (0.21.0).
+//! - `local_limits` builds the per-model local limits JSON
+//!   (U5) from pa-config's record, and `local_limits_jni`
+//!   holds its `Core` JNI exports: the sheet read, the
+//!   validated save into the settings file, and the last
+//!   refusal text.
 //! - `perception_jni` holds the perception `Core` JNI
 //!   exports (Phase 8): the `ScreenHost` bridge to the Java
 //!   `ToolHost`, the settings mapping into pa-perception's
@@ -125,6 +130,13 @@
 //!   builder. The pairing code never crosses this
 //!   wire: it is not a fact and no export here takes
 //!   it.
+//! - `telegram_jni` holds the Telegram remote control
+//!   `Core` JNI exports (KG27): the settings read and
+//!   save, the token validation wire, the pairing scan,
+//!   and the gateway step (poll, process, deliver) over
+//!   pa-telegram (core/32-telegram), with the bot token
+//!   handed in from KeyVault by the shell one call at a
+//!   time and never logged or stored here.
 //! - `output_rules_jni` holds the output rules `Core`
 //!   JNI exports (Phase 17): the completed assistant text
 //!   filter wire over pa-output-rules, plus the two
@@ -133,6 +145,10 @@
 //!   sections `Core` JNI exports (NG31): the list read,
 //!   the validated bulk apply, and the keyed get, set,
 //!   and remove access over pa-config custom_sections.
+//! - `model_visibility_jni` holds the model visibility
+//!   `Core` JNI exports (KG10): the state read, one
+//!   provider's save and reset, and the ensure-visible
+//!   wire over pa-config model_visibility.
 //! - `documents_jni` holds the documents `Core` JNI
 //!   exports: the PDF extract wire (classify, extract,
 //!   and OCR when a models dir is given) and the PDF
@@ -145,6 +161,23 @@
 //!   launch wire, the run link and outcome wires, and
 //!   the morning brief read, all thin wires over
 //!   pa-standing-jobs (core/29-standing-jobs).
+//! - `image_text_jni` holds the image text `Core` JNI
+//!   exports (KG28): the Read text in images settings
+//!   wires, the one-image read wire (cache beside the
+//!   image, the documents OCR engine behind the
+//!   pa-image-text recognizer seam), and the
+//!   view_image_ocr tool wire, all thin wires over
+//!   pa-image-text (core/33-image-text).
+//! - `automations_jni` holds the scheduled automations
+//!   `Core` JNI exports (parity KG35): the workflows list
+//!   state, the create and edit save, pause, resume, and
+//!   delete, the manual and due run starts, the step link,
+//!   and the step outcome wires over pa-automations
+//!   (core/29-automations).
+//! - `settings_search_jni` holds the settings search
+//!   depth `Core` JNI export (0.36.96, KG40): the named
+//!   config values the Java settings search index and
+//!   anchor landing run on, as one JSON reply.
 //! - `voice_config` builds the voice config JSON from
 //!   pa-config settings, `voice_config_jni` holds its
 //!   `Core` JNI exports plus the voice setting saves and
@@ -156,10 +189,13 @@
 mod actions_jni;
 mod agent_jni;
 mod approvals_jni;
+mod automations_jni;
 mod azuredevops_jni;
+mod backup_jni;
 mod bitbucket_jni;
 mod bridge_jni;
 mod brief_jni;
+mod browser_jni;
 mod catalog_jni;
 mod chatgpt_jni;
 mod chooser;
@@ -168,46 +204,71 @@ mod crew_link;
 mod crew_roster_jni;
 mod crews_jni;
 mod custom_sections_jni;
+mod device_link_jni;
 mod documents_jni;
 mod download_jni;
 mod drafts_jni;
+mod envdiag_jni;
+mod first_run_jni;
 mod forgejo_jni;
+mod git_jni;
 mod github_jni;
 mod github_provision_jni;
 mod github_workspace_jni;
 mod gitlab_jni;
+mod global_proxy_jni;
 mod hub_jni;
+mod image_text_jni;
 mod jobs_jni;
 mod json_help;
 mod key_pool_jni;
 mod library;
+mod live_jni;
+mod local_limits;
+mod local_limits_jni;
+mod marketplace_jni;
+mod mcp_jni;
 mod memory_jni;
 mod message_edit;
+mod model_visibility_jni;
 mod multimodal_config;
 mod multimodal_config_jni;
 mod multimodal_jni;
 mod output_rules_jni;
 mod pals_jni;
 mod perception_jni;
+mod plain_compact_jni;
 mod poster;
 mod privilege_jni;
 mod pro_creation_jni;
 mod projects_jni;
 mod provider_jni;
+mod reopen;
+mod reopen_jni;
+mod return_jni;
 mod router_jni;
+mod safetensors_jni;
 mod saved;
 mod saved_jni;
 mod settings_jni;
+mod settings_search_jni;
+mod shell_jni;
+mod skill_attach_jni;
 mod skill_command;
 mod skills_jni;
+mod snippets_jni;
 mod sourcehut_jni;
 mod state;
 mod step_mirror;
+mod subagent_jni;
+mod telegram_jni;
 mod thread_fork;
 mod threads;
 mod threads_jni;
 mod tools_jni;
+mod transfer_jni;
 mod update_info;
+mod usage_jni;
 mod versions;
 mod versions_jni;
 mod virtual_display_jni;

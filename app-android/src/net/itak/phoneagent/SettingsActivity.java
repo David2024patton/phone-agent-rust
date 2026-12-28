@@ -68,25 +68,34 @@ public class SettingsActivity extends Activity {
         final Runnable action;
         final boolean isPulse;
         final boolean isUpdates;
+        final boolean isReopen;
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action) {
-            this(iconRes, title, subtitle, action, false, false);
+            this(iconRes, title, subtitle, action, false, false, false);
         }
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action, boolean isPulse) {
-            this(iconRes, title, subtitle, action, isPulse, false);
+            this(iconRes, title, subtitle, action, isPulse, false, false);
         }
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action, boolean isPulse, boolean isUpdates) {
+            this(iconRes, title, subtitle, action, isPulse, isUpdates,
+                false);
+        }
+
+        RowData(int iconRes, String title, String subtitle,
+                Runnable action, boolean isPulse, boolean isUpdates,
+                boolean isReopen) {
             this.iconRes = iconRes;
             this.title = title;
             this.subtitle = subtitle;
             this.action = action;
             this.isPulse = isPulse;
             this.isUpdates = isUpdates;
+            this.isReopen = isReopen;
         }
 
         boolean matches(String query) {
@@ -124,8 +133,14 @@ public class SettingsActivity extends Activity {
     }
 
     private final List<Section> sections = new ArrayList<>();
+    // The deep settings search index (KG40, 0.36.96),
+    // built lazily from the sections below plus the
+    // derived and declared control entries, and dropped
+    // whenever the sections are rebuilt.
+    private SettingsSearchIndex searchIndex;
     private LinearLayout listHost;
     private TextView pulseState;
+    private TextView reopenState;
     private Updater updater;
     // The Updates row's live state views, held as fields the
     // way the pulse row holds its state view, so the row can be
@@ -151,6 +166,7 @@ public class SettingsActivity extends Activity {
         // screen, so the list is rebuilt on return.
         if (listHost != null) {
             sections.clear();
+            searchIndex = null;
             buildSections();
             rebuildList("");
         }
@@ -195,7 +211,16 @@ public class SettingsActivity extends Activity {
         root.addView(listHost);
         rebuildList("");
 
-        setContentView(scroll);
+        // The bottom navigation bar (0.36.116) is a sibling
+        // under the scroll area, never an overlay on it.
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(SettingsPalette.COLOR_BG);
+        shell.addView(scroll, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        shell.addView(BottomNav.attach(this,
+            BottomNav.Section.SETTINGS).view());
+        setContentView(shell);
     }
 
     private LinearLayout guideCard() {
@@ -370,6 +395,7 @@ public class SettingsActivity extends Activity {
                     Core.nativePulse("custom_section_created");
                     Core.nativeDiag("custom section created");
                     sections.clear();
+                    searchIndex = null;
                     buildSections();
                     rebuildList("");
                     CustomSectionActivity.open(this, id);
@@ -383,15 +409,9 @@ public class SettingsActivity extends Activity {
         Section standalone = new Section("", false);
         standalone.rows.add(new RowData(R.drawable.ic_hand,
             "Assistant over other apps",
-            "Ask about any screen without leaving the app you are in",
-            () -> SlotActivity.open(this,
-                "Assistant over other apps", "Phase 8",
-                "Phase 8 builds the hands: the assistant seeing "
-                    + "the screen and acting on it one verified "
-                    + "gesture at a time. An assistant that floats "
-                    + "over other apps is not named as its own "
-                    + "step in the plan, so this row is a slot "
-                    + "until that work is scheduled.")));
+            "The floating panel, its availability check, and Live Mode",
+            () -> startActivity(new Intent(this,
+                LiveActivity.class))));
         sections.add(standalone);
 
         Section ai = new Section("AI & models", false);
@@ -437,8 +457,15 @@ public class SettingsActivity extends Activity {
                     + "assistant remembers is under Memory. Image "
                     + "handling (read text in images, photos and "
                     + "audio) is under Models & providers. There "
-                    + "is no startup behavior setting: the app "
-                    + "opens on its home screen.")));
+                    + "is one startup behavior setting, the "
+                    + "Reopen last conversation switch directly "
+                    + "below: on, the app opens back onto the "
+                    + "conversation you were last in.")));
+        assistant.rows.add(new RowData(R.drawable.ic_chat,
+            "Reopen last conversation",
+            "Open back onto the conversation you were last "
+                + "in when the app starts",
+            this::toggleReopen, false, false, true));
         assistant.rows.add(new RowData(R.drawable.ic_person,
             "Pros",
             "Named presets: brain, prompt and strictness for new chats",
@@ -460,6 +487,11 @@ public class SettingsActivity extends Activity {
                     + "read-only in a chat's Context and limits "
                     + "sheet.")));
         assistant.rows.add(new RowData(R.drawable.ic_code,
+            "Snippets",
+            "Your saved prompts, each invoked in a chat by its slash name",
+            () -> startActivity(new Intent(this,
+                SnippetsActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_code,
             "Chat tools",
             "Small tools the assistant can use, each with its own switch.",
             () -> startActivity(new Intent(this,
@@ -479,6 +511,18 @@ public class SettingsActivity extends Activity {
             "What the assistant remembers, recalls, and can forget",
             () -> startActivity(new Intent(this,
                 MemoryActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_image,
+            "Read text in images",
+            "For models that cannot see images, the text in "
+                + "your pictures and screenshots is read on "
+                + "this phone and sent instead. Works offline.",
+            () -> startActivity(new Intent(this,
+                ImageTextActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_code,
+            "Loop extras",
+            "Steering messages, side questions, subagents, and goals with a judge, for a running task",
+            () -> startActivity(new Intent(this,
+                LoopExtrasActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_code,
             "Workspace config",
             "The workspace harness.json document, its trust"
@@ -491,6 +535,11 @@ public class SettingsActivity extends Activity {
             "Short guides the assistant loads for an app or a job, only with your approval",
             () -> startActivity(new Intent(this,
                 SkillsActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_book,
+            "Marketplace",
+            "Browse skills and plugins from the configured catalog and install them into Playbooks",
+            () -> startActivity(new Intent(this,
+                MarketplaceActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_mic,
             "Voice & speech",
             "Speech recognition, text-to-speech and voice providers",
@@ -498,12 +547,9 @@ public class SettingsActivity extends Activity {
                 VoiceActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_wave,
             "Live Mode",
-            "Hands-free voice planning on a fast model",
-            () -> SlotActivity.open(this, "Live Mode", NO_PHASE,
-                "Live Mode is not built yet. It is a hands-free "
-                    + "voice mode on a fast model. Voice today "
-                    + "is dictation and spoken replies, under "
-                    + "Voice and speech.")));
+            "Hands-free voice planning beside the chat, plus the floating panel",
+            () -> startActivity(new Intent(this,
+                LiveActivity.class))));
         sections.add(assistant);
 
         Section integrations = new Section("Integrations", false);
@@ -515,19 +561,24 @@ public class SettingsActivity extends Activity {
         integrations.rows.add(new RowData(R.drawable.ic_layers,
             "Connected tools",
             "Add and configure MCP servers",
-            () -> SlotActivity.open(this, "Connected tools",
-                NO_PHASE,
-                "MCP servers are not named in the plan yet. "
-                    + "Connectors in the plan arrive as tool "
-                    + "families, GitHub first in Phase 11, but no "
-                    + "phase covers adding your own MCP servers, "
-                    + "so this row is a slot until one does.")));
+            () -> startActivity(new Intent(this,
+                McpActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_globe,
+            "Environment",
+            "Code index, plugins, doctor, and environment status",
+            () -> startActivity(new Intent(this,
+                EnvDiagActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_logo_github,
             "GitHub",
             "Sign-in and read tools are here. Writing stays "
                 + "locked until approvals.",
             () -> startActivity(new Intent(this,
                 GithubActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_globe,
+            "Telegram",
+            "Remote control from a paired private chat",
+            () -> startActivity(new Intent(this,
+                TelegramActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_logo_gitlab,
             "GitLab",
             "Device sign-in and read tools. Works with "
@@ -652,12 +703,9 @@ public class SettingsActivity extends Activity {
         Section data = new Section("Data & sync", false);
         data.rows.add(new RowData(R.drawable.ic_archive,
             "Backups",
-            "Encrypted settings and chat backups",
-            () -> SlotActivity.open(this, "Backups", NO_PHASE,
-                "Encrypted backups of settings and chats are "
-                    + "not in the plan yet. Chats and settings "
-                    + "live on this phone today, with no backup "
-                    + "copy.")));
+            "Settings and chat backup and restore",
+            () -> startActivity(new Intent(this,
+                BackupsActivity.class))));
         data.rows.add(new RowData(R.drawable.ic_branch,
             "FTP / SFTP sync",
             "Preview uploads and downloads between a local "
@@ -675,11 +723,8 @@ public class SettingsActivity extends Activity {
         data.rows.add(new RowData(R.drawable.ic_context,
             "Usage",
             "Token usage, costs and activity over time",
-            () -> SlotActivity.open(this, "Usage", NO_PHASE,
-                "A usage screen for tokens, costs, and activity "
-                    + "over time is not in the plan yet. The chat "
-                    + "screen shows the context meter for the "
-                    + "current chat once Phase 4 lands it.")));
+            () -> startActivity(new android.content.Intent(
+                this, UsageActivity.class))));
         sections.add(data);
 
         Section help = new Section("Help & about", false);
@@ -781,9 +826,21 @@ public class SettingsActivity extends Activity {
         if (listHost == null) return;
         listHost.removeAllViews();
         pulseState = null;
+        reopenState = null;
         updatesSub = null;
         updatesState = null;
         updatesBar = null;
+        // Deep settings search (KG40, 0.36.96): with a
+        // query and the deep index switched on, the list
+        // renders the index's results (pages plus the
+        // controls inside them) instead of filtering the
+        // top-level rows. With the switch off, the list
+        // keeps the old filter behavior below.
+        if (query != null && !query.trim().isEmpty()
+                && SettingsSearchIndex.config().enabled) {
+            rebuildSearchResults(query.trim());
+            return;
+        }
         for (Section section : sections) {
             boolean headerHit = section.headerMatches(query);
             List<RowData> visible = new ArrayList<>();
@@ -828,6 +885,170 @@ public class SettingsActivity extends Activity {
             }
             listHost.addView(group);
         }
+    }
+
+    // The deep search index, built once per sections
+    // build: page entries from the sections' own rows (the
+    // row's title, subtitle, and tap action, read off the
+    // row as built), plus the derived and declared control
+    // entries SettingsSearchIndex adds.
+    private SettingsSearchIndex searchIndex() {
+        if (searchIndex != null) return searchIndex;
+        List<SettingsDestination> pages = new ArrayList<>();
+        for (Section section : sections) {
+            for (RowData row : section.rows) {
+                pages.add(SettingsDestination.actionEntry(
+                    row.title, row.subtitle, pageKeyFor(row),
+                    row.title, row.action));
+            }
+        }
+        searchIndex = SettingsSearchIndex.build(pages);
+        return searchIndex;
+    }
+
+    // The page key a top-level row opens, by row title.
+    // Only used to group a control entry with its page
+    // (so the page steps aside when its own control
+    // matched) and to name the destination on diag counts;
+    // the row's own action stays the authority for what a
+    // tap does.
+    private String pageKeyFor(RowData row) {
+        switch (row.title) {
+            case "Chat tools":
+                return SettingsDestination.PAGE_TOOLS;
+            case "Voice & speech":
+                return SettingsDestination.PAGE_VOICE;
+            case "Models & providers":
+                return SettingsDestination.PAGE_MODELS;
+            case "Local models":
+            case "Setup guide":
+                return SettingsDestination.PAGE_ONBOARDING;
+            case "Pros":
+                return SettingsDestination.PAGE_PALS;
+            case "Eyes and screen reading":
+                return SettingsDestination.PAGE_PERCEPTION;
+            case "Hands and acting":
+                return SettingsDestination.PAGE_HANDS;
+            case "Memory":
+                return SettingsDestination.PAGE_MEMORY;
+            case "Workspace config":
+                return SettingsDestination.PAGE_WORKSPACE_CONFIG;
+            case "Playbooks":
+                return SettingsDestination.PAGE_SKILLS;
+            case "Approvals and blocked apps":
+                return SettingsDestination.PAGE_APPROVALS;
+            case "GitHub":
+                return SettingsDestination.PAGE_GITHUB;
+            case "GitLab":
+                return SettingsDestination.PAGE_GITLAB;
+            case "Forgejo":
+                return SettingsDestination.PAGE_FORGEJO;
+            case "Bitbucket":
+                return SettingsDestination.PAGE_BITBUCKET;
+            case "Azure DevOps":
+                return SettingsDestination.PAGE_AZURE;
+            case "SourceHut":
+                return SettingsDestination.PAGE_SOURCEHUT;
+            default:
+                return SettingsDestination.PAGE_SLOT;
+        }
+    }
+
+    // Render the deep index's results for a query: one
+    // grouped block of result rows, each showing its
+    // title and, for a control, its path (page, then the
+    // sections holding it) with its description, the
+    // original's result shape. Choosing a control opens
+    // its page with the anchor and within extras; choosing
+    // a page runs the row's own action.
+    private void rebuildSearchResults(String query) {
+        List<SettingsDestination> results =
+            searchIndex().search(query);
+        Core.nativeDiag("settings search: " + results.size()
+            + " results");
+        if (results.isEmpty()) {
+            TextView empty = UiTheme.text(this, UiTheme.TEXT_BODY,
+                SettingsPalette.COLOR_MUTED, false);
+            empty.setText("No settings match your search.");
+            LinearLayout.LayoutParams elp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            elp.setMargins(UiTheme.dp(this, UiTheme.GAP),
+                UiTheme.dp(this, UiTheme.GAP), 0, 0);
+            empty.setLayoutParams(elp);
+            listHost.addView(empty);
+            return;
+        }
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setBackground(UiTheme.rounded(this,
+            SettingsPalette.COLOR_GROUP,
+            SettingsPalette.GROUP_RADIUS));
+        int gp = UiTheme.dp(this, SettingsPalette.GROUP_PAD);
+        group.setPadding(gp, gp, gp, gp);
+        LinearLayout.LayoutParams glp =
+            new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        glp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0,
+            UiTheme.dp(this, UiTheme.GAP));
+        group.setLayoutParams(glp);
+        for (SettingsDestination dest : results) {
+            group.addView(buildSearchRow(dest));
+        }
+        listHost.addView(group);
+    }
+
+    // One search result row: search icon tile, title and
+    // subtitle (the path for a control), chevron.
+    private View buildSearchRow(final SettingsDestination dest) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        int h = UiTheme.dp(this, UiTheme.PAD_CARD);
+        int v = UiTheme.dp(this, UiTheme.ROW_PAD_V);
+        card.setPadding(h, v, h, v);
+        card.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout tile = new LinearLayout(this);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(SettingsPalette.blob(
+            SettingsPalette.COLOR_TILE_BLUE, dest.title.hashCode()));
+        int tileSize = UiTheme.dp(this, UiTheme.ICON_TILE);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            tileSize, tileSize);
+        tlp.setMargins(0, 0, UiTheme.dp(this, UiTheme.GAP), 0);
+        tile.setLayoutParams(tlp);
+        tile.addView(UiTheme.iconView(this, R.drawable.ic_search,
+            UiTheme.ICON_GLYPH, SettingsPalette.COLOR_TILE_GLYPH));
+        card.addView(tile);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            SettingsPalette.COLOR_TEXT, false);
+        title.setText(dest.title);
+        col.addView(title);
+        TextView sub = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            SettingsPalette.COLOR_MUTED, false);
+        sub.setText(dest.subtitle);
+        col.addView(sub);
+        card.addView(col);
+
+        card.addView(UiTheme.iconView(this,
+            R.drawable.ic_chev_right, UiTheme.ICON_GLYPH,
+            SettingsPalette.COLOR_MUTED));
+        card.setOnClickListener(view -> {
+            Core.nativeDiag("settings search: result chosen");
+            Core.nativePulse("settings_search_open");
+            dest.open(this);
+        });
+        return card;
     }
 
     // One row inside its section's grouped block: blob icon
@@ -903,6 +1124,13 @@ public class SettingsActivity extends Activity {
                 SettingsPalette.COLOR_TEXT, true);
             pulseState.setText(Core.nativePulseIsOn() ? "ON" : "OFF");
             card.addView(pulseState);
+        } else if (row.isReopen) {
+            reopenState = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                SettingsPalette.COLOR_TEXT, true);
+            reopenState.setText(
+                Core.nativeReopenLastConversationEnabled()
+                    ? "ON" : "OFF");
+            card.addView(reopenState);
         } else {
             card.addView(UiTheme.iconView(this,
                 R.drawable.ic_chev_right, UiTheme.ICON_GLYPH,
@@ -911,6 +1139,26 @@ public class SettingsActivity extends Activity {
 
         card.setOnClickListener(view -> row.action.run());
         return card;
+    }
+
+    // The reopen last conversation switch (0.36.114): the
+    // pulse toggle shape over the named core setting
+    // reopen_last_conversation_enabled. A refused save
+    // leaves the shown state at the core's value and says
+    // so, never the other way around.
+    private void toggleReopen() {
+        boolean want = !Core.nativeReopenLastConversationEnabled();
+        boolean saved =
+            Core.nativeSetReopenLastConversationEnabled(want);
+        boolean on = Core.nativeReopenLastConversationEnabled();
+        Core.nativeDiag("reopen switch set to " + on
+            + (saved ? "" : " (save refused)"));
+        if (reopenState != null) {
+            reopenState.setText(on ? "ON" : "OFF");
+        }
+        Toast.makeText(this,
+            "Reopen last conversation: " + (on ? "ON" : "OFF"),
+            Toast.LENGTH_SHORT).show();
     }
 
     private void togglePulse() {
@@ -961,23 +1209,35 @@ public class SettingsActivity extends Activity {
     // hides the state line and bar; an active phase shows its
     // state, and downloading shows the bar with percent and MB
     // of total. A downloading record with nothing running (the
-    // process died mid download) reads as paused at the part
-    // file's byte count, which is the truth: tapping the row
-    // resumes it through check().
+    // process died mid download) reads as stopped at the part
+    // file's byte count: tapping the row continues it through
+    // check(). Paused is its own phase (0.36.111), written
+    // only by a real user pause, and it alone reads as paused
+    // here: tapping the row resumes it through check().
     private void refreshUpdatesRow() {
         if (updatesState == null || updatesBar == null) return;
         UpdatePrompt.Eff e = UpdatePrompt.effective(this, "");
         long mb = 1_000_000;
-        if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
+        if (e.phase.equals(UpdateState.PHASE_PAUSED)) {
+            updatesState.setVisibility(View.VISIBLE);
+            updatesState.setText("Download paused for " + e.name
+                + ": " + e.percent() + "%, " + (e.done / mb)
+                + " of " + (e.total / mb) + " MB. Tap to resume.");
+            updatesBar.setVisibility(View.VISIBLE);
+            updatesBar.setIndeterminate(e.total <= 0);
+            if (e.total > 0) {
+                updatesBar.setProgress((int) (e.done * 1000 / e.total));
+            }
+        } else if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
             updatesState.setVisibility(View.VISIBLE);
             if (e.running) {
                 updatesState.setText("Downloading " + e.name + ": "
                     + e.percent() + "%, " + (e.done / mb) + " of "
                     + (e.total / mb) + " MB");
             } else {
-                updatesState.setText("Download paused for " + e.name
+                updatesState.setText("Download stopped for " + e.name
                     + ": " + e.percent() + "%, " + (e.done / mb)
-                    + " of " + (e.total / mb) + " MB. Tap to resume.");
+                    + " of " + (e.total / mb) + " MB. Tap to continue.");
             }
             updatesBar.setVisibility(View.VISIBLE);
             updatesBar.setIndeterminate(e.total <= 0);
@@ -1051,6 +1311,7 @@ public class SettingsActivity extends Activity {
                 row.setOnClickListener(v -> {
                     if (UpdateInstallMethod.set(this, m)) {
                         sections.clear();
+                        searchIndex = null;
                         buildSections();
                         rebuildList("");
                     }

@@ -70,6 +70,16 @@ public class ToolHost {
     public String executeTool(final String name, final String argsJson) {
         try {
             final JSONObject args = parseArgs(argsJson);
+            if (name != null && name.startsWith("browser_")) {
+                // The browser family (KG20) runs its page
+                // waits on its own thread, never the main
+                // thread: the WebView callbacks those waits
+                // depend on are delivered on the main
+                // thread, so a browser call must not occupy
+                // it. BrowserTools owns that thread and the
+                // reply protocol.
+                return BrowserTools.execute(ctx, name, args);
+            }
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 return runTool(name, args);
             }

@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private TextView modelName;
     private ChatLog chatLog;
+    private BottomNav bottomNav;
     private TextView currentReply;
     private EditText input;
     private View sendBtn;
@@ -137,6 +138,22 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, FileAttach.Ready> pendingFileTexts =
         new java.util.HashMap<>();
     private LinearLayout attachBar;
+    /** The skill attached to this conversation from the
+     *  picker sheet or the slash list (KG32), or null.
+     *  Attaching is composer state only: the send
+     *  composes "/name note" through
+     *  Core.nativeSkillAttachCompose and the existing
+     *  slash loader loads it, the same path a typed
+     *  slash name takes. The chip in the attach bar
+     *  shows "/name" plus the source word, and tapping
+     *  its close clears the attachment. */
+    private String attachedSkill = null;
+    private String attachedSkillSource = "";
+    /** The slash list docked over the composer (KG32). */
+    private SlashSkillList slashList;
+    /** The snippets slash list (KG33), docked over the
+     *  composer while a slash word is typed. */
+    private SnippetSlashList snippetSlashList;
     private AgentRunner agentRunner;
     /** The hands emergency stop receiver: a HANDS_STOP
      *  broadcast stops the live run through the same path as
@@ -226,6 +243,10 @@ public class MainActivity extends Activity {
     private final PlusSheet.Host plusHost = new PlusSheet.Host() {
         @Override public void onAttach(String kind) {
             launchAttachPicker(kind);
+        }
+        @Override public void onAttachSkill() {
+            SkillAttachSheet.show(MainActivity.this,
+                name -> attachSkill(name));
         }
         @Override public ChatStore.ThreadData openThread() {
             if (runner != null && runner.thread() != null) {
@@ -1229,8 +1250,48 @@ public class MainActivity extends Activity {
         attachBar.setVisibility(View.GONE);
         attachBar.setPadding(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
         composerCol.addView(attachBar);
+        // The slash list docks over the composer, above
+        // the attach bar (KG32): it renders while a slash
+        // word is typed and hides on a pick or a send.
+        slashList = new SlashSkillList(this, (name, leftover) -> {
+            attachSkill(name);
+            input.setText(leftover);
+            input.setSelection(leftover.length());
+        });
+        composerCol.addView(slashList.view());
+        snippetSlashList = new SnippetSlashList(this,
+            (name, start, end) -> {
+                // The original's pick for a snippet: the
+                // slash word goes into the composer and
+                // the user finishes and sends by hand.
+                if (input == null) return;
+                String text = input.getText().toString();
+                int s = Math.max(0, Math.min(start, text.length()));
+                int e = Math.max(s, Math.min(end, text.length()));
+                String placed = text.substring(0, s) + "/" + name + " "
+                    + text.substring(e);
+                input.setText(placed);
+                input.setSelection(Math.min(placed.length(),
+                    s + name.length() + 2));
+                if (snippetSlashList != null) snippetSlashList.hide();
+            });
+        composerCol.addView(snippetSlashList.view());
         composerCol.addView(buildComposer());
         root.addView(composerCol);
+
+        // The bottom navigation bar (0.36.116) takes its own
+        // space under the composer column: it is the last
+        // child of the root, so it can never cover the
+        // composer. A thread screen belongs to its mode's
+        // section; the mark is corrected below once the
+        // thread's Code flag is resolved. Section switches
+        // never finish this activity, so unsent composer
+        // text and any in-flight run survive them.
+        boolean codeGuess = getIntent() != null
+            && getIntent().getBooleanExtra(EXTRA_CODE_THREAD, false);
+        bottomNav = BottomNav.attach(this, codeGuess
+            ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT);
+        root.addView(bottomNav.view());
 
         setContentView(root);
 
@@ -1257,12 +1318,22 @@ public class MainActivity extends Activity {
         if (!codeThread && thread != null) {
             codeThread = RunStore.isCodeThread(this, thread.id);
         }
+        if (bottomNav != null) {
+            bottomNav.setActive(codeThread
+                ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT);
+        }
         if (getIntent() != null) {
             pendingRunText = getIntent().getStringExtra(EXTRA_RUN_TEXT);
             pendingFromExploreCard = getIntent().getBooleanExtra(
                 EXTRA_FROM_EXPLORE_CARD, false);
         }
         openThreadData = thread;
+        // Remember this conversation as the last one open
+        // (0.36.114), on the same UiSettings road the home
+        // open paths write, so a cold start can reopen it.
+        if (thread != null) {
+            UiSettings.setLastOpenedThread(this, thread.id);
+        }
         // Carried B: resolve the thread's own model pick
         // before the runner is constructed and the thread is
         // rendered, so both start from this chat's effective
@@ -1430,6 +1501,22 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        // Remember the conversation in front of the user
+        // (0.36.114): a fresh chat only gains its thread when
+        // the runner creates it on first send, after every
+        // onCreate write has passed, so the pause records
+        // the runner's thread too. The id only, never any
+        // content, on the UiSettings road.
+        ChatStore.ThreadData t = runner != null ? runner.thread() : null;
+        if (t == null) t = openThreadData;
+        if (t != null && t.id != null && !t.id.isEmpty()) {
+            UiSettings.setLastOpenedThread(this, t.id);
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         // The engine lives in App now; destroying this screen does
         // not free the loaded model.
@@ -1528,9 +1615,9 @@ public class MainActivity extends Activity {
         // chat (the thread override when one is set, resolved
         // through ModelScope at restore and at pick time), so
         // the pill names the model this chat actually runs, in
-        // the pill label's shape: name and quant for a local
-        // model, name alone for a remote one, plus where it
-        // runs (ModelEntry.pillLabel).
+        // the pill label's shape: the clean model name plus
+        // where it runs, Local or API, with no quant and no
+        // size (ModelEntry.pillLabel).
         if (modelName == null) return;
         if (selected == null) {
             modelName.setText("No model");
@@ -1597,8 +1684,42 @@ public class MainActivity extends Activity {
         input.setTextSize(UiTheme.TEXT_BODY);
         input.setBackground(null);
         input.setPadding(UiTheme.dp(this, 8), 0, 0, 0);
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(
+                    CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(
+                    android.text.Editable s) {
+                if (snippetSlashList != null && input != null) {
+                    snippetSlashList.update(s.toString(),
+                        input.getSelectionStart());
+                }
+            }
+        });
         bar.addView(input, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // The slash list follows the composer (KG32):
+        // while no skill is attached, every change asks
+        // the core what the menu should show at the
+        // cursor. While one is attached the menu stays
+        // down, the original's rule.
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,
+                    int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s,
+                    int start, int before, int count) {}
+            @Override public void afterTextChanged(
+                    android.text.Editable s) {
+                if (slashList == null) return;
+                if (attachedSkill != null) {
+                    slashList.hide();
+                    return;
+                }
+                slashList.update(s.toString(),
+                    input.getSelectionStart());
+            }
+        });
 
         voiceController = new VoiceController(this, input,
             new VoiceController.Callbacks() {
@@ -2487,11 +2608,98 @@ public class MainActivity extends Activity {
      * with a close icon that drops the file from the next
      * message and deletes its draft copy.
      */
+    /** Attach a skill to this conversation (KG32): the
+     *  picker sheet and the slash list both land here.
+     *  The source word is read back from the picker's
+     *  own answer for the name, so the chip identifies
+     *  the skill the way the rest of the app does, by
+     *  name plus source. */
+    private void attachSkill(String name) {
+        if (name == null || name.trim().isEmpty()) return;
+        attachedSkill = name.trim();
+        attachedSkillSource = "";
+        try {
+            String json = Core.nativeSkillAttachPickerJson(attachedSkill);
+            org.json.JSONObject doc = new org.json.JSONObject(json);
+            org.json.JSONArray groups = doc.optJSONArray("groups");
+            if (groups != null) {
+                for (int g = 0; g < groups.length()
+                        && attachedSkillSource.isEmpty(); g++) {
+                    org.json.JSONArray skills =
+                        groups.getJSONObject(g).optJSONArray("skills");
+                    if (skills == null) continue;
+                    for (int i = 0; i < skills.length(); i++) {
+                        org.json.JSONObject row = skills.getJSONObject(i);
+                        if (attachedSkill.equals(row.optString("name"))) {
+                            attachedSkillSource =
+                                row.optString("source", "");
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            diag("skill attach: source lookup failed: " + e);
+        }
+        if (slashList != null) slashList.hide();
+        if (input != null) input.setHint("Add a note or send");
+        refreshAttachBar();
+    }
+
+    /** Clear the attached skill, on the chip's close
+     *  tap or after a send carried it. */
+    private void clearAttachedSkill(boolean pulse) {
+        if (attachedSkill == null) return;
+        attachedSkill = null;
+        attachedSkillSource = "";
+        if (pulse) {
+            try { Core.nativePulse("skill_attach_cleared"); }
+            catch (Throwable ignored) {}
+        }
+        if (input != null) input.setHint("Message\u2026");
+        refreshAttachBar();
+    }
+
     private void refreshAttachBar() {
         if (attachBar == null) return;
         attachBar.removeAllViews();
         attachBar.setVisibility(pendingMedia.isEmpty()
-            ? View.GONE : View.VISIBLE);
+            && attachedSkill == null ? View.GONE : View.VISIBLE);
+        if (attachedSkill != null) {
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setBackground(UiTheme.rounded(this, UiTheme.COLOR_SURFACE,
+                UiTheme.RADIUS_BUBBLE));
+            int h = UiTheme.dp(this, 8);
+            int v = UiTheme.dp(this, 4);
+            chip.setPadding(h, v, h, v);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            clp.leftMargin = UiTheme.dp(this, 4);
+            chip.setLayoutParams(clp);
+            chip.addView(UiTheme.iconView(this, R.drawable.ic_bolt,
+                UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+            TextView label = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_TEXT, false);
+            label.setText(" /" + attachedSkill
+                + (attachedSkillSource.isEmpty()
+                    ? "" : " \u00b7 " + attachedSkillSource));
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setMaxWidth(UiTheme.dp(this, 200));
+            chip.addView(label);
+            ImageView drop = UiTheme.iconView(this, R.drawable.ic_close,
+                UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED);
+            drop.setContentDescription(
+                "Remove skill " + attachedSkill);
+            int dp = UiTheme.dp(this, 4);
+            drop.setPadding(dp, dp, dp, dp);
+            drop.setOnClickListener(vw -> clearAttachedSkill(true));
+            chip.addView(drop);
+            attachBar.addView(chip);
+        }
         for (final MediaItems.Item item : pendingMedia) {
             LinearLayout chip = new LinearLayout(this);
             chip.setOrientation(LinearLayout.HORIZONTAL);
@@ -2594,7 +2802,44 @@ public class MainActivity extends Activity {
     // ---- Send ---------------------------------------------------------------------
 
     private void sendMessage() {
-        String text = input.getText().toString().trim();
+        // An attached skill composes into the sent text
+        // (KG32): "/name note", or "/name" alone, through
+        // the core's compose step, so the send rides the
+        // one slash load path. With nothing attached the
+        // typed text sends as it always has.
+        String text;
+        if (attachedSkill != null) {
+            try {
+                text = Core.nativeSkillAttachCompose(attachedSkill,
+                    input.getText().toString());
+            } catch (Throwable t) {
+                diag("skill attach: compose failed: " + t);
+                text = input.getText().toString().trim();
+            }
+        } else {
+            text = input.getText().toString().trim();
+        }
+        // Snippet expansion (KG33): the one expansion
+        // runs here, at the top of the one send path,
+        // ahead of the media, plain chat, and Code
+        // branches, so the expanded text rides the same
+        // path as typed text and changes nothing about
+        // approvals. A slash word a skill owns is left
+        // untouched by the core, which keeps the skill
+        // precedence.
+        if (!text.isEmpty()) {
+            try {
+                String expanded = Core.nativeSnippetsExpand(text);
+                if (expanded != null && !expanded.equals(text)) {
+                    text = expanded;
+                    try { Core.nativePulse("snippets_expanded"); }
+                    catch (Throwable ignored) {}
+                }
+            } catch (Throwable t) {
+                Core.nativeDiag("snippets expand failed: " + t);
+            }
+        }
+        if (snippetSlashList != null) snippetSlashList.hide();
         if (!pendingMedia.isEmpty()) {
             if (runner == null) return;
             if (isCodeSend()) {
@@ -2628,6 +2873,7 @@ public class MainActivity extends Activity {
                 pendingMedia.clear();
                 pendingFileTexts.clear();
                 refreshAttachBar();
+                sentAttachedSkill();
                 input.setText("");
             }
             return;
@@ -2635,12 +2881,25 @@ public class MainActivity extends Activity {
         if (text.isEmpty()) return;
         if (isCodeSend()) {
             if (startAgentRun(text)) {
+                sentAttachedSkill();
                 input.setText("");
             }
             return;
         }
         if (runner != null && runner.send(text)) {
+            sentAttachedSkill();
             input.setText("");
         }
+    }
+
+    /** A send carried the attached skill: pulse the
+     *  event and clear the attachment, the original's
+     *  send behavior. No attachment, nothing happens. */
+    private void sentAttachedSkill() {
+        if (attachedSkill == null) return;
+        try { Core.nativePulse("skill_attach_sent"); }
+        catch (Throwable ignored) {}
+        clearAttachedSkill(false);
+        if (slashList != null) slashList.hide();
     }
 }

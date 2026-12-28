@@ -34,6 +34,13 @@ pub struct WorkspaceConfig {
     /// until it exits or the run is stopped, never
     /// until a clock kills it.
     pub bash_notice_ms: u64,
+    /// How often the Bash poll loop wakes, in
+    /// milliseconds: it checks for the command's exit
+    /// and for a run stop (KG17) on every wake, so this
+    /// is the granularity of a mid command stop. The
+    /// shell passes the named 01-config setting
+    /// `workspace_bash_poll_ms` in.
+    pub bash_poll_ms: u64,
     /// Cap on combined Bash output, in bytes.
     pub bash_max_output_bytes: u32,
     /// The shell Bash runs commands through, called with
@@ -104,6 +111,25 @@ pub struct WorkspaceConfig {
     pub notes_core_max_lines: u32,
     /// Cap on matches one NoteSearch call returns.
     pub notes_search_max_results: u32,
+    /// File history master switch (KG24): when false, no
+    /// checkpoint is recorded and the history tools hold
+    /// no versions. Mirrors the 01-config
+    /// `workspace_history_enabled` default.
+    pub history_enabled: bool,
+    /// The folder inside the workspace that holds the
+    /// history store. Mirrors the notes folder shape.
+    pub history_dir: String,
+    /// The subfolder inside `history_dir` for versions.
+    pub history_subdir: String,
+    /// Cap on one checkpointed file, in bytes: the
+    /// original's WorkspaceFileHistory MAX_BYTES.
+    pub history_max_bytes: u32,
+    /// Cap on versions one FileHistory call lists: the
+    /// original's list cap.
+    pub history_list_max: u32,
+    /// Hunk search window for ApplyPatch, in lines: the
+    /// original's sliding window around the stated line.
+    pub patch_search_window: u32,
 }
 
 impl WorkspaceConfig {
@@ -134,6 +160,7 @@ impl Default for WorkspaceConfig {
             write_max_bytes: 524_288,
             glob_max_results: 200,
             bash_notice_ms: 30_000,
+            bash_poll_ms: 10,
             bash_max_output_bytes: 65_536,
             shell_path: "/bin/sh".to_string(),
             snapshot_max_entries: 5000,
@@ -152,6 +179,12 @@ impl Default for WorkspaceConfig {
             notes_topic_max_chars: 40_000,
             notes_core_max_lines: 120,
             notes_search_max_results: 15,
+            history_enabled: true,
+            history_dir: ".harness".to_string(),
+            history_subdir: "file-history".to_string(),
+            history_max_bytes: 32 * 1024 * 1024,
+            history_list_max: 50,
+            patch_search_window: 40,
         }
     }
 }

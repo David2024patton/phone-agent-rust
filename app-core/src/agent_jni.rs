@@ -33,17 +33,24 @@ use pa_config::Settings;
 use crate::actions_jni::ActionsRegistry;
 use crate::azuredevops_jni::AzureToolRegistry;
 use crate::bitbucket_jni::BitbucketToolRegistry;
+use crate::browser_jni::BrowserRegistry;
+use crate::envdiag_jni::EnvDiagRegistry;
 use crate::forgejo_jni::ForgejoToolRegistry;
+use crate::git_jni::GitRegistry;
 use crate::github_jni::GithubToolRegistry;
 use crate::gitlab_jni::GitlabToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
+use crate::mcp_jni::McpRegistry;
 use crate::memory_jni::MemoryRegistry;
 use crate::perception_jni::PerceptionRegistry;
 use crate::settings_jni::SettingsToolsRegistry;
+use crate::shell_jni::ShellToolsRegistry;
 use crate::skills_jni::SkillsRegistry;
 use crate::sourcehut_jni::SourcehutToolRegistry;
 use crate::state;
+use crate::subagent_jni::SubagentRegistry;
 use crate::tools_jni::ChatToolsRegistry;
+use crate::transfer_jni::TransferRegistry;
 use crate::workspace_jni::WorkspaceRegistry;
 
 /// Live agent sessions by handle.
@@ -82,7 +89,13 @@ struct MultiRegistry {
     azure: Option<AzureToolRegistry>,
     sourcehut: Option<SourcehutToolRegistry>,
     workspace: Option<WorkspaceRegistry>,
+    envdiag: Option<EnvDiagRegistry>,
     settings_tools: Option<SettingsToolsRegistry>,
+    browser: Option<BrowserRegistry>,
+    mcp: Option<McpRegistry>,
+    git: Option<GitRegistry>,
+    shell_tools: Option<ShellToolsRegistry>,
+    transfer: Option<TransferRegistry>,
 }
 
 impl MultiRegistry {
@@ -103,6 +116,12 @@ impl MultiRegistry {
             || self.sourcehut.is_some()
             || self.workspace.is_some()
             || self.settings_tools.is_some()
+            || self.browser.is_some()
+            || self.mcp.is_some()
+            || self.git.is_some()
+            || self.shell_tools.is_some()
+            || self.transfer.is_some()
+            || self.envdiag.is_some()
     }
 }
 
@@ -128,7 +147,13 @@ impl ToolRegistry for MultiRegistry {
             || (pa_connector_azuredevops::is_azure_tool(name) && self.azure.is_some())
             || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some())
             || (pa_tools_workspace::is_workspace_tool(name) && self.workspace.is_some())
-            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some());
+            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some())
+            || (pa_tools_browser::is_browser_tool(name) && self.browser.is_some())
+            || (pa_mcp_client::is_mcp_tool_name(name) && self.mcp.is_some())
+            || (pa_tools_git::is_git_tool(name) && self.git.is_some())
+            || (pa_tools_shell::is_shell_tool(name) && self.shell_tools.is_some())
+            || (pa_tools_transfer::is_transfer_tool(name) && self.transfer.is_some())
+            || (pa_tools_envdiag::is_envdiag_tool(name) && self.envdiag.is_some());
         if matches_installed_family && self.tool_info(name).is_none() {
             return ToolOutcome::error(format!(
                 "The tool {name} did not run: the registry lists it for an installed family but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it."
@@ -187,6 +212,30 @@ impl ToolRegistry for MultiRegistry {
             if let Some(registry) = &self.settings_tools {
                 return registry.lookup(name, arguments);
             }
+        } else if pa_tools_browser::is_browser_tool(name) {
+            if let Some(registry) = &self.browser {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_mcp_client::is_mcp_tool_name(name) {
+            if let Some(registry) = &self.mcp {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_tools_git::is_git_tool(name) {
+            if let Some(registry) = &self.git {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_tools_shell::is_shell_tool(name) {
+            if let Some(registry) = &self.shell_tools {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_tools_transfer::is_transfer_tool(name) {
+            if let Some(registry) = &self.transfer {
+                return registry.lookup(name, arguments);
+            }
+        } else if pa_tools_envdiag::is_envdiag_tool(name) {
+            if let Some(registry) = &self.envdiag {
+                return registry.lookup(name, arguments);
+            }
         }
         EmptyRegistry.lookup(name, arguments)
     }
@@ -235,6 +284,24 @@ impl ToolRegistry for MultiRegistry {
             extend(registry.tool_schemas());
         }
         if let Some(registry) = &self.settings_tools {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.browser {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.mcp {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.git {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.shell_tools {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.transfer {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.envdiag {
             extend(registry.tool_schemas());
         }
         serde_json::Value::Array(merged)
@@ -306,6 +373,36 @@ impl ToolRegistry for MultiRegistry {
                 return Some(info);
             }
         }
+        if let Some(registry) = &self.browser {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.mcp {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.git {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.shell_tools {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.transfer {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.envdiag {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
         None
     }
 
@@ -333,6 +430,90 @@ impl ToolRegistry for MultiRegistry {
         self.chat
             .as_ref()
             .and_then(|registry| registry.search_budget_snapshot())
+    }
+}
+
+/// The subagent family's inner tools seam (KG26): a
+/// child agent runs its tools through the parent run's
+/// own composite registry, so the child holds exactly
+/// the parent's schemas, classifications, and lookups.
+/// pa-subagents filters that set down to the child's
+/// shape; nothing here adds a tool.
+impl pa_subagents::InnerTools for MultiRegistry {
+    fn schemas(&self) -> Vec<serde_json::Value> {
+        match self.tool_schemas() {
+            serde_json::Value::Array(rows) => rows,
+            _ => Vec::new(),
+        }
+    }
+
+    fn class_of(&self, name: &str) -> Option<String> {
+        self.tool_info(name)
+            .map(|info| info.class.as_str().to_owned())
+    }
+
+    fn call(&self, name: &str, arguments: &serde_json::Value) -> (String, bool) {
+        let outcome = self.lookup(name, arguments);
+        (outcome.text, outcome.is_error)
+    }
+}
+
+/// The root registry installed on a run that asked for
+/// the subagent family: the subagent tools route to the
+/// subagent registry, and every other name routes to the
+/// parent composite exactly as before. When no subagent
+/// registry is installed this is a transparent wrapper
+/// over the composite alone.
+struct RootRegistry {
+    inner: std::sync::Arc<MultiRegistry>,
+    subagents: Option<SubagentRegistry>,
+}
+
+impl ToolRegistry for RootRegistry {
+    fn lookup(&self, name: &str, arguments: &serde_json::Value) -> ToolOutcome {
+        if pa_subagents::is_subagent_tool(name) {
+            if let Some(registry) = &self.subagents {
+                return registry.lookup(name, arguments);
+            }
+        }
+        self.inner.lookup(name, arguments)
+    }
+
+    fn tool_schemas(&self) -> serde_json::Value {
+        let mut merged: Vec<serde_json::Value> = Vec::new();
+        if let serde_json::Value::Array(rows) = self.inner.tool_schemas() {
+            merged.extend(rows);
+        }
+        if let Some(registry) = &self.subagents {
+            if let serde_json::Value::Array(rows) = registry.tool_schemas() {
+                merged.extend(rows);
+            }
+        }
+        serde_json::Value::Array(merged)
+    }
+
+    fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        if let Some(registry) = &self.subagents {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        self.inner.tool_info(name)
+    }
+
+    fn note_tool_approval(
+        &self,
+        name: &str,
+        arguments: &serde_json::Value,
+        rung: u32,
+        at_unix: i64,
+    ) {
+        self.inner
+            .note_tool_approval(name, arguments, rung, at_unix);
+    }
+
+    fn search_budget_snapshot(&self) -> Option<serde_json::Value> {
+        self.inner.search_budget_snapshot()
     }
 }
 
@@ -595,11 +776,37 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
             "sourcehut",
             settings.sourcehut_family_token_estimate,
         )
+    } else if pa_tools_git::is_git_tool(name) {
+        ("git_tools", "git_tools", settings.git_family_token_estimate)
+    } else if pa_tools_shell::is_shell_tool(name) {
+        (
+            "shell_tools",
+            "shell_tools",
+            settings.shell_family_token_estimate,
+        )
+    } else if pa_subagents::is_subagent_tool(name) {
+        (
+            "subagent_tools",
+            "subagents",
+            settings.subagents_family_token_estimate,
+        )
     } else if pa_tools_settings::is_settings_tool(name) {
         (
             "settings_tools",
             "settings_tools",
             settings.settings_family_token_estimate,
+        )
+    } else if pa_tools_transfer::is_transfer_tool(name) {
+        (
+            "transfer_tools",
+            "transfer_tools",
+            settings.transfer_family_token_estimate,
+        )
+    } else if pa_tools_envdiag::is_envdiag_tool(name) {
+        (
+            "envdiag_tools",
+            "envdiag",
+            settings.envdiag_family_token_estimate,
         )
     } else if pa_tools_workspace::is_workspace_tool(name) {
         (
@@ -607,6 +814,14 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
             "workspace",
             settings.workspace_family_token_estimate,
         )
+    } else if pa_tools_browser::is_browser_tool(name) {
+        (
+            "browser_tools",
+            "browser",
+            settings.browser_family_token_estimate,
+        )
+    } else if pa_mcp_client::is_mcp_tool_name(name) {
+        ("mcp_tools", "mcp", settings.mcp_family_token_estimate)
     } else {
         return None;
     };
@@ -717,6 +932,48 @@ const FAMILY_BEGIN_SHAPES: &[FamilyBeginShape] = &[
         family_id: "settings_tools",
         extra_keys: &[],
     },
+    FamilyBeginShape {
+        flag: "browser_tools",
+        charge_name: "browser",
+        family_id: "browser",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "mcp_tools",
+        charge_name: "mcp",
+        family_id: "mcp",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "git_tools",
+        charge_name: "git_tools",
+        family_id: "git_tools",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "shell_tools",
+        charge_name: "shell_tools",
+        family_id: "shell_tools",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "transfer_tools",
+        charge_name: "transfer_tools",
+        family_id: "transfer_tools",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "envdiag_tools",
+        charge_name: "envdiag",
+        family_id: "envdiag",
+        extra_keys: &["github_token"],
+    },
+    FamilyBeginShape {
+        flag: "subagent_tools",
+        charge_name: "subagents",
+        family_id: "subagents",
+        extra_keys: &["subagent_door_base_url", "subagent_door_api_key"],
+    },
 ];
 
 /// Apply the active Pal's tool set restriction to a begin
@@ -746,6 +1003,21 @@ fn apply_pal_tool_set_restriction(begin_value: &mut serde_json::Value) -> Vec<St
         return removed;
     };
     let allowed: std::collections::HashSet<&str> = allowed.iter().map(String::as_str).collect();
+    scrub_families_not_allowed(begin_value, &allowed, "the active Pal's tool set")
+}
+
+/// Remove every family outside `allowed` from a begin
+/// value: its install flag, its charge entry, and its
+/// family-only keys. Shared by the Pal restriction (U1)
+/// and the workspace tool gate (U13); both only remove,
+/// never add. `source` names the restriction in the diag
+/// line. Returns the family ids removed, in table order.
+fn scrub_families_not_allowed(
+    begin_value: &mut serde_json::Value,
+    allowed: &std::collections::HashSet<&str>,
+    source: &str,
+) -> Vec<String> {
+    let mut removed = Vec::new();
     let Some(obj) = begin_value.as_object_mut() else {
         return removed;
     };
@@ -771,12 +1043,64 @@ fn apply_pal_tool_set_restriction(begin_value: &mut serde_json::Value) -> Vec<St
         if had_flag || had_charge {
             removed.push(shape.family_id.to_owned());
             state::diag_log(&format!(
-                "agent: the active Pal's tool set does not include the {} family, so it was removed from this run's begin",
+                "agent: {source} does not include the {} family, so it was removed from this run's begin",
                 shape.family_id
             ));
         }
     }
     removed
+}
+
+/// Resolve the current workspace tool gate (U13): the
+/// trusted workspace document for the single workspace
+/// root the NG33 surface reads, parsed into a gate. An
+/// absent, untrusted, changed, or refused document
+/// exposes no extra map, so it gates nothing.
+pub(crate) fn current_workspace_gate(settings: &Settings) -> pa_workspace_config::ToolGate {
+    let known: Vec<String> = pa_pals::known_families()
+        .iter()
+        .map(|family| family.id.to_owned())
+        .collect();
+    let known_refs: Vec<&str> = known.iter().map(String::as_str).collect();
+    let Some(files_dir) = state::with_state(|state| state.files_dir.clone()) else {
+        return pa_workspace_config::ToolGate::inactive();
+    };
+    let workspace = crate::workspace_jni::workspace_root();
+    let mut log = |line: &str| state::diag_log(line);
+    let report = pa_workspace_config::resolve(&workspace, &files_dir, settings, &mut log);
+    pa_workspace_config::ToolGate::from_extra(&report.extra, settings, &known_refs)
+}
+
+/// Apply one parsed workspace tool gate to a begin value
+/// (U13): every family the gate does not allow loses its
+/// flag, charge entry, and family-only keys, exactly as
+/// the Pal restriction removes them. This runs after the
+/// Pal restriction, so the two intersect and neither can
+/// restore what the other removed. Returns the family
+/// ids removed, in table order.
+fn apply_workspace_tool_gate(
+    begin_value: &mut serde_json::Value,
+    gate: &pa_workspace_config::ToolGate,
+    settings: &Settings,
+) -> Vec<String> {
+    if !gate.active {
+        return Vec::new();
+    }
+    let before: Vec<String> = pa_pals::known_families()
+        .iter()
+        .map(|family| family.id.to_owned())
+        .collect();
+    let allowed = gate.allowed_families(&before, settings);
+    state::diag_log(&format!(
+        "{}: allowed={} can_edit={} unknown={} dropped={}",
+        pa_workspace_config::EVENT_GATING_APPLIED,
+        allowed.len(),
+        gate.can_edit,
+        gate.unknown_count,
+        gate.dropped_count
+    ));
+    let allowed: std::collections::HashSet<&str> = allowed.iter().map(String::as_str).collect();
+    scrub_families_not_allowed(begin_value, &allowed, "the workspace tool gate")
 }
 
 /// Reinstate the tool families a resumed run already
@@ -1299,6 +1623,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         // text the session begins from are already the
         // restricted ones.
         apply_pal_tool_set_restriction(&mut begin_value);
+        // U13: the workspace tool gate runs after the Pal
+        // restriction, over the same begin value, so a
+        // family either restriction removes stays removed.
+        let gate = current_workspace_gate(&settings);
+        apply_workspace_tool_gate(&mut begin_value, &gate, &settings);
     }
     let effective_begin_text = if begin_value.is_object() {
         begin_value.to_string()
@@ -1323,6 +1652,17 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let workspace_tools = begin_flag(&begin_value, "workspace_tools");
     let settings_tools = begin_flag(&begin_value, "settings_tools");
+    let browser_tools = begin_flag(&begin_value, "browser_tools");
+    let mcp_tools = begin_flag(&begin_value, "mcp_tools");
+    let git_tools = begin_flag(&begin_value, "git_tools");
+    let shell_tools = begin_flag(&begin_value, "shell_tools");
+    // A new run starts from a clear workspace stop latch
+    // (KG17): a stop pressed against an earlier run can
+    // never cut this run's first tool step.
+    pa_tools_workspace::clear_run_cancel();
+    let transfer_tools = begin_flag(&begin_value, "transfer_tools");
+    let envdiag_tools = begin_flag(&begin_value, "envdiag_tools");
+    let subagent_tools = begin_flag(&begin_value, "subagent_tools");
     let (mut session, action_json) = AgentSession::begin(&effective_begin_text, &settings);
     let mut registry = MultiRegistry {
         skills: None,
@@ -1338,6 +1678,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         sourcehut: None,
         workspace: None,
         settings_tools: None,
+        browser: None,
+        mcp: None,
+        git: None,
+        shell_tools: None,
+        transfer: None,
+        envdiag: None,
     };
     if skills_tools && settings.skills_enabled {
         registry.skills = Some(SkillsRegistry);
@@ -1476,10 +1822,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
                 root.display()
             ));
         }
-        registry.workspace = Some(WorkspaceRegistry::new(
-            config,
-            crate::approvals_jni::tier_book(),
-        ));
+        registry.workspace = Some(
+            WorkspaceRegistry::new(config, crate::approvals_jni::tier_book())
+                .with_gate(current_workspace_gate(&settings), &settings),
+        );
         state::diag_log(&format!(
             "agent: workspace tool family installed for this run at {}",
             root.display()
@@ -1497,8 +1843,145 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
             "agent: settings tools were asked for but tools_settings_enabled is false, so no settings registry was installed",
         );
     }
-    if registry.any_installed() {
-        session.set_registry(Box::new(registry));
+    if browser_tools && settings.tools_browser_enabled {
+        registry.browser = Some(BrowserRegistry::new(&settings));
+        state::diag_log("agent: browser tool family installed for this run");
+    } else if browser_tools {
+        state::diag_log(
+            "agent: browser_tools flag was requested but the tools_browser_enabled setting is off, so no browser tools were installed",
+        );
+    }
+    if mcp_tools && settings.tools_mcp_enabled {
+        // The MCP family's discovery pass runs here, at
+        // install time: every enabled server is connected
+        // and asked for its tools, and only the servers
+        // that answer contribute tools to this run. A
+        // server that fails is skipped with its status
+        // recorded in the manager; it never blocks the
+        // run and never claims a tool.
+        let config = crate::mcp_jni::mcp_config(&settings);
+        let mut manager = pa_mcp_client::Manager::open(config.clone());
+        let connected = manager.connect_enabled();
+        let mut manager = manager;
+        let notices = manager.take_notices();
+        for notice in &notices {
+            state::diag_log(notice);
+        }
+        registry.mcp = Some(McpRegistry::new(
+            manager,
+            config,
+            crate::approvals_jni::tier_book(),
+        ));
+        state::diag_log(&format!(
+            "agent: mcp tool family installed for this run with {connected} server(s) connected"
+        ));
+    } else if mcp_tools {
+        state::diag_log(
+            "agent: mcp_tools flag was requested but the tools_mcp_enabled setting is off, so no mcp registry was installed",
+        );
+    }
+    if git_tools && settings.tools_git_enabled {
+        registry.git = Some(GitRegistry::new(
+            crate::git_jni::git_config(&settings),
+            crate::approvals_jni::tier_book(),
+        ));
+        state::diag_log("agent: git tool family installed for this run");
+    } else if git_tools {
+        state::diag_log(
+            "agent: git tools were asked for but tools_git_enabled is false, so no git registry was installed",
+        );
+    }
+    if shell_tools && settings.tools_shell_enabled {
+        let mut config = crate::shell_jni::shell_tools_config(&settings);
+        if !thread_id.is_empty() {
+            config.current_session = Some(thread_id.clone());
+        }
+        registry.shell_tools = Some(ShellToolsRegistry::new(
+            config,
+            crate::approvals_jni::tier_book(),
+        ));
+        state::diag_log("agent: shell tool family installed for this run");
+    } else if shell_tools {
+        state::diag_log(
+            "agent: shell tools were asked for but tools_shell_enabled is false, so no shell registry was installed",
+        );
+    }
+    if transfer_tools && settings.tools_transfer_enabled {
+        registry.transfer = Some(TransferRegistry::new(
+            crate::transfer_jni::transfer_config(&settings),
+            crate::approvals_jni::tier_book(),
+        ));
+        state::diag_log("agent: transfer tool family installed for this run");
+    } else if transfer_tools {
+        state::diag_log(
+            "agent: transfer tools were asked for but tools_transfer_enabled is false, so no transfer registry was installed",
+        );
+    }
+    if envdiag_tools && settings.tools_envdiag_enabled {
+        let config = crate::envdiag_jni::envdiag_config(
+            &settings,
+            begin_string(&begin_value, "github_token"),
+        );
+        registry.envdiag = Some(EnvDiagRegistry::new(config));
+        state::diag_log("agent: envdiag tool family installed for this run");
+    } else if envdiag_tools {
+        state::diag_log(
+            "agent: envdiag tools were asked for but tools_envdiag_enabled is false, so no envdiag registry was installed",
+        );
+    }
+    // The subagent family (KG26) wraps the composite: its
+    // registry needs the composite itself as the child's
+    // inner tools seam, so the composite moves into an
+    // Arc and a RootRegistry routes between the two. The
+    // door keys ride the begin like the forge tokens: the
+    // shell names the door of the provider serving the
+    // child (the U6 override provider when one is set,
+    // otherwise the parent run's provider).
+    let any_families = registry.any_installed();
+    if subagent_tools && settings.subagents_enabled {
+        let inner = std::sync::Arc::new(registry);
+        let door = crate::subagent_jni::HttpDoor::from_begin(
+            &settings,
+            begin_string(&begin_value, "subagent_door_base_url"),
+            begin_string(&begin_value, "subagent_door_api_key"),
+        );
+        let subagents = SubagentRegistry::new(
+            &settings,
+            inner.clone(),
+            door,
+            thread_id.clone(),
+            begin_string(&begin_value, "model").unwrap_or_default(),
+            begin_string(&begin_value, "provider_id").unwrap_or_default(),
+        );
+        match subagents {
+            Some(registry) => {
+                state::diag_log("agent: subagent tool family installed for this run");
+                session.set_registry(Box::new(RootRegistry {
+                    inner,
+                    subagents: Some(registry),
+                }));
+            }
+            None => {
+                state::diag_log(
+                    "agent: subagent tools were asked for but the child run records could not be opened, so no subagent registry was installed",
+                );
+                if any_families {
+                    session.set_registry(Box::new(RootRegistry {
+                        inner,
+                        subagents: None,
+                    }));
+                }
+            }
+        }
+    } else {
+        if subagent_tools {
+            state::diag_log(
+                "agent: subagent tools were asked for but subagents_enabled is false, so no subagent registry was installed",
+            );
+        }
+        if any_families {
+            session.set_registry(Box::new(registry));
+        }
     }
     // The approvals fence for this run: the tier book
     // (bundled floor and tables plus David's persisted
@@ -1779,6 +2262,15 @@ mod tests {
             "sourcehut_token": "tok",
             "workspace_tools": true,
             "settings_tools": true,
+            "browser_tools": true,
+            "mcp_tools": true,
+            "git_tools": true,
+            "shell_tools": true,
+            "transfer_tools": true,
+            "envdiag_tools": true,
+            "subagent_tools": true,
+            "subagent_door_base_url": "https://door.example",
+            "subagent_door_api_key": "tok",
             "tool_families": [
                 { "name": "skills", "tokens": 1 },
                 { "name": "memory", "tokens": 1 },
@@ -1793,6 +2285,13 @@ mod tests {
                 { "name": "sourcehut", "tokens": 1 },
                 { "name": "workspace", "tokens": 1 },
                 { "name": "settings_tools", "tokens": 1 },
+                { "name": "browser", "tokens": 1 },
+                { "name": "mcp", "tokens": 1 },
+                { "name": "git_tools", "tokens": 1 },
+                { "name": "shell_tools", "tokens": 1 },
+                { "name": "transfer_tools", "tokens": 1 },
+                { "name": "envdiag", "tokens": 1 },
+                { "name": "subagents", "tokens": 1 },
             ],
         });
         if let Some(stored) = pal_tool_set {
@@ -1850,6 +2349,68 @@ mod tests {
             assert!(removed.is_empty(), "{stored:?}");
             assert_eq!(begin, before, "{stored:?}");
         }
+    }
+
+    fn gate_from(json: serde_json::Value) -> pa_workspace_config::ToolGate {
+        let settings = pa_config::Settings::default();
+        let known: Vec<String> = pa_pals::known_families()
+            .iter()
+            .map(|family| family.id.to_owned())
+            .collect();
+        let known_refs: Vec<&str> = known.iter().map(String::as_str).collect();
+        let mut extra = serde_json::Map::new();
+        extra.insert("tools".to_owned(), json);
+        pa_workspace_config::ToolGate::from_extra(&extra, &settings, &known_refs)
+    }
+
+    #[test]
+    fn workspace_gate_removes_denied_families_from_the_begin() {
+        let settings = pa_config::Settings::default();
+        let gate = gate_from(serde_json::json!({ "deny": ["github_read"] }));
+        let mut begin = widest_begin(None);
+        let removed = apply_workspace_tool_gate(&mut begin, &gate, &settings);
+        assert_eq!(removed, vec!["github_read".to_owned()]);
+        assert!(begin.get("github_tools").is_none());
+        assert!(begin.get("github_token").is_none());
+        assert_eq!(begin["workspace_tools"], serde_json::json!(true));
+    }
+
+    #[test]
+    fn workspace_gate_read_only_keeps_only_the_workspace_family() {
+        let settings = pa_config::Settings::default();
+        let gate = gate_from(serde_json::json!({ "can_edit": false }));
+        let mut begin = widest_begin(None);
+        let removed = apply_workspace_tool_gate(&mut begin, &gate, &settings);
+        assert_eq!(removed.len(), FAMILY_BEGIN_SHAPES.len() - 1);
+        assert!(!removed.contains(&"workspace".to_owned()));
+        let families = begin["tool_families"].as_array().unwrap();
+        assert_eq!(families.len(), 1);
+        assert_eq!(families[0]["name"], "workspace");
+    }
+
+    #[test]
+    fn workspace_gate_and_pal_restriction_intersect() {
+        // The Pal allows workspace and GitHub; the gate
+        // denies GitHub. Neither pass restores the other:
+        // the run ends with workspace only.
+        let settings = pa_config::Settings::default();
+        let gate = gate_from(serde_json::json!({ "deny": ["github_read"] }));
+        let mut begin = widest_begin(Some("workspace, github_read"));
+        apply_pal_tool_set_restriction(&mut begin);
+        let removed = apply_workspace_tool_gate(&mut begin, &gate, &settings);
+        assert_eq!(removed, vec!["github_read".to_owned()]);
+        assert_eq!(begin["workspace_tools"], serde_json::json!(true));
+        assert!(begin.get("github_tools").is_none());
+    }
+
+    #[test]
+    fn an_inactive_workspace_gate_removes_nothing() {
+        let settings = pa_config::Settings::default();
+        let gate = pa_workspace_config::ToolGate::inactive();
+        let mut begin = widest_begin(None);
+        let before = begin.clone();
+        assert!(apply_workspace_tool_gate(&mut begin, &gate, &settings).is_empty());
+        assert_eq!(begin, before);
     }
 
     #[test]
@@ -2016,6 +2577,12 @@ mod tests {
             sourcehut: None,
             workspace: None,
             settings_tools: None,
+            browser: None,
+            mcp: None,
+            git: None,
+            shell_tools: None,
+            transfer: None,
+            envdiag: None,
         };
         if begin_flag(&begin_value, "workspace_tools") && settings.tools_workspace_enabled {
             registry.workspace = Some(WorkspaceRegistry::new(

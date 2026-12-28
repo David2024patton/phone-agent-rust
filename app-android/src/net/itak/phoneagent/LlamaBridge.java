@@ -35,6 +35,17 @@ public class LlamaBridge {
     public native boolean nativeLoad(String modelPath, int nCtx, int nThreads);
     public native void nativeSetLocalThinking(int mode);
     public native boolean nativeGenerate(byte[] userTextUtf8, int maxTokens);
+    /** Cuts the running local generate mid step (KG17):
+     *  sets the session cancel token in the core, which
+     *  the generate loop checks once per token, so the
+     *  generate ends as cancelled well inside the step
+     *  instead of at the step boundary. No-op when no
+     *  model is loaded. */
+    public native void nativeCancelGenerate();
+    /** Whether the last local generate ended on a cancel
+     *  (KG17), as opposed to finishing or failing. Read
+     *  after a generate returns, never during one. */
+    public native boolean nativeLastGenerateCancelled();
     public native boolean nativeGenerateWithGrammar(byte[] userTextUtf8, int maxTokens, String grammar);
     public native void nativeSetSystemPrompt(String prompt);
     public native void nativeFree();

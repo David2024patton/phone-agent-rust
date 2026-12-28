@@ -1726,6 +1726,8 @@ dependencies = [
  "pa-actions",
  "pa-agent-loop",
  "pa-approvals",
+ "pa-automations",
+ "pa-backup",
  "pa-brief",
  "pa-cloud-brain",
  "pa-config",
@@ -1737,14 +1739,21 @@ dependencies = [
  "pa-connector-sourcehut",
  "pa-crew-roster",
  "pa-crews",
+ "pa-device-link",
  "pa-diagnostics",
  "pa-documents",
  "pa-downloader",
  "pa-drafts",
+ "pa-first-run",
  "pa-github-provision",
  "pa-github-workspace",
+ "pa-global-proxy",
+ "pa-image-text",
  "pa-inference",
  "pa-key-pool",
+ "pa-live-mode",
+ "pa-marketplace",
+ "pa-mcp-client",
  "pa-memory",
  "pa-model-store",
  "pa-output-rules",
@@ -1756,12 +1765,24 @@ dependencies = [
  "pa-provider-chatgpt",
  "pa-provider-router",
  "pa-reasoning-cel",
+ "pa-server-return",
+ "pa-skill-attach",
  "pa-skills",
+ "pa-snippets",
  "pa-standing-jobs",
+ "pa-subagents",
+ "pa-telegram",
  "pa-telemetry",
+ "pa-tools-browser",
  "pa-tools-chat",
+ "pa-tools-envdiag",
+ "pa-tools-git",
  "pa-tools-settings",
+ "pa-tools-shell",
+ "pa-tools-transfer",
  "pa-tools-workspace",
+ "pa-update-download",
+ "pa-usage-stats",
  "pa-virtual-display",
  "pa-voice-in",
  "pa-voice-out",
@@ -1776,6 +1797,23 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pa-automations"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-backup"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -1874,6 +1912,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-device-link"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-diagnostics"
 version = "0.1.0"
 
@@ -1907,6 +1953,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-first-run"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-github-provision"
 version = "0.1.0"
 
@@ -1916,6 +1971,32 @@ version = "0.1.0"
 dependencies = [
  "pa-approvals",
  "pa-connector-github",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-global-proxy"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
+ "serde",
+]
+
+[[package]]
+name = "pa-handoff"
+version = "0.1.0"
+dependencies = [
+ "pa-approvals",
+ "pa-config",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-image-text"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]
@@ -1937,8 +2018,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-live-mode"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-local-api"
 version = "0.1.0"
+
+[[package]]
+name = "pa-marketplace"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-mcp-client"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
+]
 
 [[package]]
 name = "pa-memory"
@@ -2038,6 +2144,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-server-return"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "pa-skill-attach"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-skills"
 version = "0.1.0"
 dependencies = [
@@ -2047,11 +2171,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-snippets"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-standing-jobs"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pa-subagents"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-telegram"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]
@@ -2066,12 +2215,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-tools-browser"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-tools-chat"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "pa-tools-envdiag"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "pa-tools-git"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2084,10 +2258,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-tools-shell"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-tools-transfer"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "pa-tools-workspace"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "pa-documents",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "pa-update-download"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-usage-stats"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]
@@ -3282,6 +3492,8 @@ dependencies = [
  "once_cell",
  "rustls",
  "rustls-pki-types",
+ "serde",
+ "serde_json",
  "url",
  "webpki-roots 0.26.11",
 ]

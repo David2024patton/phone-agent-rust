@@ -23,7 +23,9 @@ import org.json.JSONObject;
  *
  * The access token and the refresh token live only in
  * KeyVault, under the record ids "gitlab" and
- * "gitlab_refresh". The login (pref key gitlab_login), the
+ * "gitlab_refresh". The grant deadlines (pref keys
+ * expires_ms and refresh_expires_ms) and the refresh
+ * failure stamp are instants, never secrets. The login (pref key gitlab_login), the
  * base address (pref key gitlab_base), and the last health
  * check are not secrets, so they live in ordinary app
  * preferences. The token is never logged and never shown.
@@ -39,6 +41,18 @@ public class GitlabActivity extends ForgeBaseActivity {
     public static final String PREF_HEALTH_OK = "health_ok";
     public static final String PREF_HEALTH_DETAIL = "health_detail";
     public static final String PREF_HEALTH_MS = "health_ms";
+    public static final String PREF_EXPIRES_MS = "expires_ms";
+    public static final String PREF_REFRESH_EXPIRES_MS = "refresh_expires_ms";
+    public static final String PREF_REFRESH_FAILED_MS = "refresh_failed_ms";
+
+    /** Fallback copies of the
+     *  gitlab_refresh_before_expiry_seconds and
+     *  gitlab_refresh_failure_throttle_seconds settings
+     *  defaults (60 seconds each), used by the shell's
+     *  refresh due and throttle checks. The Rust refresh
+     *  module owns the rule; these mirror its defaults. */
+    static final long REFRESH_SKEW_MS = 60_000L;
+    static final long REFRESH_THROTTLE_MS = 60_000L;
 
     public static final String CONFIG_BASE_KEY = "gitlab_base_url";
     public static final String DEFAULT_BASE = "https://gitlab.com";
@@ -100,6 +114,25 @@ public class GitlabActivity extends ForgeBaseActivity {
         prefs(ctx).edit().putString(PREF_BASE, trimSlash(base)).apply();
     }
 
+    /** Saves the OAuth grant deadlines after a device
+     *  flow sign-in or a refresh: when the access token
+     *  expires and when the refresh token expires, in
+     *  ordinary preferences (instants, never token
+     *  values). A zero lifetime clears that deadline,
+     *  and saving a grant clears the failure stamp. */
+    static void saveGrant(Context ctx, long expiresInSecs,
+                          long refreshExpiresInSecs) {
+        long now = System.currentTimeMillis();
+        prefs(ctx).edit()
+            .putLong(PREF_EXPIRES_MS,
+                expiresInSecs > 0 ? now + expiresInSecs * 1000L : 0)
+            .putLong(PREF_REFRESH_EXPIRES_MS,
+                refreshExpiresInSecs > 0
+                    ? now + refreshExpiresInSecs * 1000L : 0)
+            .remove(PREF_REFRESH_FAILED_MS)
+            .apply();
+    }
+
     static void saveIdentity(Context ctx, String login) {
         if (login != null) {
             prefs(ctx).edit().putString(PREF_LOGIN, login).apply();
@@ -131,7 +164,65 @@ public class GitlabActivity extends ForgeBaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshIfNeeded();
         refresh();
+    }
+
+    /** The refresh road (0.36.105, U23): when the stored
+     *  sign-in's access token expires inside the skew
+     *  window and a refresh token is stored, redeem it
+     *  and rotate the stored pair. A failure is throttled
+     *  for the throttle window and never signs the user
+     *  out by itself; the health check remains the
+     *  surface that reports a dead sign-in. */
+    private void refreshIfNeeded() {
+        SharedPreferences p = prefs(this);
+        long expires = p.getLong(PREF_EXPIRES_MS, 0);
+        long now = System.currentTimeMillis();
+        if (expires <= 0 || expires > now + REFRESH_SKEW_MS) return;
+        long failed = p.getLong(PREF_REFRESH_FAILED_MS, 0);
+        if (failed > 0 && now - failed < REFRESH_THROTTLE_MS) return;
+        final String refresh = KeyVault.get(this, REFRESH_RECORD);
+        if (refresh == null || refresh.isEmpty()) return;
+        final String base = savedBase(this);
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                String out = Core.nativeGitlabRefresh(refresh, base);
+                JSONObject o = new JSONObject(out == null ? "" : out);
+                if ("done".equals(o.optString("status", ""))) {
+                    String access = o.optString("access_token", "");
+                    String rotated = o.optString("refresh_token", "");
+                    if (!access.isEmpty()) {
+                        KeyVault.put(GitlabActivity.this,
+                            TOKEN_RECORD, access);
+                        if (!rotated.isEmpty()) {
+                            KeyVault.put(GitlabActivity.this,
+                                REFRESH_RECORD, rotated);
+                        }
+                        saveGrant(GitlabActivity.this,
+                            o.optLong("expires_in", 0),
+                            o.optLong("refresh_token_expires_in", 0));
+                        ok = true;
+                    }
+                }
+            } catch (Throwable th) {
+                diag("gitlab: refresh call failed: "
+                    + th.getClass().getSimpleName());
+            }
+            if (ok) {
+                pulse("gitlab_refresh_ok");
+                diag("gitlab: refresh redeemed, tokens rotated");
+                runOnUiThread(this::refresh);
+            } else {
+                prefs(GitlabActivity.this).edit()
+                    .putLong(PREF_REFRESH_FAILED_MS,
+                        System.currentTimeMillis())
+                    .apply();
+                pulse("gitlab_refresh_fail");
+                diag("gitlab: refresh failed, will retry after the throttle");
+            }
+        }, "gitlab-refresh").start();
     }
 
     private void refresh() {

@@ -34,7 +34,7 @@ pub const RUNS_NOT_OFFERED_TEXT: &str = "This instance does not offer workflow r
 /// Run one read tool by name.
 ///
 /// `instance_url` is the instance address, for example
-/// "https://codeberg.org". `token` is the signed-in token.
+/// "https://forgejo.example.invalid". `token` is the signed-in token.
 pub fn run_read_tool(
     http: &dyn Http,
     instance_url: &str,

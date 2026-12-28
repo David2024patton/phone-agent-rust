@@ -56,7 +56,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> JString<'local> {
-    let presets: Vec<serde_json::Value> = pa_cloud_brain::presets()
+    let mut presets: Vec<serde_json::Value> = pa_cloud_brain::presets()
         .iter()
         .map(|p| {
             serde_json::json!({
@@ -73,6 +73,33 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
             })
         })
         .collect();
+    // Phase 14 step 1: the server provider (the user's home
+    // computer as an API door) is shaped from the named
+    // server_provider_* settings and appended to the same
+    // catalog, so the shell's one preset habit lists it.
+    // Shaping diag lines go to the diag log (counts and door
+    // slots only, never an address).
+    let settings = state::settings_or_default();
+    let shaped = pa_cloud_brain::shape_server_provider(
+        &pa_cloud_brain::ServerConfig::from_settings(&settings),
+    );
+    for line in &shaped.diag_lines {
+        state::diag_log(line);
+    }
+    if let Some(p) = &shaped.preset {
+        presets.push(serde_json::json!({
+            "id": p.id,
+            "name": p.name,
+            "baseUrl": p.base_url,
+            "altBaseUrl": p.alt_base_url,
+            "keyPolicy": p.key_policy.as_str(),
+            "wire": p.wire,
+            "defaultModel": p.default_model,
+            "rateLine": p.rate_line,
+            "freeShelf": p.free_shelf,
+            "defaultModelWindow": p.default_model_window,
+        }));
+    }
     let json = serde_json::json!({ "presets": presets }).to_string();
     string_to_jstring(&mut env, &json)
 }
@@ -81,11 +108,13 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
 /// limits from Settings as `{"connectTimeoutMs":..,
 /// "readTimeoutMs":..,"probeTimeoutMs":..,
 /// "probeMaxTokens":..}`, plus the harness pool's
-/// settings under the `harness*` keys. There is no stream
-/// idle timeout: a silent stream is never killed by a
-/// clock (David's ruling, 2026-12-22), so the old
-/// `provider_stream_idle_timeout_ms` setting is gone and
-/// a stored value under that name is not read any more.
+/// settings under the `harness*` keys, plus the stream
+/// stall guard's windows under the `streamStall*` keys
+/// (KG18). The guard is an activity watchdog, not a clock
+/// on the run: it fires only when no bytes have arrived
+/// for the whole window, never on a slow but living
+/// stream, which is the original's own behavior for a
+/// dead stream.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'local>(
     mut env: JNIEnv<'local>,
@@ -120,13 +149,104 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
         "providerProxyDefaultPort": s.provider_proxy_default_port,
         "providerProxyUsernameMaxChars": s.provider_proxy_username_max_chars,
         "providerProxyPasswordMaxChars": s.provider_proxy_password_max_chars,
+        "streamStallEnabled": s.provider_stream_stall_enabled,
+        "streamStallTimeoutSeconds": s.provider_stream_stall_timeout_seconds,
+        "streamStallLocalTimeoutSeconds": s.provider_stream_stall_local_timeout_seconds,
+        "streamStallFirstOutputSeconds": s.provider_stream_stall_first_output_seconds,
+        "streamStallSelfHostedFirstOutputSeconds": s.provider_stream_stall_self_hosted_first_output_seconds,
+        "streamStallCheckIntervalMs": s.provider_stream_stall_check_interval_ms,
         "thinkingDefaultLevel": s.thinking_default_level,
         "thinkingCustomLevelsMax": s.thinking_custom_levels_max,
         "thinkingCustomLevelNameMaxChars": s.thinking_custom_level_name_max_chars,
         "thinkingMappingMaxChars": s.thinking_mapping_max_chars,
+        "globalProxyEnabled": s.global_proxy_enabled,
+        "globalProxyDefaultPort": s.global_proxy_default_port,
+        "globalProxyHostMaxChars": s.global_proxy_host_max_chars,
+        "globalProxyUsernameMaxChars": s.global_proxy_username_max_chars,
+        "globalProxyPasswordMaxChars": s.global_proxy_password_max_chars,
     })
     .to_string();
     string_to_jstring(&mut env, &json)
+}
+
+/// `nativeProviderOrderConfigJson()`: the Providers list
+/// order caps from Settings as `{"maxEntries":..,
+/// "maxIdChars":..}` (U4).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderOrderConfigJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let s = state::settings_or_default();
+    string_to_jstring(&mut env, &pa_cloud_brain::provider_order_config_json(&s))
+}
+
+/// `nativeProviderOrderApplyJson(idsJson, orderJson)`: the
+/// provider ids in display order under the persisted order
+/// (U4), as a JSON list of strings. A malformed stored order
+/// reads as empty and the incoming order stands; the decode
+/// outcome is written to the diag channel as counts only.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderOrderApplyJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    ids_json: JString<'local>,
+    order_json: JString<'local>,
+) -> JString<'local> {
+    let s = state::settings_or_default();
+    let ids = parse_id_list(&jstring_to_string(&mut env, &ids_json));
+    let order_raw = jstring_to_string(&mut env, &order_json);
+    let raw = if order_raw.is_empty() {
+        None
+    } else {
+        Some(order_raw.as_str())
+    };
+    let (order, diag) = pa_cloud_brain::decode_order(raw, &s);
+    if diag.malformed || diag.dropped_overlong > 0 || diag.dropped_over_cap > 0 {
+        state::diag_log(&format!(
+            "provider order: stored order decoded with drops (malformed {}, overlong {}, over cap {})",
+            diag.malformed, diag.dropped_overlong, diag.dropped_over_cap
+        ));
+    }
+    let ordered = pa_cloud_brain::apply_order(&ids, &order);
+    string_to_jstring(
+        &mut env,
+        &serde_json::to_string(&ordered).unwrap_or_else(|_| "[]".to_owned()),
+    )
+}
+
+/// `nativeProviderOrderMoveJson(orderJson, availableJson,
+/// visibleJson, id, direction)`: one reorder step (U4). The
+/// answer is the new complete order as a JSON list of
+/// strings, ready to persist; a step that cannot move
+/// returns the complete order unchanged.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderOrderMoveJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    order_json: JString<'local>,
+    available_json: JString<'local>,
+    visible_json: JString<'local>,
+    id: JString<'local>,
+    direction: jint,
+) -> JString<'local> {
+    let s = state::settings_or_default();
+    let order_raw = jstring_to_string(&mut env, &order_json);
+    let raw = if order_raw.is_empty() {
+        None
+    } else {
+        Some(order_raw.as_str())
+    };
+    let (order, _diag) = pa_cloud_brain::decode_order(raw, &s);
+    let available = parse_id_list(&jstring_to_string(&mut env, &available_json));
+    let visible = parse_id_list(&jstring_to_string(&mut env, &visible_json));
+    let id = jstring_to_string(&mut env, &id);
+    let moved = pa_cloud_brain::move_order(&order, &available, &visible, &id, direction, &s);
+    state::diag_log(&format!(
+        "provider order: move step done (entries {})",
+        moved.len()
+    ));
+    string_to_jstring(&mut env, &pa_cloud_brain::encode_order(&moved, &s))
 }
 
 /// The harness pool config built from the current
@@ -356,6 +476,33 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessZenGateJson<'l
     string_to_jstring(&mut env, &json)
 }
 
+/// `nativeHarnessCardJson(String poolJson, boolean cardEnabled,
+/// boolean isActive)`: the built-in provider card decision
+/// (U7) as one JSON object: name, presetId, builtIn,
+/// totalModels, enabledModels, serving, active, and the
+/// exact statusLine, all computed by the core from the
+/// real pool the serving provider would use. A pool that
+/// parses to nothing is an empty pool, and the card then
+/// reports not serving, with a diag line saying so.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeHarnessCardJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pool_json: JString<'local>,
+    card_enabled: jboolean,
+    is_active: jboolean,
+) -> JString<'local> {
+    let pool_text = jstring_to_string(&mut env, &pool_json);
+    let pool = pa_cloud_brain::pool_from_json(&pool_text);
+    let cfg = harness_cfg();
+    let card =
+        pa_cloud_brain::card_status(&cfg, &pool, card_enabled == JNI_TRUE, is_active == JNI_TRUE);
+    if !card.serving && pool.is_empty() {
+        state::diag_log("harness card: pool is empty, the card reports not serving");
+    }
+    string_to_jstring(&mut env, &card.to_json().to_string())
+}
+
 /// `nativeHarnessProbePlanJson(String modelId)`: the wire
 /// probe plan for one model, as a JSON array of
 /// `{"wire":..,"url":..,"body":..}` objects (the body as a
@@ -520,6 +667,83 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamFeed<'l
         .map(|session| session.feed(&raw))
         .unwrap_or_default();
     string_to_jstring(&mut env, &visible)
+}
+
+/// `nativeStreamStallArm(long handle, String baseUrl,
+/// boolean thinking, String who, long nowMs)`: arm the
+/// KG18 stall guard on a stream session, with the windows
+/// resolved from the named settings for that door. An
+/// unknown handle is a no-op.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeStreamStallArm<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    base_url: JString<'local>,
+    thinking: jboolean,
+    who: JString<'local>,
+    now_ms: jlong,
+) {
+    let base_text = jstring_to_string(&mut env, &base_url);
+    let who_text = jstring_to_string(&mut env, &who);
+    let settings = state::settings_or_default();
+    let windows =
+        pa_cloud_brain::StallWindows::from_settings(&settings, &base_text, thinking == JNI_TRUE);
+    if let Some(session) = streams().get_mut(&handle) {
+        session.set_stall_guard(windows, &who_text, now_ms.max(0) as u64);
+    }
+}
+
+/// `nativeProviderStreamFeedAt(long handle, byte[] bytes,
+/// long nowMs)`: feed raw reply bytes read at `nowMs` on
+/// the shell's monotonic clock; the stall guard sees the
+/// proof of life. Returns the visible text, or "" for an
+/// unknown handle.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamFeedAt<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    bytes: JByteArray<'local>,
+    now_ms: jlong,
+) -> JString<'local> {
+    let Ok(raw) = env.convert_byte_array(&bytes) else {
+        return string_to_jstring(&mut env, "");
+    };
+    let visible = streams()
+        .get_mut(&handle)
+        .map(|session| session.feed_at(&raw, now_ms.max(0) as u64))
+        .unwrap_or_default();
+    string_to_jstring(&mut env, &visible)
+}
+
+/// `nativeStreamStallCheckJson(long handle, long nowMs)`:
+/// the watchdog's question for one session, as
+/// `{"fired":true,"message":..,"plain":..}` when the
+/// guard fired, or "" while the stream is alive or no
+/// guard is armed. Event names only on the pulse: the
+/// stall text itself goes to the thread and the diag
+/// channel, never to telemetry.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeStreamStallCheckJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    now_ms: jlong,
+) -> JString<'local> {
+    let fired = streams()
+        .get_mut(&handle)
+        .and_then(|session| session.check_stall(now_ms.max(0) as u64));
+    let json = match fired {
+        Some(stall) => serde_json::json!({
+            "fired": true,
+            "message": stall.message,
+            "plain": stall.plain,
+        })
+        .to_string(),
+        None => String::new(),
+    };
+    string_to_jstring(&mut env, &json)
 }
 
 /// `nativeProviderStreamThought(long handle)`: true when

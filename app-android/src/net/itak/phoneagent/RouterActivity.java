@@ -38,6 +38,7 @@ public class RouterActivity extends Activity {
     private static final int CONFIG_LABEL_W = 150;
 
     private LinearLayout shelfCard;
+    private LinearLayout chainCard;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,6 +60,9 @@ public class RouterActivity extends Activity {
         shelfCard = UiTheme.rowCard(this);
         root.addView(withGap(shelfCard));
         rebuildShelfCard();
+        chainCard = UiTheme.rowCard(this);
+        root.addView(withGap(chainCard));
+        rebuildChainCard();
         root.addView(withGap(rulesCard()));
 
         setContentView(scroll);
@@ -68,6 +72,261 @@ public class RouterActivity extends Activity {
     protected void onResume() {
         super.onResume();
         rebuildShelfCard();
+        rebuildChainCard();
+    }
+
+    // ----------------------------------------------------------
+    // Card: the user's own fallback chain (KG11). The chain
+    // lives in the core settings and is read and written
+    // through the chain JSON seam; this card only renders it
+    // and sends edits back. The core validates every save:
+    // a refused save leaves the stored chain untouched and
+    // this card rebuilds from the stored values.
+    // ----------------------------------------------------------
+
+    /** The parsed chain JSON, or null when it cannot be read. */
+    private JSONObject chainJson() {
+        try {
+            String json = Core.nativeRouterChainJson();
+            if (json == null || json.isEmpty()) return null;
+            return new JSONObject(json);
+        } catch (Exception e) {
+            Core.nativeDiag("router: fallback chain read failed ("
+                + e.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    /** The chain targets as (providerId, modelId) pairs. */
+    private static List<String[]> chainTargets(JSONObject chain) {
+        List<String[]> out = new ArrayList<String[]>();
+        if (chain == null) return out;
+        JSONArray rows = chain.optJSONArray("targets");
+        if (rows == null) return out;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            out.add(new String[]{
+                row.optString("providerId", ""),
+                row.optString("modelId", "")});
+        }
+        return out;
+    }
+
+    /** Save a full chain state through the core seam. */
+    private void saveChain(boolean enabled, List<String[]> targets,
+                           JSONObject current) {
+        try {
+            JSONObject write = new JSONObject();
+            write.put("enabled", enabled);
+            JSONArray rows = new JSONArray();
+            for (String[] t : targets) {
+                JSONObject row = new JSONObject();
+                row.put("providerId", t[0]);
+                row.put("modelId", t[1]);
+                rows.put(row);
+            }
+            write.put("targets", rows);
+            write.put("sameProviderOnly",
+                current != null
+                    && current.optBoolean("sameProviderOnly", false));
+            if (current != null && current.has("retries")) {
+                write.put("retries", current.optLong("retries"));
+            }
+            boolean saved =
+                Core.nativeSetRouterFallbackChain(write.toString());
+            Core.nativeDiag("router: fallback chain save "
+                + (saved ? "accepted" : "refused"));
+        } catch (Exception e) {
+            Core.nativeDiag("router: fallback chain save failed ("
+                + e.getClass().getSimpleName() + ")");
+        }
+        rebuildChainCard();
+    }
+
+    private void rebuildChainCard() {
+        if (chainCard == null) return;
+        chainCard.removeAllViews();
+        final JSONObject chain = chainJson();
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, true);
+        title.setText(chain != null
+            ? chain.optString("title", "Your fallback chain")
+            : "Your fallback chain");
+        head.addView(title, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        final List<String[]> targets = chainTargets(chain);
+        Switch toggle = new Switch(this);
+        toggle.setContentDescription("Your fallback chain");
+        toggle.setChecked(chain != null
+            && chain.optBoolean("enabled", false));
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            Core.nativeDiag("router: fallback chain set to " + on);
+            saveChain(on, targets, chain);
+        });
+        head.addView(toggle);
+        chainCard.addView(head);
+
+        TextView body = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        body.setText(chain != null
+            ? chain.optString("explanation", "")
+            : "The fallback chain could not be read right now.");
+        body.setLineSpacing(0, 1.3f);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = UiTheme.dp(this, 4);
+        body.setLayoutParams(blp);
+        chainCard.addView(body);
+
+        if (chain == null) return;
+        for (int i = 0; i < targets.size(); i++) {
+            chainCard.addView(chainRow(chain, targets, i));
+        }
+        long maxTargets = chain.optLong("maxTargets", 0);
+        if (targets.size() < maxTargets) {
+            chainCard.addView(addChainRow(chain, targets));
+        }
+    }
+
+    // One chain target: provider name and model, Up and Down
+    // move buttons, and a Remove button.
+    private LinearLayout chainRow(final JSONObject chain,
+                                  final List<String[]> targets,
+                                  final int idx) {
+        final String[] target = targets.get(idx);
+        ProviderStore.Record rec = ProviderStore.get(this, target[0]);
+        String providerName = rec != null && rec.name != null
+            ? rec.name : target[0];
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        row.setLayoutParams(rlp);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView name = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        name.setText((idx + 1) + ". " + providerName);
+        col.addView(name);
+        TextView model = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        model.setText(target[1]);
+        col.addView(model);
+        if (rec == null) {
+            TextView gone = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            gone.setText("This provider is no longer saved; "
+                + "the router skips it.");
+            col.addView(gone);
+        }
+        row.addView(col);
+
+        Button up = UiTheme.secondaryButton(this, "Up");
+        up.setContentDescription("Move " + providerName + " up in your chain");
+        up.setOnClickListener(v -> moveChainTarget(chain, targets, idx, -1));
+        row.addView(up);
+        Button down = UiTheme.secondaryButton(this, "Down");
+        down.setContentDescription("Move " + providerName + " down in your chain");
+        down.setOnClickListener(v -> moveChainTarget(chain, targets, idx, 1));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        dlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+        down.setLayoutParams(dlp);
+        row.addView(down);
+        Button remove = UiTheme.secondaryButton(this, "Remove");
+        remove.setContentDescription("Remove " + providerName
+            + " from your chain");
+        remove.setOnClickListener(v -> {
+            List<String[]> next = new ArrayList<String[]>(targets);
+            next.remove(idx);
+            saveChain(chain.optBoolean("enabled", false), next, chain);
+        });
+        LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        xlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+        remove.setLayoutParams(xlp);
+        row.addView(remove);
+        return row;
+    }
+
+    private void moveChainTarget(JSONObject chain,
+                                 List<String[]> targets,
+                                 int idx, int delta) {
+        int target = idx + delta;
+        if (idx < 0 || target < 0 || target >= targets.size()) return;
+        List<String[]> next = new ArrayList<String[]>(targets);
+        String[] moved = next.remove(idx);
+        next.add(target, moved);
+        saveChain(chain.optBoolean("enabled", false), next, chain);
+    }
+
+    // The add row: appends the first saved provider door
+    // (with its serving model) that is not already in the
+    // chain. Doors with no model picked yet are skipped.
+    private LinearLayout addChainRow(final JSONObject chain,
+                                     final List<String[]> targets) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = UiTheme.dp(this, UiTheme.GAP);
+        row.setLayoutParams(rlp);
+        TextView label = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_BADGE_TEXT, false);
+        label.setText("Add a door to your chain");
+        row.addView(label, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+        row.setOnClickListener(v -> {
+            for (ProviderStore.Record rec : ProviderStore.list(this)) {
+                if (rec.id == null || rec.id.isEmpty()) continue;
+                String model = chainModelFor(rec);
+                if (model.isEmpty()) continue;
+                boolean present = false;
+                for (String[] t : targets) {
+                    if (rec.id.equals(t[0]) && model.equals(t[1])) {
+                        present = true;
+                        break;
+                    }
+                }
+                if (present) continue;
+                List<String[]> next = new ArrayList<String[]>(targets);
+                next.add(new String[]{rec.id, model});
+                saveChain(chain.optBoolean("enabled", false),
+                    next, chain);
+                return;
+            }
+            Core.nativeDiag("router: no door left to add to the chain");
+        });
+        return row;
+    }
+
+    /** The model a record would serve in a chain: the active
+     *  model when this record is the active provider, else
+     *  its default model, or "" when it has neither. */
+    private String chainModelFor(ProviderStore.Record rec) {
+        String model = rec.defaultModel;
+        String activeId = ProviderStore.activeId(this);
+        if (rec.id != null && rec.id.equals(activeId)) {
+            String active = ProviderStore.activeModel(this);
+            if (active != null && !active.isEmpty()) model = active;
+        }
+        return model == null ? "" : model;
     }
 
     // Header: drawn back arrow plus the screen title.

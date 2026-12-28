@@ -220,6 +220,79 @@ public class AgentRunner {
         "settings_family_token_estimate");
     volatile boolean settingsActive = false;
 
+    /** The browser family (KG20, 0.36.80): the fifteen
+     *  browser tools over the offscreen WebView host the
+     *  ToolHost and the core serve. Its FamilyState
+     *  carries the begin JSON family name and its config
+     *  estimate key; the tools flag itself is the plain
+     *  "browser_tools" key, set in buildBeginJson. */
+    private final FamilyState browserFam = new FamilyState("browser",
+        "browser_family_token_estimate");
+    volatile boolean browserActive = false;
+    /** The MCP family (0.36.81, KG21): the tools of the
+     *  MCP servers the user configured under Settings,
+     *  Connected tools, discovered fresh by the core at
+     *  run start. Its FamilyState carries the begin JSON
+     *  family name and its config estimate key; the tools
+     *  flag itself is the plain "mcp_tools" key, set in
+     *  buildBeginJson. The family installs when the
+     *  message names MCP or one of the configured
+     *  servers, or when the active Pal's tool set names
+     *  the family. */
+    private final FamilyState mcpFam = new FamilyState("mcp",
+        "mcp_family_token_estimate");
+    volatile boolean mcpActive = false;
+    /** The git tools family (KG22, 0.36.82): the ten
+     *  local git tools over the workspace repository
+     *  the core serves from pa-tools-git. Its
+     *  FamilyState carries the begin JSON family name
+     *  and its config estimate key; the tools flag
+     *  itself is the plain "git_tools" key, set in
+     *  buildBeginJson. */
+    private final FamilyState gitFam = new FamilyState("git_tools",
+        "git_family_token_estimate");
+    volatile boolean gitActive = false;
+
+    /** The shell tools family (KG22, 0.36.82): the
+     *  shell family remainder (background jobs,
+     *  packages, logcat, device owner shell, SDK
+     *  install, env status, doctor) the core serves
+     *  from pa-tools-shell. Its FamilyState carries
+     *  the begin JSON family name and its config
+     *  estimate key; the tools flag itself is the
+     *  plain "shell_tools" key, set in
+     *  buildBeginJson. */
+    private final FamilyState shellFam = new FamilyState("shell_tools",
+        "shell_family_token_estimate");
+    volatile boolean shellActive = false;
+    /** The transfer tools family (KG23, 0.36.83): FTP
+     *  and SFTP sync, the FTP share server, and remote
+     *  workspaces. Its FamilyState carries the begin
+     *  JSON family name and its config estimate key; the
+     *  tools flag itself is the plain "transfer_tools"
+     *  key, set in buildBeginJson. */
+    private final FamilyState transferFam = new FamilyState("transfer_tools",
+        "transfer_family_token_estimate");
+    volatile boolean transferActive = false;
+    /** The envdiag family (KG25, 0.36.85): CodeGraph,
+     *  the language server tool, plugins, doctor, and
+     *  env_status. Its FamilyState carries the begin JSON
+     *  family name "envdiag" and its config estimate key;
+     *  the tools flag itself is the plain "envdiag_tools"
+     *  key, set in buildBeginJson. */
+    private final FamilyState envdiagFam = new FamilyState("envdiag",
+        "envdiag_family_token_estimate");
+    volatile boolean envdiagActive = false;
+    /** The subagent family (KG26, 0.36.86): the task tool
+     *  and its three control tools, served by the core
+     *  from the child run records. Its FamilyState carries
+     *  the begin JSON family name and its config estimate
+     *  key; the tools flag itself is the plain
+     *  "subagent_tools" key, set in buildBeginJson. */
+    private final FamilyState subagentsFam = new FamilyState("subagents",
+        "subagents_family_token_estimate");
+    volatile boolean subagentsActive = false;
+
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
      *  (resumeNextForThread, called from the thread-open
@@ -750,6 +823,27 @@ public class AgentRunner {
             settingsFam.active = settingsWanted(lower);
             settingsActive = settingsFam.active || palWantsSettingsTools();
             settingsFam.reset();
+            browserFam.active = browserWanted(lower);
+            browserActive = browserFam.active || palWantsBrowser();
+            browserFam.reset();
+            mcpFam.active = mcpWanted(lower);
+            mcpActive = mcpFam.active || palWantsMcp();
+            mcpFam.reset();
+            gitFam.active = gitWanted(lower);
+            gitActive = gitFam.active || palWantsGitTools();
+            gitFam.reset();
+            shellFam.active = shellWanted(lower);
+            shellActive = shellFam.active || palWantsShellTools();
+            shellFam.reset();
+            transferFam.active = transferWanted(lower);
+            transferActive = transferFam.active || palWantsTransferTools();
+            transferFam.reset();
+            envdiagFam.active = envdiagWanted(lower);
+            envdiagActive = envdiagFam.active || palWantsEnvDiag();
+            envdiagFam.reset();
+            subagentsFam.active = subagentsWanted(lower);
+            subagentsActive = subagentsFam.active || palWantsSubagents();
+            subagentsFam.reset();
             if (resumeBegin) {
                 // A resume begin also reinstates the families
                 // the interrupted run already used, on top of
@@ -931,6 +1025,27 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (mcpActive) {
+                // The MCP family installs under its own
+                // flag, the chat family shape: the contract
+                // key is the plain "mcp_tools". No credential
+                // rides the begin: server headers and env
+                // stay in the core's own store.
+                o.put("mcp_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "mcp");
+                long estimate = familyEstimate(
+                    mcpFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: mcp family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             if (settingsActive) {
                 // The settings tools family installs under
                 // its own flag, the chat family shape: the
@@ -944,6 +1059,150 @@ public class AgentRunner {
                 } else {
                     fam.put("tokens", 0);
                     Core.nativeDiag("agent run: settings tools family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (browserActive) {
+                // The browser family installs under its
+                // own flag, the workspace family shape:
+                // the contract key is the plain
+                // "browser_tools".
+                o.put("browser_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "browser");
+                long estimate = familyEstimate(browserFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: browser family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (gitActive) {
+                // The git tools family installs under its
+                // own flag, the chat family shape: the
+                // contract key is the plain "git_tools".
+                o.put("git_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "git_tools");
+                long estimate = familyEstimate(gitFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: git tools family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (shellActive) {
+                // The shell tools family installs under
+                // its own flag, the chat family shape: the
+                // contract key is the plain "shell_tools".
+                o.put("shell_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "shell_tools");
+                long estimate = familyEstimate(shellFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: shell tools family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (transferActive) {
+                // The transfer tools family installs under
+                // its own flag, the settings family shape:
+                // the contract key is the plain
+                // "transfer_tools".
+                o.put("transfer_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "transfer_tools");
+                long estimate = familyEstimate(transferFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: transfer tools family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (envdiagActive) {
+                // The envdiag family installs under
+                // its own flag, the chat family shape: the
+                // contract key is the plain "settings_tools".
+                o.put("envdiag_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "envdiag");
+                long estimate = familyEstimate(envdiagFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: envdiag family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
+            if (subagentsActive) {
+                // The subagent family installs under its
+                // own flag, the chat family shape: the
+                // contract key is the plain "subagent_tools".
+                o.put("subagent_tools", true);
+                // The child door keys ride the begin like
+                // the forge tokens: the door of the U6
+                // override provider when one is set in the
+                // subagent settings, otherwise the parent
+                // run's own provider. The key is never
+                // logged and never shown.
+                try {
+                    String subSettings = Core.nativeSubagentSettingsJson();
+                    String overridePid = subSettings == null ? ""
+                        : new JSONObject(subSettings)
+                            .optString("model_override_provider_id", "");
+                    ProviderStore.Record doorRec = null;
+                    if (!overridePid.isEmpty()) {
+                        doorRec = ProviderStore.get(ctx, overridePid);
+                    }
+                    if (doorRec == null && eff != null
+                            && eff.providerId != null
+                            && !eff.providerId.isEmpty()) {
+                        doorRec = ProviderStore.get(ctx, eff.providerId);
+                    }
+                    if (doorRec != null && doorRec.baseUrl != null
+                            && !doorRec.baseUrl.isEmpty()) {
+                        o.put("subagent_door_base_url", doorRec.baseUrl);
+                        String doorKey = KeyVault.get(ctx, doorRec.id);
+                        if (doorKey != null && !doorKey.isEmpty()) {
+                            o.put("subagent_door_api_key", doorKey);
+                        }
+                    }
+                } catch (Throwable t) {
+                    Core.nativeDiag("agent run: subagent door "
+                        + "keys skipped: "
+                        + t.getClass().getSimpleName());
+                }
+                JSONObject fam = new JSONObject();
+                fam.put("name", "subagents");
+                long estimate = familyEstimate(
+                    subagentsFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: subagents family "
                         + "estimate missing from the agent config, "
                         + "charging 0");
                 }
@@ -1094,6 +1353,41 @@ public class AgentRunner {
                 settingsFam.active = false;
                 palRestrictionDiag("settings_tools");
             }
+            if (browserActive && !allowed.contains("browser")) {
+                browserActive = false;
+                browserFam.active = false;
+                palRestrictionDiag("browser");
+            }
+            if (mcpActive && !allowed.contains("mcp")) {
+                mcpActive = false;
+                mcpFam.active = false;
+                palRestrictionDiag("mcp");
+            }
+            if (gitActive && !allowed.contains("git_tools")) {
+                gitActive = false;
+                gitFam.active = false;
+                palRestrictionDiag("git_tools");
+            }
+            if (shellActive && !allowed.contains("shell_tools")) {
+                shellActive = false;
+                shellFam.active = false;
+                palRestrictionDiag("shell_tools");
+            }
+            if (transferActive && !allowed.contains("transfer_tools")) {
+                transferActive = false;
+                transferFam.active = false;
+                palRestrictionDiag("transfer_tools");
+            }
+            if (envdiagActive && !allowed.contains("envdiag")) {
+                envdiagActive = false;
+                envdiagFam.active = false;
+                palRestrictionDiag("envdiag");
+            }
+            if (subagentsActive && !allowed.contains("subagents")) {
+                subagentsActive = false;
+                subagentsFam.active = false;
+                palRestrictionDiag("subagents");
+            }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set "
                 + "restriction failed, family selection left "
@@ -1220,6 +1514,62 @@ public class AgentRunner {
                 settingsActive = true;
                 Core.nativeDiag("agent run: resume reinstated "
                     + "the " + settingsFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!browserActive && definitionsNameAny(
+                    Core.nativeBrowserToolsJson(), names)) {
+                browserFam.active = true;
+                browserActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + browserFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!mcpActive && definitionsNameAny(
+                    Core.nativeMcpToolsJson(), names)) {
+                mcpFam.active = true;
+                mcpActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + mcpFam.name + " tool family from "
+                    + "the interrupted run's tool ledger");
+            }
+            if (!gitActive && definitionsNameAny(
+                    Core.nativeGitToolsJson(), names)) {
+                gitFam.active = true;
+                gitActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + gitFam.name + " tool family from "
+                    + "the interrupted run's tool ledger");
+            }
+            if (!shellActive && definitionsNameAny(
+                    Core.nativeShellToolsJson(), names)) {
+                shellFam.active = true;
+                shellActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + shellFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!transferActive && definitionsNameAny(
+                    Core.nativeTransferToolsJson(), names)) {
+                transferFam.active = true;
+                transferActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + transferFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!envdiagActive && definitionsNameAny(
+                    Core.nativeEnvDiagToolsJson(), names)) {
+                envdiagFam.active = true;
+                envdiagActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + envdiagFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!subagentsActive && definitionsNameAny(
+                    Core.nativeSubagentToolsJson(), names)) {
+                subagentsFam.active = true;
+                subagentsActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + subagentsFam.name + " tool family "
                     + "from the interrupted run's tool ledger");
             }
         } catch (Throwable t) {
@@ -1359,6 +1709,97 @@ public class AgentRunner {
         return false;
     }
 
+    /** Keyword set covering the git tools' talents: a
+     *  user message mentioning git, a commit, a branch,
+     *  or pushing and pulling installs the git family
+     *  for the run. */
+    private static final String[] GIT_TOOL_KEYWORDS = {
+        "git", "commit", "branch", "checkout", "push",
+        "pull", "merge", "clone", "diff",
+    };
+
+    /** True when the git tools family installs for this
+     *  run: the user message names one of its talents.
+     *  The Pal check is folded into the active flag at
+     *  the selection block, the workspace split. */
+    private boolean gitWanted(String lower) {
+        if (lower != null) {
+            for (String k : GIT_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "git_tools". The palWantsWorkspace
+     *  pattern, guarded the same way. */
+    private boolean palWantsGitTools() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("git_tools");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only git tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the shell tools' talents: a
+     *  user message mentioning background jobs,
+     *  packages, the log, or a health check installs
+     *  the shell family for the run. */
+    private static final String[] SHELL_TOOL_KEYWORDS = {
+        "background", "logcat", "device log", "package",
+        "packages", "install package", "doctor",
+        "environment status", "env status", "sdk",
+        "server", "dev server",
+    };
+
+    /** True when the shell tools family installs for
+     *  this run: the user message names one of its
+     *  talents. The Pal check is folded into the active
+     *  flag at the selection block, the workspace
+     *  split. */
+    private boolean shellWanted(String lower) {
+        if (lower != null) {
+            for (String k : SHELL_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "shell_tools". The palWantsWorkspace
+     *  pattern, guarded the same way. */
+    private boolean palWantsShellTools() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("shell_tools");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only shell tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
     /** Keyword set covering the settings tools' talents:
      *  a user message mentioning settings, preferences, or
      *  changing how the app behaves installs the settings
@@ -1378,6 +1819,52 @@ public class AgentRunner {
             for (String k : SETTINGS_TOOL_KEYWORDS) {
                 if (lower.contains(k)) return true;
             }
+        }
+        return false;
+    }
+
+    /** Keyword set covering the transfer tools'
+     *  talents: a user message mentioning ftp, sftp,
+     *  syncing files, sharing files, or a remote
+     *  workspace installs the transfer tools family for
+     *  the run. */
+    private static final String[] TRANSFER_TOOL_KEYWORDS = {
+        "ftp", "sftp", "sync", "synced", "syncing",
+        "share files", "file sharing", "remote workspace",
+        "remote server", "upload to", "download from",
+    };
+
+    /** True when the transfer tools family installs for
+     *  this run: the user message names one of its
+     *  talents. The settingsWanted pattern. */
+    private boolean transferWanted(String lower) {
+        if (lower != null) {
+            for (String k : TRANSFER_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "transfer_tools". The
+     *  palWantsSettingsTools pattern, guarded the same
+     *  way. */
+    private boolean palWantsTransferTools() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("transfer_tools");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only transfer tool install: "
+                + t.getClass().getSimpleName());
         }
         return false;
     }
@@ -1402,6 +1889,265 @@ public class AgentRunner {
                 + t.getClass().getSimpleName());
         }
         return false;
+    }
+
+    /** Keyword set covering the browser tools' talents:
+     *  a user message mentioning browsing, a web page, a
+     *  website, a URL, or reading a page online installs
+     *  the browser tools family for the run. */
+    private static final String[] BROWSER_TOOL_KEYWORDS = {
+        "browser", "browse", "web page", "webpage", "website",
+        "web site", "url", "link", "online page", "open the page",
+        "read the page", "screenshot of the page",
+    };
+
+    /** True when the browser family installs for this run:
+     *  the user message names one of its talents. The Pal
+     *  check is folded into the active flag at the
+     *  selection block, the workspace split. */
+    private boolean browserWanted(String lower) {
+        if (lower != null) {
+            for (String k : BROWSER_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "browser". The palWantsWorkspace pattern,
+     *  guarded the same way. */
+    private boolean palWantsBrowser() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("browser");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only browser tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the envdiag tools' talents:
+     *  a user message mentioning settings, preferences, or
+     *  changing how the app behaves installs the settings
+     *  tools family for the run. */
+    private static final String[] ENVDIAG_TOOL_KEYWORDS = {
+        "codegraph", "code graph", "language server", "lsp",
+        "plugin", "plugins", "doctor", "env_status",
+        "environment status", "diagnostics", "impact analysis",
+        "affected tests",
+    };
+
+    /** True when the envdiag tools family installs for
+     *  this run: the user message names one of its talents.
+     *  The Pal check is folded into the active flag at the
+     *  selection block, the workspace split. */
+    private boolean envdiagWanted(String lower) {
+        if (lower != null) {
+            for (String k : ENVDIAG_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "envdiag". The palWantsWorkspace
+     *  pattern, guarded the same way. */
+    private boolean palWantsEnvDiag() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("envdiag");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only envdiag tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the subagent tools' talents:
+     *  a user message naming delegation installs the
+     *  subagent family for the run. */
+    private static final String[] SUBAGENT_TOOL_KEYWORDS = {
+        "subagent", "sub-agent", "sub agent", "delegate",
+        "another agent", "child agent", "spawn an agent",
+        "background task",
+    };
+
+    /** True when the subagent family installs for this
+     *  run: the user message names delegation, or the
+     *  active Pal's resolved families include it. */
+    private boolean subagentsWanted(String lower) {
+        if (lower != null) {
+            for (String k : SUBAGENT_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return palWantsSubagents();
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "subagents". The palWantsSettingsTools
+     *  pattern, guarded the same way. */
+    private boolean palWantsSubagents() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("subagents");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only subagent install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Writes (or refreshes) the RunStore record for one
+     *  child run, built from the core's subagent runs
+     *  export: the child's own id as the record's runId,
+     *  the parent link as parentRun, and the child's
+     *  lifecycle state mapped onto the run record states
+     *  with its ending written (a completed child's final
+     *  answer as its report, a failed child's reason as
+     *  its failMessage). A child still queued or running
+     *  is written as running, so the parent gate names it
+     *  honestly until it ends. The RunStore.create shape
+     *  is followed field for field; update() inserts an
+     *  id it does not hold yet. */
+    private void upsertChildRunRecord(String childId,
+                                      JSONObject parentRecord) {
+        if (childId == null || childId.isEmpty()) return;
+        try {
+            JSONObject root = new JSONObject(Core.nativeSubagentRunsJson());
+            JSONArray runs = root.optJSONArray("runs");
+            if (runs == null) return;
+            JSONObject child = null;
+            for (int i = 0; i < runs.length(); i++) {
+                JSONObject run = runs.optJSONObject(i);
+                if (run != null && childId.equals(
+                        run.optString("id", ""))) {
+                    child = run;
+                    break;
+                }
+            }
+            if (child == null) return;
+            String status = child.optString("status", "");
+            String output = child.optString("output", "");
+            JSONObject rec = new JSONObject();
+            rec.put("runId", childId);
+            rec.put("threadId", thread == null ? ""
+                : thread.id);
+            rec.put("parentRun",
+                parentRecord.optString("runId", ""));
+            rec.put("code", true);
+            rec.put("mode",
+                parentRecord.optString("mode", "act"));
+            long created = child.optLong("created_at_ms", 0);
+            long finished = child.optLong("finished_at_ms", 0);
+            rec.put("startedMs", created);
+            rec.put("endedMs", finished);
+            rec.put("durationMs", finished > created
+                ? finished - created : 0);
+            rec.put("stepsUsed", 0);
+            rec.put("plan", new JSONArray());
+            rec.put("toolEvents", new JSONArray());
+            rec.put("groups", new JSONArray());
+            rec.put("verification", "");
+            rec.put("thought", false);
+            rec.put("currentStep", 0);
+            rec.put("stepStartedMs", 0);
+            rec.put("heartbeatMs", finished > 0
+                ? finished : created);
+            rec.put("lastStep", 0);
+            rec.put("interruptedNote", "");
+            rec.put("compactionNoProgressCount", 0);
+            rec.put("children", new JSONArray());
+            if ("completed".equals(status)) {
+                rec.put("state", RunStore.STATE_DONE);
+                rec.put("report", output.isEmpty()
+                    ? child.optString("preview", "") : output);
+            } else if ("failed".equals(status)) {
+                rec.put("state", RunStore.STATE_FAILED);
+                rec.put("report", "");
+                rec.put("failMessage", output.isEmpty()
+                    ? "The subagent run failed." : output);
+            } else if ("stopped".equals(status)) {
+                rec.put("state", RunStore.STATE_STOPPED);
+                rec.put("report", output);
+            } else if ("interrupted".equals(status)) {
+                rec.put("state", RunStore.STATE_INTERRUPTED);
+                rec.put("report", output.isEmpty()
+                    ? "Interrupted when the app process stopped."
+                    : output);
+            } else {
+                rec.put("state", RunStore.STATE_RUNNING);
+                rec.put("report", "");
+            }
+            RunStore.update(ctx, rec);
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: child run record "
+                + "write failed: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
+    /** The child run id for one task tool event: the
+     *  "task_id sub-..." token in a background spawn's
+     *  result text, or, for a foreground task, the newest
+     *  child record this thread parents in the core's
+     *  runs export. Null when neither names one. */
+    private String childIdForTaskEvent(JSONObject ev) {
+        String result = ev.optString("result", "");
+        int at = result.indexOf("task_id ");
+        if (at >= 0) {
+            String tail = result.substring(at + "task_id ".length());
+            int end = 0;
+            while (end < tail.length()
+                    && !Character.isWhitespace(tail.charAt(end))
+                    && tail.charAt(end) != '.') {
+                end++;
+            }
+            if (end > 0) return tail.substring(0, end);
+        }
+        try {
+            JSONObject root = new JSONObject(Core.nativeSubagentRunsJson());
+            JSONArray runs = root.optJSONArray("runs");
+            if (runs == null || thread == null) return null;
+            for (int i = 0; i < runs.length(); i++) {
+                JSONObject run = runs.optJSONObject(i);
+                if (run != null && thread.id.equals(
+                        run.optString("parent_run_id", ""))) {
+                    return run.optString("id", "");
+                }
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: child id lookup failed: "
+                + t.getClass().getSimpleName());
+        }
+        return null;
     }
 
     /** Keyword set covering the perception tools' talents: a
@@ -1842,6 +2588,156 @@ public class AgentRunner {
         return settingsFam.cache;
     }
 
+    /** The browser tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The workspaceToolsJson pattern over
+     *  Core.nativeBrowserToolsJson. */
+    String browserToolsJson() {
+        if (!browserActive) return null;
+        if (browserFam.tried) return browserFam.cache;
+        browserFam.tried = true;
+        try {
+            String json = Core.nativeBrowserToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                browserFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: browser tools JSON empty, "
+                    + "offering no browser tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: browser tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return browserFam.cache;
+    }
+
+    /** The git tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativeGitToolsJson. */
+    String gitToolsJson() {
+        if (!gitActive) return null;
+        if (gitFam.tried) return gitFam.cache;
+        gitFam.tried = true;
+        try {
+            String json = Core.nativeGitToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                gitFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: git tools JSON empty, "
+                    + "offering no git tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: git tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return gitFam.cache;
+    }
+
+    /** The shell tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativeShellToolsJson. */
+    String shellToolsJson() {
+        if (!shellActive) return null;
+        if (shellFam.tried) return shellFam.cache;
+        shellFam.tried = true;
+        try {
+            String json = Core.nativeShellToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                shellFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: shell tools JSON empty, "
+                    + "offering no shell tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: shell tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return shellFam.cache;
+    }
+
+    /** The transfer tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The settingsToolsJson pattern over
+     *  Core.nativeTransferToolsJson. */
+    String transferToolsJson() {
+        if (!transferActive) return null;
+        if (transferFam.tried) return transferFam.cache;
+        transferFam.tried = true;
+        try {
+            String json = Core.nativeTransferToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                transferFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: transfer tools JSON empty, "
+                    + "offering no transfer tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: transfer tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return transferFam.cache;
+    }
+
+    /** The envdiag tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativeEnvDiagToolsJson. */
+    String envdiagToolsJson() {
+        if (!envdiagActive) return null;
+        if (envdiagFam.tried) return envdiagFam.cache;
+        envdiagFam.tried = true;
+        try {
+            String json = Core.nativeEnvDiagToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                envdiagFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: envdiag tools JSON empty, "
+                    + "offering no envdiag tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: envdiag tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return envdiagFam.cache;
+    }
+
+    /** The subagent tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The settingsToolsJson pattern over
+     *  Core.nativeSubagentToolsJson. */
+    String subagentToolsJson() {
+        if (!subagentsActive) return null;
+        if (subagentsFam.tried) return subagentsFam.cache;
+        subagentsFam.tried = true;
+        try {
+            String json = Core.nativeSubagentToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                subagentsFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: subagent tools JSON empty, "
+                    + "offering no subagent tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: subagent tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return subagentsFam.cache;
+    }
+
     /** The perception tools definitions JSON for this run,
      *  fetched once from the core and cached, or null when
      *  the family is not active or the core returns nothing
@@ -1865,6 +2761,86 @@ public class AgentRunner {
                 + t.getClass().getSimpleName());
         }
         return perceptionFam.cache;
+    }
+
+    /** The MCP tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or no configured server
+     *  answered discovery. The core runs a fresh discovery
+     *  pass for this read, so what comes back is exactly
+     *  what the servers answered with, never a stored
+     *  claim. The workspaceToolsJson pattern over
+     *  Core.nativeMcpToolsJson. */
+    String mcpToolsJson() {
+        if (!mcpActive) return null;
+        if (mcpFam.tried) return mcpFam.cache;
+        mcpFam.tried = true;
+        try {
+            String json = Core.nativeMcpToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                mcpFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: mcp tools JSON empty, "
+                    + "offering no MCP tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: mcp tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return mcpFam.cache;
+    }
+
+    /** True when the MCP family installs for this run:
+     *  the user message names MCP itself or one of the
+     *  configured servers by name. Server names come from
+     *  the core's own store read; a failed read degrades
+     *  the test to the MCP keyword alone. */
+    private boolean mcpWanted(String lower) {
+        if (lower == null) return false;
+        if (lower.contains("mcp")) return true;
+        try {
+            JSONObject root = new JSONObject(
+                Core.nativeMcpServersJson());
+            JSONArray servers = root.optJSONArray("servers");
+            if (servers == null) return false;
+            for (int i = 0; i < servers.length(); i++) {
+                JSONObject s = servers.optJSONObject(i);
+                if (s == null) continue;
+                String name = s.optString("name", "")
+                    .toLowerCase(Locale.US);
+                if (!name.isEmpty() && lower.contains(name)) {
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: mcp server name read "
+                + "failed, keyword-only mcp tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "mcp". The palWantsWorkspace pattern,
+     *  guarded the same way. */
+    private boolean palWantsMcp() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("mcp");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only mcp tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
     }
 
     String gitlabToolsJson() { return forgeToolsJson(gitlabFam); }
@@ -1899,6 +2875,27 @@ public class AgentRunner {
             }
             if (settingsActive) {
                 mergeTools(all, settingsToolsJson());
+            }
+            if (browserActive) {
+                mergeTools(all, browserToolsJson());
+            }
+            if (mcpActive) {
+                mergeTools(all, mcpToolsJson());
+            }
+            if (gitActive) {
+                mergeTools(all, gitToolsJson());
+            }
+            if (shellActive) {
+                mergeTools(all, shellToolsJson());
+            }
+            if (transferActive) {
+                mergeTools(all, transferToolsJson());
+            }
+            if (envdiagActive) {
+                mergeTools(all, envdiagToolsJson());
+            }
+            if (subagentsActive) {
+                mergeTools(all, subagentToolsJson());
             }
             // History hygiene (NG17): read_tool_output is
             // offered on every agent run while its switch
@@ -2184,6 +3181,215 @@ public class AgentRunner {
             || "paused".equals(act) || "stopped".equals(act);
     }
 
+    // ---- KG19 loop extras -----------------------------------
+    //
+    // Steering, side questions, subagents, and goals ride
+    // the same command channel as pause and the plan
+    // answers. Each method returns the core's action
+    // object (or null when no run is live); the extras'
+    // actions are not drivable model actions, so they are
+    // answered here and never injected into the driver.
+
+    /** Sends one raw command object and parses the answer. */
+    JSONObject sendExtra(JSONObject c) {
+        if (!active || handle == 0 || c == null) return null;
+        try {
+            String out = Core.nativeAgentCommand(handle, c.toString());
+            if (out == null || out.isEmpty()) return null;
+            return new JSONObject(out);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: loop extra failed: " + e);
+            return null;
+        }
+    }
+
+    private JSONObject extraBase(String name) throws Exception {
+        JSONObject c = new JSONObject();
+        c.put("command", name);
+        return c;
+    }
+
+    /** Queues a steering message for this run: in auto
+     *  mode the loop reads it at its next step; in
+     *  after-task mode it is held for the next turn and
+     *  takeSteering() hands it over. */
+    public JSONObject steer(String promptId, String text) {
+        try {
+            JSONObject c = extraBase("steer");
+            c.put("prompt_id", promptId == null ? "" : promptId);
+            c.put("text", text == null ? "" : text);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Takes the held steering messages (after-task mode)
+     *  as stored chat messages for the next turn. */
+    public JSONObject takeSteering() {
+        try {
+            return sendExtra(extraBase("steer_take"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Builds one side question on this run's live
+     *  prefix. The answer carries the request messages
+     *  and the read-only tools allowed; the caller runs
+     *  the side model call and records the answer with
+     *  recordSideAnswer. The main run never sees it. */
+    public JSONObject sideQuestion(String question) {
+        try {
+            JSONObject c = extraBase("side_question");
+            c.put("text", question == null ? "" : question);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Records a finished side exchange in the side
+     *  thread only. */
+    public JSONObject recordSideAnswer(String question, String answer) {
+        try {
+            JSONObject c = extraBase("side_answer");
+            c.put("text", question == null ? "" : question);
+            c.put("note", answer == null ? "" : answer);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Spawns a subagent: the core answers run_subagent
+     *  with the delegate spec, or a refusal in plain
+     *  words. The delegate runs as its own agent session
+     *  under the same approvals ladder and BLOCKED floor;
+     *  its outcome comes back through subagentReport. */
+    public JSONObject spawnSubagent(String id, String name,
+                                    String prompt, boolean background) {
+        try {
+            JSONObject c = extraBase("subagent_spawn");
+            c.put("id", id == null ? "" : id);
+            c.put("note", name == null ? "" : name);
+            c.put("text", prompt == null ? "" : prompt);
+            c.put("background", background);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Reports a subagent's activity step (step non-null)
+     *  or its finished outcome (step null). */
+    public JSONObject subagentReport(String id, String step,
+                                     boolean ok, String output) {
+        try {
+            JSONObject c = extraBase("subagent_report");
+            c.put("id", id == null ? "" : id);
+            if (step != null) {
+                c.put("step", step);
+            } else {
+                c.put("allow", ok);
+                c.put("text", output == null ? "" : output);
+            }
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The subagent status report for one id, or for the
+     *  whole chat when id is null. */
+    public JSONObject subagentStatus(String id) {
+        try {
+            JSONObject c = extraBase("subagent_status");
+            if (id != null) c.put("id", id);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Asks one subagent to stop; the main run and the
+     *  other subagents keep working. */
+    public JSONObject subagentStop(String id) {
+        try {
+            JSONObject c = extraBase("subagent_stop");
+            c.put("id", id == null ? "" : id);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Sets this run's goal: the core answers with the
+     *  kickoff message the goal's first turn sends. */
+    public JSONObject goalSet(String text) {
+        try {
+            JSONObject c = extraBase("goal_set");
+            c.put("text", text == null ? "" : text);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The goal's current state, in words and as JSON. */
+    public JSONObject goalStatus() {
+        try {
+            return sendExtra(extraBase("goal_status"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Builds the judge check for the goal: the caller
+     *  runs the judge model call on the returned messages
+     *  plus the judge prompt, then hands the reply to
+     *  goalCheck. The judge is a model verdict, never a
+     *  timer. */
+    public JSONObject goalCheckRequest() {
+        try {
+            return sendExtra(extraBase("goal_check_request"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Hands the judge's reply back: a continue verdict
+     *  answers goal_continue with the saved continuation
+     *  message that starts the next turn on its own. */
+    public JSONObject goalCheck(String judgeReply) {
+        try {
+            JSONObject c = extraBase("goal_check");
+            c.put("text", judgeReply == null ? "" : judgeReply);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Resumes a blocked or paused goal; the answer
+     *  carries the resume message. */
+    public JSONObject goalResume() {
+        try {
+            return sendExtra(extraBase("goal_resume"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Clears the goal. */
+    public JSONObject goalClear() {
+        try {
+            return sendExtra(extraBase("goal_clear"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     JSONObject sendCommand(String name, String note) {
         try {
             JSONObject c = new JSONObject();
@@ -2258,6 +3464,65 @@ public class AgentRunner {
                     JSONObject ev = events.optJSONObject(i);
                     if (ev == null) continue;
                     stored.put(ev);
+                    // KG26: a task tool event links the
+                    // child run into the parent record's
+                    // children array (the RunStore shape
+                    // has carried the field since the run
+                    // record landed; this is its first
+                    // writer).
+                    if ("task".equals(ev.optString("name",
+                            ev.optString("tool", "")))) {
+                        try {
+                            String childId = childIdForTaskEvent(ev);
+                            if (childId != null
+                                    && !childId.isEmpty()) {
+                                JSONArray children =
+                                    record.optJSONArray("children");
+                                if (children == null) {
+                                    children = new JSONArray();
+                                }
+                                boolean held = false;
+                                for (int c = 0; c < children.length();
+                                        c++) {
+                                    if (childId.equals(
+                                            children.optString(c, ""))) {
+                                        held = true;
+                                    }
+                                }
+                                if (!held) {
+                                    children.put(childId);
+                                    record.put("children", children);
+                                }
+                                // The run record law's other
+                                // half: every child named on a
+                                // parent must itself hold a
+                                // RunStore record, terminal
+                                // with its ending written, or
+                                // the parent gate will not let
+                                // the parent be called
+                                // finished. Refresh every
+                                // child's record from the
+                                // core's subagent runs export
+                                // each time this loop runs, so
+                                // a background child that ends
+                                // later is accounted for at
+                                // the parent's settle.
+                                JSONArray all = record
+                                    .optJSONArray("children");
+                                if (all != null) {
+                                    for (int c = 0; c < all.length();
+                                            c++) {
+                                        upsertChildRunRecord(
+                                            all.optString(c, ""),
+                                            record);
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            Core.nativeDiag("agent run: child link "
+                                + "stamp failed: " + e);
+                        }
+                    }
                     // One diag line per stored event, proof
                     // only: no argument values ever land in
                     // the diagnostics.

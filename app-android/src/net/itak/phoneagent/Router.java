@@ -290,6 +290,104 @@ public class Router {
         return resolveWindowTokens(rec, info, modelId);
     }
 
+    // ----------------------------------------------------------
+    // Configurable fallback chain (KG11): the user's own
+    // chain, read from the core settings through the chain
+    // JSON seam. The chain itself lives in Rust settings;
+    // this class only reads it to know which extra doors
+    // may be candidates. Validation and the walk order are
+    // the core's: candidates arrive in any order here and
+    // the core shapes them into the user's order, refusing
+    // every door the chain does not name.
+    // ----------------------------------------------------------
+
+    /** The parsed chain: switch plus (providerId, modelId)
+     *  targets in the user's order. */
+    private static final class ChainConfig {
+        boolean enabled = false;
+        final List<String[]> targets = new ArrayList<String[]>();
+    }
+
+    private static ChainConfig chainConfig() {
+        ChainConfig out = new ChainConfig();
+        try {
+            String json = Core.nativeRouterChainJson();
+            if (json == null || json.isEmpty()) return out;
+            JSONObject root = new JSONObject(json);
+            out.enabled = root.optBoolean("enabled", false);
+            JSONArray rows = root.optJSONArray("targets");
+            if (rows != null) {
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.optJSONObject(i);
+                    if (row == null) continue;
+                    String pid = row.optString("providerId", "");
+                    String mid = row.optString("modelId", "");
+                    if (!pid.isEmpty() && !mid.isEmpty()) {
+                        out.targets.add(new String[]{pid, mid});
+                    }
+                }
+            }
+        } catch (Exception e) {
+            diag("router: fallback chain read failed ("
+                + e.getClass().getSimpleName()
+                + "), treating the chain as off");
+            return new ChainConfig();
+        }
+        return out;
+    }
+
+    /** True when the chain switch is on and the chain names
+     *  at least one target. */
+    public static boolean chainActive() {
+        ChainConfig chain = chainConfig();
+        return chain.enabled && !chain.targets.isEmpty();
+    }
+
+    /**
+     * The chain doors as candidates: every enabled provider
+     * record the chain names, with the model the chain
+     * names for it, in chain order. Paid and keyed doors
+     * are included on purpose: the user put them in their
+     * own chain, which is the only road by which the router
+     * may ever switch to one. Doors already on the free
+     * shelf are not repeated.
+     */
+    private static List<Candidate> buildChainCandidates(
+            Context ctx, List<Candidate> shelf) {
+        List<Candidate> out = new ArrayList<Candidate>();
+        if (ctx == null) return out;
+        ChainConfig chain = chainConfig();
+        if (!chain.enabled || chain.targets.isEmpty()) return out;
+        Map<String, PresetInfo> presets = presetMap();
+        for (String[] target : chain.targets) {
+            ProviderStore.Record rec =
+                ProviderStore.get(ctx, target[0]);
+            if (rec == null || !rec.enabled) continue;
+            boolean already = false;
+            for (Candidate c : shelf) {
+                if (rec.id.equals(c.record.id)
+                        && target[1].equals(c.modelId)) {
+                    already = true;
+                    break;
+                }
+            }
+            if (already) continue;
+            for (Candidate c : out) {
+                if (rec.id.equals(c.record.id)
+                        && target[1].equals(c.modelId)) {
+                    already = true;
+                    break;
+                }
+            }
+            if (already) continue;
+            PresetInfo info = presets.get(rec.presetId);
+            if (info == null) info = new PresetInfo();
+            int window = resolveWindowTokens(rec, info, target[1]);
+            out.add(new Candidate(rec, info, target[1], window));
+        }
+        return out;
+    }
+
     private static String candidatesJson(List<Candidate> candidates) {
         try {
             JSONArray rows = new JSONArray();
@@ -354,11 +452,28 @@ public class Router {
             ProviderStore.get(ctx, current.providerId);
         if (rec == null) return false;
         PresetInfo info = presetMap().get(rec.presetId);
-        if (info == null || !info.freeShelf) return false;
+        boolean freeDoor = info != null && info.freeShelf;
+        if (!freeDoor && !chainNamesProvider(current.providerId)) {
+            return false;
+        }
         if (ProviderStore.activePinned(ctx) && !forceRouteOnce) {
             return false;
         }
-        return hasShelf(ctx);
+        return hasShelf(ctx) || chainActive();
+    }
+
+    /** True when the user's configured fallback chain is on
+     *  and names at least one target on this provider, so a
+     *  turn starting on a paid or keyed door the user chained
+     *  may still walk their chain on a failure (KG11). */
+    private static boolean chainNamesProvider(String providerId) {
+        if (providerId == null || providerId.isEmpty()) return false;
+        ChainConfig chain = chainConfig();
+        if (!chain.enabled) return false;
+        for (String[] target : chain.targets) {
+            if (providerId.equals(target[0])) return true;
+        }
+        return false;
     }
 
     // ----------------------------------------------------------
@@ -410,6 +525,16 @@ public class Router {
                 throw new IllegalStateException("no context");
             }
             List<Candidate> candidates = buildCandidates(appCtx);
+            // KG11: the user's configured chain doors join
+            // the candidate list only when the chain is on.
+            // On the default road the core walks the whole
+            // list it is given, so adding a paid door here
+            // with the chain off would break the free-shelf
+            // honesty rule; chainActive() is the gate.
+            if (chainActive()) {
+                candidates.addAll(
+                    buildChainCandidates(appCtx, candidates));
+            }
             long estimate = estimateTokens(userText, effectiveHistory);
             ModelEntry localEntry = firstDownloadedLocal(appCtx);
             int localWindow = localEntry != null

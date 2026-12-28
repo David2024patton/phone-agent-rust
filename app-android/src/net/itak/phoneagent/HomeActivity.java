@@ -35,6 +35,11 @@ import java.util.List;
  */
 public class HomeActivity extends Activity {
     private static final int REQ_ONBOARDING = 7;
+    // Bottom navigation (0.36.116): a section opened from
+    // another screen names itself and, for the two home
+    // modes, the mode it wants, through these extras.
+    public static final String EXTRA_NAV_SECTION = "nav_section";
+    public static final String EXTRA_NAV_MODE = "nav_mode";
     private static final int HEADER_ICON = 36;
     private static final int PRIMARY_H = 56;
     // The harness New chat button corner: a 20 dp rounded
@@ -47,6 +52,9 @@ public class HomeActivity extends Activity {
     private static final int COLLAPSE_ICON = 22;
 
     private FrameLayout root;
+    private LinearLayout shell;
+    private BottomNav bottomNav;
+    private BottomNav.Section navSection = BottomNav.Section.CHATS;
     private LinearLayout surfaceView;
     private LinearLayout drawer;
     private View scrim;
@@ -110,8 +118,25 @@ public class HomeActivity extends Activity {
         if (lastStep.startsWith("CRASH")) diag("previous run: " + lastStep);
         models.addAll(ModelCatalog.load(this));
         mode = UiSettings.homeMode(this);
+        // Bottom navigation arrival (0.36.116): a section
+        // tap on another screen names the section, and the
+        // Assistant and Code sections name their home mode.
+        if (getIntent() != null) {
+            if (getIntent().hasExtra(EXTRA_NAV_MODE)) {
+                mode = getIntent().getIntExtra(EXTRA_NAV_MODE, mode);
+                UiSettings.setHomeMode(this, mode);
+            }
+            String navName = getIntent().getStringExtra(EXTRA_NAV_SECTION);
+            if (navName != null) {
+                try {
+                    navSection = BottomNav.Section.valueOf(navName);
+                } catch (IllegalArgumentException e) {
+                    diag("bottom nav: unknown section " + navName);
+                }
+            }
+        }
         buildUi();
-        setContentView(root);
+        setContentView(shell);
         if (!UiSettings.onboardingDone(this) && !hasAnyModel()
                 && !onboardingLaunched) {
             onboardingLaunched = true;
@@ -123,6 +148,15 @@ public class HomeActivity extends Activity {
         // launch one shot (NG36): onResume schedules it after
         // the named initial delay, on every resume.
         diag("foreground update check runs from onResume");
+        // Reopen the last conversation (0.36.114): one cold
+        // start read of the remembered thread, after the
+        // onboarding gate above so a first run is never
+        // preempted. When the named switch is off, nothing
+        // was remembered, or the conversation is gone, this
+        // is a no-op and the home list stands.
+        if (!onboardingLaunched) {
+            ReopenLast.maybeReopen(this);
+        }
         Core.nativePulse("app_start");
         startHeartbeat();
     }
@@ -335,6 +369,18 @@ public class HomeActivity extends Activity {
         // interval inside StandingJobs, and a launch opens
         // MainActivity, which leaves this resume behind.
         StandingJobs.launchDueIfAny(this);
+        // Scheduled automations (KG35): advance any
+        // workflow run whose current step settled while
+        // the app was away, then check for a workflow that
+        // came due. Both ride the automations store's own
+        // cadence; at the 0.36.53 landing join this hook
+        // sits beside the standing jobs due check on the
+        // same resume, one launch per opening between
+        // them. A due workflow that finds a step launch
+        // already made by the advance pass stays due for
+        // the next resume.
+        Automations.advanceIfAny(this);
+        Automations.launchDueIfAny(this);
     }
 
     @Override
@@ -371,6 +417,40 @@ public class HomeActivity extends Activity {
             Gravity.LEFT));
         drawer.setTranslationX(-drawerWidthPx);
         drawer.setVisibility(View.INVISIBLE);
+        // The bottom navigation bar (0.36.116) is a sibling
+        // under the whole home frame, never an overlay: the
+        // frame takes the space above it, so the bar cannot
+        // cover the workspace surface or its composer.
+        shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(UiTheme.COLOR_BG);
+        shell.addView(root, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        bottomNav = BottomNav.attach(this, navSection);
+        shell.addView(bottomNav.view());
+    }
+
+    /** Bottom navigation (0.36.116): the Assistant and Code
+     *  sections switch the home mode in place and move the
+     *  bar's active mark to match. */
+    public void bottomNavGoMode(int newMode) {
+        navSection = newMode == UiSettings.MODE_CODE
+            ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT;
+        if (mode != newMode) {
+            setMode(newMode);
+        }
+        if (bottomNav != null) bottomNav.setActive(navSection);
+        closeDrawer();
+        diag("bottom nav: home mode "
+            + (newMode == UiSettings.MODE_CODE ? "Code" : "Assistant"));
+    }
+
+    /** Bottom navigation (0.36.116): the Chats section is
+     *  this surface itself; only the mark moves. */
+    public void bottomNavGoChats() {
+        navSection = BottomNav.Section.CHATS;
+        if (bottomNav != null) bottomNav.setActive(navSection);
+        closeDrawer();
     }
 
     // The drawer column: the old full-screen home column, now
@@ -465,8 +545,12 @@ public class HomeActivity extends Activity {
                     SlotActivity.open(this, "Build & test", "Phase 6",
                         "Build and test runs arrive with the tool set in Phase 6.");
                 } else if (HomeRows.TOOL_SCHEDULED.equals(key)) {
-                    SlotActivity.open(this, "Scheduled tasks", "Phase 6",
-                        "Scheduled tasks arrive with the tool set in Phase 6.");
+                    // The Scheduled tasks row was the
+                    // original's slot for the automation
+                    // editor; KG35 makes it the real
+                    // Scheduled automations surface.
+                    startActivity(new Intent(HomeActivity.this,
+                        AutomationsActivity.class));
                 } else if (HomeRows.TOOL_WORKSPACES.equals(key)) {
                     SlotActivity.open(this, "Workspaces for this chat", "Phase 5",
                         "Workspaces group chats around a folder of work. They arrive "
@@ -529,6 +613,12 @@ public class HomeActivity extends Activity {
         primaryLabel.setText(newMode == UiSettings.MODE_CODE ? "New Code chat" : "New chat");
         buildModeSeg();
         rebuildBody();
+        // The bottom bar's mark follows the mode segment
+        // (0.36.116): the two never disagree about which
+        // home section is showing.
+        navSection = newMode == UiSettings.MODE_CODE
+            ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT;
+        if (bottomNav != null) bottomNav.setActive(navSection);
     }
 
     private LinearLayout buildPrimary() {
@@ -836,13 +926,17 @@ public class HomeActivity extends Activity {
 
     // ---- Workspace surface host --------------------------------
 
+    // The home entry resolves through ModelScope, the one
+    // resolution road the chat header's restore path also
+    // uses (0.36.122): an active remote selection names the
+    // home pill, a local selection keeps the saved local
+    // entry, and the first downloaded local model is the
+    // fallback when nothing is selected. Before this release
+    // this method read the model_file preference against the
+    // local catalog only, so the home pill could never show
+    // an API model and fell back to a local name instead.
     private ModelEntry currentModelEntry() {
-        ModelEntry saved = ModelCatalog.currentEntry(this, models);
-        if (saved != null) return saved;
-        for (ModelEntry e : models) {
-            if (ModelCatalog.isDownloaded(this, e)) return e;
-        }
-        return null;
+        return ModelScope.homeEntry(this, models);
     }
 
     private void refreshSurface() {
@@ -857,11 +951,34 @@ public class HomeActivity extends Activity {
     private final ModelPickerSheet.Callback homePickerCallback =
         new ModelPickerSheet.Callback() {
             @Override public void onPick(ModelEntry e) {
-                UiSettings.pushRecent(HomeActivity.this, e.fileName);
-                // The same preference file and key the chat
-                // screen writes, so the pick lands in one place.
-                getSharedPreferences("MainActivity", MODE_PRIVATE).edit()
-                    .putString("model_file", e.fileName).apply();
+                // The pick lands in the same stored shape the
+                // chat screen's pick writes (MainActivity
+                // applyPick), so ModelScope reads it back the
+                // same way on both screens. A remote pick's
+                // global selection is the ProviderStore active
+                // pair the picker sheet already stored before
+                // this callback; a remote entry's file name is
+                // empty, so writing it to model_file (the old
+                // home behavior) erased the local selection and
+                // still named no remote model. A remote pick
+                // therefore writes no model_file at all, and its
+                // recent rides the entry id, as on the chat
+                // screen. A local pick clears the active
+                // provider (the same clear the chat screen's
+                // local fallback switch makes) and saves the
+                // local selection, so the local pick is the
+                // active selection the resolver reads.
+                UiSettings.pushRecent(HomeActivity.this,
+                    e.isRemote() ? e.id : e.fileName);
+                if (e.isRemote()) {
+                    Core.nativePulse("home_pick_remote");
+                } else {
+                    ProviderStore.clearActive(HomeActivity.this);
+                    getSharedPreferences("MainActivity", MODE_PRIVATE)
+                        .edit().putString("model_file", e.fileName)
+                        .apply();
+                    Core.nativePulse("home_pick_local");
+                }
                 refreshSurface();
             }
             @Override public void onDownload(ModelEntry e) {

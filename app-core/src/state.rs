@@ -127,6 +127,43 @@ impl LocalThinkingSlot {
     }
 }
 
+/// The loaded session's cancel token slot (KG17), beside
+/// the local thinking slot. It exists because the cancel
+/// path cannot take the session lock: a generate holds
+/// that lock for its whole run, so a stop that had to
+/// lock it would land only when the step ended, which is
+/// the step boundary stop this release removes. The load
+/// paths install the session's token here; the bridge's
+/// cancel export sets it without touching the session.
+pub struct GenerateCancelSlot(Mutex<Option<pa_inference::CancelToken>>);
+
+/// The global generate cancel slot: empty until a model
+/// loads.
+pub static GENERATE_CANCEL: GenerateCancelSlot = GenerateCancelSlot(Mutex::new(None));
+
+impl GenerateCancelSlot {
+    /// Install the loaded session's token, replacing any
+    /// token a previous session left behind.
+    pub fn set(&self, token: Option<pa_inference::CancelToken>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = token;
+    }
+
+    /// Cancel the running generate through the installed
+    /// token. Returns whether a token was installed, so
+    /// the caller can tell a landed cancel from a stop
+    /// pressed with no model loaded.
+    pub fn cancel(&self) -> bool {
+        let guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        match guard.as_ref() {
+            Some(token) => {
+                token.cancel();
+                true
+            }
+            None => false,
+        }
+    }
+}
+
 /// The model catalog slot, beside the session slot. `None`
 /// until a fetched cache installs a catalog; the read path
 /// lazy-loads the bundled snapshot on first use, so a

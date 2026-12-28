@@ -23,6 +23,12 @@ pub enum DlError {
     Incomplete,
     /// Renaming the finished `.part` file to its final name failed.
     RenameFailed,
+    /// The user paused the download mid-transfer. The
+    /// `.part` file is preserved exactly as it stood, so a
+    /// later run resumes from those bytes. This is a user
+    /// action ending, not a failure: callers map it to the
+    /// paused phase, never to failed.
+    Paused,
     /// A local file read, write, seek, or rename failed.
     Io(std::io::Error),
     /// The transport could not complete the request at all (DNS,
@@ -36,6 +42,7 @@ impl fmt::Display for DlError {
             DlError::Http(code) => write!(f, "HTTP {code}"),
             DlError::TooManyRedirects => write!(f, "too many redirects"),
             DlError::Incomplete => write!(f, "update download incomplete"),
+            DlError::Paused => write!(f, "update download paused"),
             DlError::RenameFailed => write!(f, "rename failed"),
             DlError::Io(e) => write!(f, "{e}"),
             DlError::Transport(msg) => write!(f, "{msg}"),

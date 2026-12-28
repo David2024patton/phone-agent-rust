@@ -22,9 +22,67 @@ import org.json.JSONObject;
  * path here reports text only and never calls onToolCalls.
  */
 public class LocalProvider implements Provider {
+    /** Fallback context when the core hands back no record
+     *  for this entry (a user model the catalog does not
+     *  carry): the value every load used before U5. */
     public static final int CTX_TOKENS = 4096;
+    /** Fallback thread count on the same no-record path. */
     public static final int LOAD_THREADS = 4;
     public static final String PROVIDER_ID = "local";
+
+    /**
+     * This model's saved local limits (U5), read from the
+     * core at load time: the context and thread counts the
+     * load below uses, and the reply cap every generate
+     * applies. Zero means no record was read, and the load
+     * and generate paths fall back to the constants above
+     * and the core's global token cap, exactly as builds
+     * before this release behaved.
+     */
+    private volatile int limitsContext = 0;
+    private volatile int limitsThreads = 0;
+    private volatile int limitsOutput = 0;
+
+    /** Reads this entry's limits record from the core. */
+    private void readLimits() {
+        limitsContext = 0;
+        limitsThreads = 0;
+        limitsOutput = 0;
+        if (entry == null) return;
+        try {
+            int cores = Runtime.getRuntime().availableProcessors();
+            String json = Core.nativeLocalLimitsJson(entry.id, cores, 0);
+            if (json == null || json.trim().isEmpty()) return;
+            JSONObject o = new JSONObject(json.trim());
+            if (o.has("error")) return;
+            limitsContext = o.optInt("context", 0);
+            limitsThreads = o.optInt("threads", 0);
+            limitsOutput = o.optInt("output", 0);
+            Core.nativeDiag("local provider limits for " + entry.id
+                + ": context=" + limitsContext
+                + " threads=" + limitsThreads
+                + " output=" + limitsOutput);
+        } catch (Throwable t) {
+            Core.nativeDiag("local provider limits read failed: " + t);
+        }
+    }
+
+    private int loadContext() {
+        return limitsContext > 0 ? limitsContext : CTX_TOKENS;
+    }
+
+    private int loadThreads() {
+        return limitsThreads > 0 ? limitsThreads : LOAD_THREADS;
+    }
+
+    /** The token cap for one generate: the global cap, or
+     *  this model's saved reply length when it is smaller. */
+    private int cappedTokens(int requested) {
+        if (limitsOutput > 0 && requested > limitsOutput) {
+            return limitsOutput;
+        }
+        return requested;
+    }
 
     private final ModelEntry entry;
     private final String modelPath;
@@ -202,6 +260,7 @@ public class LocalProvider implements Provider {
         new Thread(() -> {
             boolean ok = false;
             try {
+                readLimits();
                 if (bridge != null) {
                     try { bridge.nativeFree(); } catch (Throwable ignored) {}
                     bridge = null;
@@ -220,7 +279,7 @@ public class LocalProvider implements Provider {
                 String companionPath = companionPathIfComplete();
                 if (companionPath != null) {
                     ok = bridge.nativeLoadMultimodal(modelPath,
-                        companionPath, CTX_TOKENS, LOAD_THREADS);
+                        companionPath, loadContext(), loadThreads());
                     if (ok) {
                         multimodalLoaded = true;
                         mediaSupport = readMediaSupport(bridge);
@@ -232,8 +291,8 @@ public class LocalProvider implements Provider {
                     } else {
                         Core.nativeDiag("local provider pair load failed,"
                             + " falling back to text only");
-                        ok = bridge.nativeLoad(modelPath, CTX_TOKENS,
-                            LOAD_THREADS);
+                        ok = bridge.nativeLoad(modelPath, loadContext(),
+                            loadThreads());
                     }
                 } else {
                     if (entry != null && entry.hasCompanion()) {
@@ -242,8 +301,8 @@ public class LocalProvider implements Provider {
                             + " incomplete, loading text only; the"
                             + " senses are missing until it arrives");
                     }
-                    ok = bridge.nativeLoad(modelPath, CTX_TOKENS,
-                        LOAD_THREADS);
+                    ok = bridge.nativeLoad(modelPath, loadContext(),
+                        loadThreads());
                 }
             } catch (Throwable t) {
                 Core.nativeDiag("local provider load ERROR: " + t);
@@ -290,16 +349,35 @@ public class LocalProvider implements Provider {
     }
 
     /**
-     * List-based generate: the local session takes one user
-     * message per turn, so this reduces the history to its
-     * last user message exactly like the interface default,
-     * except that a "system" entry is first lifted out and
-     * held for the single-message generate to apply through
-     * the bridge's per-thread system prompt override.
+     * List-based generate: the local session takes one
+     * system text and one prompt per turn, so the history
+     * is packed into exactly those two by the core's plain
+     * compaction packer (U9): every system entry is joined
+     * into the system text, and the non-system messages
+     * become the prompt, the single user message alone or
+     * a role-labeled transcript capped by the named
+     * setting with any cap drop counted and marked, never
+     * silent. Before U9 this path silently dropped
+     * everything but the last user message and the last
+     * system entry. Any failure of the packer falls back
+     * to that previous reduction, with a diagnostic, so a
+     * packer problem can never lose a turn.
      */
     @Override
     public void generate(final java.util.List<String[]> messages,
                          final GenListener l) {
+        try {
+            String json = Core.nativePlainLocalPrompt(
+                historyJson(messages));
+            JSONObject packed = new JSONObject(json);
+            pendingSystem = packed.optString("system", "");
+            generate(packed.optString("prompt", ""), l);
+            return;
+        } catch (Throwable t) {
+            Core.nativeDiag("local provider history pack failed, "
+                + "using the last user message: "
+                + t.getClass().getSimpleName());
+        }
         String lastUser = "";
         String system = "";
         if (messages != null) {
@@ -316,9 +394,27 @@ public class LocalProvider implements Provider {
         generate(lastUser, l);
     }
 
+    /** One history as the core's message JSON: an array of
+     *  {"role","content"} objects, the shape the plain
+     *  compaction packer reads. */
+    private static String historyJson(
+            final java.util.List<String[]> messages) throws Exception {
+        JSONArray rows = new JSONArray();
+        if (messages != null) {
+            for (String[] m : messages) {
+                if (m == null || m.length < 2) continue;
+                JSONObject row = new JSONObject();
+                row.put("role", m[0] == null ? "" : m[0]);
+                row.put("content", m[1] == null ? "" : m[1]);
+                rows.put(row);
+            }
+        }
+        return rows.toString();
+    }
+
     @Override
     public void generate(final String userText, final GenListener l) {
-        generate(userText, Core.nativeMaxTokens(), l);
+        generate(userText, cappedTokens(Core.nativeMaxTokens()), l);
     }
 
     /**
@@ -331,7 +427,43 @@ public class LocalProvider implements Provider {
      */
     public void generateRaw(final String messagesJson,
                             final int maxTokens, final GenListener l) {
+        // The system entries ride the same pendingSystem
+        // path as a list-based generate (U9): a step whose
+        // messages carry a system instruction (a compaction
+        // summary call is the plain path's case) must not
+        // silently lose it the way the old last-user-only
+        // reduction did.
+        pendingSystem = systemText(messagesJson);
         generate(lastUserText(messagesJson), maxTokens, l);
+    }
+
+    /**
+     * Reduces a messages JSON array to its system entries'
+     * contents joined, in order. On any parse failure the
+     * system reads as empty, exactly as a messages array
+     * with no system row does.
+     */
+    private static String systemText(String messagesJson) {
+        if (messagesJson == null) return "";
+        try {
+            JSONArray rows = new JSONArray(messagesJson);
+            StringBuilder system = new StringBuilder();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                if ("system".equals(row.optString("role", ""))) {
+                    String text = row.optString("content", "");
+                    if (text.isEmpty()) continue;
+                    if (system.length() > 0) system.append("\n\n");
+                    system.append(text);
+                }
+            }
+            return system.toString();
+        } catch (Exception e) {
+            Core.nativeDiag("local provider raw system parse failed,"
+                + " using no system text");
+            return "";
+        }
     }
 
     /** The instruction a tools step opens with: the one reply
@@ -451,8 +583,11 @@ public class LocalProvider implements Provider {
                         "The on-device tools generate", t));
                 ok = false;
             }
-            if (!ok && lastErrorMessage.isEmpty()) {
-                recordNativeFailure();
+            if (!ok) {
+                noteCancelledIfAny();
+                if (lastErrorMessage.isEmpty()) {
+                    recordNativeFailure();
+                }
             }
             if (l != null) l.onDone(ok);
         }).start();
@@ -596,8 +731,9 @@ public class LocalProvider implements Provider {
      * core default cap, and generateRaw, which passes the
      * caller's cap for this step.
      */
-    private void generate(final String userText, final int maxTokens,
+    private void generate(final String userText, int maxTokens,
                           final GenListener l) {
+        final int cap = cappedTokens(maxTokens);
         if (!isReady()) {
             Core.nativeDiag("local provider generate refused: model not loaded");
             recordFailure("local_not_loaded",
@@ -620,7 +756,7 @@ public class LocalProvider implements Provider {
                 });
                 ok = b.nativeGenerate(
                     userText.getBytes(StandardCharsets.UTF_8),
-                    maxTokens);
+                    cap);
             } catch (Throwable t) {
                 Core.nativeDiag("local provider generate ERROR: " + t);
                 recordFailure("local_error",
@@ -628,8 +764,11 @@ public class LocalProvider implements Provider {
                         "The on-device generate", t));
                 ok = false;
             }
-            if (!ok && lastErrorMessage.isEmpty()) {
-                recordNativeFailure();
+            if (!ok) {
+                noteCancelledIfAny();
+                if (lastErrorMessage.isEmpty()) {
+                    recordNativeFailure();
+                }
             }
             if (l != null) l.onDone(ok);
         }).start();
@@ -672,7 +811,7 @@ public class LocalProvider implements Provider {
                 });
                 ok = b.nativeGenerateMedia(
                     userText.getBytes(StandardCharsets.UTF_8),
-                    Core.nativeMaxTokens(), media);
+                    cappedTokens(Core.nativeMaxTokens()), media);
                 lastMediaTokens = b.nativeLastMediaTokens();
             } catch (Throwable t) {
                 Core.nativeDiag("local provider media generate ERROR: " + t);
@@ -681,8 +820,11 @@ public class LocalProvider implements Provider {
                         "The on-device media generate", t));
                 ok = false;
             }
-            if (!ok && lastErrorMessage.isEmpty()) {
-                recordNativeFailure();
+            if (!ok) {
+                noteCancelledIfAny();
+                if (lastErrorMessage.isEmpty()) {
+                    recordNativeFailure();
+                }
             }
             if (l != null) l.onDone(ok);
         }).start();
@@ -735,6 +877,51 @@ public class LocalProvider implements Provider {
             Core.nativeDiag("local provider raw messages parse failed,"
                 + " using the raw text");
             return messagesJson;
+        }
+    }
+
+    /**
+     * Cuts the running generate mid step (KG17), the local
+     * half of ChatEngine.cancelStep. The bridge cancel sets
+     * the session's cancel token in the core; the generate
+     * loop checks it once per token and ends the generate
+     * as cancelled, so the step's listener settles with
+     * onDone(false) and the run record settles stopped.
+     * Safe to call when nothing is generating: the core
+     * logs a plain no-op line when no model is loaded.
+     */
+    public void cancel() {
+        LlamaBridge b = bridge;
+        if (b == null) return;
+        try {
+            b.nativeCancelGenerate();
+            Core.nativeDiag("local provider cancel requested");
+            Core.nativePulse("generate_cancel_requested");
+        } catch (Throwable t) {
+            Core.nativeDiag("local provider cancel ERROR: " + t);
+        }
+    }
+
+
+    /** Records a cancelled generate in the diagnostics and
+     *  telemetry when the bridge says the last generate
+     *  ended on a cancel (KG17). Event names only, never
+     *  content, like every pulse in the app. */
+    private void noteCancelledIfAny() {
+        if (!lastGenerateCancelled()) return;
+        Core.nativeDiag("local generate cancelled mid step");
+        Core.nativePulse("generate_cancelled");
+    }
+
+    /** Whether the last generate on this provider ended
+     *  on a cancel (KG17). */
+    public boolean lastGenerateCancelled() {
+        LlamaBridge b = bridge;
+        if (b == null) return false;
+        try {
+            return b.nativeLastGenerateCancelled();
+        } catch (Throwable t) {
+            return false;
         }
     }
 

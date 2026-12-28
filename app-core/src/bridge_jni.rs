@@ -111,6 +111,10 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeLoad(
     let step = |text: &str| state::set_step(text);
     match Session::load(&path_text, &settings, &step) {
         Ok(session) => {
+            // Install the cancel token outside the session
+            // slot (KG17): the cancel export must reach it
+            // while a generate holds the session lock.
+            state::GENERATE_CANCEL.set(Some(session.cancel_token()));
             *state::SESSION.lock() = Some(session);
             JNI_TRUE
         }
@@ -292,5 +296,44 @@ pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeFree(
     _env: JNIEnv,
     _obj: JObject,
 ) {
+    state::GENERATE_CANCEL.set(None);
     *state::SESSION.lock() = None;
+}
+
+/// `nativeCancelGenerate()`: cut the running local generate
+/// mid step (KG17). Sets the loaded session's cancel token
+/// through the slot that lives outside the session lock, so
+/// the press lands while the generate is still running; the
+/// generate loop sees it at its next token, ends as
+/// cancelled, and its caller settles the run as stopped.
+/// A press with no model loaded is a plain no-op, logged so
+/// the stop path stays visible in the diagnostics.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeCancelGenerate(
+    _env: JNIEnv,
+    _obj: JObject,
+) {
+    if state::GENERATE_CANCEL.cancel() {
+        state::diag_log("generate cancel requested: the running local generate will stop mid step");
+        state::set_step("generate cancel requested");
+    } else {
+        state::diag_log("generate cancel requested with no model loaded: nothing to cut");
+    }
+}
+
+/// `nativeLastGenerateCancelled()`: whether the last local
+/// generate ended on a cancel rather than finishing or
+/// failing, so the shell can settle and label the step
+/// honestly. Reads the session slot; call it after a
+/// generate returns, never while one is running.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_LlamaBridge_nativeLastGenerateCancelled(
+    _env: JNIEnv,
+    _obj: JObject,
+) -> jboolean {
+    let slot = state::SESSION.lock();
+    match slot.as_ref() {
+        Some(session) if session.last_generate_cancelled() => JNI_TRUE,
+        _ => JNI_FALSE,
+    }
 }

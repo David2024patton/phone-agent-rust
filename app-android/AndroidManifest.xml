@@ -6,6 +6,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- All-files access (KG42): the first-run storage
+         step offers this grant through the system's own
+         settings door, so the file and shell tools can
+         reach the user's folders directly. Declared here
+         because the system door checks for it; the app
+         never holds it until the user grants it there. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Coarse location only, for the chat tools' get_location
          read (Phase 6): the ToolHost reads the last known
@@ -118,6 +125,17 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- The background update download (0.36.112):
+             the foreground service that owns the updater
+             download while it runs, so it keeps going
+             when the user switches to another app. It
+             rides the FOREGROUND_SERVICE,
+             FOREGROUND_SERVICE_DATA_SYNC, WAKE_LOCK, and
+             POST_NOTIFICATIONS permissions declared above. -->
+        <service
+            android:name=".UpdateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name=".PerceptionService"
             android:label="Alpha83 eyes"
@@ -138,12 +156,13 @@
             android:name=".VoiceSessionService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".PrivilegeActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CaptureConsentActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver
@@ -151,6 +170,7 @@
             android:exported="false" />
         <activity
             android:name=".OnboardingActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- The opening logo (0.36.19): the launcher door.
@@ -163,6 +183,7 @@
              is the only logo a cold start shows. -->
         <activity
             android:name=".OpeningActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@style/OpeningTheme">
             <intent-filter>
@@ -172,94 +193,155 @@
         </activity>
         <activity
             android:name=".HomeActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".MainActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SettingsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CustomSectionActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".ProviderControlsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SignInListActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".LoopExtrasActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".BackupsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".MemoryActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".ImageTextActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".MarketplaceActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SkillsActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".UsageActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".JobsActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".AutomationsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".VoiceActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ProvidersActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".GlobalProxyActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ModelsProvidersActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".EnvDiagActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".TelegramActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ToolsActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".McpActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".RouterActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".GithubWorkspaceActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".GithubActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".GitlabActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ForgejoActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".BitbucketActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".AzureActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SourcehutActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".ChatGptActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".OauthCallbackActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
@@ -271,50 +353,69 @@
         </activity>
         <activity
             android:name=".GuideActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SlotActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".SnippetsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".SavedActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".DraftsActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
+            android:name=".DevicesActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".PalsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".PalEditActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CrewsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CrewEditActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".CrewChatActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".ProCreationActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".ApprovalsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".PerceptionActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- Shizuku provider (Phase 8): hands this app its
@@ -358,10 +459,12 @@
              the app only. -->
         <activity
             android:name=".CapsuleActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".HandsActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- The workspace config screen (NG33): the
@@ -369,6 +472,7 @@
              fingerprint prompt, and the layered values. -->
         <activity
             android:name=".WorkspaceConfigActivity"
+            android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- The hands emergency stop receiver (Phase 8):
@@ -376,5 +480,44 @@
         <receiver
             android:name=".HandsStopReceiver"
             android:exported="false" />
+        <activity android:screenOrientation="portrait"
+            android:name=".LiveActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- Digital assistant (parity KG29): the
+             floating panel over other apps. Bound by
+             Android only while this app is the chosen
+             digital assistant; the panel is a
+             VoiceInteractionSession window, never a
+             draw-over-other-apps overlay. -->
+        <service
+            android:name=".AssistantPanelService"
+            android:exported="true"
+            android:label="Alpha83 assistant"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/alpha_assistant" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".AssistantPanelSessionService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <!-- Android requires an assistant to name a
+             recognizer; this one declines politely,
+             like the original's, because the panel is
+             text first. -->
+        <service
+            android:name=".AssistantRecognitionService"
+            android:exported="true"
+            android:label="Alpha83 assistant"
+            android:permission="android.permission.BIND_RECOGNITION_SERVICE">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

@@ -131,13 +131,76 @@ public class ModelsProvidersActivity extends Activity {
         return row;
     }
 
-    // Grouped card: Manage providers over Read text in images.
+    // Grouped card: Manage providers over Manage models over
+    // Read text in images.
     private LinearLayout groupedCard() {
         LinearLayout card = UiTheme.rowCard(this);
         card.addView(manageProvidersRow());
         card.addView(divider());
+        card.addView(manageModelsRow());
+        card.addView(divider());
         card.addView(readTextRow());
         return card;
+    }
+
+    // Manage models (KG10): opens the visibility editor over
+    // the local list plus each enabled provider's fetched
+    // list. The fetches land first (a failed fetch leaves
+    // that provider's section holding its saved ids only),
+    // so the sheet opens with the real lists in hand.
+    private LinearLayout manageModelsRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(iconTile(R.drawable.ic_brain));
+        ModelVisibility.State vis = ModelVisibility.load(this);
+        row.addView(textCol(vis.title, vis.subtitle));
+        row.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+        row.setOnClickListener(v -> {
+            Core.nativeDiag("models and providers: manage models");
+            openManageModels();
+        });
+        return row;
+    }
+
+    private void openManageModels() {
+        final java.util.List<ProviderStore.Record> providers =
+            new java.util.ArrayList<ProviderStore.Record>();
+        for (ProviderStore.Record rec : ProviderStore.list(this)) {
+            if (rec.enabled) providers.add(rec);
+        }
+        final java.util.List<ModelEntry> local =
+            ModelCatalog.loadLibrary(this);
+        final java.util.Map<String, java.util.List<ModelEntry>> remote =
+            new java.util.HashMap<String, java.util.List<ModelEntry>>();
+        if (providers.isEmpty()) {
+            ModelVisibilitySheet.show(this, local, providers, remote,
+                null, null);
+            return;
+        }
+        final int[] pending = { providers.size() };
+        for (final ProviderStore.Record rec : providers) {
+            ModelCatalog.fetchRemoteModels(this, rec,
+                new ModelCatalog.RemoteModelsCallback() {
+                    @Override public void onModels(
+                            java.util.List<ModelEntry> entries) {
+                        remote.put(rec.id, entries);
+                        if (--pending[0] == 0) {
+                            ModelVisibilitySheet.show(
+                                ModelsProvidersActivity.this, local,
+                                providers, remote, null, null);
+                        }
+                    }
+                    @Override public void onError(String reason) {
+                        if (--pending[0] == 0) {
+                            ModelVisibilitySheet.show(
+                                ModelsProvidersActivity.this, local,
+                                providers, remote, null, null);
+                        }
+                    }
+                });
+        }
     }
 
     private LinearLayout manageProvidersRow() {

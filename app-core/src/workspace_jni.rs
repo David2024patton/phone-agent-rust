@@ -31,6 +31,23 @@ use pa_config::Settings;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::state;
 
+/// `nativeRequestRunCancel()`: set the workspace run stop
+/// latch (KG17). The shell's stop path calls this beside
+/// the provider cancel, so a stop that lands while a
+/// workspace tool step (above all a Bash command) is
+/// running cuts that step mid run: the Bash poll loop
+/// sees the latch on its next poll and kills the
+/// command's process group. The latch is cleared at the
+/// next agent begin and when a tool step consumes it.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeRequestRunCancel(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    pa_tools_workspace::request_run_cancel();
+    state::diag_log("run cancel requested: workspace tool steps will stop at the next poll");
+}
+
 // ----------------------------------------------------------------
 // Settings mapping
 // ----------------------------------------------------------------
@@ -49,6 +66,10 @@ fn tool_toggle(settings: &Settings, name: &str) -> bool {
         "NoteRead" => settings.tool_workspace_note_read_enabled,
         "NoteList" => settings.tool_workspace_note_list_enabled,
         "NoteSearch" => settings.tool_workspace_note_search_enabled,
+        "MultiEdit" => settings.tool_workspace_multi_edit_enabled,
+        "ApplyPatch" => settings.tool_workspace_apply_patch_enabled,
+        "FileHistory" => settings.tool_workspace_file_history_enabled,
+        "FileRestore" => settings.tool_workspace_file_restore_enabled,
         _ => false,
     }
 }
@@ -68,6 +89,10 @@ fn set_tool_toggle(settings: &mut Settings, name: &str, value: bool) -> bool {
         "NoteRead" => settings.tool_workspace_note_read_enabled = value,
         "NoteList" => settings.tool_workspace_note_list_enabled = value,
         "NoteSearch" => settings.tool_workspace_note_search_enabled = value,
+        "MultiEdit" => settings.tool_workspace_multi_edit_enabled = value,
+        "ApplyPatch" => settings.tool_workspace_apply_patch_enabled = value,
+        "FileHistory" => settings.tool_workspace_file_history_enabled = value,
+        "FileRestore" => settings.tool_workspace_file_restore_enabled = value,
         _ => return false,
     }
     true
@@ -97,6 +122,7 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         write_max_bytes: settings.workspace_write_max_bytes,
         glob_max_results: settings.workspace_glob_max_results,
         bash_notice_ms: settings.workspace_bash_notice_ms,
+        bash_poll_ms: settings.workspace_bash_poll_ms,
         bash_max_output_bytes: settings.workspace_bash_max_output_bytes,
         shell_path: settings.workspace_shell_path.clone(),
         snapshot_max_entries: settings.workspace_snapshot_max_entries,
@@ -126,6 +152,12 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         notes_topic_max_chars: settings.workspace_notes_topic_max_chars,
         notes_core_max_lines: settings.workspace_notes_core_max_lines,
         notes_search_max_results: settings.workspace_notes_search_max_results,
+        history_enabled: settings.workspace_history_enabled,
+        history_dir: settings.workspace_history_dir.clone(),
+        history_subdir: settings.workspace_history_subdir.clone(),
+        history_max_bytes: settings.workspace_history_max_bytes,
+        history_list_max: settings.workspace_history_list_max,
+        patch_search_window: settings.workspace_patch_search_window,
     }
 }
 
@@ -159,13 +191,34 @@ fn class_from_word(word: &str) -> ToolClass {
 pub struct WorkspaceRegistry {
     config: pa_tools_workspace::WorkspaceConfig,
     tiers: TierBook,
+    /// The workspace tool gate (U13) for this run, with
+    /// the settings it reads its messages from. None
+    /// means no gate was attached; an attached inactive
+    /// gate decides Allow for every call.
+    gate: Option<(pa_workspace_config::ToolGate, Settings)>,
 }
 
 impl WorkspaceRegistry {
     /// Build the registry from a mapped config and the
     /// approvals stores' current tier book.
     pub(crate) fn new(config: pa_tools_workspace::WorkspaceConfig, tiers: TierBook) -> Self {
-        Self { config, tiers }
+        Self {
+            config,
+            tiers,
+            gate: None,
+        }
+    }
+
+    /// Attach the workspace tool gate (U13) to this
+    /// registry: workspace tool calls are route checked
+    /// against it before they run.
+    pub(crate) fn with_gate(
+        mut self,
+        gate: pa_workspace_config::ToolGate,
+        settings: &Settings,
+    ) -> Self {
+        self.gate = Some((gate, settings.clone()));
+        self
     }
 }
 
@@ -178,6 +231,34 @@ impl ToolRegistry for WorkspaceRegistry {
         // session fence shape; the workspace runners
         // themselves decide from the config alone.
         let _ = &self.tiers;
+        // U13 route enforcement: the workspace gate is
+        // checked before the runner, the same check the
+        // begin scrub applied at availability time, so a
+        // call that arrives anyway (a resumed ledger, a
+        // direct call) is refused here. The gate only
+        // adds refusals; the approvals ladder and the
+        // BLOCKED floor are decided elsewhere and are
+        // never lifted by anything in this check.
+        if let Some((gate, gate_settings)) = &self.gate {
+            if let Some(spec) = pa_tools_workspace::spec_for(name) {
+                let is_read_only = spec.class == "read_only";
+                let is_file_tool = name != "Bash";
+                if let pa_workspace_config::RouteDecision::Refuse(text) = gate.route_decision(
+                    pa_tools_workspace::TOOL_FAMILY,
+                    is_read_only,
+                    is_file_tool,
+                    gate_settings,
+                ) {
+                    state::diag_log(&format!(
+                        "{}: family={} tool={}",
+                        pa_workspace_config::EVENT_GATING_REFUSED,
+                        pa_tools_workspace::TOOL_FAMILY,
+                        name
+                    ));
+                    return ToolOutcome::error(text).with_proof("refused");
+                }
+            }
+        }
         let outcome = pa_tools_workspace::run_tool(name, arguments, &self.config);
         for notice in &outcome.notices {
             state::diag_log(notice);

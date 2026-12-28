@@ -22,12 +22,22 @@ import java.io.File;
  * survives process death. Percent and MB of total are computed
  * by the reader from done and the stored total.
  *
- * Scope honesty: this record does not keep a download running
- * through process death. After a death the phase still says
+ * Scope honesty: since 0.36.112 the download itself runs
+ * in the UpdateDownloadService foreground service, which
+ * keeps it running while the user is in another app. This
+ * record still does not survive process death on its own:
+ * if the process dies anyway, the phase still says
  * downloading while nothing is running; readers pair this
- * record with Updater's live fields, and when the live fields
- * say nothing is running the honest label is a paused download
- * at the part file's byte count, resumable by a fresh check().
+ * record with the live fields (Updater's, and the service's
+ * running flag), and when the live fields say nothing is
+ * at the part file's byte count, continuable by a fresh
+ * check(). It is never labeled paused: paused is its own phase
+ * (PHASE_PAUSED, 0.36.111), entered only through pauseDownload,
+ * which only Updater.requestPause calls, from a user tap on the
+ * running download's Pause action. Before 0.36.111 the paused
+ * shape was guessed from "downloading and not running", which
+ * is why a fresh download's first frame showed Resume: the
+ * worker had not claimed the slot yet, so nothing was running.
  */
 public final class UpdateState {
     private UpdateState() {}
@@ -35,6 +45,7 @@ public final class UpdateState {
     public static final String PHASE_IDLE = "idle";
     public static final String PHASE_OFFERING = "offering";
     public static final String PHASE_DOWNLOADING = "downloading";
+    public static final String PHASE_PAUSED = "paused";
     public static final String PHASE_VERIFYING = "verifying";
     public static final String PHASE_READY = "ready";
     public static final String PHASE_INSTALLING = "installing";
@@ -74,9 +85,17 @@ public final class UpdateState {
         /** A phase a surface must show instead of a fresh
          *  offer for the same version. */
         public boolean isActiveState() {
-            return is(PHASE_DOWNLOADING) || is(PHASE_VERIFYING)
+            return is(PHASE_DOWNLOADING) || is(PHASE_PAUSED)
+                || is(PHASE_VERIFYING)
                 || is(PHASE_READY) || is(PHASE_REFUSED)
                 || is(PHASE_FAILED);
+        }
+
+        /** True only for a download the user actually paused.
+         *  This is the one gate for the Resume label and the
+         *  Resume action on every surface. */
+        public boolean resumeVisible() {
+            return is(PHASE_PAUSED);
         }
 
         public int percent() {
@@ -148,6 +167,32 @@ public final class UpdateState {
             .putLong(KEY_TOTAL, totalBytes)
             .putString(KEY_REASON, reason == null ? "" : reason)
             .apply();
+    }
+
+    /** Enter the paused phase. The transition refuses every
+     *  source phase except downloading, so no caller can put
+     *  a record into paused for a download that is not in
+     *  flight: not a fresh start, not an offer, not a verify.
+     *  Returns true when the pause landed. The only caller
+     *  is Updater.requestPause, the user's Pause action. */
+    public static boolean pauseDownload(Context ctx) {
+        Snapshot s = read(ctx);
+        if (!s.is(PHASE_DOWNLOADING)) return false;
+        write(ctx, PHASE_PAUSED, s.versionName, s.versionCode,
+            s.totalBytes, "");
+        return true;
+    }
+
+    /** Leave the paused phase back to downloading, at the
+     *  moment a resume (a fresh check()) claims the download
+     *  slot again. Refuses every source phase except paused.
+     *  Returns true when the resume landed. */
+    public static boolean resumeDownload(Context ctx) {
+        Snapshot s = read(ctx);
+        if (!s.is(PHASE_PAUSED)) return false;
+        write(ctx, PHASE_DOWNLOADING, s.versionName, s.versionCode,
+            s.totalBytes, "");
+        return true;
     }
 
     /** Move only the phase (and reason) of the current record,

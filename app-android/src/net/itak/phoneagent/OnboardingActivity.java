@@ -35,10 +35,23 @@ import java.util.Locale;
 /**
  * Two flows in one activity.
  *
- * First run (no pick_only extra) is a five step flow in the
- * reference shape: a welcome step, the model pick, the provider
- * step, the privacy step, and a closing summary that names what
- * is actually ready. The provider step offers the external door
+ * First run (no pick_only extra) is a flow in the
+ * reference shape (KG42): a welcome step with Start fresh
+ * and Restore cards, a storage step, a restore step (in
+ * the step list only when Restore was picked, exactly as
+ * the original drops it for a fresh start), the model
+ * pick, the provider step, a PowerUps capability
+ * checklist, the privacy step, and a closing summary that
+ * names what is actually ready. The three KG42 steps can
+ * each be switched off by name in core/01-config
+ * (first_run_storage_step_enabled and its siblings); a
+ * switched-off step leaves the step list entirely. The
+ * restore step is a door into the backup and restore
+ * path (see RestoreDoor), not a second restore engine.
+ * The PowerUps rows are built in core/30-first-run from
+ * capability facts read live off the device, so a row
+ * never claims a capability the build does not have.
+ * The provider step offers the external door
  * beside the on-device door: it opens AddProviderSheet, watches
  * ProviderStore for a saved provider while it is on screen, and
  * a saved provider counts as a way to finish even when no local
@@ -58,8 +71,10 @@ import java.util.Locale;
  * My models / Explore / Performance tabs, an "On this phone"
  * banner with real free RAM and free storage, a Storage card, and
  * on Explore the Suggested section with our three real tiers.
- * Surfaces we do not ship yet (Performance content, Safetensors,
- * Hugging Face browse) are labeled slots, never fake catalogs.
+ * The Performance tab is the real device dashboard (PerfTab)
+ * and the Safetensors sub-tab is a real on-device conversion
+ * to GGUF (KG14, 0.36.74). Surfaces we do not ship yet are
+ * labeled slots, never fake catalogs.
  * Explore also carries the two real imports: "Import file" (a
  * file pick) and "From link" (a pasted GGUF link, downloaded at
  * an unknown length through DownloadService).
@@ -71,13 +86,20 @@ import java.util.Locale;
 public class OnboardingActivity extends Activity {
     public static final String EXTRA_PICK_ONLY = "pick_only";
 
-    // First-run steps, in order. The count is the real step count.
+    // First-run steps, in order. The live step list is
+    // built by stepList(): the restore step joins only
+    // when the user picked Restore on the welcome step,
+    // and a step switched off in the named settings
+    // leaves the list. The dots count follows the list.
     private static final int STEP_WELCOME = 0;
-    private static final int STEP_MODEL = 1;
-    private static final int STEP_PROVIDER = 2;
-    private static final int STEP_PRIVACY = 3;
-    private static final int STEP_DONE = 4;
-    private static final int STEP_COUNT = 5;
+    private static final int STEP_STORAGE = 1;
+    private static final int STEP_RESTORE = 2;
+    private static final int STEP_MODEL = 3;
+    private static final int STEP_PROVIDER = 4;
+    private static final int STEP_POWERUPS = 5;
+    private static final int STEP_PRIVACY = 6;
+    private static final int STEP_DONE = 7;
+    private static final int STEP_COUNT_MAX = 8;
 
     // Pick-only tabs and Explore sub-tabs.
     private static final int TAB_MY_MODELS = 0;
@@ -88,6 +110,13 @@ public class OnboardingActivity extends Activity {
 
     private static final int REQ_NOTIFICATIONS = 41;
     private static final int REQ_IMPORT_FILE = 42;
+    private static final int REQ_IMPORT_SAFETENSORS_TREE = 43;
+    /** The live Performance tab, stopped on tab switch. */
+    private PerfTab perfTab;
+    private static final int REQ_RESTORE_CHATS = 44;
+    private static final int REQ_RESTORE_SETTINGS = 45;
+    private static final int REQ_MEDIA = 46;
+    private static final int REQ_MIC = 47;
     /** File name a pasted link gets when its path names no file. */
     private static final String LINK_DEFAULT_FILE_NAME = "linked-model.gguf";
     private static final int COPY_BUFFER_BYTES = 1 << 16;
@@ -131,6 +160,15 @@ public class OnboardingActivity extends Activity {
     private boolean providerPolling = false;
     private boolean notifAsked = false;
     private boolean notifGranted = false;
+    // KG42: the welcome Restore pick. True puts the
+    // restore step in the step list; false drops it,
+    // exactly the original's shape.
+    private boolean restoring = false;
+    // KG42: set when the storage step's Allow opened the
+    // all-files door, so a grant seen on resume can
+    // advance the flow on its own (the original's beat).
+    private boolean storageRequested = false;
+    private LinearLayout dotsHost;
     private final Handler poller = new Handler(Looper.getMainLooper());
 
     private void diag(String msg) {
@@ -159,8 +197,9 @@ public class OnboardingActivity extends Activity {
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
         root.setPadding(pad, pad, pad, pad);
 
-        dots = new StepDots(this, STEP_COUNT);
-        root.addView(dots.view(), new LinearLayout.LayoutParams(
+        dotsHost = new LinearLayout(this);
+        dotsHost.setOrientation(LinearLayout.VERTICAL);
+        root.addView(dotsHost, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -319,10 +358,35 @@ public class OnboardingActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode,
                                            String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQ_NOTIFICATIONS) return;
-        notifGranted = grantResults.length > 0
+        boolean granted = grantResults.length > 0
             && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        diag("onboarding: notifications " + (notifGranted ? "granted" : "not granted"));
+        if (requestCode == REQ_NOTIFICATIONS) {
+            notifGranted = granted;
+            diag("onboarding: notifications " + (granted ? "granted" : "not granted"));
+            if (step == STEP_POWERUPS) {
+                if (granted) {
+                    try { Core.nativePulse("first_run_powerup_done"); }
+                    catch (Throwable ignored) {}
+                }
+                showPowerUpsStep();
+            }
+            return;
+        }
+        if (requestCode == REQ_MEDIA) {
+            diag("onboarding: media " + (granted ? "granted" : "not granted"));
+            if (step == STEP_STORAGE) showStorageStep();
+            return;
+        }
+        if (requestCode == REQ_MIC) {
+            diag("onboarding: microphone " + (granted ? "granted" : "not granted"));
+            if (step == STEP_POWERUPS) {
+                if (granted) {
+                    try { Core.nativePulse("first_run_powerup_done"); }
+                    catch (Throwable ignored) {}
+                }
+                showPowerUpsStep();
+            }
+        }
     }
 
     /**
@@ -334,19 +398,118 @@ public class OnboardingActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!pickOnly && step == STEP_PROVIDER
+        if (pickOnly) return;
+        if (step == STEP_PROVIDER
                 && connectedProvider() != null) {
             providerWatching = false;
             showProviderStep();
+            return;
+        }
+        // KG42: the storage and PowerUps steps paint grant
+        // state that changes on system surfaces (the
+        // all-files page, the battery door, system
+        // settings). Coming back re-reads the facts and
+        // repaints; a storage grant that lands after this
+        // page's own Allow advances the flow on its own,
+        // after the named beat, as the original does.
+        if (step == STEP_STORAGE) {
+            if (storageRequested && FirstRunCaps.allFilesGranted(this)) {
+                storageRequested = false;
+                diag("onboarding: all-files granted from the storage step, advancing");
+                try { Core.nativePulse("first_run_storage_granted"); }
+                catch (Throwable ignored) {}
+                long delay = 750;
+                try { delay = Core.nativeFirstRunStorageAdvanceDelayMs(); }
+                catch (Throwable ignored) {}
+                poller.postDelayed(() -> {
+                    if (step == STEP_STORAGE) goNext(STEP_STORAGE);
+                }, Math.max(0, delay));
+            }
+            showStorageStep();
+        } else if (step == STEP_POWERUPS) {
+            showPowerUpsStep();
         }
     }
 
     // ----- first run steps ----------------------------------------
 
+    /** The live step list, in flow order. The restore
+     *  step joins only when restoring; a step switched
+     *  off by its named setting leaves the list. */
+    private List<Integer> stepList() {
+        List<Integer> list = new ArrayList<>();
+        list.add(STEP_WELCOME);
+        if (stepEnabled("storage")) list.add(STEP_STORAGE);
+        if (restoring && stepEnabled("restore")) list.add(STEP_RESTORE);
+        list.add(STEP_MODEL);
+        list.add(STEP_PROVIDER);
+        if (stepEnabled("powerups")) list.add(STEP_POWERUPS);
+        list.add(STEP_PRIVACY);
+        list.add(STEP_DONE);
+        return list;
+    }
+
+    private boolean stepEnabled(String name) {
+        try { return Core.nativeFirstRunStepEnabled(name); }
+        catch (Throwable t) {
+            diag("onboarding: first-run step switch read failed for "
+                + name + " (" + t + "), treating the step as on");
+            return true;
+        }
+    }
+
+    /** Rebuild the dots for the live step list and mark
+     *  the current step's position in it. The welcome
+     *  step shows no dots, as in the original. */
+    private void refreshDots(int forStep) {
+        if (dotsHost == null) return;
+        dotsHost.removeAllViews();
+        if (forStep == STEP_WELCOME) {
+            dotsHost.setVisibility(View.GONE);
+            return;
+        }
+        dotsHost.setVisibility(View.VISIBLE);
+        List<Integer> list = stepList();
+        dots = new StepDots(this, list.size());
+        dots.setStep(Math.max(0, list.indexOf(forStep)));
+        dotsHost.addView(dots.view(), new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** Show the step after the given one in the live list. */
+    private void goNext(int from) {
+        List<Integer> list = stepList();
+        int i = list.indexOf(from);
+        if (i < 0 || i + 1 >= list.size()) return;
+        showStep(list.get(i + 1));
+    }
+
+    /** Show the step before the given one in the live list. */
+    private void goBack(int from) {
+        List<Integer> list = stepList();
+        int i = list.indexOf(from);
+        if (i <= 0) return;
+        showStep(list.get(i - 1));
+    }
+
+    private void showStep(int target) {
+        switch (target) {
+            case STEP_WELCOME: showWelcome(); break;
+            case STEP_STORAGE: showStorageStep(); break;
+            case STEP_RESTORE: showRestoreStep(); break;
+            case STEP_MODEL: showModelStep(); break;
+            case STEP_PROVIDER: showProviderStep(); break;
+            case STEP_POWERUPS: showPowerUpsStep(); break;
+            case STEP_PRIVACY: showPrivacyStep(); break;
+            case STEP_DONE: showSummaryStep(); break;
+            default: break;
+        }
+    }
+
     private void showWelcome() {
         step = STEP_WELCOME;
-        dots.setStep(STEP_WELCOME);
-        dots.view().setVisibility(View.GONE);
+        refreshDots(STEP_WELCOME);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -370,9 +533,12 @@ public class OnboardingActivity extends Activity {
         body.setGravity(Gravity.CENTER);
         page.addView(body);
 
-        // One primary choice card that enters setup. There is no
-        // restore card: AlphaAide has no backup or restore feature,
-        // and a card that opens nothing would be a fake door.
+        // Two choice cards, the original's welcome shape:
+        // Start fresh (primary) and Restore from a backup.
+        // The Restore card is a real door since KG42: it
+        // puts the restore step in the flow, where a picked
+        // backup file is recorded as the pending restore
+        // for the backup and restore path (RestoreDoor).
         LinearLayout card = UiTheme.rowCard(this);
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -396,17 +562,368 @@ public class OnboardingActivity extends Activity {
         cardRow.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
             UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
         card.addView(cardRow);
-        card.setOnClickListener(v -> showModelStep());
+        card.setOnClickListener(v -> {
+            restoring = false;
+            goNext(STEP_WELCOME);
+        });
         page.addView(card);
 
+        LinearLayout restoreCard = UiTheme.rowCard(this);
+        LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        restoreLp.setMargins(0, UiTheme.dp(this, 12), 0, 0);
+        restoreCard.setLayoutParams(restoreLp);
+        LinearLayout restoreRow = new LinearLayout(this);
+        restoreRow.setOrientation(LinearLayout.HORIZONTAL);
+        restoreRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout restoreCol = new LinearLayout(this);
+        restoreCol.setOrientation(LinearLayout.VERTICAL);
+        restoreCol.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView restoreTitle = UiTheme.text(this, UiTheme.TEXT_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        restoreTitle.setText("Restore from a backup");
+        restoreCol.addView(restoreTitle);
+        TextView restoreBody = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        restoreBody.setText("Bring back your chats and settings from a backup file.");
+        restoreCol.addView(restoreBody);
+        restoreRow.addView(restoreCol);
+        restoreRow.addView(UiTheme.iconView(this, R.drawable.ic_chev_right,
+            UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
+        restoreCard.addView(restoreRow);
+        restoreCard.setOnClickListener(v -> {
+            restoring = true;
+            diag("onboarding: restore picked on the welcome step");
+            goNext(STEP_WELCOME);
+        });
+        page.addView(restoreCard);
+
         setPage(page);
-        setBottomBar("Get started", v -> showModelStep(), false, null);
+        setBottomBar("Get started", v -> {
+            restoring = false;
+            goNext(STEP_WELCOME);
+        }, false, null);
+    }
+
+    // ----- storage step (KG42) --------------------------------
+
+    /**
+     * The storage step, in the original's shape: a badge
+     * headline that swaps to the granted wording when
+     * all-files access lands, an Optional body that names
+     * the fallback in the same breath, and one card per
+     * permission, each with its own inline Allow button.
+     * The bottom pill reads "Skip for now" until any
+     * grant lands, then "Continue". Granting all-files
+     * from this page advances the flow on its own after
+     * the named beat, as the original does.
+     */
+    private void showStorageStep() {
+        step = STEP_STORAGE;
+        refreshDots(STEP_STORAGE);
+        boolean allFiles = FirstRunCaps.allFilesGranted(this);
+        boolean media = FirstRunCaps.mediaGranted(this);
+        diag("onboarding: storage step, all-files "
+            + (allFiles ? "granted" : "not granted") + ", media "
+            + (media ? "granted" : "not granted"));
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(headline(allFiles
+            ? "File access is on" : "Allow file access"));
+        TextView body = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, false);
+        body.setText("Optional. Without it, Alpha83 works in its own "
+            + "folder and asks through the system picker when a task "
+            + "needs your files.");
+        page.addView(body);
+
+        if (Build.VERSION.SDK_INT < 30) {
+            page.addView(PowerCard.card(this, R.drawable.ic_folder,
+                "Storage access",
+                allFiles
+                    ? "Ready: the file and shell tools can reach your folders"
+                    : "Read and edit any folder, the way the file and shell tools expect.",
+                allFiles, "Allow",
+                v -> {
+                    storageRequested = true;
+                    FirstRunCaps.openAllFilesDoor(this);
+                }));
+        } else if (FirstRunCaps.allFilesDoorAvailable(this)) {
+            page.addView(PowerCard.card(this, R.drawable.ic_folder,
+                "All files access",
+                allFiles
+                    ? "Ready: the file and shell tools can reach your folders"
+                    : "Read and edit any folder, the way the file and shell tools expect.",
+                allFiles, "Allow",
+                v -> {
+                    storageRequested = true;
+                    if (!FirstRunCaps.openAllFilesDoor(this)) {
+                        diag("onboarding: all-files door did not open");
+                    }
+                }));
+        } else {
+            TextView note = UiTheme.text(this, UiTheme.TEXT_BODY,
+                UiTheme.COLOR_MUTED, false);
+            note.setText("All files access is not available on this "
+                + "device. Alpha83 keeps working in its own folder.");
+            note.setPadding(0, UiTheme.dp(this, 12), 0, 0);
+            page.addView(note);
+        }
+
+        // Full access already reads everything the media
+        // card would; the card hides once all-files lands,
+        // as in the original.
+        if (!allFiles) {
+            boolean modern = Build.VERSION.SDK_INT >= 33;
+            page.addView(PowerCard.card(this,
+                modern ? R.drawable.ic_wave : R.drawable.ic_image,
+                modern ? "Audio access" : "Photos and media",
+                media
+                    ? "Ready: your audio is readable"
+                    : (modern
+                        ? "Read your music and other audio."
+                        : "Read your photos, videos and music."),
+                media, "Allow",
+                v -> requestPermissions(
+                    new String[]{FirstRunCaps.mediaPermission()},
+                    REQ_MEDIA)));
+        }
+
+        setPage(page);
+        setBottomBar(allFiles || media ? "Continue" : "Skip for now",
+            v -> goNext(STEP_STORAGE), true, v -> goBack(STEP_STORAGE));
+    }
+
+    // ----- restore step (KG42) --------------------------------
+
+    /**
+     * The restore step, in the original's shape: two
+     * cards, one for chats and one for settings, each
+     * with its own Choose a file button. A pick goes to
+     * RestoreDoor as the pending restore for the backup
+     * and restore path (KG41); the cards say that
+     * plainly and never show a done check, because
+     * nothing has been restored yet. The bottom pill
+     * reads "Skip" until a pick is recorded, then
+     * "Continue".
+     */
+    private void showRestoreStep() {
+        step = STEP_RESTORE;
+        refreshDots(STEP_RESTORE);
+        String chatsName = RestoreDoor.pendingName(this, RestoreDoor.KIND_CHATS);
+        String settingsName = RestoreDoor.pendingName(this, RestoreDoor.KIND_SETTINGS);
+        diag("onboarding: restore step, chats pick "
+            + (chatsName != null ? "recorded" : "none") + ", settings pick "
+            + (settingsName != null ? "recorded" : "none"));
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(headline("Restore from a backup"));
+        TextView body = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, false);
+        body.setText("Pick the backup files to bring back. The restore "
+            + "engine arrives with the backup and restore release; a "
+            + "file you pick here is kept as the pending restore for "
+            + "it, and nothing on this phone changes yet.");
+        page.addView(body);
+
+        page.addView(PowerCard.card(this, R.drawable.ic_chat,
+            "Restore chats",
+            chatsName != null
+                ? "File picked: " + trimName(chatsName)
+                    + ". Kept as the pending chats restore."
+                : "Bring back your chats from a backup file.",
+            false, chatsName != null ? "Choose another" : "Choose a file",
+            v -> openRestorePicker(REQ_RESTORE_CHATS)));
+        page.addView(PowerCard.card(this, R.drawable.ic_sliders,
+            "Restore settings",
+            settingsName != null
+                ? "File picked: " + trimName(settingsName)
+                    + ". Kept as the pending settings restore."
+                : "Bring back your settings from a backup file.",
+            false, settingsName != null ? "Choose another" : "Choose a file",
+            v -> openRestorePicker(REQ_RESTORE_SETTINGS)));
+
+        setPage(page);
+        boolean anyPick = chatsName != null || settingsName != null;
+        setBottomBar(anyPick ? "Continue" : "Skip",
+            v -> goNext(STEP_RESTORE), true, v -> goBack(STEP_RESTORE));
+    }
+
+    private void openRestorePicker(int requestCode) {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, requestCode);
+        } catch (Throwable t) {
+            diag("onboarding: restore picker did not open (" + t + ")");
+            Toast.makeText(this, "No file picker is available on this phone.",
+                Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** A picked file's display name, cut at the named
+     *  cap with an ellipsis when it runs long. */
+    private String trimName(String name) {
+        long max = 48;
+        try { max = Core.nativeFirstRunRestoreNameMaxChars(); }
+        catch (Throwable ignored) {}
+        if (max > 0 && name.length() > max) {
+            return name.substring(0, (int) max) + "...";
+        }
+        return name;
+    }
+
+    /** The display name for a picked content uri. */
+    private String displayNameFor(Uri uri) {
+        String name = null;
+        try (Cursor c = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME},
+                null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Throwable t) {
+            diag("onboarding: picked file name read failed (" + t + ")");
+        }
+        return name != null ? name : "backup file";
+    }
+
+    // ----- PowerUps step (KG42) -------------------------------
+
+    /**
+     * The PowerUps checklist, in the original's shape:
+     * "All optional" framing, one card per capability,
+     * the row button labeled with that row's own verb,
+     * and a granted row shown as a check badge with no
+     * button. The rows come from core/30-first-run,
+     * built from the capability facts read live at this
+     * moment; returning to the step rebuilds them.
+     */
+    private void showPowerUpsStep() {
+        step = STEP_POWERUPS;
+        refreshDots(STEP_POWERUPS);
+        notifGranted = FirstRunCaps.notificationsGranted(this);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(headline("Power-ups"));
+        TextView body = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, false);
+        body.setText("All optional. You can turn any of these on later in Settings.");
+        page.addView(body);
+
+        int doneCount = 0;
+        int rowCount = 0;
+        try {
+            String json = Core.nativeFirstRunChecklistJson(
+                FirstRunCaps.factsJson(this));
+            org.json.JSONObject doc = new org.json.JSONObject(json);
+            org.json.JSONArray rows = doc.optJSONArray("rows");
+            doneCount = doc.optInt("doneCount", 0);
+            rowCount = doc.optInt("rowCount", 0);
+            if (rows != null) {
+                for (int i = 0; i < rows.length(); i++) {
+                    org.json.JSONObject r = rows.optJSONObject(i);
+                    if (r == null) continue;
+                    final String id = r.optString("id", "");
+                    page.addView(PowerCard.card(this, powerIconFor(id),
+                        r.optString("title", ""), r.optString("body", ""),
+                        r.optBoolean("done", false), r.optString("verb", ""),
+                        v -> onPowerVerb(id)));
+                }
+            }
+        } catch (Throwable t) {
+            diag("onboarding: power-ups checklist build failed (" + t + ")");
+            TextView note = UiTheme.text(this, UiTheme.TEXT_BODY,
+                UiTheme.COLOR_MUTED, false);
+            note.setText("The capability list could not be built. "
+                + "Every capability here can also be turned on later in Settings.");
+            page.addView(note);
+        }
+        diag("onboarding: power-ups step, " + doneCount + " of "
+            + rowCount + " capabilities on");
+        try { Core.nativePulse("first_run_powerups_shown"); }
+        catch (Throwable ignored) {}
+
+        setPage(page);
+        setBottomBar("Continue", v -> goNext(STEP_POWERUPS),
+            true, v -> goBack(STEP_POWERUPS));
+    }
+
+    private int powerIconFor(String id) {
+        switch (id) {
+            case "notifications": return R.drawable.ic_chat;
+            case "storage": return R.drawable.ic_folder;
+            case "shizuku": return R.drawable.ic_shield;
+            case "microphone": return R.drawable.ic_mic;
+            case "battery": return R.drawable.ic_bolt;
+            default: return R.drawable.ic_widgets;
+        }
+    }
+
+    /** Route one PowerUps row verb tap to the real door
+     *  for that capability. Every door is a system
+     *  surface or the Shizuku shim; the step repaints
+     *  from live facts when the app comes back. */
+    private void onPowerVerb(String id) {
+        switch (id) {
+            case "notifications":
+                if (Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(new String[]{
+                        android.Manifest.permission.POST_NOTIFICATIONS},
+                        REQ_NOTIFICATIONS);
+                }
+                break;
+            case "storage":
+                storageRequested = false;
+                FirstRunCaps.openAllFilesDoor(this);
+                break;
+            case "microphone":
+                requestPermissions(new String[]{
+                    android.Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                break;
+            case "shizuku":
+                onShizukuVerb();
+                break;
+            case "battery":
+                FirstRunCaps.openBatteryDoor(this);
+                break;
+            default:
+                diag("onboarding: power-ups verb for an unknown row (" + id + ")");
+                break;
+        }
+    }
+
+    private void onShizukuVerb() {
+        try {
+            if (ShizukuShim.isAlive()
+                    && !ShizukuShim.isPermissionGranted()) {
+                ShizukuShim.requestPermission(this, granted -> {
+                    diag("onboarding: shizuku permission "
+                        + (granted ? "granted" : "not granted"));
+                    if (step == STEP_POWERUPS) showPowerUpsStep();
+                });
+            } else {
+                // Refresh: the facts are re-read live, so a
+                // repaint is the honest refresh.
+                diag("onboarding: shizuku refresh, installed "
+                    + ShizukuShim.isInstalled(this) + ", alive "
+                    + ShizukuShim.isAlive());
+                showPowerUpsStep();
+            }
+        } catch (Throwable t) {
+            diag("onboarding: shizuku verb failed (" + t + ")");
+        }
     }
 
     private void showModelStep() {
         step = STEP_MODEL;
-        dots.view().setVisibility(View.VISIBLE);
-        dots.setStep(STEP_MODEL);
+        refreshDots(STEP_MODEL);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -433,7 +950,7 @@ public class OnboardingActivity extends Activity {
         // The skip path keeps its meaning inside the bar pattern:
         // with nothing downloaded yet the pill reads "Skip for now".
         setBottomBar(hasModel ? "Continue" : "Skip for now",
-            v -> showProviderStep(), true, v -> showWelcome());
+            v -> showProviderStep(), true, v -> goBack(STEP_MODEL));
     }
 
     // ----- provider step (first run only) -------------------------
@@ -521,8 +1038,7 @@ public class OnboardingActivity extends Activity {
 
     private void showProviderStep() {
         step = STEP_PROVIDER;
-        dots.view().setVisibility(View.VISIBLE);
-        dots.setStep(STEP_PROVIDER);
+        refreshDots(STEP_PROVIDER);
         ProviderStore.Record connected = connectedProvider();
         providerWatching = connected == null;
         diag("onboarding: provider step, " + (connected == null
@@ -562,11 +1078,11 @@ public class OnboardingActivity extends Activity {
             skip.setGravity(Gravity.CENTER);
             int sp = UiTheme.dp(this, 12);
             skip.setPadding(sp, UiTheme.dp(this, 20), sp, sp);
-            skip.setOnClickListener(v -> showPrivacyStep());
+            skip.setOnClickListener(v -> goNext(STEP_PROVIDER));
             page.addView(skip);
             setPage(page);
             setBottomBar("Connect a provider", v -> openProviderSheet(),
-                true, v -> showModelStep());
+                true, v -> goBack(STEP_PROVIDER));
             pollProviderSave();
         } else {
             String modelLine = connected.defaultModel != null
@@ -586,15 +1102,14 @@ public class OnboardingActivity extends Activity {
             card.addView(change);
             page.addView(card);
             setPage(page);
-            setBottomBar("Continue", v -> showPrivacyStep(),
-                true, v -> showModelStep());
+            setBottomBar("Continue", v -> goNext(STEP_PROVIDER),
+                true, v -> goBack(STEP_PROVIDER));
         }
     }
 
     private void showPrivacyStep() {
         step = STEP_PRIVACY;
-        dots.view().setVisibility(View.VISIBLE);
-        dots.setStep(STEP_PRIVACY);
+        refreshDots(STEP_PRIVACY);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -623,13 +1138,12 @@ public class OnboardingActivity extends Activity {
                 + "off any time with the Auto pulse switch in the menu."));
 
         setPage(page);
-        setBottomBar("Continue", v -> showSummaryStep(), true, v -> showProviderStep());
+        setBottomBar("Continue", v -> showSummaryStep(), true, v -> goBack(STEP_PRIVACY));
     }
 
     private void showSummaryStep() {
         step = STEP_DONE;
-        dots.view().setVisibility(View.VISIBLE);
-        dots.setStep(STEP_DONE);
+        refreshDots(STEP_DONE);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -689,6 +1203,45 @@ public class OnboardingActivity extends Activity {
             rows.addView(doneRow(false, "No provider connected",
                 "You can connect one any time under Providers."));
         }
+        // KG42 rows: named only from live facts and the
+        // restore door's record, never from what the flow
+        // hoped happened.
+        if (stepEnabled("storage")) {
+            if (FirstRunCaps.allFilesGranted(this)) {
+                rows.addView(doneRow(true, "File access on",
+                    "The file and shell tools can reach your folders directly."));
+            } else if (FirstRunCaps.mediaGranted(this)) {
+                rows.addView(doneRow(true, "Media access on",
+                    "Your photos, videos and music are readable."));
+            }
+        }
+        String chatsPick = RestoreDoor.pendingName(this, RestoreDoor.KIND_CHATS);
+        String settingsPick = RestoreDoor.pendingName(this, RestoreDoor.KIND_SETTINGS);
+        if (chatsPick != null || settingsPick != null) {
+            StringBuilder sb = new StringBuilder("Kept as the pending restore: ");
+            if (chatsPick != null) sb.append("chats (").append(trimName(chatsPick)).append(")");
+            if (chatsPick != null && settingsPick != null) sb.append(", ");
+            if (settingsPick != null) sb.append("settings (").append(trimName(settingsPick)).append(")");
+            sb.append(". Nothing has been restored yet.");
+            rows.addView(doneRow(false, "Restore file picked", sb.toString()));
+        }
+        if (stepEnabled("powerups")) {
+            try {
+                org.json.JSONObject doc = new org.json.JSONObject(
+                    Core.nativeFirstRunChecklistJson(FirstRunCaps.factsJson(this)));
+                int done = doc.optInt("doneCount", 0);
+                int total = doc.optInt("rowCount", 0);
+                if (total > 0) {
+                    rows.addView(doneRow(done > 0,
+                        "Power-ups: " + done + " of " + total + " on",
+                        done == total
+                            ? "Every offered capability is on."
+                            : "The rest can be turned on later in Settings."));
+                }
+            } catch (Throwable t) {
+                diag("onboarding: summary power-ups count failed (" + t + ")");
+            }
+        }
         if (notifGranted) {
             rows.addView(doneRow(true, "Notifications on",
                 "Alpha83 can tell you when a download or a long run finishes."));
@@ -699,7 +1252,7 @@ public class OnboardingActivity extends Activity {
         page.addView(rows);
 
         setPage(page);
-        setBottomBar("Start chatting", v -> finish(), true, v -> showPrivacyStep());
+        setBottomBar("Start chatting", v -> finish(), true, v -> goBack(STEP_DONE));
     }
 
     /** A summary row: check badge when the thing is really ready. */
@@ -774,10 +1327,7 @@ public class OnboardingActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (!pickOnly) {
-            if (step == STEP_MODEL) { showWelcome(); return; }
-            if (step == STEP_PROVIDER) { showModelStep(); return; }
-            if (step == STEP_PRIVACY) { showProviderStep(); return; }
-            if (step == STEP_DONE) { showPrivacyStep(); return; }
+            if (step != STEP_WELCOME) { goBack(step); return; }
         }
         super.onBackPressed();
     }
@@ -788,6 +1338,9 @@ public class OnboardingActivity extends Activity {
         @Override public void onDownload(ModelEntry e) { onCardDownload(e); }
         @Override public void onUseCurrent(ModelEntry e) { onUseCurrent(e); }
         @Override public void onDelete(ModelEntry e) { onDeleteModel(e); }
+        @Override public void onLimits(ModelEntry e) {
+            LocalModelSettingsSheet.show(OnboardingActivity.this, e);
+        }
     };
 
     private void buildTierCards(LinearLayout page) {
@@ -904,6 +1457,28 @@ public class OnboardingActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_IMPORT_SAFETENSORS_TREE) {
+            if (resultCode != RESULT_OK || data == null
+                    || data.getData() == null) {
+                diag("safetensors import: pick cancelled");
+                return;
+            }
+            importSafetensorsTree(data.getData());
+            return;
+        }
+        if (requestCode == REQ_RESTORE_CHATS
+                || requestCode == REQ_RESTORE_SETTINGS) {
+            String kind = requestCode == REQ_RESTORE_CHATS
+                ? RestoreDoor.KIND_CHATS : RestoreDoor.KIND_SETTINGS;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                diag("onboarding: restore " + kind + " pick cancelled");
+                return;
+            }
+            Uri uri = data.getData();
+            RestoreDoor.recordPick(this, kind, uri, displayNameFor(uri));
+            if (step == STEP_RESTORE) showRestoreStep();
+            return;
+        }
         if (requestCode != REQ_IMPORT_FILE) return;
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             diag("local models import: pick cancelled");
@@ -1321,6 +1896,10 @@ public class OnboardingActivity extends Activity {
     // ----- pick-only Local models screen --------------------------
 
     private void refreshPickOnly() {
+        if (perfTab != null) {
+            perfTab.stop();
+            perfTab = null;
+        }
         buildBanner();
         buildTabs();
         LinearLayout page = new LinearLayout(this);
@@ -1586,10 +2165,7 @@ public class OnboardingActivity extends Activity {
         }
 
         if (formatTab == FORMAT_SAFETENSORS) {
-            page.addView(slotCard("Safetensors",
-                "This tab is a labeled slot. Alpha83 loads GGUF models "
-                    + "today; there is no Safetensors catalog or loader in "
-                    + "this build."));
+            buildSafetensorsTab(page);
             return;
         }
 
@@ -1794,8 +2370,13 @@ public class OnboardingActivity extends Activity {
                         if (file.toLowerCase(java.util.Locale.US)
                                 .endsWith(".safetensors")) {
                             slotDialog("View files",
-                                "Safetensors files cannot be converted "
-                                    + "on this phone yet. Pick a GGUF "
+                                "A single safetensors file cannot be "
+                                    + "converted on its own: conversion "
+                                    + "needs the model's whole folder "
+                                    + "(config.json and tokenizer.json "
+                                    + "beside the weights). Use Import "
+                                    + "safetensors folder on the "
+                                    + "Safetensors tab, or pick a GGUF "
                                     + "instead.");
                             return;
                         }
@@ -1808,12 +2389,260 @@ public class OnboardingActivity extends Activity {
         }).start();
     }
 
+    // ----- safetensors (Explore, pick-only, KG14) -----------
+
+    /**
+     * The Safetensors format tab: real on-device conversion.
+     * The local engine loads GGUF, so a safetensors model is
+     * converted to GGUF on this phone first, the same shape
+     * as the original. The tab explains that, names the
+     * architectures the converter takes, and offers the
+     * folder import. Conversion itself lives in Rust
+     * (pa-model-store); this shell copies the picked folder,
+     * runs the conversion on a worker thread, and registers
+     * the converted GGUF through UserModels.
+     */
+    private void buildSafetensorsTab(LinearLayout page) {
+        boolean enabled = true;
+        String architectures = "qwen2, qwen3, llama";
+        try {
+            org.json.JSONObject cfg =
+                new org.json.JSONObject(Core.nativeSafetensorsConfigJson());
+            enabled = cfg.optBoolean("enabled", true);
+            org.json.JSONArray arch = cfg.optJSONArray("architectures");
+            if (arch != null && arch.length() > 0) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < arch.length(); i++) {
+                    if (i > 0) sb.append(", ");
+                    sb.append(arch.optString(i));
+                }
+                architectures = sb.toString();
+            }
+        } catch (Exception e) {
+            diag("safetensors tab: config read failed: " + e);
+        }
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        cardLp.setMargins(0, UiTheme.dp(this, 12), 0, 0);
+        card.setLayoutParams(cardLp);
+        TextView head = UiTheme.text(this, UiTheme.TEXT_TITLE,
+            UiTheme.COLOR_TEXT, true);
+        head.setText("Safetensors");
+        card.addView(head);
+        TextView body = UiTheme.text(this, UiTheme.TEXT_NOTE,
+            UiTheme.COLOR_MUTED, false);
+        body.setText("Safetensors models are converted to GGUF on this "
+            + "phone, then run by the same local engine as every other "
+            + "model here. The converter takes dense " + architectures
+            + " models with a BPE tokenizer and a chat template. "
+            + "Anything else is refused in plain words, with the "
+            + "preconverted GGUF as the way in.");
+        body.setPadding(0, UiTheme.dp(this, 6), 0, 0);
+        card.addView(body);
+        TextView note = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        note.setText("Converted files stay in the F16 GGUF the "
+            + "converter writes; this build does not shrink them to "
+            + "Q4, so a converted model takes about twice the space "
+            + "of its Q4 GGUF would.");
+        note.setPadding(0, UiTheme.dp(this, 6), 0, 0);
+        card.addView(note);
+        page.addView(card);
+
+        Button importFolder = UiTheme.secondaryButton(this,
+            "Import safetensors folder");
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        btnLp.setMargins(0, UiTheme.dp(this, 12), 0, 0);
+        importFolder.setLayoutParams(btnLp);
+        importFolder.setEnabled(enabled);
+        importFolder.setOnClickListener(v -> launchSafetensorsPicker());
+        page.addView(importFolder);
+        TextView hint = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        hint.setText("Pick the folder holding the model's "
+            + ".safetensors files with config.json and "
+            + "tokenizer.json beside them.");
+        page.addView(hint);
+        statusLine = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        statusLine.setPadding(0, UiTheme.dp(this, 10), 0, 0);
+        page.addView(statusLine);
+    }
+
+    /** The system folder pick behind the safetensors import. */
+    private void launchSafetensorsPicker() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        try {
+            startActivityForResult(pick, REQ_IMPORT_SAFETENSORS_TREE);
+            diag("safetensors import: folder pick launched");
+        } catch (Exception e) {
+            diag("safetensors import: no folder picker available: " + e);
+            slotDialog("Import safetensors folder",
+                "This phone has no folder picker to offer, so a model "
+                    + "folder cannot be picked here.");
+        }
+    }
+
+    /**
+     * Copy the picked folder's flat files into a staging
+     * folder in the app folder, ask Rust for the conversion
+     * plan, convert, and register the GGUF. Runs on a worker
+     * thread; every failure cleans up and says why.
+     */
+    private void importSafetensorsTree(final Uri treeUri) {
+        Toast.makeText(this, "Copying model folder...",
+            Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String failure = null;
+            String okName = null;
+            File staging = new File(getFilesDir(),
+                "safetensors-import-" + System.currentTimeMillis());
+            try {
+                if (!staging.mkdirs()) {
+                    throw new Exception("the staging folder could not be made");
+                }
+                copyTreeFiles(treeUri, staging);
+                String planJson = Core.nativeSafetensorsPlanJson(
+                    staging.getAbsolutePath());
+                org.json.JSONObject plan = new org.json.JSONObject(planJson);
+                if (!plan.optBoolean("ok", false)) {
+                    failure = plan.optString("error",
+                        "the model folder was refused");
+                } else {
+                    long needed = plan.optLong("storageNeededBytes", 0);
+                    long free = ModelCatalog.freeStorageBytes(this);
+                    if (needed > 0 && free < needed) {
+                        failure = "not enough free storage to convert "
+                            + "this model: the conversion needs about "
+                            + formatUsed(needed) + " and this phone has "
+                            + formatUsed(free) + " free";
+                    } else {
+                        runOnUiThread(() -> Toast.makeText(this,
+                            "Converting to GGUF. This can take a while...",
+                            Toast.LENGTH_LONG).show());
+                        String name = "safetensors-model.gguf";
+                        while (new File(getFilesDir(), name).exists()) {
+                            name = "imported-" + name;
+                        }
+                        File out = new File(getFilesDir(),
+                            name + ".converting");
+                        String resultJson = Core.nativeSafetensorsConvertJson(
+                            staging.getAbsolutePath(),
+                            out.getAbsolutePath());
+                        org.json.JSONObject result =
+                            new org.json.JSONObject(resultJson);
+                        if (!result.optBoolean("ok", false)) {
+                            out.delete();
+                            failure = result.optString("error",
+                                "the conversion failed");
+                        } else if (!out.renameTo(new File(getFilesDir(), name))) {
+                            out.delete();
+                            failure = "the converted file could not be "
+                                + "moved into place";
+                        } else {
+                            UserModels.register(this, name,
+                                new File(getFilesDir(), name).length());
+                            okName = name;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                failure = "the import failed: " + e.getMessage();
+            }
+            deleteTree(staging);
+            final String failText = failure;
+            final String doneName = okName;
+            runOnUiThread(() -> {
+                if (failText != null) {
+                    diag("safetensors import FAILED: " + failText);
+                    slotDialog("Import safetensors folder",
+                        "The model was not imported: " + failText + ".");
+                    return;
+                }
+                diag("safetensors import done: " + doneName);
+                models.clear();
+                models.addAll(ModelCatalog.load(this));
+                libraryModels.clear();
+                libraryModels.addAll(ModelCatalog.loadLibrary(this));
+                tab = TAB_MY_MODELS;
+                refreshPickOnly();
+                Toast.makeText(this, "Converted " + doneName
+                    + ". It is under My models.", Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
+    /**
+     * Copy the flat files of a picked document tree into
+     * `dest`, using the framework DocumentsContract queries.
+     * Subfolders are skipped: the converter reads one flat
+     * folder, as in the original's LocalModelDocuments.
+     */
+    private void copyTreeFiles(Uri treeUri, File dest) throws Exception {
+        String treeId = android.provider.DocumentsContract
+            .getTreeDocumentId(treeUri);
+        Uri children = android.provider.DocumentsContract
+            .buildChildDocumentsUriUsingTree(treeUri, treeId);
+        String[] columns = {
+            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+        };
+        int copied = 0;
+        try (Cursor c = getContentResolver().query(children, columns,
+                null, null, null)) {
+            if (c == null) throw new Exception("the folder could not be read");
+            while (c.moveToNext()) {
+                String docId = c.getString(0);
+                String display = c.getString(1);
+                String mime = c.getString(2);
+                if (display == null || mime == null
+                        || android.provider.DocumentsContract.Document
+                            .MIME_TYPE_DIR.equals(mime)) {
+                    continue;
+                }
+                String name = sanitizeFileName(display.trim());
+                Uri doc = android.provider.DocumentsContract
+                    .buildDocumentUriUsingTree(treeUri, docId);
+                File target = new File(dest, name);
+                try (InputStream in = getContentResolver()
+                        .openInputStream(doc);
+                     OutputStream out = new FileOutputStream(target)) {
+                    if (in == null) {
+                        throw new Exception("a file in the folder "
+                            + "could not be opened: " + display);
+                    }
+                    byte[] buf = new byte[COPY_BUFFER_BYTES];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                }
+                copied++;
+            }
+        }
+        diag("safetensors import: copied " + copied + " files");
+        if (copied == 0) {
+            throw new Exception("no files were found in the picked folder");
+        }
+    }
+
+    private void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteTree(k);
+        f.delete();
+    }
+
     private void buildPerformanceTab(LinearLayout page) {
-        page.addView(slotCard("Performance",
-            "This tab is a labeled slot. Typing speed and download "
-                + "measurements for your models will live here once "
-                + "the measuring exists; nothing is invented for it "
-                + "today."));
+        ModelEntry current = ModelCatalog.currentEntry(this, libraryModels);
+        String currentName = current == null ? null : TierCard.modelName(current);
+        boolean anyDownloaded =
+            ModelCatalog.downloadedCount(this, libraryModels) > 0;
+        perfTab = new PerfTab(this, page, currentName, anyDownloaded);
+        perfTab.start();
     }
 
     private View slotCard(String title, String body) {
@@ -1836,6 +2665,10 @@ public class OnboardingActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (perfTab != null) {
+            perfTab.stop();
+            perfTab = null;
+        }
         poller.removeCallbacksAndMessages(null);
     }
 }
