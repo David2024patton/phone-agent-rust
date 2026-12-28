@@ -1538,6 +1538,43 @@ pub struct Settings {
     /// per-chat resolution and by the agent loop's
     /// image checks.
     pub chat_image_frequency: String,
+    /// Answer versions (KG3, 0.36.65): the master switch
+    /// for regenerating a reply and browsing its answer
+    /// versions. Off removes the Regenerate and Retry
+    /// actions and the version switcher from the reply
+    /// meta row; stored versions are kept, not deleted.
+    /// Core and Java: read by the version store prune and
+    /// by the shell's meta row.
+    pub answer_versions_enabled: bool,
+    /// Answer versions (KG3, 0.36.65): how many versions
+    /// one turn may keep, the current answer included.
+    /// Archiving past the cap drops the oldest archived
+    /// version of that turn. Core: enforced by the
+    /// app-core version store on every archive.
+    pub answer_versions_max_per_turn: u64,
+    /// Answer versions (KG3, 0.36.65): the label of the
+    /// action that answers the latest question again.
+    /// Java: the meta row's regenerate button.
+    pub answer_versions_regenerate_label: String,
+    /// Answer versions (KG3, 0.36.65): the label of the
+    /// action that answers the latest question again on
+    /// a different model, for that one turn only.
+    /// Java: the meta row's retry button.
+    pub answer_versions_retry_model_label: String,
+    /// Answer versions (KG3, 0.36.65): the switcher
+    /// label naming the shown version and the count, in
+    /// Java String.format shape with two %d slots:
+    /// the 1-based position, then the version count.
+    /// Java: the meta row's version switcher.
+    pub answer_versions_count_format: String,
+    /// Answer versions (KG3, 0.36.65): the content
+    /// description of the switcher's previous-version
+    /// button. Java: the meta row's version switcher.
+    pub answer_versions_previous_label: String,
+    /// Answer versions (KG3, 0.36.65): the content
+    /// description of the switcher's next-version
+    /// button. Java: the meta row's version switcher.
+    pub answer_versions_next_label: String,
     /// Nudges (NG18 part 2): how many times one turn
     /// may be nudged for ending with thinking but no
     /// visible answer (the ANSWER nudge cap). Core:
@@ -3323,6 +3360,13 @@ impl Default for Settings {
             research_min_reads_deep_research: 5,
             research_min_reads_max_research: 8,
             chat_image_frequency: "sometimes".to_owned(),
+            answer_versions_enabled: true,
+            answer_versions_max_per_turn: 10,
+            answer_versions_regenerate_label: "Regenerate".to_owned(),
+            answer_versions_retry_model_label: "Retry with another model".to_owned(),
+            answer_versions_count_format: "Version %1$d of %2$d".to_owned(),
+            answer_versions_previous_label: "Previous version".to_owned(),
+            answer_versions_next_label: "Next version".to_owned(),
             nudge_max_answer: 1,
             nudge_max_research: 2,
             nudge_max_image: 1,
@@ -4563,6 +4607,16 @@ mod tests {
         assert_eq!(s.memory_graph_min_strength, 0.14);
         assert_eq!(s.memory_graph_common_word_fraction, 0.25);
         assert_eq!(s.memory_graph_common_word_floor, 8);
+        assert!(s.answer_versions_enabled);
+        assert_eq!(s.answer_versions_max_per_turn, 10);
+        assert_eq!(s.answer_versions_regenerate_label, "Regenerate");
+        assert_eq!(
+            s.answer_versions_retry_model_label,
+            "Retry with another model"
+        );
+        assert_eq!(s.answer_versions_count_format, "Version %1$d of %2$d");
+        assert_eq!(s.answer_versions_previous_label, "Previous version");
+        assert_eq!(s.answer_versions_next_label, "Next version");
         assert!(s.memory_project_scope_enabled);
         assert_eq!(s.memory_scope_shared_label, "Shared");
         assert_eq!(s.memory_scope_project_label, "Project");

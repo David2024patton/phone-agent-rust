@@ -835,6 +835,121 @@ public class ChatRunner {
             }
         }
 
+        runResendTurn(lastUserText, lastUserMedia,
+            ModelScope.hasOverride(thread));
+        return true;
+    }
+
+    /**
+     * Regenerates the latest reply (KG3, 0.36.65): the
+     * current answer is archived into the answer-versions
+     * store first, with the stamp captured for it when it
+     * was produced (currentStamp, handed in by the screen,
+     * which rendered that stamp under the reply), then it
+     * leaves the thread and the last user message runs
+     * again as a fresh turn. The new reply becomes the
+     * turn's current version when it settles. When the
+     * archive fails the answer stays in the thread and
+     * false comes back: a regenerate never loses the
+     * answer it would replace.
+     *
+     * pinTurn is the retry-with-another-model shape: the
+     * turn is pinned against routing, so the answer
+     * really comes from the model the user picked for
+     * this one turn, with no silent fallback to another
+     * door.
+     *
+     * A trailing failure note is not an answer and is
+     * never archived: the plain resend path handles it
+     * (it drops the note and re-runs), exactly as before.
+     * Returns false when a turn is already running, when
+     * there is no thread or no engine, or when the thread
+     * holds no answer after its last user message.
+     */
+    public boolean regenerateLatest(String currentStamp, boolean pinTurn) {
+        if (busy) {
+            Core.nativeDiag("regenerate refused: a reply is already running");
+            return false;
+        }
+        if (thread == null) {
+            Core.nativeDiag("regenerate refused: no thread");
+            return false;
+        }
+        if (engine == null) {
+            Core.nativeDiag("regenerate refused: no engine");
+            return false;
+        }
+        int lastUserIdx = -1;
+        for (int i = thread.messages.size() - 1; i >= 0; i--) {
+            if (ROLE_USER.equals(thread.messages.get(i).role)) {
+                lastUserIdx = i;
+                break;
+            }
+        }
+        if (lastUserIdx < 0) {
+            Core.nativeDiag("regenerate refused: no user message in thread");
+            return false;
+        }
+        ChatStore.Msg last = thread.messages.get(
+            thread.messages.size() - 1);
+        String lastText = last.text == null ? "" : last.text;
+        if (ROLE_ASSISTANT.equals(last.role)
+                && (lastText.startsWith(FAILURE_PREFIX)
+                    || lastText.endsWith(FAILED_SUFFIX))) {
+            // A failure note is not an answer version; the
+            // resend path drops it and re-runs, unarchived.
+            return resendLastUser();
+        }
+        ChatStore.Msg answer = null;
+        for (int i = thread.messages.size() - 1; i > lastUserIdx; i--) {
+            ChatStore.Msg m = thread.messages.get(i);
+            if (ROLE_ASSISTANT.equals(m.role)
+                    && m.text != null && !m.text.trim().isEmpty()) {
+                answer = m;
+                break;
+            }
+        }
+        if (answer == null) {
+            Core.nativeDiag(
+                "regenerate refused: no answer after the last user message");
+            return false;
+        }
+        ChatStore.Msg userMsg = thread.messages.get(lastUserIdx);
+        long groupKey = userMsg.tsMs;
+        if (!AnswerVersions.archive(ctx, thread.id, groupKey,
+                answer.text, currentStamp, answer.tsMs)) {
+            Core.nativeDiag(
+                "regenerate refused: the current answer could not be archived");
+            return false;
+        }
+        // The archived answer leaves the thread; the fresh
+        // turn's reply takes its place, the way the
+        // original replaces the answer in place while the
+        // versions stay switchable beside it.
+        while (thread.messages.size() > lastUserIdx + 1) {
+            thread.messages.remove(thread.messages.size() - 1);
+        }
+        ChatStore.save(ctx, thread);
+        Core.nativePulse("answer_version_regenerated");
+        String media = userMsg.mediaJson == null ? "" : userMsg.mediaJson;
+        runResendTurn(userMsg.text == null ? "" : userMsg.text, media,
+            pinTurn || ModelScope.hasOverride(thread));
+        return true;
+    }
+
+    /**
+     * The shared tail of resend and regenerate: build the
+     * history from the thread as it now stands, settle the
+     * screen into a fresh reply, and run the last user
+     * message through the engine (media path when the
+     * stored message carries engine media, the Pal agent
+     * loop when the thread's Pal offers tools, plain
+     * execute otherwise). pinTurn pins the turn against
+     * routing for its whole run.
+     */
+    private void runResendTurn(final String lastUserText,
+                               final String lastUserMedia,
+                               boolean pinTurn) {
         final List<String[]> history = buildHistory();
 
         busy = true;
@@ -842,7 +957,7 @@ public class ChatRunner {
         ui.onReplyStart();
         ui.onPhase(PHASE_THINKING);
 
-        engine.setPerChatPinned(ModelScope.hasOverride(thread));
+        engine.setPerChatPinned(pinTurn);
         refreshThinking();
         String resendEngineJson = lastUserMedia.isEmpty()
             ? "[]" : MediaItems.toEngineJson(
@@ -874,7 +989,6 @@ public class ChatRunner {
                     newTurnListener());
             }
         }
-        return true;
     }
 
     // ---- Crew turns (Phase 22 Step 3) --------------------------------

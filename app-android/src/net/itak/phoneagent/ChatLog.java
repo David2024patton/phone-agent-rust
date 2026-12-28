@@ -65,12 +65,42 @@ public class ChatLog {
          * example on a restored thread, and no pill row renders.
          */
         public String pillLine;
+        /**
+         * Answer version actions (KG3, 0.36.65), set only on
+         * the latest reply's meta row: when true the row
+         * gains a version row under it with the Regenerate
+         * and Retry with another model actions, their labels
+         * read from the named settings by the screen. When
+         * versionIds holds two or more ids (oldest first)
+         * and currentVersionId names one of them, the row
+         * also carries the version switcher: previous and
+         * next buttons around the count label built from
+         * versionCountFormat. Left false (or a null list)
+         * the meta row renders exactly as before.
+         */
+        public boolean versionActions;
+        public String regenerateLabel;
+        public String retryModelLabel;
+        public java.util.List<String> versionIds;
+        public String currentVersionId;
+        public String versionCountFormat;
+        public String versionPreviousLabel;
+        public String versionNextLabel;
     }
 
     public interface MetaListener {
         /** Speak this reply aloud: the reply's own text. */
         void onSpeak(String text);
         void onDetails(String detail);
+    }
+
+    /** The answer version actions of the latest reply's
+     *  version row (KG3): regenerate it, retry it on
+     *  another model, or switch the shown version. */
+    public interface VersionListener {
+        void onRegenerate();
+        void onRetryWithModel();
+        void onSwitchVersion(String targetVersionId);
     }
 
     private final ScrollView scroller;
@@ -81,6 +111,7 @@ public class ChatLog {
     private final List<Integer> matches = new ArrayList<>();
     private int highlighted = -1;
     private MetaListener metaListener;
+    private VersionListener versionListener;
 
     public ChatLog(Context ctx) {
         this.ctx = ctx;
@@ -112,6 +143,10 @@ public class ChatLog {
 
     public void setMetaListener(MetaListener l) {
         metaListener = l;
+    }
+
+    public void setVersionListener(VersionListener l) {
+        versionListener = l;
     }
 
     private TextView bubble(boolean user) {
@@ -255,6 +290,35 @@ public class ChatLog {
                 messages.removeViewAt(index - 1);
             }
         }
+    }
+
+    /** KG3: drops every view after the last user bubble:
+     *  the latest reply, its speaker label, its meta row,
+     *  and any run views. A regenerate replaces the latest
+     *  reply in the stored thread, so the live column drops
+     *  the old block before the replacement streams in;
+     *  without this the two replies stack. Bubble
+     *  bookkeeping is trimmed to the views that remain. */
+    public void dropAfterLastUser() {
+        int lastUserView = -1;
+        for (int i = bubbles.size() - 1; i >= 0; i--) {
+            if (Boolean.TRUE.equals(bubbleIsUser.get(i))) {
+                lastUserView = messages.indexOfChild(bubbles.get(i));
+                break;
+            }
+        }
+        if (lastUserView < 0) return;
+        while (messages.getChildCount() > lastUserView + 1) {
+            messages.removeViewAt(lastUserView + 1);
+        }
+        for (int i = bubbles.size() - 1; i >= 0; i--) {
+            if (messages.indexOfChild(bubbles.get(i)) < 0) {
+                bubbles.remove(i);
+                bubbleIsUser.remove(i);
+            }
+        }
+        highlighted = -1;
+        matches.clear();
     }
 
     // ---- Rich reply rendering (finished replies only) -----------
@@ -492,7 +556,118 @@ public class ChatLog {
 
         messages.addView(row);
         addPillRow(info);
+        if (info.versionActions) {
+            addVersionRow(info);
+        }
         scrollToBottom();
+    }
+
+    /**
+     * The version row under the latest reply's meta row
+     * (KG3): the Regenerate and Retry with another model
+     * actions, and, when the turn holds two or more
+     * versions, the switcher (previous and next buttons
+     * around the count label). The switch math is
+     * AnswerVersionSwitch's; this row only renders its
+     * answers and reports taps to the version listener.
+     * The buttons at either end dim and stop answering
+     * when there is no version that way, the same end
+     * honesty the original's switcher keeps.
+     */
+    private void addVersionRow(final MetaInfo info) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        int gap = UiTheme.dp(ctx, 4);
+        rowLp.setMargins(0, gap, 0, gap);
+        row.setLayoutParams(rowLp);
+
+        row.addView(versionButton(info.regenerateLabel, v -> {
+            if (versionListener != null) versionListener.onRegenerate();
+        }));
+        row.addView(versionButton(info.retryModelLabel, v -> {
+            if (versionListener != null) versionListener.onRetryWithModel();
+        }));
+
+        messages.addView(row);
+
+        final java.util.List<String> ids = info.versionIds;
+        if (ids != null && ids.size() >= 2 && info.currentVersionId != null
+                && AnswerVersionSwitch.position(ids, info.currentVersionId) >= 0) {
+            // The switcher gets its own row under the
+            // actions: on a phone-width column the two
+            // action pills leave no room beside them, and a
+            // switcher squeezed in there wraps its count
+            // label a letter at a time (seen on the 0.36.65
+            // emulator proof). Full width here: previous
+            // button, the count label taking the middle,
+            // next button.
+            int pos = AnswerVersionSwitch.position(ids, info.currentVersionId);
+            LinearLayout switcher = new LinearLayout(ctx);
+            switcher.setOrientation(LinearLayout.HORIZONTAL);
+            switcher.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+            swLp.setMargins(0, 0, 0, gap);
+            switcher.setLayoutParams(swLp);
+            TextView prev = versionButton("\u2039", v -> {
+                String target = AnswerVersionSwitch.step(
+                    ids, info.currentVersionId, -1);
+                if (target != null && versionListener != null) {
+                    versionListener.onSwitchVersion(target);
+                }
+            });
+            prev.setContentDescription(info.versionPreviousLabel);
+            prev.setEnabled(AnswerVersionSwitch.hasPrevious(
+                ids, info.currentVersionId));
+            prev.setAlpha(prev.isEnabled() ? 1f : 0.4f);
+            switcher.addView(prev);
+            TextView count = UiTheme.text(ctx, UiTheme.TEXT_CHIP,
+                UiTheme.COLOR_MUTED, false);
+            count.setText(AnswerVersionSwitch.label(
+                info.versionCountFormat, pos, ids.size()));
+            count.setGravity(Gravity.CENTER);
+            count.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            switcher.addView(count);
+            TextView next = versionButton("\u203A", v -> {
+                String target = AnswerVersionSwitch.step(
+                    ids, info.currentVersionId, 1);
+                if (target != null && versionListener != null) {
+                    versionListener.onSwitchVersion(target);
+                }
+            });
+            next.setContentDescription(info.versionNextLabel);
+            next.setEnabled(AnswerVersionSwitch.hasNext(
+                ids, info.currentVersionId));
+            next.setAlpha(next.isEnabled() ? 1f : 0.4f);
+            switcher.addView(next);
+            messages.addView(switcher);
+        }
+    }
+
+    /** One tappable text button of the version row: the
+     *  label on the surface pill shape the meta pills use. */
+    private TextView versionButton(String label, View.OnClickListener click) {
+        TextView b = UiTheme.text(ctx, UiTheme.TEXT_CHIP,
+            UiTheme.COLOR_TEXT, false);
+        b.setText(label == null ? "" : label);
+        b.setBackground(UiTheme.pill(ctx, UiTheme.COLOR_SURFACE));
+        b.setPadding(UiTheme.dp(ctx, PILL_PAD_H_DP),
+            UiTheme.dp(ctx, PILL_PAD_V_DP),
+            UiTheme.dp(ctx, PILL_PAD_H_DP),
+            UiTheme.dp(ctx, PILL_PAD_V_DP));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = UiTheme.dp(ctx, PILL_TEXT_GAP_DP);
+        b.setLayoutParams(lp);
+        b.setOnClickListener(click);
+        return b;
     }
 
     /**

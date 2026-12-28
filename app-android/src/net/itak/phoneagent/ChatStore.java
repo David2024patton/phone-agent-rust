@@ -506,13 +506,16 @@ public final class ChatStore {
         }
     }
 
-    /** Remove one thread. A failure only logs. */
+    /** Remove one thread. A failure only logs. The
+     *  thread's answer versions (KG3) go with it, so a
+     *  deleted chat leaves no orphaned versions behind. */
     public static void delete(Context ctx, String id) {
         try {
             Core.nativeDeleteThread(id);
         } catch (Exception e) {
             Core.nativeDiag("threads: delete failed for " + id + ": " + e);
         }
+        AnswerVersions.deleteThread(ctx, id);
     }
 
     /**
