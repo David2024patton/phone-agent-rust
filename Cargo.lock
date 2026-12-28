@@ -1744,6 +1744,7 @@ dependencies = [
  "pa-github-provision",
  "pa-github-workspace",
  "pa-inference",
+ "pa-key-pool",
  "pa-memory",
  "pa-model-store",
  "pa-output-rules",
@@ -1924,6 +1925,15 @@ name = "pa-inference"
 version = "0.1.0"
 dependencies = [
  "pa-config",
+]
+
+[[package]]
+name = "pa-key-pool"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -179,6 +179,7 @@ mod gitlab_jni;
 mod hub_jni;
 mod jobs_jni;
 mod json_help;
+mod key_pool_jni;
 mod library;
 mod memory_jni;
 mod message_edit;

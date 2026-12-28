@@ -42,6 +42,7 @@ members = [
   "core/29-privilege-bridge",
   "core/30-projects",
   "core/30-provider-chatgpt",
+  "core/30-key-pool",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

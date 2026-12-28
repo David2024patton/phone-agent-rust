@@ -367,6 +367,18 @@ public final class Core {
     public static native String nativeProviderModelsJson(String body);
     public static native String nativeProviderClassifyJson(int status,
         String body);
+    /** Key pool (KG8, see KeyPoolStore in the shell): the
+     *  pool validation verdict for one pool JSON (empty
+     *  string when the pool is well formed), the rotation
+     *  start index for one request, and whether a failure
+     *  may advance to the next key. Values never appear in
+     *  any verdict. */
+    public static native String nativeKeyPoolValidateJson(
+        String poolJson);
+    public static native int nativeKeyPoolStartIndex(
+        String providerId, int enabledCount, boolean rotate);
+    public static native boolean nativeKeyPoolCanRotate(int status,
+        String errorCode);
     /** NG14 retry facts for one HTTP failure: status,
      *  Retry-After (header first, then body keys), the
      *  failure's retryable flag, and the free-limit

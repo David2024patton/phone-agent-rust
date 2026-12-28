@@ -12,6 +12,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -123,6 +124,10 @@ public final class ProviderForm {
         Button saveButton;
         String savedMask = "";
         boolean keyEdited;
+        LinearLayout poolBox;
+        EditText poolLabelInput;
+        EditText poolKeyInput;
+        TextView poolErrorLine;
         boolean urlOk = true;
         boolean testing;
     }
@@ -161,7 +166,7 @@ public final class ProviderForm {
         st.modelInput.setText(rec.defaultModel == null
             ? "" : rec.defaultModel);
         if (st.keyInput != null && rec.hasKey) {
-            String saved = KeyVault.get(act, rec.id);
+            String saved = KeyPoolStore.defaultValue(act, rec.id);
             st.savedMask = saved == null ? "" : KeyVault.mask(saved);
             st.keyInput.setText(st.savedMask);
             st.keyEdited = false;
@@ -270,6 +275,37 @@ public final class ProviderForm {
                 });
                 form.addView(replace, gapTop(act));
             }
+        }
+
+        if (st.editing != null
+                && st.spec.keyPolicy != ProviderPresets.KEY_NONE) {
+            form.addView(fieldLabel(act, "API keys"));
+            TextView poolHelp = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_MUTED, false);
+            poolHelp.setText("Up to 20 keys. Requests rotate "
+                + "through the enabled keys, and a refused or "
+                + "spent key moves the request to the next key "
+                + "before any reply text exists.");
+            form.addView(poolHelp, gapTop(act));
+            st.poolBox = new LinearLayout(act);
+            st.poolBox.setOrientation(LinearLayout.VERTICAL);
+            form.addView(st.poolBox);
+            form.addView(fieldLabel(act, "Key name (optional)"));
+            st.poolLabelInput = field(act, "Key name");
+            form.addView(st.poolLabelInput);
+            form.addView(fieldLabel(act, "Add another key"));
+            st.poolKeyInput = field(act, "API key");
+            st.poolKeyInput.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            form.addView(st.poolKeyInput);
+            Button addKey = UiTheme.secondaryButton(act, "Add key");
+            addKey.setOnClickListener(v -> addPoolKey(st));
+            form.addView(addKey, gapTop(act));
+            st.poolErrorLine = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_PALE_RED, false);
+            st.poolErrorLine.setVisibility(View.GONE);
+            form.addView(st.poolErrorLine, gapTop(act));
+            refreshPool(st);
         }
 
         form.addView(fieldLabel(act, "Model (optional)"));
@@ -382,7 +418,7 @@ public final class ProviderForm {
             return typed.isEmpty() ? null : typed;
         }
         if (st.editing != null && st.editing.hasKey) {
-            return KeyVault.get(st.act, st.editing.id);
+            return KeyPoolStore.defaultValue(st.act, st.editing.id);
         }
         String typed = st.keyInput.getText().toString();
         return typed.isEmpty() ? null : typed;
@@ -479,12 +515,20 @@ public final class ProviderForm {
             rec.wire = st.wirePin;
         }
         String id = rec.id;
-        ProviderStore.save(st.act, rec);
         if (typedKey != null) {
-            KeyVault.put(st.act, id, typedKey);
+            String verdict = KeyPoolStore.replaceDefaultValue(
+                st.act, id, typedKey);
+            if (!verdict.isEmpty()) {
+                st.errorLine.setText(verdict);
+                st.errorLine.setVisibility(View.VISIBLE);
+                return;
+            }
         } else if (st.keyEdited && hadKey) {
-            KeyVault.remove(st.act, id);
+            KeyPoolStore.replaceDefaultValue(st.act, id, "");
+            rec.hasKey = KeyPoolStore.defaultValue(st.act, id)
+                != null;
         }
+        ProviderStore.save(st.act, rec);
         if (first) {
             ProviderStore.setActive(st.act, id, model);
         }
@@ -540,7 +584,7 @@ public final class ProviderForm {
             .setPositiveButton("Delete", (d, w) -> {
                 String id = st.editing.id;
                 ProviderStore.delete(st.act, id);
-                KeyVault.remove(st.act, id);
+                KeyPoolStore.removeAll(st.act, id);
                 if (id.equals(ProviderStore.activeId(st.act))) {
                     ProviderStore.clearActive(st.act);
                 }
@@ -550,6 +594,77 @@ public final class ProviderForm {
                 if (st.onDone != null) st.onDone.run();
             })
             .show();
+    }
+
+    // The key pool section (KG8): one row per key with its
+    // label, the masked display, its enabled switch, and a
+    // remove action, plus the pool's rotate switch. Values
+    // are never shown; the mask is the only display form.
+    private static void refreshPool(final State st) {
+        if (st.poolBox == null || st.editing == null) return;
+        final Activity act = st.act;
+        st.poolBox.removeAllViews();
+        KeyPoolStore.Pool pool =
+            KeyPoolStore.load(act, st.editing.id);
+        for (final KeyPoolStore.Entry e : pool.entries) {
+            LinearLayout row = new LinearLayout(act);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label = UiTheme.text(act, UiTheme.TEXT_BODY,
+                UiTheme.COLOR_TEXT, false);
+            String value = KeyPoolStore.value(act, st.editing.id, e);
+            label.setText((e.label.isEmpty() ? "Key" : e.label)
+                + "  " + KeyVault.mask(value));
+            row.addView(label);
+            Switch sw = new Switch(act);
+            sw.setChecked(e.enabled);
+            sw.setOnCheckedChangeListener((b, on) ->
+                KeyPoolStore.setEnabled(act, st.editing.id, e.id, on));
+            row.addView(sw);
+            TextView remove = UiTheme.text(act, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_BADGE_TEXT, false);
+            remove.setText("Remove");
+            remove.setOnClickListener(v -> {
+                KeyPoolStore.removeKey(act, st.editing.id, e.id);
+                st.editing.hasKey = KeyPoolStore.defaultValue(act,
+                    st.editing.id) != null;
+                ProviderStore.save(act, st.editing);
+                refreshPool(st);
+            });
+            row.addView(remove);
+            st.poolBox.addView(row, gapTop(act));
+        }
+        LinearLayout rotateRow = new LinearLayout(act);
+        rotateRow.setOrientation(LinearLayout.HORIZONTAL);
+        rotateRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView rotateLabel = UiTheme.text(act, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        rotateLabel.setText("Rotate keys per request");
+        rotateRow.addView(rotateLabel);
+        Switch rotateSw = new Switch(act);
+        rotateSw.setChecked(pool.rotate);
+        rotateSw.setOnCheckedChangeListener((b, on) ->
+            KeyPoolStore.setRotate(act, st.editing.id, on));
+        rotateRow.addView(rotateSw);
+        st.poolBox.addView(rotateRow, gapTop(act));
+    }
+
+    private static void addPoolKey(final State st) {
+        String value = st.poolKeyInput.getText().toString().trim();
+        String label = st.poolLabelInput.getText().toString().trim();
+        String verdict = KeyPoolStore.addKey(st.act, st.editing.id,
+            label, value);
+        if (!verdict.isEmpty()) {
+            st.poolErrorLine.setText(verdict);
+            st.poolErrorLine.setVisibility(View.VISIBLE);
+            return;
+        }
+        st.poolErrorLine.setVisibility(View.GONE);
+        st.poolKeyInput.setText("");
+        st.poolLabelInput.setText("");
+        st.editing.hasKey = true;
+        ProviderStore.save(st.act, st.editing);
+        refreshPool(st);
     }
 
     /** Host only for display: scheme and path stripped. */

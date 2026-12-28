@@ -534,7 +534,36 @@ public class RemoteProvider implements Provider {
                         toolsJson, l);
                     return;
                 }
-                key = keyForRecord();
+                // Key pool (KG8): the enabled keys of this
+                // provider's pool in attempt order for this
+                // request, from KeyPoolStore (the core cursor
+                // picks the start). An empty pool falls back
+                // to the legacy single key, which may itself
+                // be absent on a keyless door. A pool holding
+                // keys with none enabled fails plainly, as the
+                // original does, before any request is sent.
+                List<String> attempts =
+                    KeyPoolStore.orderedValues(appCtx, rec.id);
+                if (attempts.isEmpty()) {
+                    if (KeyPoolStore.hasKeysNoneEnabled(appCtx,
+                            rec.id)) {
+                        lastErrorCode = "no_key_enabled";
+                        lastErrorMessage = "Enable an API key in "
+                            + "provider controls before using "
+                            + "this connection.";
+                        Core.nativeDiag("remote generate failed: "
+                            + "no_key_enabled");
+                        KeyPoolStore.noteNoneEnabled();
+                        Core.nativePulse("provider_request_error");
+                        done = true;
+                        if (l != null) l.onDone(false);
+                        return;
+                    }
+                    attempts.add(keyForRecord());
+                }
+                for (int attempt = 0; attempt < attempts.size();
+                        attempt++) {
+                key = attempts.get(attempt);
                 // The record's own wire (NG10 R3): a chat
                 // record takes the exact road it has always
                 // taken; a typed record builds through the
@@ -611,6 +640,38 @@ public class RemoteProvider implements Provider {
                         ERROR_BODY_CAP);
                     storeClassify(status, errBody,
                         conn.getHeaderField("Retry-After"));
+                    // Key pool (KG8): a refused or spent key
+                    // advances to the next key in the pool
+                    // while no reply text exists yet (an HTTP
+                    // failure arrives before the stream opens),
+                    // when the core's rotation decision allows
+                    // it and another key remains. The failure
+                    // that ends the walk has every pool key
+                    // redacted from its message, as the
+                    // original redacts, before it is shown or
+                    // logged.
+                    if (attempt < attempts.size() - 1
+                            && KeyPoolStore.canRotate(status,
+                                lastErrorCode)) {
+                        KeyPoolStore.noteAdvance();
+                        Core.nativeDiag("remote generate: key "
+                            + "refused or spent ("
+                            + lastErrorCode + "), trying the "
+                            + "next key in the pool, attempt "
+                            + (attempt + 2) + " of "
+                            + attempts.size());
+                        conn.disconnect();
+                        continue;
+                    }
+                    if (attempts.size() > 1) {
+                        KeyPoolStore.noteExhausted();
+                    }
+                    for (String v : attempts) {
+                        if (v != null && !v.isEmpty()) {
+                            lastErrorMessage = Core.nativeRedact(
+                                lastErrorMessage, v);
+                        }
+                    }
                     diagRedacted("remote generate failed: "
                         + lastErrorCode + ": " + lastErrorMessage, key);
                     Core.nativePulse("provider_request_error");
@@ -618,6 +679,8 @@ public class RemoteProvider implements Provider {
                     if (l != null) l.onDone(false);
                 }
                 conn.disconnect();
+                break;
+                }
             } catch (IOException e) {
                 if (cancelled) {
                     storeCancelled();
@@ -880,7 +943,7 @@ public class RemoteProvider implements Provider {
         if (ChatGptAccounts.isChatGptProvider(rec.id)) {
             ChatGptAccounts.refreshVaultToken(appCtx, rec.id);
         }
-        return KeyVault.get(appCtx, rec.id);
+        return KeyPoolStore.defaultValue(appCtx, rec.id);
     }
 
     /**
