@@ -20,10 +20,12 @@ NOTES="${1:-}"
 # 2026-12-23 ("Raise the cap to 140 MB and ship it as built")
 # for the documents release: the module measured 133,777,386
 # bytes built whole, and no subset of the roster he ordered
-# fit under the old cap. A build over this cap stops the
+# fit under the old cap. David raised it to 150 MiB on
+# 2026-12-28 for the 0.36.124 rollup build, which measured
+# 147,376,537 bytes. A build over this cap stops the
 # release with a plain message; raising it again is a
 # deliberate call, never a silent step.
-FEED_APK_MAX_BYTES=146800640
+FEED_APK_MAX_BYTES=157286400
 # Real notes are part of the release: the update pop-up on
 # David's phone shows this text, and a placeholder shipped
 # once (0.23.0, "New build."). Refuse to publish without
