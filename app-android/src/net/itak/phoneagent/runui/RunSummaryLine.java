@@ -38,6 +38,8 @@ public final class RunSummaryLine {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setLayoutParams(RunUi.belowGap(ctx));
+        int pad = UiTheme.dp(ctx, 6);
+        row.setPadding(0, pad, 0, pad);
 
         View check = UiTheme.iconView(ctx, R.drawable.ic_check, CHECK_DP,
             RunUi.COLOR_SEG_DONE);

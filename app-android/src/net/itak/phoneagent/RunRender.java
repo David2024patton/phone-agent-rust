@@ -245,8 +245,32 @@ public final class RunRender {
                 if ("proven".equals(proof) || "claimed".equals(proof)) done++;
             }
         }
-        col.addView(RunSummaryLine.build(ctx, secs, done, total,
-            record.optString("verification", "")));
+        String ver = record.optString("verification", "");
+        View line = RunSummaryLine.build(ctx, secs, done, total, ver);
+        col.addView(line);
+        // Tap the line to see the plan steps and the verification
+        // text; a run with neither has nothing to expand.
+        boolean hasPlan = plan != null && plan.length() > 0;
+        boolean hasVer = !ver.trim().isEmpty();
+        if (hasPlan || hasVer) {
+            final LinearLayout details = new LinearLayout(ctx);
+            details.setOrientation(LinearLayout.VERTICAL);
+            details.setVisibility(View.GONE);
+            if (hasPlan) details.addView(planSteps(ctx, plan));
+            if (hasVer) {
+                TextView vt = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+                    UiTheme.COLOR_MUTED, false);
+                vt.setText("Verification: " + ver.trim());
+                details.addView(vt);
+            }
+            col.addView(details);
+            line.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    details.setVisibility(details.getVisibility()
+                        == View.GONE ? View.VISIBLE : View.GONE);
+                }
+            });
+        }
         return col;
     }
 

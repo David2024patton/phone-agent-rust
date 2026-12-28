@@ -33,16 +33,17 @@ public final class ThoughtsRow {
         int v = UiTheme.dp(ctx, RunUi.ROW_PAD_V_DP);
         row.setPadding(0, v, 0, v);
 
-        row.addView(RunUi.circle(ctx, RunUi.COLOR_CIRCLE_GREY,
-            RunGlyphs.sparkle(ctx, RunUi.GLYPH_DP, RunUi.COLOR_GLYPH_ON_TINT)));
+        // Compact: a small muted sparkle and small muted text,
+        // not the 40dp circle and body text it used to carry.
+        row.addView(RunGlyphs.sparkle(ctx, 14, UiTheme.COLOR_MUTED));
 
-        TextView label = UiTheme.text(ctx, UiTheme.TEXT_BODY,
-            UiTheme.COLOR_TEXT, false);
+        TextView label = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
         label.setText(LABEL);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT);
-        llp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
+        llp.leftMargin = UiTheme.dp(ctx, 6);
         label.setLayoutParams(llp);
         row.addView(label);
 
