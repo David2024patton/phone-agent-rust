@@ -1762,6 +1762,7 @@ dependencies = [
  "pa-reasoning-cel",
  "pa-skill-attach",
  "pa-skills",
+ "pa-snippets",
  "pa-standing-jobs",
  "pa-subagents",
  "pa-telegram",
@@ -2097,6 +2098,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "pa-snippets"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

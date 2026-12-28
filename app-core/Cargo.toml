@@ -76,5 +76,6 @@ pa-telegram = { path = "../core/32-telegram" }
 pa-image-text = { path = "../core/33-image-text" }
 pa-live-mode = { path = "../core/34-live-mode" }
 pa-skill-attach = { path = "../core/35-skill-attach" }
+pa-snippets = { path = "../core/36-snippets" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

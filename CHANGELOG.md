@@ -1,5 +1,35 @@
 # CHANGELOG
 
+## 0.36.91 (build 134) - 2026-12-27
+- Snippets as their own store (parity KG33). A
+  snippet is a saved prompt with a name: make one in
+  Settings, Snippets (New snippet, tap a row to edit,
+  Delete behind a confirmation), then type its slash
+  name in any chat composer and the message that goes
+  out is the snippet's text, through the same send
+  path as typed text. Words typed after the name
+  fill every $ARG in the prompt. A slash word a skill
+  owns still loads the skill: skills keep precedence,
+  as in the original.
+- The store is its own module (core/36-snippets) and
+  its own file, not part of the skills store: a
+  snippet is the user's own words, carries no tools
+  and no approval weight, and its text never rides
+  the diag or telemetry channels (event names and
+  counts only). Name and body caps are named settings
+  (snippets_name_max_chars 200,
+  snippets_body_max_chars 100,000, the original's own
+  validation numbers), and the composer's snippets
+  slash list caps at snippets_slash_cap (12).
+- While a slash word is typed, a snippets list docks
+  over the composer with the matching snippets, best
+  match first; tapping one places its slash word in
+  the composer to finish and send by hand. Join note
+  for the landing: this list and the KG32 skill slash
+  list (0.36.90) are separate panels until the
+  finisher joins them into one menu (DRIFT-0.36.91,
+  JOIN-KG32-KG33-SLASH-MENU).
+- Ledger: KG33 CLOSED, open count 55 to 54.
 ## 0.36.90 (build 133) - 2026-12-27
 - Attach a skill from chat (parity KG32). The chat
   gains the two discoverable surfaces the original

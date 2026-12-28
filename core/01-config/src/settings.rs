@@ -1400,6 +1400,24 @@ pub struct Settings {
     /// only governs our surface. Core: read by
     /// core/34-live-mode through app-core.
     pub assistant_panel_enabled: bool,
+    /// Snippets (KG33): cap on a snippet name's length
+    /// in characters. A snippet name is its slash
+    /// command. The default is the original's own
+    /// validation number (its backup merge MAX_NAME).
+    /// Core: read by the snippets store in
+    /// core/36-snippets through app-core.
+    pub snippets_name_max_chars: u32,
+    /// Snippets (KG33): cap on a snippet body's length
+    /// in characters. The default is the original's
+    /// own validation number (its backup merge
+    /// MAX_BODY). Core: read by core/36-snippets
+    /// through app-core.
+    pub snippets_body_max_chars: u32,
+    /// Snippets (KG33): cap on rows the composer's
+    /// snippets slash list shows at once, best matches
+    /// first. Core: read by core/36-snippets through
+    /// app-core.
+    pub snippets_slash_cap: u32,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -4870,6 +4888,9 @@ impl Default for Settings {
             live_mode_max_output_tokens: 2_048,
             live_mode_speech_start_timeout_ms: 20_000,
             assistant_panel_enabled: false,
+            snippets_name_max_chars: 200,
+            snippets_body_max_chars: 100_000,
+            snippets_slash_cap: 12,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
@@ -5921,6 +5942,17 @@ mod tests {
         assert_eq!(s.assistant_brief_time, "07:30");
         assert_eq!(s.assistant_brief_max_runs, 8);
         assert_eq!(s.assistant_brief_max_approval_kinds, 6);
+    }
+
+    #[test]
+    fn snippets_defaults_match_kg33() {
+        let s = Settings::default();
+        // The caps carry the original's validation
+        // numbers: name 200, body 100,000. The slash
+        // list cap is positive.
+        assert_eq!(s.snippets_name_max_chars, 200);
+        assert_eq!(s.snippets_body_max_chars, 100_000);
+        assert_eq!(s.snippets_slash_cap, 12);
     }
 
     #[test]

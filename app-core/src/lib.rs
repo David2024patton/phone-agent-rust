@@ -229,6 +229,7 @@ mod shell_jni;
 mod skill_attach_jni;
 mod skill_command;
 mod skills_jni;
+mod snippets_jni;
 mod sourcehut_jni;
 mod state;
 mod step_mirror;

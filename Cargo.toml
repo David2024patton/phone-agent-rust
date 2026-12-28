@@ -55,6 +55,7 @@ members = [
   "core/33-image-text",
   "core/34-live-mode",
   "core/35-skill-attach",
+  "core/36-snippets",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

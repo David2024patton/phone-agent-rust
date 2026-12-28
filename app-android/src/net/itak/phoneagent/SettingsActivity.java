@@ -454,6 +454,11 @@ public class SettingsActivity extends Activity {
                     + "read-only in a chat's Context and limits "
                     + "sheet.")));
         assistant.rows.add(new RowData(R.drawable.ic_code,
+            "Snippets",
+            "Your saved prompts, each invoked in a chat by its slash name",
+            () -> startActivity(new Intent(this,
+                SnippetsActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_code,
             "Chat tools",
             "Small tools the assistant can use, each with its own switch.",
             () -> startActivity(new Intent(this,

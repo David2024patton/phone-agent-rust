@@ -150,6 +150,9 @@ public class MainActivity extends Activity {
     private String attachedSkillSource = "";
     /** The slash list docked over the composer (KG32). */
     private SlashSkillList slashList;
+    /** The snippets slash list (KG33), docked over the
+     *  composer while a slash word is typed. */
+    private SnippetSlashList snippetSlashList;
     private AgentRunner agentRunner;
     /** The hands emergency stop receiver: a HANDS_STOP
      *  broadcast stops the live run through the same path as
@@ -1255,6 +1258,23 @@ public class MainActivity extends Activity {
             input.setSelection(leftover.length());
         });
         composerCol.addView(slashList.view());
+        snippetSlashList = new SnippetSlashList(this,
+            (name, start, end) -> {
+                // The original's pick for a snippet: the
+                // slash word goes into the composer and
+                // the user finishes and sends by hand.
+                if (input == null) return;
+                String text = input.getText().toString();
+                int s = Math.max(0, Math.min(start, text.length()));
+                int e = Math.max(s, Math.min(end, text.length()));
+                String placed = text.substring(0, s) + "/" + name + " "
+                    + text.substring(e);
+                input.setText(placed);
+                input.setSelection(Math.min(placed.length(),
+                    s + name.length() + 2));
+                if (snippetSlashList != null) snippetSlashList.hide();
+            });
+        composerCol.addView(snippetSlashList.view());
         composerCol.addView(buildComposer());
         root.addView(composerCol);
 
@@ -1623,6 +1643,19 @@ public class MainActivity extends Activity {
         input.setTextSize(UiTheme.TEXT_BODY);
         input.setBackground(null);
         input.setPadding(UiTheme.dp(this, 8), 0, 0, 0);
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(
+                    CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(
+                    android.text.Editable s) {
+                if (snippetSlashList != null && input != null) {
+                    snippetSlashList.update(s.toString(),
+                        input.getSelectionStart());
+                }
+            }
+        });
         bar.addView(input, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         // The slash list follows the composer (KG32):
@@ -2745,6 +2778,27 @@ public class MainActivity extends Activity {
         } else {
             text = input.getText().toString().trim();
         }
+        // Snippet expansion (KG33): the one expansion
+        // runs here, at the top of the one send path,
+        // ahead of the media, plain chat, and Code
+        // branches, so the expanded text rides the same
+        // path as typed text and changes nothing about
+        // approvals. A slash word a skill owns is left
+        // untouched by the core, which keeps the skill
+        // precedence.
+        if (!text.isEmpty()) {
+            try {
+                String expanded = Core.nativeSnippetsExpand(text);
+                if (expanded != null && !expanded.equals(text)) {
+                    text = expanded;
+                    try { Core.nativePulse("snippets_expanded"); }
+                    catch (Throwable ignored) {}
+                }
+            } catch (Throwable t) {
+                Core.nativeDiag("snippets expand failed: " + t);
+            }
+        }
+        if (snippetSlashList != null) snippetSlashList.hide();
         if (!pendingMedia.isEmpty()) {
             if (runner == null) return;
             if (isCodeSend()) {
