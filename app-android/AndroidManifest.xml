@@ -44,6 +44,30 @@
          core/12-approvals (floor.rs); when the floor
          grows, this list grows with it. -->
     <queries>
+        <!-- 0.36.63: the app launch door (open_app and the
+             Phase 8 launch action) can only see a package
+             Android lets it see. The launcher intent query
+             makes every app with a launcher entry visible,
+             so a launch can be attempted and then verified
+             against the real foreground instead of failing
+             as "not installed" for an app that is there.
+             The packages below are the known name table in
+             core/08-tools-chat foreground_verify, named
+             explicitly as well. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.google.android.deskclock" />
+        <package android:name="com.google.android.calendar" />
+        <package android:name="com.android.camera2" />
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.google.android.apps.messaging" />
         <package android:name="com.chase.sig.android" />
         <package android:name="com.bankofamerica.digitalwallet" />
         <package android:name="com.wf.wellsfargomobile" />

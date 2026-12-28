@@ -129,6 +129,13 @@ pub trait ActionHost {
     fn set_text(&self, text: &str, node: Option<&NodeHint>) -> Result<(), String>;
     /// Bring an app to the front by package name.
     fn launch(&self, package: &str, settle_ms: u64) -> Result<(), String>;
+    /// Open a web URL as the agent taken fallback
+    /// when a launch does not verify. The default
+    /// says the fallback is not available on this
+    /// host, so no executor claims it happened.
+    fn open_url(&self, _url: &str) -> Result<(), String> {
+        Err("The web fallback is not available.".to_string())
+    }
     /// Press a system button: "back", "home",
     /// "recents", or "notifications".
     fn global(&self, button: &str) -> Result<(), String>;

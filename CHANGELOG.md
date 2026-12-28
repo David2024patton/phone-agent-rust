@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.36.63 (build 107) - 2026-12-26
+- Verify before claiming (David's phone test item 4):
+  open_app and launch_app now check the real
+  foreground after a launch and only claim success
+  when the target app is actually in front. A launch
+  that does not land, a missing app, or an unreadable
+  foreground gets a plain not open sentence, and the
+  agent takes the web fallback itself (the maps web
+  door for Maps) instead of asking the user to look
+  or asking permission. Draft, reminder, and link
+  results now say what was requested, not what
+  supposedly happened. New named settings for the
+  verify timeout, poll gap, fallback switch, and
+  fallback doors.
+- Truthful capability self-description: the line the
+  model answers "what can you do" from is now built
+  at run begin from the tools actually installed for
+  that run and the live availability of the screen
+  reading, hands, and second screen surfaces. An app
+  or ability with no tool behind it in the run is
+  not claimed.
+
 ## 0.36.62 (build 106) - 2026-12-26
 - A failed generation can no longer reach the thread
   as the bare "[generation failed]" marker. Every
@@ -306,7 +328,6 @@
   assembly uses it whenever the store can be loaded,
   with the playbook-only source kept as the fallback
   from before setup.
-
 ## 0.36.52 (build 97) - 2026-12-26
 - Phase 21 step 2: the morning brief. Once a day, after
   the time in the new assistant_brief_time setting

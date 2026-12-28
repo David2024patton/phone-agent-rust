@@ -2694,6 +2694,32 @@ fn standing_context_is_not_duplicated_when_messages_already_lead_with_it() {
 }
 
 #[test]
+fn capability_line_rides_bound_to_the_runs_families() {
+    // 0.36.63: a run that installs chat_tools carries
+    // the capability line naming only that family, and
+    // no unbacked app is named anywhere in the lead.
+    let settings = settings();
+    let mut v: Value = serde_json::from_str(&begin_json(
+        "act",
+        serde_json::json!([{ "role": "user", "content": "what can you do" }]),
+    ))
+    .unwrap();
+    v["tool_families"] = serde_json::json!([{ "name": "chat_tools", "tokens": 100 }]);
+    let (_s, first) = AgentSession::begin(&v.to_string(), &settings);
+    let first = parse(&first);
+    assert_eq!(first["action"], "call_model");
+    let messages = first["messages"].as_array().unwrap();
+    let lead = messages[0]["content"].as_str().unwrap();
+    assert!(lead.contains("Capabilities in this run"), "{lead}");
+    assert!(lead.contains("open_app"), "{lead}");
+    for banned in ["WhatsApp", "Gmail"] {
+        assert!(!lead.contains(banned), "{banned} in: {lead}");
+    }
+    // Perception is not installed, so no screen claim.
+    assert!(!lead.contains("perception tools"), "{lead}");
+}
+
+#[test]
 fn standing_context_trail_line_names_the_parts_and_the_estimate() {
     let settings = settings();
     let (_s, first) = AgentSession::begin(

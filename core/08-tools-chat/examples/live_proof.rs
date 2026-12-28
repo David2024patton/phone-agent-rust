@@ -85,6 +85,10 @@ impl IntentHost for ClockOnlyHost {
         Err("Not available in the live proof.".to_string())
     }
 
+    fn foreground_package(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     fn phone_time(&self) -> Result<PhoneTime, String> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

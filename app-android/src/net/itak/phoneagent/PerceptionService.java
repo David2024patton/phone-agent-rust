@@ -119,8 +119,29 @@ public class PerceptionService extends AccessibilityService {
         }
     }
 
-    /** The package of the app in front, or "" when not known. */
+    /** The package of the app in front, or "" when not known.
+     *  0.36.63: a live read of the active window root comes
+     *  first. The cached value only changes when a window
+     *  event is delivered to this process's main thread, and
+     *  the thread that asks for the foreground (an approval
+     *  answer running a tool) can be the very thread those
+     *  events are waiting on, so a cache-only read verified
+     *  nothing after a real app launch: the launched app was
+     *  in front while the cache still named this app. The
+     *  live read asks the system for the current root, so
+     *  the answer is the real foreground at read time; the
+     *  cache remains the fallback when no root is readable. */
     public String foregroundPackage() {
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null && root.getPackageName() != null) {
+                String pkg = root.getPackageName().toString();
+                if (!pkg.isEmpty()) {
+                    lastForegroundPackage = pkg;
+                    return pkg;
+                }
+            }
+        } catch (Throwable ignored) {}
         return lastForegroundPackage == null ? "" : lastForegroundPackage;
     }
 

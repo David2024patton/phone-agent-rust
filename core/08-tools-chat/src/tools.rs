@@ -226,7 +226,7 @@ pub fn run_tool_with_budget(
         "get_time" => crate::intents::get_time(host),
         "set_alarm" => crate::intents::set_alarm(arguments, host),
         "set_reminder" => crate::intents::set_reminder(arguments, host),
-        "open_app" => crate::intents::open_app(arguments, host),
+        "open_app" => crate::intents::open_app(arguments, config, host),
         "get_location" => crate::intents::get_location(config, host),
         _ => ChatToolOutcome::refused(format!(
             "The tool {name} is not a chat tool, so this call was not run."

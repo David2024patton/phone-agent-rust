@@ -210,7 +210,7 @@ public final class ActionTools {
                     return ToolHost.fail("The app " + pkg
                         + " could not be opened.");
                 }
-                return ToolHost.ok("Opening " + pkg + ".");
+                return ToolHost.ok("Opening " + pkg + " was requested.");
             }
             try {
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -219,7 +219,7 @@ public final class ActionTools {
                 return ToolHost.fail("The app " + pkg
                     + " could not be opened.");
             }
-            return ToolHost.ok("Opening " + pkg + ".");
+            return ToolHost.ok("Opening " + pkg + " was requested.");
         } catch (Throwable t) {
             return ToolHost.fail("The app could not be opened.");
         }

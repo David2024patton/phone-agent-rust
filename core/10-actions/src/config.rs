@@ -41,6 +41,17 @@ pub struct ActionsConfig {
     /// hardware key and a notification action) that
     /// hands its state into every call.
     pub emergency_stop_enabled: bool,
+    /// Whether launch_app takes the web fallback
+    /// itself when a launch does not verify
+    /// (01-config `open_app_web_fallback_enabled`).
+    pub web_fallback_enabled: bool,
+    /// The maps web door for a maps fallback
+    /// (01-config `open_app_maps_web_url`).
+    pub maps_web_url: String,
+    /// The generic web search door prefix for other
+    /// fallbacks (01-config
+    /// `open_app_generic_web_search_url`).
+    pub generic_web_search_url: String,
 }
 
 impl ActionsConfig {
@@ -76,6 +87,9 @@ impl Default for ActionsConfig {
             heat_pause_tenths_celsius: 450,
             background_work_enabled: false,
             emergency_stop_enabled: true,
+            web_fallback_enabled: true,
+            maps_web_url: "https://www.google.com/maps".to_string(),
+            generic_web_search_url: "https://duckduckgo.com/?q=".to_string(),
         }
     }
 }

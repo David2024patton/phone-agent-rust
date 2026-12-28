@@ -525,6 +525,16 @@ public final class Core {
      *  Android intents through ToolHost. */
     public static native void nativeRegisterToolHost(Object host);
     public static native String nativeChatToolsJson();
+    /** The truthful capability line for one run
+     *  (0.36.63), built in the core from the tool
+     *  families actually installed for the run and the
+     *  live availability flags, all carried in one JSON
+     *  object: {"families": [names], "perception_available":
+     *  bool, "actions_available": bool,
+     *  "virtual_display_available": bool}. ChatRunner
+     *  calls it with no families for a plain chat turn,
+     *  whose real tool set in that turn is none. */
+    public static native String nativeCapabilityLine(String json);
     public static native String nativeToolSettingsJson();
     public static native boolean nativeSaveToolSettings(String json);
     /** Custom settings sections (NG31): the list and caps

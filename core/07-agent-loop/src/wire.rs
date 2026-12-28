@@ -159,6 +159,14 @@ pub struct BeginInput {
     /// the shell stamps from the chat's stored limits, all
     /// zero (unlimited) when absent.
     pub task_limits: crate::budget::TaskLimits,
+    /// Live availability for the capability line
+    /// (0.36.63), from the optional "availability"
+    /// object the shell stamps at begin after probing
+    /// the Phase 8 surfaces: perception_available,
+    /// actions_available, virtual_display_available.
+    /// Absent means all false, so nothing is claimed
+    /// from an unprobed surface.
+    pub availability: crate::capability::Availability,
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -273,6 +281,14 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
         task_limits: v
             .get("task_limits")
             .map(crate::budget::TaskLimits::from_json)
+            .unwrap_or_default(),
+        availability: v
+            .get("availability")
+            .map(|a| crate::capability::Availability {
+                perception_available: bool_field(a, "perception_available"),
+                actions_available: bool_field(a, "actions_available"),
+                virtual_display_available: bool_field(a, "virtual_display_available"),
+            })
             .unwrap_or_default(),
     })
 }

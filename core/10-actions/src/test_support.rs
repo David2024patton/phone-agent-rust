@@ -94,6 +94,8 @@ pub struct FakeHost {
     pub launch_args: RefCell<Vec<String>>,
     /// The global arguments, in call order.
     pub global_args: RefCell<Vec<String>>,
+    /// The web fallback URLs opened, in call order.
+    pub open_url_args: RefCell<Vec<String>>,
     /// How far through the snapshot script the
     /// calls have read.
     snapshot_cursor: Cell<usize>,
@@ -133,6 +135,7 @@ impl FakeHost {
             set_text_args: RefCell::new(Vec::new()),
             launch_args: RefCell::new(Vec::new()),
             global_args: RefCell::new(Vec::new()),
+            open_url_args: RefCell::new(Vec::new()),
             snapshot_cursor: Cell::new(0),
         }
     }
@@ -241,6 +244,11 @@ impl ActionHost for FakeHost {
             Some(text) => Err(text.clone()),
             None => Ok(()),
         }
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        self.open_url_args.borrow_mut().push(url.to_string());
+        Ok(())
     }
 
     fn global(&self, button: &str) -> Result<(), String> {

@@ -179,7 +179,7 @@ public class ToolHost {
         if (!subject.isEmpty()) i.putExtra(Intent.EXTRA_SUBJECT, subject);
         String body = firstArg(args, "body", "text");
         if (!body.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, body);
-        return start(i, "The draft is open in your mail app. "
+        return start(i, "The mail app was asked to open the draft. "
                 + "Nothing has been sent.",
             "No mail app could be opened for the draft.");
     }
@@ -190,7 +190,7 @@ public class ToolHost {
         Intent i = new Intent(Intent.ACTION_SENDTO, uri);
         String body = firstArg(args, "body", "text");
         if (!body.isEmpty()) i.putExtra("sms_body", body);
-        return start(i, "The draft is open in your messages app. "
+        return start(i, "The messages app was asked to open the draft. "
                 + "Nothing has been sent.",
             "No messages app could be opened for the draft.");
     }
@@ -236,8 +236,8 @@ public class ToolHost {
         if (!notes.isEmpty()) {
             i.putExtra(CalendarContract.Events.DESCRIPTION, notes);
         }
-        return start(i, "The calendar editor is open with the event "
-                + "filled in. Nothing is saved until you save it there.",
+        return start(i, "The calendar app was asked to open its editor "
+                + "with the event filled in. Nothing is saved until you save it there.",
             "No calendar app could be opened for the reminder.");
     }
 
@@ -248,7 +248,7 @@ public class ToolHost {
         }
         if (target.startsWith("http://") || target.startsWith("https://")) {
             Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(target));
-            return start(view, "Opening " + target + ".",
+            return start(view, "Opening " + target + " was requested.",
                 "The link " + target + " could not be opened.");
         }
         try {
@@ -258,7 +258,7 @@ public class ToolHost {
                 return fail("The app " + target
                     + " is not installed on this phone.");
             }
-            return start(launch, "Opening " + target + ".",
+            return start(launch, "Opening " + target + " was requested.",
                 "The app " + target + " could not be opened.");
         } catch (Throwable t) {
             return fail("The app " + target + " could not be opened.");

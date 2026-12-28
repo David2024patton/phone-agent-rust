@@ -121,6 +121,11 @@ pub(crate) fn tools_config(settings: &Settings) -> ToolsConfig {
         research_min_reads_deep_research: settings.research_min_reads_deep_research as u32,
         research_min_reads_max_research: settings.research_min_reads_max_research as u32,
         location_coarse: settings.tools_location_coarse,
+        open_app_verify_timeout_ms: settings.open_app_verify_timeout_ms,
+        open_app_verify_poll_ms: settings.open_app_verify_poll_ms,
+        open_app_web_fallback_enabled: settings.open_app_web_fallback_enabled,
+        open_app_maps_web_url: settings.open_app_maps_web_url.clone(),
+        open_app_generic_web_search_url: settings.open_app_generic_web_search_url.clone(),
     }
 }
 
@@ -351,6 +356,21 @@ impl IntentHost for JavaIntentHost {
         self.execute_text("open_app", &serde_json::json!({ "target": target }))
     }
 
+    fn foreground_package(&self) -> Result<Option<String>, String> {
+        // The perception current_app tool is the real
+        // foreground read. Any failure (eyes off, no
+        // reading) is Ok(None): verification is
+        // unavailable, never a guessed success.
+        match self.execute("current_app", &serde_json::json!({})) {
+            Ok(reply) => Ok(reply
+                .get("package")
+                .and_then(|value| value.as_str())
+                .filter(|pkg| !pkg.is_empty())
+                .map(str::to_owned)),
+            Err(_) => Ok(None),
+        }
+    }
+
     fn phone_time(&self) -> Result<PhoneTime, String> {
         let reply = self.execute("get_time", &serde_json::json!({}))?;
         let epoch_ms = reply
@@ -471,6 +491,23 @@ impl ToolRegistry for ChatToolsRegistry {
             &host,
             Some(&self.budget),
         );
+        if name == "open_app" {
+            // Beacon telemetry, event names only: no
+            // target or argument value ever rides a
+            // diagnostic line.
+            let event = match outcome.proof {
+                "verified" => "open_app.verify_match",
+                "unverified" => {
+                    if outcome.text.contains("web fallback") {
+                        "open_app.fallback_taken"
+                    } else {
+                        "open_app.verify_mismatch"
+                    }
+                }
+                _ => "open_app.other",
+            };
+            state::diag_log(&format!("telemetry event: {event}"));
+        }
         if name == "web_search" || name == "read_url" {
             let snap = self.budget_snapshot();
             state::diag_log(&format!(
@@ -559,6 +596,41 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeChatToolsJson<'local>
     }
     let json = pa_tools_chat::tool_definitions(&tools_config(&settings)).to_string();
     string_to_jstring(&mut env, &json)
+}
+
+/// `nativeCapabilityLine(String json)`: the truthful
+/// capability line (0.36.63) for one run, built by
+/// pa-agent-loop from the families and availability
+/// flags in the JSON. Bad JSON yields the no families
+/// line, so a caller can never gain a claim from a
+/// malformed request.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCapabilityLine<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    json: JString<'local>,
+) -> JString<'local> {
+    let text = jstring_to_string(&mut env, &json);
+    let parsed: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+    let families: Vec<(String, u64)> = parsed
+        .get("families")
+        .and_then(|f| f.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|f| f.as_str().map(|s| (s.to_owned(), 0)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let flag = |key: &str| parsed.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    let line = pa_agent_loop::capability_line(
+        &families,
+        pa_agent_loop::Availability {
+            perception_available: flag("perception_available"),
+            actions_available: flag("actions_available"),
+            virtual_display_available: flag("virtual_display_available"),
+        },
+    );
+    string_to_jstring(&mut env, &line)
 }
 
 /// `nativeToolSettingsJson()`: the tool settings sheet as

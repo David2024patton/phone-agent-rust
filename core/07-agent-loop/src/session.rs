@@ -713,6 +713,31 @@ impl AgentSession {
             identity.push_str(&settings.dictation_robustness_block);
         }
 
+        // The truthful capability line (0.36.63) is
+        // built here, at begin, from this run's
+        // installed tool families and the availability
+        // the shell probed, and from nothing else. It
+        // rides the lead message as its own part after
+        // the environment (see the lead build below),
+        // so it never inflates the environment part the
+        // assembly caps and sheds on. A run with no
+        // families installed carries no line: the
+        // identity alone makes no capability claim.
+        let capability = if input.tool_families.is_empty() {
+            String::new()
+        } else {
+            crate::capability::capability_line(&input.tool_families, input.availability)
+        };
+        if !capability.is_empty() {
+            session.log(&format!(
+                "capability line bound to {} installed families (perception {}, actions {}, virtual display {})",
+                input.tool_families.len(),
+                input.availability.perception_available,
+                input.availability.actions_available,
+                input.availability.virtual_display_available
+            ));
+        }
+
         let conversation_tokens = messages_tokens(&session.messages);
         let report = assemble(
             &AssemblyInput {
@@ -891,6 +916,9 @@ impl AgentSession {
             }
             if !input.environment.is_empty() {
                 parts.push(("environment", input.environment.as_str()));
+            }
+            if !capability.is_empty() {
+                parts.push(("capabilities", capability.as_str()));
             }
             if !input.skills_index.is_empty() {
                 parts.push(("skills index", input.skills_index.as_str()));

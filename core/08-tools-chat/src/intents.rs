@@ -118,13 +118,108 @@ pub fn set_reminder(arguments: &Value, host: &dyn IntentHost) -> ChatToolOutcome
     host_result(host.set_reminder(&title, start, &notes), "executed")
 }
 
-/// Open a web link or an app package id.
-pub fn open_app(arguments: &Value, host: &dyn IntentHost) -> ChatToolOutcome {
+/// Open a web link or an app package id, verified
+/// against the real foreground (0.36.63). A success
+/// claim is made only when the foreground reading
+/// matches the target package. A mismatch, an
+/// unreadable foreground, or a missing app produces
+/// a plain not open sentence, and the agent takes
+/// the configured web fallback itself instead of
+/// asking the user to look or to approve it.
+pub fn open_app(arguments: &Value, config: &ToolsConfig, host: &dyn IntentHost) -> ChatToolOutcome {
+    use crate::foreground_verify::{expected_package, fallback_url, judge, Foreground, Verdict};
     let target = match required_str(arguments, "target", "open_app") {
         Ok(v) => v,
         Err(outcome) => return outcome,
     };
-    host_result(host.open_app(&target), "executed")
+    if target.starts_with("http://") || target.starts_with("https://") {
+        return match host.open_app(&target) {
+            Ok(_) => ChatToolOutcome {
+                text: format!("Opening {target} was requested. It is not verified as open."),
+                is_error: false,
+                proof: "executed",
+            },
+            Err(sentence) => ChatToolOutcome::error(sentence),
+        };
+    }
+    let expected = expected_package(&target);
+    let shell_target = expected.clone().unwrap_or_else(|| target.clone());
+    if let Err(sentence) = host.open_app(&shell_target) {
+        // The shell refused or the app is missing: take
+        // the web fallback here, in this call, when one
+        // applies, and keep the failure sentence first.
+        if let Some(url) = fallback_url(
+            &target,
+            expected.as_deref(),
+            config.open_app_web_fallback_enabled,
+            &config.open_app_maps_web_url,
+            &config.open_app_generic_web_search_url,
+        ) {
+            if host.open_app(&url).is_ok() {
+                return ChatToolOutcome {
+                    text: format!(
+                        "{sentence} The agent opened the web fallback itself at {url}. The app is not open."
+                    ),
+                    is_error: false,
+                    proof: "unverified",
+                };
+            }
+        }
+        return ChatToolOutcome::error(sentence);
+    }
+    // Poll the real foreground until the target is in
+    // front or the named verify timeout runs out.
+    let poll_ms = config.open_app_verify_poll_ms.max(1);
+    let attempts = (config.open_app_verify_timeout_ms / poll_ms).max(1);
+    let mut foreground = Foreground::Unavailable;
+    for attempt in 0..attempts {
+        match host.foreground_package() {
+            Ok(Some(pkg)) => {
+                let matched = expected.as_deref() == Some(pkg.as_str());
+                foreground = Foreground::Package(pkg);
+                if matched {
+                    break;
+                }
+            }
+            Ok(None) | Err(_) => foreground = Foreground::Unavailable,
+        }
+        if attempt + 1 < attempts {
+            std::thread::sleep(std::time::Duration::from_millis(poll_ms));
+        }
+    }
+    match judge(
+        &target,
+        expected.as_deref(),
+        &foreground,
+        config.open_app_web_fallback_enabled,
+        &config.open_app_maps_web_url,
+        &config.open_app_generic_web_search_url,
+    ) {
+        Verdict::Verified { text } => ChatToolOutcome {
+            text,
+            is_error: false,
+            proof: "verified",
+        },
+        Verdict::NotVerified {
+            text,
+            fallback_url: fb,
+        } => {
+            if let Some(url) = fb {
+                if host.open_app(&url).is_ok() {
+                    return ChatToolOutcome {
+                        text: format!("{text} The agent opened the web fallback itself at {url}."),
+                        is_error: false,
+                        proof: "unverified",
+                    };
+                }
+            }
+            ChatToolOutcome {
+                text,
+                is_error: false,
+                proof: "unverified",
+            }
+        }
+    }
 }
 
 /// Read the approximate location, rounded by the config rule.
@@ -197,6 +292,14 @@ mod tests {
         assert_eq!(host.calls.borrow().as_slice(), ["set_alarm:7:30:wake"]);
     }
 
+    fn fast_verify_config() -> ToolsConfig {
+        ToolsConfig {
+            open_app_verify_timeout_ms: 1,
+            open_app_verify_poll_ms: 1,
+            ..ToolsConfig::default()
+        }
+    }
+
     #[test]
     fn reminder_and_open_app_reach_the_host() {
         let host = FakeHost::new();
@@ -205,10 +308,84 @@ mod tests {
             &host,
         );
         assert_eq!(out.proof, "executed");
-        let out = open_app(&serde_json::json!({"target": "https://example.com"}), &host);
+        let out = open_app(
+            &serde_json::json!({"target": "https://example.com"}),
+            &fast_verify_config(),
+            &host,
+        );
         assert_eq!(out.proof, "executed");
-        let out = open_app(&serde_json::json!({}), &host);
+        assert!(out.text.contains("was requested"), "{}", out.text);
+        assert!(out.text.contains("not verified"), "{}", out.text);
+        let out = open_app(&serde_json::json!({}), &fast_verify_config(), &host);
         assert!(out.is_error);
+    }
+
+    #[test]
+    fn open_app_claims_success_only_after_a_foreground_match() {
+        let mut host = FakeHost::new();
+        host.foreground = std::cell::RefCell::new(Some("com.google.android.apps.maps".to_string()));
+        let out = open_app(
+            &serde_json::json!({"target": "Maps"}),
+            &fast_verify_config(),
+            &host,
+        );
+        assert_eq!(out.proof, "verified");
+        assert!(out.text.contains("verified"), "{}", out.text);
+        assert!(out.text.contains("in front"), "{}", out.text);
+    }
+
+    #[test]
+    fn open_app_mismatch_is_a_plain_failure_and_takes_the_maps_fallback() {
+        let host = FakeHost::new(); // foreground stays our own app
+        let out = open_app(
+            &serde_json::json!({"target": "Maps"}),
+            &fast_verify_config(),
+            &host,
+        );
+        assert_eq!(out.proof, "unverified");
+        assert!(
+            out.text.contains("did not come to the front"),
+            "{}",
+            out.text
+        );
+        assert!(out.text.contains("It is not open."), "{}", out.text);
+        assert!(
+            out.text
+                .contains("opened the web fallback itself at https://www.google.com/maps"),
+            "{}",
+            out.text
+        );
+        // The fallback was taken by the agent in the
+        // same call: the host saw the maps package and
+        // then the web door, in that order.
+        assert_eq!(
+            host.calls.borrow().as_slice(),
+            [
+                "open_app:com.google.android.apps.maps",
+                "open_app:https://www.google.com/maps",
+            ]
+        );
+    }
+
+    #[test]
+    fn open_app_missing_app_takes_the_fallback_itself() {
+        let mut host = FakeHost::new();
+        host.open_fail_with = Some(
+            "The app com.google.android.apps.maps is not installed on this phone.".to_string(),
+        );
+        let out = open_app(
+            &serde_json::json!({"target": "Maps"}),
+            &fast_verify_config(),
+            &host,
+        );
+        assert_eq!(out.proof, "unverified");
+        assert!(out.text.contains("is not installed"), "{}", out.text);
+        assert!(
+            out.text.contains("opened the web fallback itself"),
+            "{}",
+            out.text
+        );
+        assert!(out.text.contains("The app is not open."), "{}", out.text);
     }
 
     #[test]
