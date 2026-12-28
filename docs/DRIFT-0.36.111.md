@@ -221,3 +221,84 @@ a fresh update download starts in the downloading
 state, Resume appears only after he actually pauses,
 and resume completes. The emulator proof above does
 not replace that end test.
+
+## Dispositions for the two findings (park-tail / pre-gate lane, 2026-12-27)
+
+Both findings were recorded from uiautomator dumps.
+The park-tail lane re-read the proof lane's own
+screenshots and re-ran the affected legs on
+harness111 with screenshots as the surface of record,
+because on this emulator and dialog stack a
+uiautomator dump does not reliably reflect the visible
+dialog: in the re-proof, dumps taken during a live
+download returned the dismissed offer sheet's texts
+("Update available / Update now") while the screenshot
+of the same moment showed the live downloading card at
+61 percent. Dump text is therefore not evidence of the
+visible card on this stack; screenshots are.
+
+- FINDING 1 (card kept rendering the paused shape
+  after Resume): the visible card was in fact correct.
+  The proof lane's own screenshot
+  p2-21-resumed-downloading.png, taken in the same
+  window as the dumps, shows the downloading sheet at
+  "40% downloaded: 55.6 / 136.0 MB" with a Pause
+  action: the card had crossed back and progress was
+  climbing past the paused count. The paused readings
+  came from the dumps, not the screen. Separately,
+  code inspection found a real latent defect in this
+  release's own rendering path that could produce
+  exactly this freeze: UpdatePrompt's poll, the only
+  refresh a live card gets, ended on any phase that
+  was not downloading or verifying, so a poll started
+  by a Resume tap that landed while the record still
+  said paused (the resume worker had not claimed the
+  download yet) would have been the last poll. That
+  hazard is in this release's diff (0.36.111
+  introduced the paused phase and its poll handling),
+  so it is fixed in this release, not carried as a
+  remainder: the continuation rule now lives in the
+  state machine seam (UpdatePhase::surface_poll_continues:
+  downloading, verifying, paused) mirrored by
+  UpdatePrompt.pollContinues, with regression tests at
+  the seam (surface_poll_continues_through_paused_so_a_resume_is_seen,
+  surface_poll_stops_on_standing_and_terminal_phases;
+  pa-downloader update_state tests now 13). Re-proof
+  of the affected leg on harness111 with the fixed,
+  rebased build (pregate APK 142,715,216 bytes, sha256
+  fc14f22f0fa44a291dca8893f8c656e49a36d153e339b8bca7882c826c95e75d,
+  signer 175b1863... unchanged, versionCode 154 /
+  0.36.111): after the Resume tap the card shows the
+  downloading sheet at 64 percent, 87.1 of 136.1 MB
+  (capture pg2-resumed-00.png), then 88 percent,
+  120.4 of 136.1 MB (pg2-resumed-01.png), and the
+  resume completed to ready with the wire resuming at
+  Range bytes=74649824- from the preserved part file.
+- FINDING 2 (downloading progress text read 0.0 in
+  every dumped frame): the same dump artifact. The
+  proof lane's own run 1 screenshot frame-03.png
+  shows the visible card at "38% downloaded: 52.4 /
+  136.0 MB" while the dumps read 0.0. The paused card
+  showed the correct count in the dumps because it is
+  a standing shape rendered once from the record; the
+  downloading shape's text moves only through the
+  poll, and the dumps were not following the visible
+  dialog. The poll continuation fix above removes the
+  one code path that could freeze that text at its
+  first frame. Re-proof with the fixed build, again
+  by screenshot: fresh download card at 61 percent,
+  84.1 of 136.1 MB (pg-dl-00.png) and at 51 percent,
+  69.9 of 136.1 MB in the pause leg (pg2-dl-01.png);
+  the pause itself landed at 71.2 of 136.1 MB with
+  the part file at exactly 74,649,824 bytes
+  (pg2-paused.png), and Resume appeared only there.
+
+Pre-gate gates on the rebased tree (server run, logs
+in /mnt/alphaflux-data/lulu/gates-0.36.111-pregate-logs,
+summary ends ALLDONE, about 7 minutes wall clock):
+cargo test --workspace 1,940 passed / 0 failed, 132
+suites; clippy exit 0; fmt exit 0; full-tree javac
+exit 0, 483 classes; cargo metadata --locked exit 0.
+(The counts grew from the park run's 1,774 / 117 /
+409 because the rebase brought in main through
+0.36.69.)
