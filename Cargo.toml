@@ -54,6 +54,7 @@ members = [
   "core/32-telegram",
   "core/33-image-text",
   "core/34-live-mode",
+  "core/35-skill-attach",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

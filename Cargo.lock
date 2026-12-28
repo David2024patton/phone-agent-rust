@@ -1760,6 +1760,7 @@ dependencies = [
  "pa-provider-chatgpt",
  "pa-provider-router",
  "pa-reasoning-cel",
+ "pa-skill-attach",
  "pa-skills",
  "pa-standing-jobs",
  "pa-subagents",
@@ -2078,6 +2079,14 @@ dependencies = [
 name = "pa-reasoning-cel"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "pa-skill-attach"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 

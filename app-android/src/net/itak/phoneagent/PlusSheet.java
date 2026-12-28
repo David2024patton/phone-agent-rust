@@ -23,6 +23,11 @@ public final class PlusSheet {
      *  host owns the system picker and the picked-file copy. */
     public interface Host {
         void onAttach(String kind);
+        /** Open the skill picker sheet (KG32): attach a
+         *  skill to this conversation. Hosts that are not
+         *  a chat surface leave the default, and the row
+         *  says so instead of opening. */
+        default void onAttachSkill() {}
         /** The thread open on the hosting surface, or null
          *  when no thread is open. The attach gates and the
          *  summary window resolve the serving model from this
@@ -194,6 +199,24 @@ public final class PlusSheet {
 
         content.addView(attachRow(act, box, host, MediaItems.KIND_FILE,
             R.drawable.ic_file, "Any file"));
+
+        // Attach a skill (KG32): the skill picker sheet's
+        // door in this sheet, beside the file attach rows.
+        // The pick attaches the skill to the conversation;
+        // the send then loads it through the same slash
+        // path a typed "/name" takes.
+        if (host == null) {
+            content.addView(row(act, R.drawable.ic_bolt,
+                UiTheme.COLOR_TEXT, "Attach a skill",
+                "Open a chat to attach a skill.", null, null, false));
+        } else {
+            content.addView(row(act, R.drawable.ic_bolt,
+                UiTheme.COLOR_TEXT, "Attach a skill",
+                "Pick one to load it into this chat.", null, v -> {
+                    dismiss(box);
+                    host.onAttachSkill();
+                }, false));
+        }
 
         content.addView(divider(act));
 

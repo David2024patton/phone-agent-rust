@@ -44,6 +44,17 @@ impl Source {
         }
     }
 
+    /// The one-word source label the chat's skill badge
+    /// prints beside a skill name, the original's
+    /// SkillUsedBadge words: bundled, yours, workspace.
+    pub fn badge_word(&self) -> &'static str {
+        match self {
+            Source::BuiltIn => "bundled",
+            Source::User => "yours",
+            Source::Project => "workspace",
+        }
+    }
+
     /// The origin words the skill_view header prints, the
     /// original's words: bundled, your skills, this workspace.
     pub fn origin_words(&self) -> &'static str {
@@ -173,6 +184,9 @@ pub(crate) mod tests {
         assert_eq!(Source::BuiltIn.words(), "Built in");
         assert_eq!(Source::User.words(), "Added by you");
         assert_eq!(Source::Project.words(), "From this workspace");
+        assert_eq!(Source::BuiltIn.badge_word(), "bundled");
+        assert_eq!(Source::User.badge_word(), "yours");
+        assert_eq!(Source::Project.badge_word(), "workspace");
         assert_eq!(Source::BuiltIn.tool_word(), "bundled");
         assert_eq!(Source::User.tool_word(), "user");
         assert_eq!(Source::Project.tool_word(), "workspace");

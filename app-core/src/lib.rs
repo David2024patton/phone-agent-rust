@@ -226,6 +226,7 @@ mod saved;
 mod saved_jni;
 mod settings_jni;
 mod shell_jni;
+mod skill_attach_jni;
 mod skill_command;
 mod skills_jni;
 mod sourcehut_jni;
