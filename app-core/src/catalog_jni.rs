@@ -102,7 +102,23 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCatalogLookup<'local>
             value["found"] = serde_json::Value::Bool(true);
             value.to_string()
         }
-        None => "{\"found\":false}".to_string(),
+        None => {
+            // Phase 14 step 1: the server provider's models
+            // size from the server shelf when the models.dev
+            // catalog carries no entry for them, through
+            // this same lookup surface.
+            if provider == pa_cloud_brain::SERVER_PRESET_ID {
+                if let Some(facts) = pa_cloud_brain::server_shelf_facts(&model) {
+                    state::diag_log(
+                        "catalog: server model sized from the server shelf (catalog has no entry)",
+                    );
+                    let mut value = facts_json(&facts);
+                    value["found"] = serde_json::Value::Bool(true);
+                    return value.to_string();
+                }
+            }
+            "{\"found\":false}".to_string()
+        }
     });
     string_to_jstring(&mut env, &json)
 }
@@ -121,7 +137,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCatalogSearch<'local>
     let query_text = jstring_to_string(&mut env, &query);
     let cap = limit.max(0) as usize;
     let json = state::with_catalog(|catalog| {
-        let hits: Vec<serde_json::Value> = catalog
+        let mut hits: Vec<serde_json::Value> = catalog
             .search(&query_text, cap)
             .iter()
             .map(|hit| {
@@ -133,6 +149,19 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCatalogSearch<'local>
                 value
             })
             .collect();
+        // Phase 14 step 1: the server shelf lists through
+        // this same search, under the server provider, in
+        // the room the catalog hits left.
+        if hits.len() < cap {
+            for hit in pa_cloud_brain::server_shelf_hits(&query_text, cap - hits.len()) {
+                let mut value = facts_json(&hit.facts);
+                value["providerId"] = serde_json::Value::String(hit.provider_id.clone());
+                value["providerName"] = serde_json::Value::String(hit.provider_name.clone());
+                value["modelId"] = serde_json::Value::String(hit.model_id.clone());
+                value["modelName"] = serde_json::Value::String(hit.model_name.clone());
+                hits.push(value);
+            }
+        }
         serde_json::Value::Array(hits).to_string()
     });
     string_to_jstring(&mut env, &json)

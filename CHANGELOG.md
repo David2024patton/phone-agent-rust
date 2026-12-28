@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## 0.36.117 (build 160, placeholder code) - 2026-12-27
+- Phase 14 step 1: the server provider shape. A new "Use
+  my server" provider joins the provider catalog: the
+  user's home computer presenting itself to the harness
+  as an OpenAI-style API door, so the heavy models on the
+  user's own machine can think for the phone and
+  everything stays on the user's own machines.
+- The provider is shaped from named settings, never from
+  shipped addresses: server_provider_enabled,
+  server_provider_label, server_provider_base_url (the
+  public https door), server_provider_alt_base_url (the
+  tailnet door), server_provider_key_policy,
+  server_provider_default_model, and
+  server_provider_default_window in 01-config. Both doors
+  start empty; the user names their own machine. Each
+  door passes the same base URL rule as every provider
+  door, and a refused door is dropped with a plain-words
+  diag line, never handed on.
+- The server shelf sizes the models a home door is known
+  to serve (the reference seat, AlphaSi, at its real
+  131,072 token window) and feeds the one catalog
+  surface: catalog lookup falls back to the shelf for the
+  server provider, and catalog search lists the shelf
+  beside every other provider's models. No price is ever
+  quoted for the user's own machine.
+- What this release does not do: no handoff rule (step 2,
+  0.36.118), no return path marking (step 3, 0.36.119),
+  no placement settings (step 4, 0.36.120), and no QR
+  pairing or Devices sheet (0.36.121). The phase gate
+  (steps 5 and 6, the real tailnet round trip and the
+  killed-server fallback) runs at the final Phase 14
+  landing.
 ## 0.36.116 (build 159) - 2026-12-27
 - Bottom navigation bar (David feature). A bottom nav
   bar now sits under the chat carrying the app's primary

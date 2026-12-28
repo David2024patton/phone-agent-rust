@@ -56,7 +56,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> JString<'local> {
-    let presets: Vec<serde_json::Value> = pa_cloud_brain::presets()
+    let mut presets: Vec<serde_json::Value> = pa_cloud_brain::presets()
         .iter()
         .map(|p| {
             serde_json::json!({
@@ -73,6 +73,33 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
             })
         })
         .collect();
+    // Phase 14 step 1: the server provider (the user's home
+    // computer as an API door) is shaped from the named
+    // server_provider_* settings and appended to the same
+    // catalog, so the shell's one preset habit lists it.
+    // Shaping diag lines go to the diag log (counts and door
+    // slots only, never an address).
+    let settings = state::settings_or_default();
+    let shaped = pa_cloud_brain::shape_server_provider(
+        &pa_cloud_brain::ServerConfig::from_settings(&settings),
+    );
+    for line in &shaped.diag_lines {
+        state::diag_log(line);
+    }
+    if let Some(p) = &shaped.preset {
+        presets.push(serde_json::json!({
+            "id": p.id,
+            "name": p.name,
+            "baseUrl": p.base_url,
+            "altBaseUrl": p.alt_base_url,
+            "keyPolicy": p.key_policy.as_str(),
+            "wire": p.wire,
+            "defaultModel": p.default_model,
+            "rateLine": p.rate_line,
+            "freeShelf": p.free_shelf,
+            "defaultModelWindow": p.default_model_window,
+        }));
+    }
     let json = serde_json::json!({ "presets": presets }).to_string();
     string_to_jstring(&mut env, &json)
 }
