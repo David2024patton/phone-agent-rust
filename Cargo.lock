@@ -1763,7 +1763,9 @@ dependencies = [
  "pa-telemetry",
  "pa-tools-browser",
  "pa-tools-chat",
+ "pa-tools-git",
  "pa-tools-settings",
+ "pa-tools-shell",
  "pa-tools-workspace",
  "pa-virtual-display",
  "pa-voice-in",
@@ -2103,10 +2105,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-tools-git"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-tools-settings"
 version = "0.1.0"
 dependencies = [
  "pa-config",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-tools-shell"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]

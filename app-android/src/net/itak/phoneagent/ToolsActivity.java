@@ -71,6 +71,18 @@ public class ToolsActivity extends Activity {
             + "the value before and after.";
     public static final String ST_ACCESS_PREFIX =
         "Agent settings changes: ";
+    public static final String GT_MASTER_TITLE = "Git tools";
+    public static final String GT_MASTER_LINE =
+        "Local git tools over the workspace repository: status, "
+            + "diff, log, show, and branches read on their own; "
+            + "commit, checkout, push, and pull act on the world "
+            + "and ride the approvals ladder.";
+    public static final String SH_MASTER_TITLE = "Shell tools";
+    public static final String SH_MASTER_LINE =
+        "The shell family remainder: background jobs, packages, "
+            + "the device log, the SDK install, environment "
+            + "status, and the doctor checks. The foreground "
+            + "shell is the Workspace tools Bash above.";
 
     public static final String BR_MASTER_TITLE = "Browser tools";
     public static final String BR_MASTER_LINE =
@@ -102,6 +114,11 @@ public class ToolsActivity extends Activity {
     // (KG20), kept separate like the workspace one: the
     // family loads and saves through its own core call.
     private JSONObject brSettings;
+    // The working copies of the git tools and shell tools
+    // settings JSON (KG22), kept separate like the others:
+    // each family loads and saves through its own core call.
+    private JSONObject gtSettings;
+    private JSONObject shSettings;
     // True while a switch is being set from code (a revert),
     // so the change listener does not save a second time.
     private boolean syncing;
@@ -181,6 +198,28 @@ public class ToolsActivity extends Activity {
                 root.addView(withGapView(brToolsCard(brTools)));
             }
             root.addView(withGapView(brFooterCard()));
+        }
+
+        // The Git tools section (KG22), loaded and saved
+        // separately like the settings tools section.
+        gtSettings = loadFamilySettings(true);
+        if (gtSettings != null) {
+            root.addView(withGapView(familyMasterCard(true)));
+            JSONArray gtTools = gtSettings.optJSONArray("tools");
+            if (gtTools != null && gtTools.length() > 0) {
+                root.addView(withGapView(familyToolsCard(true, gtTools)));
+            }
+        }
+
+        // The Shell tools section (KG22), loaded and saved
+        // separately like the git section.
+        shSettings = loadFamilySettings(false);
+        if (shSettings != null) {
+            root.addView(withGapView(familyMasterCard(false)));
+            JSONArray shTools = shSettings.optJSONArray("tools");
+            if (shTools != null && shTools.length() > 0) {
+                root.addView(withGapView(familyToolsCard(false, shTools)));
+            }
         }
         setContentView(scroll);
     }
@@ -406,6 +445,136 @@ public class ToolsActivity extends Activity {
                 + what + " (" + t.getClass().getSimpleName() + ")");
             return false;
         }
+    }
+
+    /** The git (git=true) or shell (git=false) family
+     *  settings JSON from the core, or null when it cannot
+     *  be read or does not parse. The
+     *  loadSettingsToolsSettings pattern. */
+    private JSONObject loadFamilySettings(boolean git) {
+        try {
+            String json = git ? Core.nativeGitSettingsJson()
+                : Core.nativeShellSettingsJson();
+            if (json == null || json.isEmpty()) {
+                Core.nativeDiag((git ? "git" : "shell")
+                    + " tools settings: load failed, empty reply");
+                return null;
+            }
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag((git ? "git" : "shell")
+                + " tools settings: load failed ("
+                + t.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    /** Saves one family settings sheet (git or shell)
+     *  through the core: the payload is built fresh from
+     *  the switch states the sheet object holds, the
+     *  saveSettingsToolsSettings pattern. */
+    private boolean saveFamilySettings(boolean git, String what) {
+        JSONObject sheet = git ? gtSettings : shSettings;
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("master_enabled",
+                sheet.optBoolean("master_enabled", false));
+            JSONArray tools = new JSONArray();
+            JSONArray current = sheet.optJSONArray("tools");
+            if (current != null) {
+                for (int i = 0; i < current.length(); i++) {
+                    JSONObject tool = current.optJSONObject(i);
+                    if (tool == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("name", tool.optString("name", ""));
+                    entry.put("enabled",
+                        tool.optBoolean("enabled", false));
+                    tools.put(entry);
+                }
+            }
+            payload.put("tools", tools);
+            boolean ok = git
+                ? Core.nativeSaveGitSettings(payload.toString())
+                : Core.nativeSaveShellSettings(payload.toString());
+            if (!ok) {
+                Core.nativeDiag((git ? "git" : "shell")
+                    + " tools settings: save refused for " + what);
+            }
+            return ok;
+        } catch (Throwable t) {
+            Core.nativeDiag((git ? "git" : "shell")
+                + " tools settings: save failed for " + what
+                + " (" + t.getClass().getSimpleName() + ")");
+            return false;
+        }
+    }
+
+    // One family master card (git or shell): the family
+    // switch and its plain line, the stMasterCard pattern.
+    private LinearLayout familyMasterCard(final boolean git) {
+        final JSONObject sheet = git ? gtSettings : shSettings;
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout head = switchRow(
+            git ? GT_MASTER_TITLE : SH_MASTER_TITLE,
+            git ? GT_MASTER_LINE : SH_MASTER_LINE,
+            null, sheet.optBoolean("master_enabled", false));
+        final Switch toggle = (Switch) head.getTag();
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = sheet.optBoolean("master_enabled", false);
+            try { sheet.put("master_enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveFamilySettings(git,
+                    (git ? "git" : "shell") + " tools master switch")) {
+                try { sheet.put("master_enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag((git ? "git" : "shell")
+                    + " tools settings: master set to " + on);
+            }
+        });
+        card.addView(head);
+        return card;
+    }
+
+    // One card holding every tool row of one family
+    // (git or shell), divided. The stToolsCard pattern.
+    private LinearLayout familyToolsCard(boolean git, JSONArray tools) {
+        LinearLayout card = UiTheme.rowCard(this);
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject tool = tools.optJSONObject(i);
+            if (tool == null) continue;
+            if (i > 0) card.addView(divider());
+            card.addView(familyToolRow(git, tool));
+        }
+        return card;
+    }
+
+    private LinearLayout familyToolRow(final boolean git,
+                                       final JSONObject tool) {
+        String name = tool.optString("name", "");
+        LinearLayout row = switchRow(tool.optString("title", name),
+            tool.optString("description", ""), extraLineFor(name),
+            tool.optBoolean("enabled", false));
+        final Switch toggle = (Switch) row.getTag();
+        toggle.setContentDescription(tool.optString("title", name));
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = tool.optBoolean("enabled", false);
+            try { tool.put("enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveFamilySettings(git,
+                    (git ? "git" : "shell") + " tool " + name)) {
+                try { tool.put("enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag((git ? "git" : "shell")
+                    + " tools settings: " + name + " set to " + on);
+            }
+        });
+        return row;
     }
 
     // The settings tools master card: the family switch

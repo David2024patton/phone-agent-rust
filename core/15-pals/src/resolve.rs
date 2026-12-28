@@ -70,6 +70,15 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "MCP servers (connected tools)",
         },
         KnownFamily {
+            id: "git_tools",
+            display: "Git tools (local repository)",
+        },
+        KnownFamily {
+            id: "shell_tools",
+            display: "Shell tools (background, packages, logcat, doctor)",
+
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -198,6 +207,8 @@ mod tests {
                 "settings_tools",
                 "browser",
                 "mcp",
+                "git_tools",
+                "shell_tools",
                 "memory",
                 "skills",
                 "github_read",

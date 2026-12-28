@@ -3186,6 +3186,244 @@ pub struct Settings {
     /// app-core's workspace_jni and run through
     /// pa-tools-workspace.
     pub workspace_snapshot_names_cap: u32,
+    /// Git tools (KG22): the master switch for the
+    /// local git tools family, the ten git tools over
+    /// the workspace repository, with
+    /// `tools_git_enabled = false` in the settings file
+    /// as its named opt-out. When off, no git tool is
+    /// offered to any brain. Core: wired by app-core's
+    /// git_jni and run through pa-tools-git
+    /// (core/30-tools-git).
+    pub tools_git_enabled: bool,
+    /// Git tools: the context-budget estimate charged
+    /// when the git tools family is loaded, in tokens.
+    /// Arithmetic: ten tools with schemas, at roughly
+    /// 150 tokens per tool, is 10 * 150 = 1500 tokens.
+    /// Core: read by the context assembly in app-core.
+    pub git_family_token_estimate: u64,
+    /// Git tools: switch for git_status, which shows
+    /// the workspace repository's branch and changed
+    /// files. It is read-only, so it ships on. Named
+    /// opt-out is `tool_git_status_enabled = false` in
+    /// the settings file.
+    pub tool_git_status_enabled: bool,
+    /// Git tools: switch for git_diff, which shows
+    /// unstaged or staged changes. It is read-only, so
+    /// it ships on.
+    pub tool_git_diff_enabled: bool,
+    /// Git tools: switch for git_commit, which stages
+    /// and commits. It acts on the world, so it ships
+    /// off; the approvals ladder still decides every
+    /// call when it is on. Named opt-in is
+    /// `tool_git_commit_enabled = true` in the
+    /// settings file.
+    pub tool_git_commit_enabled: bool,
+    /// Git tools: switch for git_log, which shows
+    /// recent commit history. It is read-only, so it
+    /// ships on.
+    pub tool_git_log_enabled: bool,
+    /// Git tools: switch for git_show, which shows one
+    /// commit. It is read-only, so it ships on.
+    pub tool_git_show_enabled: bool,
+    /// Git tools: switch for git_branch, which lists
+    /// branches. It is read-only, so it ships on.
+    pub tool_git_branch_enabled: bool,
+    /// Git tools: switch for git_branch_manage, which
+    /// creates or deletes a branch. It acts on the
+    /// world, so it ships off.
+    pub tool_git_branch_manage_enabled: bool,
+    /// Git tools: switch for git_checkout, which
+    /// switches branches or restores files. It acts on
+    /// the world, so it ships off.
+    pub tool_git_checkout_enabled: bool,
+    /// Git tools: switch for git_push, which pushes to
+    /// a remote. It acts on the world, so it ships off.
+    pub tool_git_push_enabled: bool,
+    /// Git tools: switch for git_pull, which pulls a
+    /// remote. It acts on the world, so it ships off.
+    pub tool_git_pull_enabled: bool,
+    /// Git tools: how long one git command may run
+    /// before it is killed, in milliseconds, spelled
+    /// `git_command_timeout_ms` in the settings file:
+    /// the original's 60 second git timeout.
+    pub git_command_timeout_ms: u64,
+    /// Git tools: how long the shorter check commands
+    /// (the dubious ownership config fix) may run, in
+    /// milliseconds.
+    pub git_check_timeout_ms: u64,
+    /// Git tools: the cap on characters one git call
+    /// returns, spelled `git_max_output_chars` in the
+    /// settings file: the original's 24,000.
+    pub git_max_output_chars: u32,
+    /// Git tools: the default commit count for
+    /// git_log, spelled `git_log_default_limit` in the
+    /// settings file.
+    pub git_log_default_limit: u32,
+    /// Git tools: the largest commit count git_log
+    /// accepts, spelled `git_log_max_limit` in the
+    /// settings file.
+    pub git_log_max_limit: u32,
+    /// Git tools: the most index lock retries for one
+    /// git call, spelled `git_lock_max_retries` in the
+    /// settings file.
+    pub git_lock_max_retries: u32,
+    /// Git tools: the base delay between index lock
+    /// retries, in milliseconds; the delay doubles per
+    /// attempt, the original's shape.
+    pub git_lock_retry_base_ms: u64,
+    /// Git tools: the name git_commit configures when
+    /// git has no identity, spelled
+    /// `git_identity_name` in the settings file: the
+    /// original's auto-configured identity.
+    pub git_identity_name: String,
+    /// Git tools: the email paired with
+    /// git_identity_name.
+    pub git_identity_email: String,
+    /// Shell tools (KG22): the master switch for the
+    /// shell tools family remainder (background jobs,
+    /// packages, logcat, device owner shell, SDK
+    /// install, env status, doctor), with
+    /// `tools_shell_enabled = false` in the settings
+    /// file as its named opt-out. The foreground shell
+    /// tool is the workspace family's Bash and keeps
+    /// its own switch. Core: wired by app-core's
+    /// shell_jni and run through pa-tools-shell
+    /// (core/31-tools-shell).
+    pub tools_shell_enabled: bool,
+    /// Shell tools: the context-budget estimate
+    /// charged when the shell tools family is loaded,
+    /// in tokens. Arithmetic: eleven tools with
+    /// schemas, at roughly 150 tokens per tool, is
+    /// 11 * 150 = 1650 tokens. Core: read by the
+    /// context assembly in app-core.
+    pub shell_family_token_estimate: u64,
+    /// Shell tools: switch for shell_background, which
+    /// starts a background shell job. It acts on the
+    /// world, so it ships off.
+    pub tool_shell_background_enabled: bool,
+    /// Shell tools: switch for bg_list, which lists
+    /// background jobs. It is read-only, so it ships
+    /// on.
+    pub tool_bg_list_enabled: bool,
+    /// Shell tools: switch for bg_kill, which stops a
+    /// background job. It acts on the world, so it
+    /// ships off.
+    pub tool_bg_kill_enabled: bool,
+    /// Shell tools: switch for pkg_install, which
+    /// installs packages into the Linux environment.
+    /// It acts on the world, so it ships off.
+    pub tool_pkg_install_enabled: bool,
+    /// Shell tools: switch for pkg_search, which
+    /// searches the package repository. It is
+    /// read-only, so it ships on.
+    pub tool_pkg_search_enabled: bool,
+    /// Shell tools: switch for pkg_list, which lists
+    /// installed packages. It is read-only, so it
+    /// ships on.
+    pub tool_pkg_list_enabled: bool,
+    /// Shell tools: switch for read_logcat, which
+    /// reads recent device log lines. It is read-only,
+    /// so it ships on.
+    pub tool_read_logcat_enabled: bool,
+    /// Shell tools: switch for device_owner_shell,
+    /// which runs through the device owner route. It
+    /// is sensitive, so it ships off.
+    pub tool_device_owner_shell_enabled: bool,
+    /// Shell tools: switch for android_sdk_install,
+    /// which installs the Android build toolchain. It
+    /// acts on the world, so it ships off.
+    pub tool_android_sdk_install_enabled: bool,
+    /// Shell tools: switch for env_status, which
+    /// reports the environment's state. It is
+    /// read-only, so it ships on.
+    pub tool_env_status_enabled: bool,
+    /// Shell tools: switch for doctor, which runs the
+    /// environment health checks. It is read-only, so
+    /// it ships on.
+    pub tool_doctor_enabled: bool,
+    /// Shell tools: the cap on the log tail one
+    /// bg_list row shows, in characters, spelled
+    /// `shell_bg_log_tail_chars` in the settings
+    /// file: the original's 800.
+    pub shell_bg_log_tail_chars: u32,
+    /// Shell tools: the cap on the command preview one
+    /// bg_list row shows, in characters: the
+    /// original's 100.
+    pub shell_bg_command_preview_chars: u32,
+    /// Shell tools: the cap on the command preview
+    /// shell_background echoes back, in characters:
+    /// the original's 80.
+    pub shell_bg_start_preview_chars: u32,
+    /// Shell tools: how long bg_kill waits for the
+    /// job's exit record after sending the kill, in
+    /// milliseconds.
+    pub shell_bg_kill_wait_ms: u64,
+    /// Shell tools: the logcat program name or path,
+    /// spelled `shell_logcat_path` in the settings
+    /// file.
+    pub shell_logcat_path: String,
+    /// Shell tools: the default line count for
+    /// read_logcat.
+    pub shell_logcat_default_lines: u32,
+    /// Shell tools: the largest line count
+    /// read_logcat accepts.
+    pub shell_logcat_max_lines: u32,
+    /// Shell tools: how long one read_logcat run may
+    /// take, in milliseconds.
+    pub shell_logcat_timeout_ms: u64,
+    /// Shell tools: how long one environment probe
+    /// (env_status, doctor) may take, in milliseconds.
+    pub shell_probe_timeout_ms: u64,
+    /// Shell tools: the cap on characters one probe
+    /// returns.
+    pub shell_probe_max_output_chars: u32,
+    /// Shell tools: the package backend install
+    /// command template, with {packages} where the
+    /// quoted package names go, spelled
+    /// `shell_pkg_install_command` in the settings
+    /// file. Empty means no package backend is
+    /// configured, and the package tools answer with
+    /// the environment-not-ready sentence.
+    pub shell_pkg_install_command: String,
+    /// Shell tools: the package backend search
+    /// command template, with {query} where the
+    /// quoted query goes.
+    pub shell_pkg_search_command: String,
+    /// Shell tools: the package backend list command
+    /// (no placeholder).
+    pub shell_pkg_list_command: String,
+    /// Shell tools: how long one package backend run
+    /// may take, in milliseconds: the original's ten
+    /// minute install budget.
+    pub shell_pkg_timeout_ms: u64,
+    /// Shell tools: the cap on characters one package
+    /// run returns.
+    pub shell_pkg_max_output_chars: u32,
+    /// Shell tools: the Android SDK base packages, a
+    /// comma separated list, spelled
+    /// `shell_sdk_base_packages` in the settings file:
+    /// the original's AndroidBuildToolsSetup base
+    /// packages.
+    pub shell_sdk_base_packages: String,
+    /// Shell tools: the extra package
+    /// android_sdk_install adds when gradle is asked
+    /// for.
+    pub shell_sdk_gradle_package: String,
+    /// Shell tools: the lowest supported Android
+    /// platform for android_sdk_install.
+    pub shell_sdk_api_min: u32,
+    /// Shell tools: the highest supported Android
+    /// platform for android_sdk_install.
+    pub shell_sdk_api_max: u32,
+    /// Shell tools: the platform android_sdk_install
+    /// uses when none is named.
+    pub shell_sdk_api_default: u32,
+    /// Shell tools: the device owner route word,
+    /// spelled `shell_device_owner_route` in the
+    /// settings file: "none" (this build has no
+    /// device owner enrollment) or "shell" (the named
+    /// test route through the ordinary shell road).
+    pub shell_device_owner_route: String,
     /// Settings tools (NG32): the master switch for
     /// the agent settings tools family, the find and
     /// change tools over the settings catalog, with
@@ -4461,6 +4699,61 @@ impl Default for Settings {
             workspace_shell_path: "/system/bin/sh".to_owned(),
             workspace_snapshot_max_entries: 5000,
             workspace_snapshot_names_cap: 8,
+            tools_git_enabled: true,
+            git_family_token_estimate: 1500,
+            tool_git_status_enabled: true,
+            tool_git_diff_enabled: true,
+            tool_git_commit_enabled: false,
+            tool_git_log_enabled: true,
+            tool_git_show_enabled: true,
+            tool_git_branch_enabled: true,
+            tool_git_branch_manage_enabled: false,
+            tool_git_checkout_enabled: false,
+            tool_git_push_enabled: false,
+            tool_git_pull_enabled: false,
+            git_command_timeout_ms: 60_000,
+            git_check_timeout_ms: 30_000,
+            git_max_output_chars: 24_000,
+            git_log_default_limit: 20,
+            git_log_max_limit: 100,
+            git_lock_max_retries: 3,
+            git_lock_retry_base_ms: 200,
+            git_identity_name: "Android Harness".to_owned(),
+            git_identity_email: "harness@android.local".to_owned(),
+            tools_shell_enabled: true,
+            shell_family_token_estimate: 1650,
+            tool_shell_background_enabled: false,
+            tool_bg_list_enabled: true,
+            tool_bg_kill_enabled: false,
+            tool_pkg_install_enabled: false,
+            tool_pkg_search_enabled: true,
+            tool_pkg_list_enabled: true,
+            tool_read_logcat_enabled: true,
+            tool_device_owner_shell_enabled: false,
+            tool_android_sdk_install_enabled: false,
+            tool_env_status_enabled: true,
+            tool_doctor_enabled: true,
+            shell_bg_log_tail_chars: 800,
+            shell_bg_command_preview_chars: 100,
+            shell_bg_start_preview_chars: 80,
+            shell_bg_kill_wait_ms: 500,
+            shell_logcat_path: "logcat".to_owned(),
+            shell_logcat_default_lines: 200,
+            shell_logcat_max_lines: 5000,
+            shell_logcat_timeout_ms: 30_000,
+            shell_probe_timeout_ms: 10_000,
+            shell_probe_max_output_chars: 2000,
+            shell_pkg_install_command: String::new(),
+            shell_pkg_search_command: String::new(),
+            shell_pkg_list_command: String::new(),
+            shell_pkg_timeout_ms: 600_000,
+            shell_pkg_max_output_chars: 24_000,
+            shell_sdk_base_packages: "openjdk-21,d8,apksigner,aapt2".to_owned(),
+            shell_sdk_gradle_package: "gradle".to_owned(),
+            shell_sdk_api_min: 26,
+            shell_sdk_api_max: 35,
+            shell_sdk_api_default: 34,
+            shell_device_owner_route: "none".to_owned(),
             tools_settings_enabled: true,
             settings_family_token_estimate: 300,
             tool_app_settings_find_enabled: true,

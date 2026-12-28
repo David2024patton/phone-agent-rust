@@ -744,6 +744,23 @@ public final class Core {
     public static native String nativeMcpTestJson(
         String name);
     public static native String nativeMcpToolsJson();
+    /** Git tools (KG22, 0.36.82): read the
+     *  toggle-filtered local git tool definitions and
+     *  the git settings sheet JSON. All git tools logic
+     *  lives in Rust; the Java side only moves strings
+     *  across this seam. */
+    public static native String nativeGitToolsJson();
+    public static native String nativeGitSettingsJson();
+    public static native boolean nativeSaveGitSettings(
+        String json);
+    /** Shell tools (KG22, 0.36.82): read the
+     *  toggle-filtered shell tools remainder
+     *  definitions and the shell settings sheet JSON.
+     *  All shell tools logic lives in Rust. */
+    public static native String nativeShellToolsJson();
+    public static native String nativeShellSettingsJson();
+    public static native boolean nativeSaveShellSettings(
+        String json);
     public static native String nativeWorkspaceToolsJson();
     public static native String nativeWorkspaceSettingsJson();
     public static native String nativeWorkspaceSnapshotJson();
