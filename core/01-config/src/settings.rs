@@ -1575,6 +1575,25 @@ pub struct Settings {
     /// description of the switcher's next-version
     /// button. Java: the meta row's version switcher.
     pub answer_versions_next_label: String,
+    /// Fork a turn (KG5): the master switch for forking a
+    /// chat turn into a new session. Off hides the fork
+    /// action and refuses the native fork call.
+    pub thread_fork_enabled: bool,
+    /// Fork a turn (KG5): the title prefix a forked
+    /// session carries. A parent already carrying the
+    /// prefix keeps its title unchanged, so forks of
+    /// forks do not stack prefixes.
+    pub thread_fork_title_prefix: String,
+    /// Fork a turn (KG5): the fork action label on a
+    /// reply's meta row.
+    pub thread_fork_action_label: String,
+    /// Fork a turn (KG5): the one-time promo dialog
+    /// title shown before the first fork.
+    pub thread_fork_promo_title: String,
+    /// Fork a turn (KG5): the one-time promo dialog body.
+    pub thread_fork_promo_body: String,
+    /// Fork a turn (KG5): the promo confirm button label.
+    pub thread_fork_promo_confirm_label: String,
     /// Nudges (NG18 part 2): how many times one turn
     /// may be nudged for ending with thinking but no
     /// visible answer (the ANSWER nudge cap). Core:
@@ -3392,6 +3411,12 @@ impl Default for Settings {
             answer_versions_count_format: "Version %1$d of %2$d".to_owned(),
             answer_versions_previous_label: "Previous version".to_owned(),
             answer_versions_next_label: "Next version".to_owned(),
+            thread_fork_enabled: true,
+            thread_fork_title_prefix: "Fork of ".to_owned(),
+            thread_fork_action_label: "Fork".to_owned(),
+            thread_fork_promo_title: "Fork conversation from here".to_owned(),
+            thread_fork_promo_body: "Forking branches this chat into a new session carrying the history up to this turn. The original chat stays untouched.".to_owned(),
+            thread_fork_promo_confirm_label: "Fork chat".to_owned(),
             nudge_max_answer: 1,
             nudge_max_research: 2,
             nudge_max_image: 1,

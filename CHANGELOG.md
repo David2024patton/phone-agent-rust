@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 0.36.67 (build 111) - 2026-12-27
+- Fork a turn into a new session (parity KG5). Every
+  assistant reply's action row now carries a fork
+  action: tapping it branches the chat into a new
+  session carrying the history up to and including
+  that turn, under the title "Fork of <chat title>".
+  The original chat is never modified, and a fork of
+  a fork keeps a single prefix.
+- The first fork shows a one-time explanation dialog;
+  later forks run directly.
+- The new session records where it came from (parent
+  thread and turn index), starts unarchived and
+  unpinned, and keeps the parent's model and provider
+  picks.
+- New settings: thread_fork_enabled (on),
+  thread_fork_title_prefix, thread_fork_action_label,
+  thread_fork_promo_title, thread_fork_promo_body, and
+  thread_fork_promo_confirm_label.
 ## 0.36.66 (build 110) - 2026-12-27
 - Edit a sent message and resend (parity KG4). Long
   press one of your own messages in a plain chat to

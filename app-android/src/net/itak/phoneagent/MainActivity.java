@@ -448,6 +448,16 @@ public class MainActivity extends Activity {
                     AnswerVersions.setCurrent(MainActivity.this,
                         doneThread.id, latestGroupKey(doneThread),
                         finalText, lastReplyStamp, info.saveAnsweredMs);
+                if (doneThread != null) {
+                    for (int fi = doneThread.messages.size() - 1; fi >= 0; fi--) {
+                        ChatStore.Msg fm = doneThread.messages.get(fi);
+                        if (ChatRunner.ROLE_ASSISTANT.equals(fm.role)) {
+                            info.forkThreadId = doneThread.id;
+                            info.forkIndex = fi;
+                            break;
+                        }
+                    }
+                }
                 }
                 fillVersionInfo(info, doneThread);
                 chatLog.addMeta(info);
@@ -1144,6 +1154,9 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Close", null)
                     .show();
             }
+            @Override public void onFork(String threadId, int messageIndex) {
+                requestFork(threadId, messageIndex);
+            }
         });
         root.addView(chatLog.view(), new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -1719,6 +1732,107 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    /**
+     * The display name of the model a thread recorded for
+     * itself, for restored history. The record is the per-chat
+     * (providerId, modelId) pair the picker writes (ModelScope
+     * is its one reader), not the thread's modelFile: that field
+     * names the model the chat was created with and is never
+     * updated when the chat is re-pinned, so reading it showed
+     * the old model, and a remote re-pin never matched a local
+     * file name at all. The pair resolves through ModelScope
+     * into the same entries the picker offers (a local library
+     * entry by file name, a provider entry rebuilt from its
+     * provider record). When the named entry is gone, the
+     * recorded model id itself is shown in readable form rather
+     * than a blank verdict, and "Unknown model" remains only
+     * for a thread that recorded nothing.
+     */
+    private String modelTitleFor(ChatStore.ThreadData thread) {
+        if (thread == null) return "Unknown model";
+        if (ModelScope.hasOverride(thread)) {
+            ModelEntry e = ModelScope.entryFor(this, thread, models);
+            if (e != null && e.title != null && !e.title.isEmpty()) {
+                return e.title;
+            }
+            String recorded = readableModelId(thread.modelId);
+            if (!recorded.isEmpty()) return recorded;
+        }
+        String fileName = thread.modelFile;
+        if (fileName != null && !fileName.isEmpty()) {
+            for (ModelEntry e : models) {
+                if (e != null && fileName.equals(e.fileName)) {
+                    return e.title;
+                }
+            }
+            return readableModelId(fileName);
+        }
+        String recorded = readableModelId(thread.modelId);
+        if (!recorded.isEmpty()) return recorded;
+        return "Unknown model";
+    }
+
+    /** A recorded model id in readable form: the id itself,
+     *  with a local file name's .gguf ending dropped. */
+    private static String readableModelId(String recorded) {
+        if (recorded == null) return "";
+        String s = recorded.trim();
+        if (s.toLowerCase(Locale.US).endsWith(".gguf")) {
+            s = s.substring(0, s.length() - ".gguf".length());
+        }
+        return s;
+    }
+
+    // ---- Fork a turn (KG5) ------------------------------------
+
+    private static final String FORK_PREFS = "thread_fork";
+    private static final String FORK_PROMO_SEEN = "fork_promo_seen";
+
+    /**
+     * Fork entry from a reply's meta row. The first fork shows
+     * the one-time promo dialog (the original's shape); later
+     * forks run directly. The promo seen flag lives in its own
+     * prefs file, set on both confirm and cancel.
+     */
+    private void requestFork(final String threadId, final int messageIndex) {
+        boolean seen = getSharedPreferences(FORK_PREFS, MODE_PRIVATE)
+            .getBoolean(FORK_PROMO_SEEN, false);
+        if (seen) {
+            doFork(threadId, messageIndex);
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Fork conversation from here")
+            .setMessage("Forking branches this chat into a new"
+                + " session carrying the history up to this turn."
+                + " The original chat stays untouched.")
+            .setPositiveButton("Fork chat", (d, w) -> {
+                markForkPromoSeen();
+                doFork(threadId, messageIndex);
+            })
+            .setNegativeButton("Cancel", (d, w) -> markForkPromoSeen())
+            .show();
+    }
+
+    private void markForkPromoSeen() {
+        getSharedPreferences(FORK_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(FORK_PROMO_SEEN, true).apply();
+    }
+
+    /** Run the fork through the Rust store and open the new
+     *  session; a refusal toasts plainly and stays here. */
+    private void doFork(String threadId, int messageIndex) {
+        String newId = ChatStore.fork(this, threadId, messageIndex);
+        if (newId == null) {
+            android.widget.Toast.makeText(this, "Fork failed",
+                android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent i = new Intent(this, MainActivity.class);
+        i.putExtra(EXTRA_THREAD_ID, newId);
+        startActivity(i);
+    }
+
     private void renderThread(ChatStore.ThreadData thread) {
         JSONObject runRecord = RunStore.forThread(this, thread.id);
         int lastAssistantIdx = -1;
@@ -1800,6 +1914,8 @@ public class MainActivity extends Activity {
                     lastReplyStamp = info.modelLine;
                     fillVersionInfo(info, thread);
                 }
+                info.forkThreadId = thread.id;
+                info.forkIndex = idx;
                 chatLog.addMeta(info);
                 if (runRecord != null && idx == lastAssistantIdx) {
                     View thoughts = RunRender.thoughtsRow(this, runRecord);
