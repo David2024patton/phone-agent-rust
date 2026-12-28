@@ -266,7 +266,42 @@ lanes land, in this order:
 
 ## Gates
 
-GATES_PENDING
+Green on the final tree (build commit 9df52a4),
+server run on ubuntu-server through the gate queue
+(the local full run was stopped by this VM's disk
+quota, os error 122, mid-compile; the lane switched
+to the server route, the brief's own speed-up
+package, with the gate environment values set
+explicitly in the gate script). Tree synced by git
+archive of the committed HEAD: 1,223 files, with
+sha256 of core/30-device-link/src/pairing.rs and,
+after the format fix, src/line.rs verified equal to
+the worktree copies. Summary read directly from
+/mnt/alphaflux-data/lulu/gates-0.36.121/summary.txt,
+an ALLDONE line with per-gate exits:
+
+- cargo test --workspace: exit 0, 1,838 passed,
+  0 failed, 126 suites. The new crate's 22 tests are
+  inside that count (pairing gate on and off, token
+  redaction, registry and sheet shape, line drop and
+  reconnect pacing, run framing and placement
+  refusal).
+- cargo clippy --workspace --all-targets: exit 0.
+- cargo fmt --all -- --check: exit 0 (a first run
+  caught format diffs in the new files only; they
+  were formatted, the commit amended, the tree
+  re-synced, and the full gate set re-ran green on
+  the final tree).
+- Full-tree javac (canonical classpath including the
+  Shizuku jars, log read directly): exit 0, 432
+  classes, 8 pre-existing warnings.
+- Cargo.lock parses: cargo metadata --locked exit 0
+  on the worktree before the gate runs.
+
+Wall clock: first server gate run about 6 minutes
+(queue wait about 2 minutes at others=3, then the
+run), the post-format rerun about 1 minute on the
+warm server target dir and shared cache.
 
 ## The Phase 14 phase gate, stated exactly for the final landing
 
@@ -342,3 +377,64 @@ round trip is the phase gate above, and the sheet
 drive on harness121 (adb port 6474) is recorded as a
 finisher step in the landing note if it has not run
 by park time.
+
+## Pre-gate addendum (2026-12-27)
+
+Rebased onto main b3faa25 (0.36.68, versionCode 112).
+Conflicts resolved as unions: CHANGELOG (this entry on
+top, exactly once), VERSION (0.36.121, placeholder code
+164; lands at 165), Cargo.toml (30-projects,
+30-provider-chatgpt, 30-device-link all present once).
+All 14 device_link_* settings exactly once; Cargo.lock
+parses (cargo metadata --locked exit 0); ledger diff
+vs main is zero.
+
+Seam verdicts (full text in
+scratch/0.36.121-landing-state.md):
+1. 0.36.117: reconciled. The my-server preset is the
+   brain door (model-turn API); this release's
+   registry door is the per-device line address. Not
+   two sources of truth; pairing does not
+   auto-populate the preset (named remainder).
+2. 0.36.118: match with named adapter state. That
+   crate ships no frame kinds and no failure sink;
+   HandoffFailureSink and the line_dropped reason are
+   this release's own seam names, uncontradicted;
+   the tool-result boundary rule matches.
+3. 0.36.119: thread keys match (run_id, thread_id);
+   marker mismatch found and fixed here: the return
+   package stamps "server" (PLACEMENT_SERVER), so
+   runframe's marker is now PLACEMENT_SERVER =
+   "server" (was "remote"). The sheet's Remote filter
+   word is a UI filter, unchanged.
+4. 0.36.120: gate order and metadata-only shape
+   match; reason vocabulary mismatch found and fixed
+   here: the wire now passes the landed PolicyGate
+   names (never_offload_class, manual_local,
+   master_off, pro_not_allowed, no_pro_context,
+   too_large, below_size_floor) through unchanged and
+   translates the legacy plan word never_offload to
+   never_offload_class. Replacing the wire field pair
+   with a direct PolicyGate adapter is finisher
+   obligation (d) in the landing note, at landing
+   when 0.36.120 is in the tree.
+
+Pairing safety seams re-verified on the rebased tree
+(remote_control_off with absent reading as off, token
+[redacted] in Debug and Display and absent from
+registry JSON, frame Debug, and refusal text, encoder
+drops tokens on non-hello frames, drop marks
+unreachable and fails in-flight runs with
+line_dropped, handoff on a non-open line refused
+never queued, reconnect doubling 2,000 ms base,
+30,000 ms cap, attempt cap 3).
+
+Gates on the rebased tree (ubuntu-server, gate queue):
+cargo test exit 0, 1,936 passed, 0 failed, 133
+suites; clippy exit 0; fmt exit 0; javac exit 0, 482
+classes. First run's test link failed on a stale
+PA_LLAMA_LIB_DIR (the 0.36.67 host-libs dir was
+cleaned); pointed at the server smoke-libs and the
+full set re-ran green. READY-TO-LAND. Finisher
+obligations (a) to (d) are restated in full in the
+landing note.
