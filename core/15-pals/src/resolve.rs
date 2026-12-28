@@ -87,6 +87,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Environment tools (CodeGraph, LSP, plugins, doctor, env status)",
         },
         KnownFamily {
+            id: "subagents",
+            display: "Subagents (delegate tasks to child agents)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -219,6 +223,7 @@ mod tests {
                 "shell_tools",
                 "transfer_tools",
                 "envdiag",
+                "subagents",
                 "memory",
                 "skills",
                 "github_read",

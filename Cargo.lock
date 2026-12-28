@@ -1760,6 +1760,7 @@ dependencies = [
  "pa-reasoning-cel",
  "pa-skills",
  "pa-standing-jobs",
+ "pa-subagents",
  "pa-telemetry",
  "pa-tools-browser",
  "pa-tools-chat",
@@ -2072,6 +2073,14 @@ dependencies = [
 
 [[package]]
 name = "pa-standing-jobs"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-subagents"
 version = "0.1.0"
 dependencies = [
  "serde",

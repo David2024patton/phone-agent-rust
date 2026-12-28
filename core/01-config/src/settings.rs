@@ -3675,6 +3675,113 @@ pub struct Settings {
     /// catalog names that one page for every row.
     /// Core: read by pa-tools-settings.
     pub settings_tools_page_label: String,
+    /// Subagents (KG26): the master switch for the
+    /// subagent tool family (task, subagent_status,
+    /// subagent_wait, subagent_stop), with
+    /// `subagents_enabled = false` in the settings
+    /// file as its named opt-out. When off, no
+    /// subagent tool is offered to any brain. Ships
+    /// on, matching the original's subagentsEnabled
+    /// default. Core: wired by app-core's
+    /// subagent_jni and run through pa-subagents
+    /// (core/31-subagents).
+    pub subagents_enabled: bool,
+    /// Subagents: the context-budget estimate charged
+    /// when the subagent family is loaded, in tokens.
+    /// Arithmetic: four tools with schemas, at roughly
+    /// 150 tokens per tool, is 4 * 150 = 600 tokens.
+    /// Core: read by the context assembly in app-core.
+    pub subagents_family_token_estimate: u64,
+    /// Subagents: switch for the task tool, which
+    /// spawns a child agent run. Spawning is
+    /// read-only, so it ships on with the master.
+    pub tool_task_enabled: bool,
+    /// Subagents: switch for subagent_status. Read-only,
+    /// ships on.
+    pub tool_subagent_status_enabled: bool,
+    /// Subagents: switch for subagent_wait. Read-only,
+    /// ships on.
+    pub tool_subagent_wait_enabled: bool,
+    /// Subagents: switch for subagent_stop. Read-only
+    /// (it stops only a delegate of the same run), ships
+    /// on.
+    pub tool_subagent_stop_enabled: bool,
+    /// Subagents: whether a task call may run in the
+    /// background and return a task_id at once. The
+    /// original's Allow background delegation, default
+    /// off. Background delegates are always read-only.
+    pub subagent_background_allowed: bool,
+    /// Subagents: whether a foreground delegate may use
+    /// action tools (the parent registry's non-read-only
+    /// classes) under the parent run's own classes. The
+    /// original's subagentFullAccess, default off. A
+    /// child never gains a tool or a class the parent
+    /// does not hold either way.
+    pub subagent_action_tools_allowed: bool,
+    /// Subagents (U6): the global subagent model
+    /// override's provider id. When it names a provider,
+    /// every subagent runs on that provider's door,
+    /// chosen by the shell from its provider store.
+    /// Empty means no override: subagents use the
+    /// parent run's provider. Core: read by app-core's
+    /// subagent_jni and the shell's begin builder.
+    pub subagent_model_override_provider_id: String,
+    /// Subagents (U6): the global subagent model
+    /// override's model id. When non-empty it wins for
+    /// every subagent over the task call's own model
+    /// argument, exactly the original's rule. Empty
+    /// means the override provider's default model, or
+    /// the per-task resolution when no provider override
+    /// is set either.
+    pub subagent_model_override: String,
+    /// Subagents: the file name (inside the app files
+    /// folder) holding the child run records, the
+    /// original's persisted SubagentRuns store.
+    pub subagent_runs_file_name: String,
+    /// Subagents: the most characters in a delegate's
+    /// name. The original takes 40.
+    pub subagent_name_max_chars: u32,
+    /// Subagents: the most characters of a finished
+    /// child's output kept on its run record. The
+    /// original takes 32,000.
+    pub subagent_output_max_chars: u32,
+    /// Subagents: the most prompt characters a status
+    /// report prints. The original takes 1,000.
+    pub subagent_report_prompt_chars: u32,
+    /// Subagents: the most result characters a status
+    /// report prints. The original takes 16,000.
+    pub subagent_report_output_chars: u32,
+    /// Subagents: the most characters in one step line
+    /// kept on a child record. The original takes 240.
+    pub subagent_step_max_chars: u32,
+    /// Subagents: how many step lines a child record
+    /// keeps. The original keeps the last 6.
+    pub subagent_steps_kept: u32,
+    /// Subagents: the most preview characters kept on a
+    /// child record. The original takes 360.
+    pub subagent_preview_max_chars: u32,
+    /// Subagents: how many finished child records are
+    /// kept per parent run beside the live ones. The
+    /// original keeps the last 39.
+    pub subagent_finished_kept: u32,
+    /// Subagents: the most rows one status list prints.
+    /// The original takes the last 20.
+    pub subagent_status_list_cap: u32,
+    /// Subagents: the default seconds one subagent_wait
+    /// call waits before answering with the current
+    /// state. The original takes 15. This caps the wait
+    /// call only; a child run itself has no time limit.
+    pub subagent_wait_default_seconds: u32,
+    /// Subagents: the most seconds one subagent_wait
+    /// call may ask for. The original takes 30.
+    pub subagent_wait_max_seconds: u32,
+    /// Subagents: how many background delegates may run
+    /// at once. The original's semaphore takes 2.
+    pub subagent_background_parallelism: u32,
+    /// Subagents (U6): how many catalog ids an unknown
+    /// task model refusal lists before the remainder is
+    /// counted. The original takes 25.
+    pub subagent_catalog_list_cap: u32,
     /// Workspace notes: the master switch for the
     /// workspace's own note files (the second memory
     /// system: notes that live in the workspace itself,
@@ -5016,6 +5123,30 @@ impl Default for Settings {
             settings_tools_change_max_changes: 16,
             settings_tools_text_max_chars: 2000,
             settings_tools_page_label: "SETTINGS".to_owned(),
+            subagents_enabled: true,
+            subagents_family_token_estimate: 600,
+            tool_task_enabled: true,
+            tool_subagent_status_enabled: true,
+            tool_subagent_wait_enabled: true,
+            tool_subagent_stop_enabled: true,
+            subagent_background_allowed: false,
+            subagent_action_tools_allowed: false,
+            subagent_model_override_provider_id: String::new(),
+            subagent_model_override: String::new(),
+            subagent_runs_file_name: "subagent_runs.json".to_owned(),
+            subagent_name_max_chars: 40,
+            subagent_output_max_chars: 32_000,
+            subagent_report_prompt_chars: 1_000,
+            subagent_report_output_chars: 16_000,
+            subagent_step_max_chars: 240,
+            subagent_steps_kept: 6,
+            subagent_preview_max_chars: 360,
+            subagent_finished_kept: 39,
+            subagent_status_list_cap: 20,
+            subagent_wait_default_seconds: 15,
+            subagent_wait_max_seconds: 30,
+            subagent_background_parallelism: 2,
+            subagent_catalog_list_cap: 25,
             workspace_notes_enabled: true,
             tool_workspace_note_write_enabled: false,
             tool_workspace_note_read_enabled: true,

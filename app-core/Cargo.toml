@@ -71,5 +71,6 @@ pa-projects = { path = "../core/30-projects" }
 pa-provider-chatgpt = { path = "../core/30-provider-chatgpt" }
 pa-global-proxy = { path = "../core/30-global-proxy" }
 pa-tools-browser = { path = "../core/30-tools-browser" }
+pa-subagents = { path = "../core/31-subagents" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

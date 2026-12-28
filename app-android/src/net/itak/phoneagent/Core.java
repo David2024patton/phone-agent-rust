@@ -726,6 +726,11 @@ public final class Core {
     public static native String nativeTransferSettingsJson();
     public static native boolean nativeSaveTransferSettings(
         String json);
+    public static native String nativeSubagentToolsJson();
+    public static native String nativeSubagentSettingsJson();
+    public static native boolean nativeSaveSubagentSettings(
+        String json);
+    public static native String nativeSubagentRunsJson();
     public static native String nativeSettingsToolsJson();
     public static native String nativeSettingsCatalogJson();
     public static native String nativeSettingsToolsSettingsJson();

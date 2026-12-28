@@ -1,5 +1,47 @@
 # CHANGELOG
 
+## 0.36.86 (build 129) - 2026-12-27
+- Subagents as tools (parity KG26) plus the subagent
+  model override (parity U6). A new tool family,
+  subagents, carries four tools in the original's
+  shape: task delegates a self-contained job to a
+  child agent and returns only its final answer as
+  the tool result; subagent_status, subagent_wait,
+  and subagent_stop read and control the child runs.
+  Every delegate is a child run with its own record
+  in the new core/31-subagents crate, and the record
+  carries its parent run link; the parent run record
+  gains the child id in its children array. A child
+  run ends finished, failed, stopped, or detected
+  interrupted, never killed by a clock: there is no
+  step cap and no run time limit, and the wait tool's
+  seconds budget caps only the wait call itself.
+- A child acts through the same tool registry and
+  approvals ladder as the parent run and never gains
+  a tool or a rung the parent does not hold: the
+  subagent tools themselves, ask_user, and remember
+  are excluded by name, and the offered set is
+  filtered by tool class (read-only classes by
+  default; action classes only when the subagent
+  action tools setting is on, and never for a
+  background delegate).
+- U6: the subagent settings carry a global model
+  override (provider id plus model) that wins for
+  every subagent; without it, a per-task model is
+  resolved against the door catalog in the original's
+  order (exact, then case-insensitive, then a unique
+  vendor suffix), and without that the child runs on
+  the parent run's own provider and model. The Tools
+  screen gains a Subagents section: the family
+  switch, the background and action switches, the
+  per-tool switches, the override fields, and the
+  child runs list. All values are named settings in
+  core/01-config; the family charges through the
+  subagents_family_token_estimate setting.
+- This release closes parity ledger items KG26 and
+  U6. The ledger count moves 55 to 53 on this
+  branch's base, recomputed from the rows.
+
 ## 0.36.85 (build 128) - 2026-12-27
 - The CodeGraph, language-server, plugins, doctor, and
   env_status cluster (parity KG25, with U12 settled).

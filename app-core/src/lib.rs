@@ -216,6 +216,7 @@ mod sourcehut_jni;
 mod state;
 mod step_mirror;
 mod thread_fork;
+mod subagent_jni;
 mod threads;
 mod threads_jni;
 mod tools_jni;
