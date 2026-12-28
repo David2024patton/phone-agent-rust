@@ -3432,6 +3432,148 @@ pub struct Settings {
     /// settings tool is offered to any brain. Core:
     /// wired by app-core's settings_jni and run through
     /// pa-tools-settings (core/29-tools-settings).
+    /// Transfer tools (KG23): the master switch for
+    /// the file transfer tools family (FTP and SFTP
+    /// sync, the FTP share server, and remote
+    /// workspaces), with `tools_transfer_enabled =
+    /// false` in the settings file as its named
+    /// opt-out. When off, no transfer tool is offered
+    /// to any brain. Core: wired by app-core's
+    /// transfer_jni and run through pa-tools-transfer
+    /// (core/30-tools-transfer).
+    pub tools_transfer_enabled: bool,
+    /// Transfer tools: the context-budget estimate
+    /// charged when the transfer tools family is
+    /// loaded, in tokens. Arithmetic: nine tools with
+    /// schemas, at roughly 150 tokens per tool, is
+    /// 9 * 150 = 1350 tokens. Core: read by the
+    /// context assembly in app-core.
+    pub transfer_family_token_estimate: u64,
+    /// Transfer tools: switch for
+    /// transfer_sync_preview, which previews a sync by
+    /// SHA-256 hash without moving files. Read-only,
+    /// so it ships on. Named opt-out is
+    /// `tool_transfer_sync_preview_enabled = false`.
+    pub tool_transfer_sync_preview_enabled: bool,
+    /// Transfer tools: switch for transfer_sync_apply,
+    /// which copies the previewed sync files. It acts
+    /// on the world, so it ships off; the approvals
+    /// ladder still decides every call when it is on.
+    /// Named opt-in is
+    /// `tool_transfer_sync_apply_enabled = true`.
+    pub tool_transfer_sync_apply_enabled: bool,
+    /// Transfer tools: switch for transfer_share_start,
+    /// which starts the FTP share server. World-acting,
+    /// ships off. Named opt-in is
+    /// `tool_transfer_share_start_enabled = true`.
+    pub tool_transfer_share_start_enabled: bool,
+    /// Transfer tools: switch for
+    /// transfer_share_status, which reports whether the
+    /// FTP share is running. Read-only, ships on.
+    pub tool_transfer_share_status_enabled: bool,
+    /// Transfer tools: switch for transfer_share_stop.
+    /// World-acting, ships off. Named opt-in is
+    /// `tool_transfer_share_stop_enabled = true`.
+    pub tool_transfer_share_stop_enabled: bool,
+    /// Transfer tools: switch for remote_stat, which
+    /// stats one file in the SFTP remote workspace.
+    /// Read-only, ships on.
+    pub tool_remote_stat_enabled: bool,
+    /// Transfer tools: switch for remote_list, which
+    /// lists one folder in the SFTP remote workspace.
+    /// Read-only, ships on.
+    pub tool_remote_list_enabled: bool,
+    /// Transfer tools: switch for remote_read, which
+    /// reads one file from the SFTP remote workspace.
+    /// Read-only, ships on.
+    pub tool_remote_read_enabled: bool,
+    /// Transfer tools: switch for remote_write, which
+    /// writes one file into the SFTP remote workspace.
+    /// World-acting, ships off. Named opt-in is
+    /// `tool_remote_write_enabled = true`.
+    pub tool_remote_write_enabled: bool,
+    /// Transfer tools: the largest file one transfer
+    /// may move, in bytes, spelled
+    /// `transfer_max_file_bytes` in the settings file.
+    /// The original takes 512 MB. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_max_file_bytes: u64,
+    /// Transfer tools: the largest total one sync may
+    /// move, in bytes, spelled
+    /// `transfer_max_total_bytes`. The original takes
+    /// 1 GB. Core: read by pa-tools-transfer.
+    pub transfer_max_total_bytes: u64,
+    /// Transfer tools: the most entries one sync or
+    /// listing may visit, spelled
+    /// `transfer_max_entries`. The original takes
+    /// 10,000. Core: read by pa-tools-transfer.
+    pub transfer_max_entries: u32,
+    /// Transfer tools: the deepest folder depth one
+    /// sync walk may descend, spelled
+    /// `transfer_max_depth`. The original takes 32.
+    /// Core: read by pa-tools-transfer.
+    pub transfer_max_depth: u32,
+    /// Transfer tools: the port the FTP share server
+    /// listens on, spelled `transfer_share_port`. The
+    /// original takes 2121. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_share_port: u32,
+    /// Transfer tools: the username the FTP share
+    /// server requires, spelled
+    /// `transfer_share_username`. Empty means sharing
+    /// cannot start until one is set. Core: read by
+    /// pa-tools-transfer; never printed to a log.
+    pub transfer_share_username: String,
+    /// Transfer tools: the password the FTP share
+    /// server requires, spelled
+    /// `transfer_share_password`. Held in the settings
+    /// file like the original's share password entry;
+    /// never printed to a log, a pulse, or a tool
+    /// result. Core: read by pa-tools-transfer.
+    pub transfer_share_password: String,
+    /// Transfer tools: whether the FTP share starts
+    /// read only, spelled `transfer_share_read_only`.
+    /// The original ships read only. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_share_read_only: bool,
+    /// Transfer tools: whether the FTP share accepts
+    /// connections from the local network, spelled
+    /// `transfer_share_lan`. Off means loopback only.
+    /// Core: read by pa-tools-transfer.
+    pub transfer_share_lan: bool,
+    /// Transfer tools: the most clients the FTP share
+    /// server serves at once, spelled
+    /// `transfer_share_max_clients`. The original
+    /// takes 4. Core: read by pa-tools-transfer.
+    pub transfer_share_max_clients: u32,
+    /// Transfer tools: how long one FTP connection
+    /// step may wait, in milliseconds, spelled
+    /// `transfer_connect_timeout_ms`. The original
+    /// takes 15 seconds. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_connect_timeout_ms: u64,
+    /// Transfer tools: the largest file a remote
+    /// workspace read returns, in bytes, spelled
+    /// `transfer_remote_read_max_bytes`. The original
+    /// takes 32 MiB. Core: read by pa-tools-transfer.
+    pub transfer_remote_read_max_bytes: u64,
+    /// Transfer tools: the saved sync connection as a
+    /// JSON profile, spelled `transfer_sync_profile_json`
+    /// in the settings file. It carries the profile's
+    /// password or key, so it is never printed to a
+    /// log, a pulse, or a tool result; the settings
+    /// catalog marks credential shaped rows hidden.
+    /// Empty means no sync connection is saved. Core:
+    /// read by pa-tools-transfer.
+    pub transfer_sync_profile_json: String,
+    /// Transfer tools: whether an SFTP backend is
+    /// provisioned for SFTP sync and remote workspaces,
+    /// spelled `transfer_sftp_backend_ready`. This
+    /// build bundles no SSH library, so it ships false
+    /// and SFTP calls answer with the plain
+    /// not-provisioned sentence. Core: read by
+    /// pa-tools-transfer.
+    pub transfer_sftp_backend_ready: bool,
     pub tools_settings_enabled: bool,
     /// Settings tools: the context-budget estimate
     /// charged when the settings tools family is
@@ -4754,6 +4896,31 @@ impl Default for Settings {
             shell_sdk_api_max: 35,
             shell_sdk_api_default: 34,
             shell_device_owner_route: "none".to_owned(),
+            tools_transfer_enabled: true,
+            transfer_family_token_estimate: 1350,
+            tool_transfer_sync_preview_enabled: true,
+            tool_transfer_sync_apply_enabled: false,
+            tool_transfer_share_start_enabled: false,
+            tool_transfer_share_status_enabled: true,
+            tool_transfer_share_stop_enabled: false,
+            tool_remote_stat_enabled: true,
+            tool_remote_list_enabled: true,
+            tool_remote_read_enabled: true,
+            tool_remote_write_enabled: false,
+            transfer_max_file_bytes: 512 * 1024 * 1024,
+            transfer_max_total_bytes: 1024 * 1024 * 1024,
+            transfer_max_entries: 10_000,
+            transfer_max_depth: 32,
+            transfer_share_port: 2121,
+            transfer_share_username: String::new(),
+            transfer_share_password: String::new(),
+            transfer_share_read_only: true,
+            transfer_share_lan: false,
+            transfer_share_max_clients: 4,
+            transfer_connect_timeout_ms: 15_000,
+            transfer_remote_read_max_bytes: 32 * 1024 * 1024,
+            transfer_sync_profile_json: String::new(),
+            transfer_sftp_backend_ready: false,
             tools_settings_enabled: true,
             settings_family_token_estimate: 300,
             tool_app_settings_find_enabled: true,

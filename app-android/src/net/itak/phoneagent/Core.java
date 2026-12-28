@@ -714,6 +714,18 @@ public final class Core {
      *  sheet. All settings tools logic lives in Rust;
      *  the Java side only moves strings across this
      *  seam. */
+    /** Transfer tools (KG23, 0.36.83): read the
+     *  toggle-filtered transfer tool definitions (FTP
+     *  and SFTP sync, the FTP share server, and remote
+     *  workspaces), read the transfer settings sheet
+     *  JSON, and save that sheet. The sheet never
+     *  carries a credential or a saved profile. All
+     *  transfer logic lives in Rust; the Java side only
+     *  moves strings across this seam. */
+    public static native String nativeTransferToolsJson();
+    public static native String nativeTransferSettingsJson();
+    public static native boolean nativeSaveTransferSettings(
+        String json);
     public static native String nativeSettingsToolsJson();
     public static native String nativeSettingsCatalogJson();
     public static native String nativeSettingsToolsSettingsJson();

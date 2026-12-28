@@ -1766,6 +1766,7 @@ dependencies = [
  "pa-tools-git",
  "pa-tools-settings",
  "pa-tools-shell",
+ "pa-tools-transfer",
  "pa-tools-workspace",
  "pa-virtual-display",
  "pa-voice-in",
@@ -2127,6 +2128,15 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pa-tools-transfer"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

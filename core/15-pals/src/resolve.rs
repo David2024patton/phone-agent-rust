@@ -79,6 +79,10 @@ pub fn known_families() -> Vec<KnownFamily> {
 
         },
         KnownFamily {
+            id: "transfer_tools",
+            display: "Transfer tools (FTP and SFTP sync, FTP sharing, remote workspaces)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -209,6 +213,7 @@ mod tests {
                 "mcp",
                 "git_tools",
                 "shell_tools",
+                "transfer_tools",
                 "memory",
                 "skills",
                 "github_read",

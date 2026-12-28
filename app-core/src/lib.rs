@@ -218,6 +218,7 @@ mod thread_fork;
 mod threads;
 mod threads_jni;
 mod tools_jni;
+mod transfer_jni;
 mod update_info;
 mod versions;
 mod versions_jni;

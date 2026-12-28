@@ -93,6 +93,22 @@ public class ToolsActivity extends Activity {
         "Pages open in the app's own browser. Workspace files "
             + "are served from the app workspace folder only.";
 
+    public static final String TR_MASTER_TITLE = "Transfer tools";
+    public static final String TR_MASTER_LINE =
+        "The assistant can sync files with an FTP or SFTP "
+            + "server, share the workspace through an FTP "
+            + "server, and work in a saved remote workspace. "
+            + "A sync never deletes files, and replacing a "
+            + "file needs the apply tool turned on. FTP sends "
+            + "passwords and files unencrypted; SFTP checks "
+            + "the saved host key.";
+    public static final String TR_FOOTER_LINE =
+        "FTP sharing is passive mode only, with a login, and "
+            + "never follows symbolic links. SFTP needs the "
+            + "SSH backend, which this build does not bundle "
+            + "yet, so SFTP tools answer plainly until it is "
+            + "provisioned.";
+
     public static final String WS_FOOTER_LINE =
         "Files live in the app workspace folder. Nothing outside "
             + "that folder can be read or changed by these tools.";
@@ -119,6 +135,11 @@ public class ToolsActivity extends Activity {
     // each family loads and saves through its own core call.
     private JSONObject gtSettings;
     private JSONObject shSettings;
+    // The working copy of the transfer tools settings
+    // JSON (KG23), kept separate like the settings tools
+    // one: the family loads and saves through its own
+    // core call.
+    private JSONObject trSettings;
     // True while a switch is being set from code (a revert),
     // so the change listener does not save a second time.
     private boolean syncing;
@@ -220,6 +241,21 @@ public class ToolsActivity extends Activity {
             if (shTools != null && shTools.length() > 0) {
                 root.addView(withGapView(familyToolsCard(false, shTools)));
             }
+        }
+
+        // The Transfer tools section (KG23), loaded and
+        // saved separately like the settings tools
+        // section. When its settings cannot be loaded,
+        // the section is skipped and the screen renders
+        // as before.
+        trSettings = loadTransferSettings();
+        if (trSettings != null) {
+            root.addView(withGapView(trMasterCard()));
+            JSONArray trTools = trSettings.optJSONArray("tools");
+            if (trTools != null && trTools.length() > 0) {
+                root.addView(withGapView(trToolsCard(trTools)));
+            }
+            root.addView(withGapView(trFooterCard()));
         }
         setContentView(scroll);
     }
@@ -649,6 +685,140 @@ public class ToolsActivity extends Activity {
             UiTheme.COLOR_TEXT, false);
         line.setText(ST_ACCESS_PREFIX
             + stSettings.optString("agent_settings_access", "ALLOWED"));
+        line.setLineSpacing(0, 1.3f);
+        card.addView(line);
+        return card;
+    }
+
+    /** The transfer settings JSON from the core, or
+     *  null when it cannot be read or does not parse.
+     *  The loadSettingsToolsSettings pattern. */
+    private JSONObject loadTransferSettings() {
+        try {
+            String json = Core.nativeTransferSettingsJson();
+            if (json == null || json.isEmpty()) {
+                Core.nativeDiag("transfer tools settings: load failed, empty reply");
+                return null;
+            }
+            return new JSONObject(json);
+        } catch (Throwable t) {
+            Core.nativeDiag("transfer tools settings: load failed ("
+                + t.getClass().getSimpleName() + ")");
+            return null;
+        }
+    }
+
+    /**
+     * Saves the transfer settings through the core. The
+     * payload is built fresh from the current switch
+     * states held in trSettings: the master flag and one
+     * {"name","enabled"} entry per tool, nothing else, so
+     * no credential or profile value ever rides a save.
+     * The saveSettingsToolsSettings pattern.
+     */
+    private boolean saveTransferSettings(String what) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("master_enabled",
+                trSettings.optBoolean("master_enabled", false));
+            JSONArray tools = new JSONArray();
+            JSONArray current = trSettings.optJSONArray("tools");
+            if (current != null) {
+                for (int i = 0; i < current.length(); i++) {
+                    JSONObject tool = current.optJSONObject(i);
+                    if (tool == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("name", tool.optString("name", ""));
+                    entry.put("enabled",
+                        tool.optBoolean("enabled", false));
+                    tools.put(entry);
+                }
+            }
+            payload.put("tools", tools);
+            boolean ok = Core.nativeSaveTransferSettings(
+                payload.toString());
+            if (!ok) {
+                Core.nativeDiag("transfer tools settings: save refused for "
+                    + what);
+            }
+            return ok;
+        } catch (Throwable t) {
+            Core.nativeDiag("transfer tools settings: save failed for "
+                + what + " (" + t.getClass().getSimpleName() + ")");
+            return false;
+        }
+    }
+
+    // The transfer tools master card: the family switch
+    // and its plain line, the stMasterCard pattern over
+    // trSettings.
+    private LinearLayout trMasterCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        LinearLayout head = switchRow(TR_MASTER_TITLE, TR_MASTER_LINE,
+            null, trSettings.optBoolean("master_enabled", false));
+        final Switch toggle = (Switch) head.getTag();
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = trSettings.optBoolean("master_enabled", false);
+            try { trSettings.put("master_enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveTransferSettings("transfer tools master switch")) {
+                try { trSettings.put("master_enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("transfer tools settings: master set to "
+                    + on);
+            }
+        });
+        card.addView(head);
+        return card;
+    }
+
+    // One card holding every transfer tool row, divided.
+    // The stToolsCard pattern over the transfer tools array.
+    private LinearLayout trToolsCard(JSONArray tools) {
+        LinearLayout card = UiTheme.rowCard(this);
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject tool = tools.optJSONObject(i);
+            if (tool == null) continue;
+            if (i > 0) card.addView(divider());
+            card.addView(trToolRow(tool));
+        }
+        return card;
+    }
+
+    private LinearLayout trToolRow(final JSONObject tool) {
+        String name = tool.optString("name", "");
+        LinearLayout row = switchRow(tool.optString("title", name),
+            tool.optString("description", ""), extraLineFor(name),
+            tool.optBoolean("enabled", false));
+        final Switch toggle = (Switch) row.getTag();
+        toggle.setContentDescription(tool.optString("title", name));
+        toggle.setOnCheckedChangeListener((btn, on) -> {
+            if (syncing) return;
+            boolean old = tool.optBoolean("enabled", false);
+            try { tool.put("enabled", on); }
+            catch (Exception ignored) {}
+            if (!saveTransferSettings("transfer tool " + name)) {
+                try { tool.put("enabled", old); }
+                catch (Exception ignored) {}
+                revert(toggle, old);
+            } else {
+                Core.nativeDiag("transfer tools settings: " + name
+                    + " set to " + on);
+            }
+        });
+        return row;
+    }
+
+    // The closing card under the transfer tool rows: the
+    // family's honest limits in plain words.
+    private LinearLayout trFooterCard() {
+        LinearLayout card = UiTheme.rowCard(this);
+        TextView line = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_TEXT, false);
+        line.setText(TR_FOOTER_LINE);
         line.setLineSpacing(0, 1.3f);
         card.addView(line);
         return card;
