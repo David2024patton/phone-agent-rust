@@ -74,7 +74,6 @@ pa-pro-creation = { path = "../core/29-pro-creation" }
 pa-privilege-bridge = { path = "../core/29-privilege-bridge" }
 pa-projects = { path = "../core/30-projects" }
 pa-provider-chatgpt = { path = "../core/30-provider-chatgpt" }
-pa-global-proxy = { path = "../core/30-global-proxy" }
 pa-tools-browser = { path = "../core/30-tools-browser" }
 pa-subagents = { path = "../core/31-subagents" }
 pa-telegram = { path = "../core/32-telegram" }

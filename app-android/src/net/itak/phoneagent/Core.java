@@ -569,13 +569,6 @@ public final class Core {
      *  strings and bytes across this seam. */
     public static native String nativeProviderPresetsJson();
     public static native String nativeProviderConfigJson();
-    /** Global proxy (KG13): the core validation verdict
-     *  for one draft proxy setting: the first problem in
-     *  plain words, or an empty string when usable. The
-     *  password argument is checked, never stored here. */
-    public static native String nativeGlobalProxyError(
-        String mode, String type, String host, int port,
-        String username, String password);
     /** U4 providers list order: the order caps, the apply
      *  step (ids plus the stored order in, display order out),
      *  and one move step (the answer is the new order to

@@ -216,7 +216,6 @@ mod github_jni;
 mod github_provision_jni;
 mod github_workspace_jni;
 mod gitlab_jni;
-mod global_proxy_jni;
 mod hub_jni;
 mod image_text_jni;
 mod jobs_jni;
