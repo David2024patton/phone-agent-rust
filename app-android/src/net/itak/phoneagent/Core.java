@@ -494,6 +494,13 @@ public final class Core {
      *  from it). No session handle: these are the loaded
      *  settings, not one run's state. */
     public static native String nativeAgentConfigJson();
+    /** Run stop for workspace tool steps (KG17): sets the
+     *  workspace run cancel latch in the core, so a stop
+     *  that lands while a tool step (above all a Bash
+     *  command) is running cuts that step mid run instead
+     *  of waiting for it to finish. Called by
+     *  ChatEngine.cancelStep beside the provider cancel. */
+    public static native void nativeRequestRunCancel();
     /** The read_tool_output tool definition (history
      *  hygiene) as a tools array JSON; the agent session
      *  executes that tool itself against stored history. */

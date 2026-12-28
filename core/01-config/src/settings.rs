@@ -3035,6 +3035,16 @@ pub struct Settings {
     /// workspace_jni and run through
     /// pa-tools-workspace.
     pub workspace_bash_notice_ms: u64,
+    /// Workspace tools: how often the bash poll loop
+    /// wakes to check whether the command finished or
+    /// the run was stopped, in milliseconds, spelled
+    /// `workspace_bash_poll_ms` in the settings file.
+    /// This is the granularity of the mid step stop for
+    /// a running bash command (KG17): a stop lands
+    /// within one poll of the press. Core: wired by
+    /// app-core's workspace_jni and run through
+    /// pa-tools-workspace.
+    pub workspace_bash_poll_ms: u64,
     /// Workspace tools: the most output one bash call
     /// returns, in bytes, spelled
     /// `workspace_bash_max_output_bytes` in the
@@ -3966,6 +3976,7 @@ impl Default for Settings {
             workspace_write_max_bytes: 262_144,
             workspace_glob_max_results: 200,
             workspace_bash_notice_ms: 30_000,
+            workspace_bash_poll_ms: 10,
             workspace_bash_max_output_bytes: 65_536,
             workspace_shell_path: "/system/bin/sh".to_owned(),
             workspace_snapshot_max_entries: 5000,
@@ -5193,6 +5204,7 @@ mod tests {
         assert_eq!(s.workspace_write_max_bytes, 262_144);
         assert_eq!(s.workspace_glob_max_results, 200);
         assert_eq!(s.workspace_bash_notice_ms, 30_000);
+        assert_eq!(s.workspace_bash_poll_ms, 10);
         assert_eq!(s.workspace_bash_max_output_bytes, 65_536);
         // Android's shell, as a setting so another
         // build can point elsewhere.

@@ -31,6 +31,23 @@ use pa_config::Settings;
 use crate::json_help::{jstring_to_string, string_to_jstring};
 use crate::state;
 
+/// `nativeRequestRunCancel()`: set the workspace run stop
+/// latch (KG17). The shell's stop path calls this beside
+/// the provider cancel, so a stop that lands while a
+/// workspace tool step (above all a Bash command) is
+/// running cuts that step mid run: the Bash poll loop
+/// sees the latch on its next poll and kills the
+/// command's process group. The latch is cleared at the
+/// next agent begin and when a tool step consumes it.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeRequestRunCancel(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    pa_tools_workspace::request_run_cancel();
+    state::diag_log("run cancel requested: workspace tool steps will stop at the next poll");
+}
+
 // ----------------------------------------------------------------
 // Settings mapping
 // ----------------------------------------------------------------
@@ -97,6 +114,7 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         write_max_bytes: settings.workspace_write_max_bytes,
         glob_max_results: settings.workspace_glob_max_results,
         bash_notice_ms: settings.workspace_bash_notice_ms,
+        bash_poll_ms: settings.workspace_bash_poll_ms,
         bash_max_output_bytes: settings.workspace_bash_max_output_bytes,
         shell_path: settings.workspace_shell_path.clone(),
         snapshot_max_entries: settings.workspace_snapshot_max_entries,

@@ -925,16 +925,31 @@ public class ChatEngine {
     }
 
     /**
-     * Cancels the current step when the current provider is a
-     * RemoteProvider, by calling its cancel. Otherwise this is
-     * a no-op: local generation cannot be cut mid-stream in
-     * this build, so a caller's stop lands at the step boundary
-     * instead, when the in-flight step settles on its own.
+     * Cancels the current step on every path it can be
+     * running on (KG17), so the caller's stop lands inside
+     * the step instead of at the next step boundary:
+     * a RemoteProvider aborts its in-flight request (its
+     * cancel disconnects the connection being read and the
+     * stream settles as cancelled, never as success), a
+     * LocalProvider cuts its generate mid stream through
+     * the bridge cancel token, and the workspace run
+     * cancel latch is set so a tool step in flight (above
+     * all a Bash command) is cut at its next poll. The
+     * step's own settle still reports to the session,
+     * which answers stopped, and the driver settles the
+     * run record as stopped from that report.
      */
     public void cancelStep() {
         Provider p = provider;
         if (p instanceof RemoteProvider) {
             ((RemoteProvider) p).cancel();
+        } else if (p instanceof LocalProvider) {
+            ((LocalProvider) p).cancel();
+        }
+        try {
+            Core.nativeRequestRunCancel();
+        } catch (Throwable t) {
+            Core.nativeDiag("engine run cancel ERROR: " + t);
         }
     }
 

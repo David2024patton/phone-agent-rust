@@ -451,8 +451,11 @@ public class LocalProvider implements Provider {
                         "The on-device tools generate", t));
                 ok = false;
             }
-            if (!ok && lastErrorMessage.isEmpty()) {
-                recordNativeFailure();
+            if (!ok) {
+                noteCancelledIfAny();
+                if (lastErrorMessage.isEmpty()) {
+                    recordNativeFailure();
+                }
             }
             if (l != null) l.onDone(ok);
         }).start();
@@ -628,8 +631,11 @@ public class LocalProvider implements Provider {
                         "The on-device generate", t));
                 ok = false;
             }
-            if (!ok && lastErrorMessage.isEmpty()) {
-                recordNativeFailure();
+            if (!ok) {
+                noteCancelledIfAny();
+                if (lastErrorMessage.isEmpty()) {
+                    recordNativeFailure();
+                }
             }
             if (l != null) l.onDone(ok);
         }).start();
@@ -681,8 +687,11 @@ public class LocalProvider implements Provider {
                         "The on-device media generate", t));
                 ok = false;
             }
-            if (!ok && lastErrorMessage.isEmpty()) {
-                recordNativeFailure();
+            if (!ok) {
+                noteCancelledIfAny();
+                if (lastErrorMessage.isEmpty()) {
+                    recordNativeFailure();
+                }
             }
             if (l != null) l.onDone(ok);
         }).start();
@@ -735,6 +744,51 @@ public class LocalProvider implements Provider {
             Core.nativeDiag("local provider raw messages parse failed,"
                 + " using the raw text");
             return messagesJson;
+        }
+    }
+
+    /**
+     * Cuts the running generate mid step (KG17), the local
+     * half of ChatEngine.cancelStep. The bridge cancel sets
+     * the session's cancel token in the core; the generate
+     * loop checks it once per token and ends the generate
+     * as cancelled, so the step's listener settles with
+     * onDone(false) and the run record settles stopped.
+     * Safe to call when nothing is generating: the core
+     * logs a plain no-op line when no model is loaded.
+     */
+    public void cancel() {
+        LlamaBridge b = bridge;
+        if (b == null) return;
+        try {
+            b.nativeCancelGenerate();
+            Core.nativeDiag("local provider cancel requested");
+            Core.nativePulse("generate_cancel_requested");
+        } catch (Throwable t) {
+            Core.nativeDiag("local provider cancel ERROR: " + t);
+        }
+    }
+
+
+    /** Records a cancelled generate in the diagnostics and
+     *  telemetry when the bridge says the last generate
+     *  ended on a cancel (KG17). Event names only, never
+     *  content, like every pulse in the app. */
+    private void noteCancelledIfAny() {
+        if (!lastGenerateCancelled()) return;
+        Core.nativeDiag("local generate cancelled mid step");
+        Core.nativePulse("generate_cancelled");
+    }
+
+    /** Whether the last generate on this provider ended
+     *  on a cancel (KG17). */
+    public boolean lastGenerateCancelled() {
+        LlamaBridge b = bridge;
+        if (b == null) return false;
+        try {
+            return b.nativeLastGenerateCancelled();
+        } catch (Throwable t) {
+            return false;
         }
     }
 

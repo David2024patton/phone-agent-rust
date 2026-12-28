@@ -10,12 +10,14 @@
 //! sequence, same sampler chain, same step markers, and text as
 //! raw UTF-8 bytes across the seam so emoji survive.
 
+pub mod cancel;
 pub mod multimodal;
 mod prompt;
 pub mod session;
 pub mod sys;
 pub mod think_filter;
 
+pub use cancel::CancelToken;
 pub use multimodal::{MediaInput, MediaKind, MediaSupport};
-pub use session::{LoadError, Session, GRAMMAR_REFUSAL_STEP, GRAMMAR_ROOT};
+pub use session::{LoadError, Session, CANCELLED_STEP, GRAMMAR_REFUSAL_STEP, GRAMMAR_ROOT};
 pub use think_filter::ThinkFilter;

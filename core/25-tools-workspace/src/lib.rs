@@ -16,6 +16,7 @@
 //! workspace state it already knows before a run.
 
 pub mod bash;
+pub mod cancel;
 pub mod config;
 pub mod contract;
 pub mod edit;
@@ -33,6 +34,7 @@ pub mod write;
 #[cfg(test)]
 mod test_support;
 
+pub use cancel::{clear_run_cancel, request_run_cancel, run_cancel_requested};
 pub use config::WorkspaceConfig;
 pub use contract::{
     class_default_on, is_workspace_tool, spec_for, ToolSpec, TOOL_FAMILY, TOOL_SPECS,
