@@ -1,5 +1,34 @@
 # CHANGELOG
 
+## 0.36.97 (build 140) - 2026-12-27
+- Settings and chat backup and restore (parity KG41).
+  The Backups row in Settings (Data & sync) is no
+  longer a slot: it opens a real Backups screen that
+  writes one backup package holding your settings and
+  your chats with their messages, through the system
+  file picker, and restores from a picked package.
+- A backup never carries credentials: API keys,
+  sign-in tokens, pairing codes, and keystore material
+  are left out, and the screen says so in plain words
+  (after a restore, sign in again where the app asks).
+  The file is not encrypted, and the screen says to
+  keep it private because it holds your chats.
+- Restore is honest and all-or-nothing: the package
+  is checked whole (format, version, counts, and a
+  checksum) before anything changes, so a damaged or
+  foreign file is refused with its reason and nothing
+  is applied. Before a restore runs, a preview says
+  what would come back; the confirmation says
+  settings will be replaced and chats already on the
+  phone are kept, never overwritten or duplicated.
+  The result report names what was restored, what
+  was skipped, and why.
+- All values are named settings (backup_enabled and
+  its opt-out, the package format and version, the
+  file naming, the size and count caps, and the two
+  surface wordings). New module core/33-backup with
+  debugging, linting, and Beacon telemetry (event
+  names and counts only) from birth.
 ## 0.36.96 (build 139) - 2026-12-27
 - Settings search depth (parity KG40). The settings
   search no longer only filters the top-level rows by

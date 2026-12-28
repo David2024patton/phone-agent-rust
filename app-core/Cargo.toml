@@ -79,5 +79,6 @@ pa-live-mode = { path = "../core/34-live-mode" }
 pa-skill-attach = { path = "../core/35-skill-attach" }
 pa-snippets = { path = "../core/36-snippets" }
 pa-automations = { path = "../core/29-automations" }
+pa-backup = { path = "../core/33-backup" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

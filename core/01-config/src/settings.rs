@@ -1524,6 +1524,53 @@ pub struct Settings {
     /// interval so one hook drives both stores. Core:
     /// read by core/29-automations through app-core.
     pub automations_check_interval_ms: u64,
+    /// Backup and restore (KG41): the master switch for the
+    /// Backups screen, with `backup_enabled = false` in the
+    /// settings file as its named opt-out. Default on. When
+    /// off, the screen explains that backups are off and no
+    /// package is written or read. Core: read by the backup
+    /// module in core/33-backup through app-core.
+    pub backup_enabled: bool,
+    /// Backup and restore (KG41): the format word stamped
+    /// into every package manifest. A restore accepts only
+    /// this word; anything else is a foreign package and is
+    /// refused whole. Core: read by core/33-backup.
+    pub backup_package_format: String,
+    /// Backup and restore (KG41): the package shape version
+    /// this build writes and the newest it can read. A
+    /// package from a newer version is refused whole.
+    /// Core: read by core/33-backup.
+    pub backup_package_version: u32,
+    /// Backup and restore (KG41): the file extension offered
+    /// for a new backup file in the save door. Core: read by
+    /// the Backups screen through app-core.
+    pub backup_file_extension: String,
+    /// Backup and restore (KG41): the file name prefix
+    /// offered for a new backup file; the date follows it.
+    /// Core: read by the Backups screen through app-core.
+    pub backup_file_name_prefix: String,
+    /// Backup and restore (KG41): the largest package, in
+    /// bytes, an export may write or a restore may read. A
+    /// larger package is refused whole. Core: read by
+    /// core/33-backup.
+    pub backup_max_package_bytes: u64,
+    /// Backup and restore (KG41): the most chats one package
+    /// may carry. More is refused whole. Core: read by
+    /// core/33-backup.
+    pub backup_max_chats: u32,
+    /// Backup and restore (KG41): the most messages one chat
+    /// in a package may carry. More is refused whole.
+    /// Core: read by core/33-backup.
+    pub backup_max_messages_per_chat: u32,
+    /// Backup and restore (KG41): the plain words on the
+    /// Backups screen saying what a backup holds. Core: read
+    /// by the Backups screen through app-core.
+    pub backup_included_note: String,
+    /// Backup and restore (KG41): the plain words on the
+    /// Backups screen saying what a backup never holds. The
+    /// exclusion is stated on the surface itself, by rule.
+    /// Core: read by the Backups screen through app-core.
+    pub backup_exclusion_note: String,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -5077,6 +5124,20 @@ impl Default for Settings {
             automations_check_attempts_cap: 20,
             automations_history_max: 200,
             automations_check_interval_ms: 60_000,
+            backup_enabled: true,
+            backup_package_format: "alpha83-backup".to_owned(),
+            backup_package_version: 1,
+            backup_file_extension: "alpha83backup".to_owned(),
+            backup_file_name_prefix: "alpha83-backup".to_owned(),
+            backup_max_package_bytes: 268_435_456,
+            backup_max_chats: 10_000,
+            backup_max_messages_per_chat: 100_000,
+            backup_included_note:
+                "A backup holds your settings and your chats, with their messages. Keep the file private: anyone who opens it can read your chats."
+                    .to_owned(),
+            backup_exclusion_note:
+                "Not in the backup: API keys, sign-in tokens, pairing codes, and keystore material never leave this phone. After a restore, sign in again where the app asks."
+                    .to_owned(),
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
@@ -6168,6 +6229,25 @@ mod tests {
         assert_eq!(s.snippets_name_max_chars, 200);
         assert_eq!(s.snippets_body_max_chars, 100_000);
         assert_eq!(s.snippets_slash_cap, 12);
+    }
+
+    #[test]
+    fn backup_defaults_match_kg41() {
+        let s = Settings::default();
+        // Backups ship on; the named opt-out is
+        // backup_enabled = false in the settings file. The
+        // format word and version name the one package
+        // shape, and the caps are positive.
+        assert!(s.backup_enabled);
+        assert_eq!(s.backup_package_format, "alpha83-backup");
+        assert_eq!(s.backup_package_version, 1);
+        assert_eq!(s.backup_file_extension, "alpha83backup");
+        assert_eq!(s.backup_file_name_prefix, "alpha83-backup");
+        assert_eq!(s.backup_max_package_bytes, 268_435_456);
+        assert_eq!(s.backup_max_chats, 10_000);
+        assert_eq!(s.backup_max_messages_per_chat, 100_000);
+        assert!(s.backup_included_note.contains("settings and your chats"));
+        assert!(s.backup_exclusion_note.contains("never leave this phone"));
     }
 
     #[test]

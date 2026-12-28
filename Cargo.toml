@@ -58,6 +58,7 @@ members = [
   "core/36-snippets",
   "core/36-marketplace",
   "core/29-automations",
+  "core/33-backup",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",
