@@ -520,6 +520,17 @@ public final class Core {
     public static native String nativeGlobalProxyError(
         String mode, String type, String host, int port,
         String username, String password);
+    /** U4 providers list order: the order caps, the apply
+     *  step (ids plus the stored order in, display order out),
+     *  and one move step (the answer is the new order to
+     *  persist). All order logic lives in Rust
+     *  (provider_order); the Java side only persists. */
+    public static native String nativeProviderOrderConfigJson();
+    public static native String nativeProviderOrderApplyJson(
+        String idsJson, String orderJson);
+    public static native String nativeProviderOrderMoveJson(
+        String orderJson, String availableJson, String visibleJson,
+        String id, int direction);
     public static native String nativeProviderBuildRequestJson(
         String messagesJson, String model, int maxTokens,
         String thinkingPatchJson, String mappingPatchJson);

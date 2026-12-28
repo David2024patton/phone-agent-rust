@@ -9,6 +9,9 @@
 //! socket:
 //!
 //! - `presets`: the shipped provider preset catalog, as data.
+//! - `provider_order`: the one persisted Providers list order
+//!   (U4), the ProviderListPreferences port: decode, encode,
+//!   apply, and one-step move over provider ids.
 //! - `request`: building a streaming chat completions body.
 //! - `wire`: the four request wires a door can speak, and
 //!   the pin names and tokens that name them.
@@ -77,6 +80,7 @@ mod prices;
 mod prices_table;
 mod provider_headers;
 mod provider_proxy;
+mod provider_order;
 mod reasoning_defaults;
 mod reasoning_store;
 mod redact;
@@ -129,6 +133,10 @@ pub use provider_proxy::{
     proxy_from_json, proxy_to_json, selected as proxy_selected,
     selected_checked as proxy_selected_checked, ProviderProxy, ProviderProxyMode,
     ProviderProxyType,
+};
+pub use provider_order::{
+    apply_order, config_json as provider_order_config_json, decode_order, encode_order, move_order,
+    OrderDiag,
 };
 pub use reasoning_defaults::{inherited_expression, native_patch};
 pub use reasoning_store::ReasoningConfigStore;
