@@ -127,8 +127,97 @@ Updater.requestPause.
 
 ## Proof
 
-PENDING at build time; the gate counts, APK receipts,
-and the emulator drive outcome (or the exact PHONE-PROOF
-remainder) are recorded in the landing note,
-~/workspace/phone-agent-rust/scratch/0.36.111-landing-state.md,
-and in the records update to this file before parking.
+Gates (server run is the gate of record; the local run
+failed on this VM's disk quota, infrastructure only):
+cargo test --workspace 1,774 passed / 0 failed, 117
+suites, exit 0 (the 11 new update_state seam tests are
+inside the 1,774); clippy --workspace --all-targets
+exit 0; fmt --check exit 0; full-tree javac exit 0,
+409 classes. Logs on the server in
+/mnt/alphaflux-data/lulu/gates-0.36.111-logs, summary
+ends ALLDONE.
+
+APK receipts (server release build, exit 0): APK
+142,559,568 bytes, under the 146,800,640 byte feed cap;
+sha256
+2428170ee5f09598d5b94ebbce7b70b332654f97a83091c5802a1da63bbee339;
+aapt badging package net.itak.phoneagent, versionCode
+154 (the proof build code), versionName 0.36.111;
+apksigner Signer #1 certificate SHA-256
+175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d,
+matching the recorded signer; readelf clean on all 8
+arm64-v8a .so (no TEXTREL, every NEEDED in the APK or a
+system library); strings sweep zero for AndroidHarness
+and Sanuu7; the new update_state event names are present
+in the dex.
+
+Emulator proof on harness111 (adb port 6374, proof lane
+2026-12-27 about 18:03 to 18:15 EST; dumpsys verified
+versionCode 154 / versionName 0.36.111 before captures;
+stub feed on the server offering versionCode 155 whose
+APK is the 0.36.111 build itself, throttled, Range
+supported; captures in /mnt/alphaflux-data/lulu/emu111/proof/
+on the server):
+
+- Run 1, fresh start: the offer showed, Update now was
+  tapped, and the first captured frame and every frame
+  after it (frame-00 through frame-08) showed
+  "Downloading update" with a Pause action and no Resume
+  text at any point. PASS: a fresh download starts in
+  the downloading state. The download then ran to
+  completion on the wire (stub log served_to 142559568)
+  and reached ready.
+- Run 2, pause and resume: fresh offer again, frames 0
+  to 2 again downloading with Pause and no Resume. A
+  real user Pause tap crossed the card to "Update
+  paused", body "Download paused at 52.2 of 136.0 MB",
+  with the Resume download button (capture
+  p2-10-paused.png); the stub log shows the APK request
+  aborted at 54,853,632 bytes, matching the paused
+  count. PASS: Resume appears only after a real user
+  pause, with a real byte count, never 0 of 0 MB. Diag:
+  update_state_pause_requested, update_state_pause.
+- Resume tap: the wire resumed with Range
+  bytes=54730752- from the preserved part file, the
+  state record returned to downloading, diag showed
+  update_state_resume with progress climbing to 135.6
+  of 136.0 MB, the download completed at 142,559,568
+  of 142,559,568 bytes, phase ready, and the install
+  flow opened. PASS: resume completes.
+
+Two rendering findings travel with the release; neither
+changes the FIX 1 claims above, and each carries an
+explicit disposition from the park-tail / pre-gate lane
+before this release is marked ready to land (silent
+landing of either is not acceptable):
+
+- FINDING 1: after the Resume tap, the open card kept
+  rendering the paused shape in every UI dump taken
+  during the resumed download (captures
+  p2-21-resumed-downloading.png and
+  p2-22-downloading-after-resume.png, about 25 seconds
+  apart), while the state record already said
+  downloading and diag progress was climbing. The state
+  machine and the wire were correct; the visible card
+  did not cross back to the downloading shape before
+  completion moved the app to the install flow.
+  DISPOSITION: see the disposition section below, added
+  by the park-tail / pre-gate lane.
+- FINDING 2: in both runs, the downloading card's
+  progress text read "0% downloaded: 0.0 / 136.0 MB" in
+  every dumped frame while bytes were in fact climbing
+  on the wire (run 2 reached 52.2 MB by the pause). The
+  paused card then showed the correct count, so
+  progress was tracked; the downloading shape's own
+  text did not update in the dumped hierarchy during
+  this drive.
+  DISPOSITION: see the disposition section below, added
+  by the park-tail / pre-gate lane.
+
+PHONE-PROOF remainder: David's end test on his own
+phone remains the final proof for this fix (the defect
+was first seen on his phone at 2026-12-27 12:59 EST):
+a fresh update download starts in the downloading
+state, Resume appears only after he actually pauses,
+and resume completes. The emulator proof above does
+not replace that end test.
