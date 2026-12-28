@@ -1,5 +1,38 @@
 # CHANGELOG
 
+## 0.36.118 (build 161) - 2026-12-27
+- Phase 14 step 2: the handoff rule. New module
+  core/29-handoff decides, as one pure function over the
+  run state, whether work moves from the phone to the
+  user's own server, and it may only be considered at a
+  tool-result boundary: never mid-tool, never
+  mid-generation. The context package that moves is a
+  named, versioned structure built from the phone's saved
+  state only (stored messages and the run record), never
+  from unsaved in-flight buffers.
+- Approvals stay on the phone while the server works:
+  the approval relay routes each server-side ask back to
+  the phone through the same approvals ladder (rungs 0
+  to 3, the BLOCKED floor of 23 packages refused at every
+  rung, no override), blocks the step until the phone
+  answers, and never decides an ask on the computer side
+  or by timer.
+- The never-offload principle binds now: the decision
+  refuses jobs whose metadata carries a never-offload
+  class, a BLOCKED floor package, or a package over the
+  named size caps, judged from classes, packages, counts,
+  and sizes only, never payload contents. Placement
+  settings proper are step 4 (0.36.120) and arrive
+  through the placement seam this release defines.
+- No server is not a failure: with no server provider
+  configured, or a refusal from it, the run simply
+  continues on the phone. New named settings in
+  core/01-config: handoff_enabled,
+  handoff_context_max_bytes, handoff_context_max_messages,
+  handoff_min_tool_results. Diagnostics and telemetry
+  carry event names, counts, sizes, and reason names
+  only.
+
 ## 0.36.117 (build 160, placeholder code) - 2026-12-27
 - Phase 14 step 1: the server provider shape. A new "Use
   my server" provider joins the provider catalog: the

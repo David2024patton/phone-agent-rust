@@ -1974,6 +1974,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-handoff"
+version = "0.1.0"
+dependencies = [
+ "pa-approvals",
+ "pa-config",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-image-text"
 version = "0.1.0"
 dependencies = [
