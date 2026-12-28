@@ -83,8 +83,8 @@ mod presets;
 mod prices;
 mod prices_table;
 mod provider_headers;
-mod provider_proxy;
 mod provider_order;
+mod provider_proxy;
 mod reasoning_defaults;
 mod reasoning_store;
 mod redact;
@@ -134,14 +134,14 @@ pub use provider_headers::{
     any_enabled as headers_any_enabled, editable as headers_editable, headers_error,
     headers_from_json, headers_to_json, normalized as headers_normalized, ProviderHeader,
 };
+pub use provider_order::{
+    apply_order, config_json as provider_order_config_json, decode_order, encode_order, move_order,
+    OrderDiag,
+};
 pub use provider_proxy::{
     proxy_from_json, proxy_to_json, selected as proxy_selected,
     selected_checked as proxy_selected_checked, ProviderProxy, ProviderProxyMode,
     ProviderProxyType,
-};
-pub use provider_order::{
-    apply_order, config_json as provider_order_config_json, decode_order, encode_order, move_order,
-    OrderDiag,
 };
 pub use reasoning_defaults::{inherited_expression, native_patch};
 pub use reasoning_store::ReasoningConfigStore;

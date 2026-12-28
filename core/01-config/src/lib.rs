@@ -16,12 +16,12 @@
 
 pub mod chat_experience;
 pub mod custom_sections;
-pub mod model_visibility;
 pub mod local_limits;
+pub mod model_visibility;
 mod settings;
 mod store;
 
 pub use custom_sections::{CustomEntry, CustomSection};
-pub use model_visibility::ModelVisibilityState;
 pub use local_limits::{LocalBackend, LocalLimits, LocalSpeculativeMode, LocalThinkingMode};
+pub use model_visibility::ModelVisibilityState;
 pub use settings::{ContextCaps, Settings};
