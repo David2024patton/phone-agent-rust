@@ -91,6 +91,37 @@ pub fn download_once(
     expected: u64,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<bool, DlError> {
+    download_once_with_stop(
+        transport,
+        settings,
+        url,
+        part_path,
+        have,
+        expected,
+        progress,
+        &|| false,
+    )
+}
+
+/// [`download_once`] with a user pause seam: `stop` is
+/// consulted once per buffer of bytes landed, and when it
+/// answers true the transfer ends at once with
+/// [`DlError::Paused`], leaving the `.part` file holding
+/// exactly the bytes written so far. The pause is real: the
+/// connection is dropped and no further bytes are read, so
+/// a paused download stays at its byte count until a later
+/// run resumes it with a Range request.
+#[allow(clippy::too_many_arguments)]
+pub fn download_once_with_stop(
+    transport: &dyn Transport,
+    settings: &Settings,
+    url: &str,
+    part_path: &Path,
+    have: u64,
+    expected: u64,
+    progress: &mut dyn FnMut(u64, u64),
+    stop: &dyn Fn() -> bool,
+) -> Result<bool, DlError> {
     let range_from = if have > 0 { Some(have) } else { None };
     let mut resp = get_following_redirects(transport, settings, url, range_from)?;
 
@@ -117,6 +148,9 @@ pub fn download_once(
 
     let mut buffer = vec![0u8; settings.download_buffer_bytes];
     loop {
+        if stop() {
+            return Err(DlError::Paused);
+        }
         let n = resp.body.read(&mut buffer)?;
         if n == 0 {
             break;

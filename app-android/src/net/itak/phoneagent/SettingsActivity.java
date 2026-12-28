@@ -1155,23 +1155,35 @@ public class SettingsActivity extends Activity {
     // hides the state line and bar; an active phase shows its
     // state, and downloading shows the bar with percent and MB
     // of total. A downloading record with nothing running (the
-    // process died mid download) reads as paused at the part
-    // file's byte count, which is the truth: tapping the row
-    // resumes it through check().
+    // process died mid download) reads as stopped at the part
+    // file's byte count: tapping the row continues it through
+    // check(). Paused is its own phase (0.36.111), written
+    // only by a real user pause, and it alone reads as paused
+    // here: tapping the row resumes it through check().
     private void refreshUpdatesRow() {
         if (updatesState == null || updatesBar == null) return;
         UpdatePrompt.Eff e = UpdatePrompt.effective(this, "");
         long mb = 1_000_000;
-        if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
+        if (e.phase.equals(UpdateState.PHASE_PAUSED)) {
+            updatesState.setVisibility(View.VISIBLE);
+            updatesState.setText("Download paused for " + e.name
+                + ": " + e.percent() + "%, " + (e.done / mb)
+                + " of " + (e.total / mb) + " MB. Tap to resume.");
+            updatesBar.setVisibility(View.VISIBLE);
+            updatesBar.setIndeterminate(e.total <= 0);
+            if (e.total > 0) {
+                updatesBar.setProgress((int) (e.done * 1000 / e.total));
+            }
+        } else if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
             updatesState.setVisibility(View.VISIBLE);
             if (e.running) {
                 updatesState.setText("Downloading " + e.name + ": "
                     + e.percent() + "%, " + (e.done / mb) + " of "
                     + (e.total / mb) + " MB");
             } else {
-                updatesState.setText("Download paused for " + e.name
+                updatesState.setText("Download stopped for " + e.name
                     + ": " + e.percent() + "%, " + (e.done / mb)
-                    + " of " + (e.total / mb) + " MB. Tap to resume.");
+                    + " of " + (e.total / mb) + " MB. Tap to continue.");
             }
             updatesBar.setVisibility(View.VISIBLE);
             updatesBar.setIndeterminate(e.total <= 0);
