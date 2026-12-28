@@ -274,6 +274,15 @@ public class AgentRunner {
     private final FamilyState transferFam = new FamilyState("transfer_tools",
         "transfer_family_token_estimate");
     volatile boolean transferActive = false;
+    /** The envdiag family (KG25, 0.36.85): CodeGraph,
+     *  the language server tool, plugins, doctor, and
+     *  env_status. Its FamilyState carries the begin JSON
+     *  family name "envdiag" and its config estimate key;
+     *  the tools flag itself is the plain "envdiag_tools"
+     *  key, set in buildBeginJson. */
+    private final FamilyState envdiagFam = new FamilyState("envdiag",
+        "envdiag_family_token_estimate");
+    volatile boolean envdiagActive = false;
 
     /** The thread whose next begin should resume from its
      *  stored checkpoint (Phase 9): set by the resume seam
@@ -820,6 +829,9 @@ public class AgentRunner {
             transferFam.active = transferWanted(lower);
             transferActive = transferFam.active || palWantsTransferTools();
             transferFam.reset();
+            envdiagFam.active = envdiagWanted(lower);
+            envdiagActive = envdiagFam.active || palWantsEnvDiag();
+            envdiagFam.reset();
             if (resumeBegin) {
                 // A resume begin also reinstates the families
                 // the interrupted run already used, on top of
@@ -1114,6 +1126,24 @@ public class AgentRunner {
                 }
                 families.put(fam);
             }
+            if (envdiagActive) {
+                // The envdiag family installs under
+                // its own flag, the chat family shape: the
+                // contract key is the plain "settings_tools".
+                o.put("envdiag_tools", true);
+                JSONObject fam = new JSONObject();
+                fam.put("name", "envdiag");
+                long estimate = familyEstimate(envdiagFam.estimateKey);
+                if (estimate >= 0) {
+                    fam.put("tokens", estimate);
+                } else {
+                    fam.put("tokens", 0);
+                    Core.nativeDiag("agent run: envdiag family "
+                        + "estimate missing from the agent config, "
+                        + "charging 0");
+                }
+                families.put(fam);
+            }
             o.put("tool_families", families);
             // 0.36.63: live availability for the core's
             // truthful capability line. Each flag is a
@@ -1284,6 +1314,11 @@ public class AgentRunner {
                 transferFam.active = false;
                 palRestrictionDiag("transfer_tools");
             }
+            if (envdiagActive && !allowed.contains("envdiag")) {
+                envdiagActive = false;
+                envdiagFam.active = false;
+                palRestrictionDiag("envdiag");
+            }
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set "
                 + "restriction failed, family selection left "
@@ -1450,6 +1485,14 @@ public class AgentRunner {
                 transferActive = true;
                 Core.nativeDiag("agent run: resume reinstated "
                     + "the " + transferFam.name + " tool family "
+                    + "from the interrupted run's tool ledger");
+            }
+            if (!envdiagActive && definitionsNameAny(
+                    Core.nativeEnvDiagToolsJson(), names)) {
+                envdiagFam.active = true;
+                envdiagActive = true;
+                Core.nativeDiag("agent run: resume reinstated "
+                    + "the " + envdiagFam.name + " tool family "
                     + "from the interrupted run's tool ledger");
             }
         } catch (Throwable t) {
@@ -1811,6 +1854,52 @@ public class AgentRunner {
         } catch (Throwable t) {
             Core.nativeDiag("agent run: pal tool set resolution "
                 + "failed, keyword-only browser tool install: "
+                + t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** Keyword set covering the envdiag tools' talents:
+     *  a user message mentioning settings, preferences, or
+     *  changing how the app behaves installs the settings
+     *  tools family for the run. */
+    private static final String[] ENVDIAG_TOOL_KEYWORDS = {
+        "codegraph", "code graph", "language server", "lsp",
+        "plugin", "plugins", "doctor", "env_status",
+        "environment status", "diagnostics", "impact analysis",
+        "affected tests",
+    };
+
+    /** True when the envdiag tools family installs for
+     *  this run: the user message names one of its talents.
+     *  The Pal check is folded into the active flag at the
+     *  selection block, the workspace split. */
+    private boolean envdiagWanted(String lower) {
+        if (lower != null) {
+            for (String k : ENVDIAG_TOOL_KEYWORDS) {
+                if (lower.contains(k)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the active Pal's resolved families
+     *  include "envdiag". The palWantsWorkspace
+     *  pattern, guarded the same way. */
+    private boolean palWantsEnvDiag() {
+        try {
+            Pals.Pal pal = Pals.active(ctx);
+            if (pal == null || pal.toolSet == null
+                    || pal.toolSet.isEmpty()
+                    || Pals.TOOL_SET_NONE.equals(pal.toolSet)) {
+                return false;
+            }
+            Pals.ToolSetResolution res =
+                Pals.resolveToolSet(pal.toolSet);
+            return res != null && res.families.contains("envdiag");
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: pal tool set resolution "
+                + "failed, keyword-only envdiag tool install: "
                 + t.getClass().getSimpleName());
         }
         return false;
@@ -2354,6 +2443,31 @@ public class AgentRunner {
         return transferFam.cache;
     }
 
+    /** The envdiag tools definitions JSON for this run,
+     *  fetched once from the core and cached, or null when
+     *  the family is not active or the core returns nothing
+     *  usable. The chatToolsJson pattern over
+     *  Core.nativeEnvDiagToolsJson. */
+    String envdiagToolsJson() {
+        if (!envdiagActive) return null;
+        if (envdiagFam.tried) return envdiagFam.cache;
+        envdiagFam.tried = true;
+        try {
+            String json = Core.nativeEnvDiagToolsJson();
+            if (json != null && !json.trim().isEmpty()
+                    && !"[]".equals(json.trim())) {
+                envdiagFam.cache = json;
+            } else {
+                Core.nativeDiag("agent run: envdiag tools JSON empty, "
+                    + "offering no envdiag tools this run");
+            }
+        } catch (Throwable t) {
+            Core.nativeDiag("agent run: envdiag tools fetch failed: "
+                + t.getClass().getSimpleName());
+        }
+        return envdiagFam.cache;
+    }
+
     /** The perception tools definitions JSON for this run,
      *  fetched once from the core and cached, or null when
      *  the family is not active or the core returns nothing
@@ -2506,6 +2620,9 @@ public class AgentRunner {
             }
             if (transferActive) {
                 mergeTools(all, transferToolsJson());
+            }
+            if (envdiagActive) {
+                mergeTools(all, envdiagToolsJson());
             }
             // History hygiene (NG17): read_tool_output is
             // offered on every agent run while its switch

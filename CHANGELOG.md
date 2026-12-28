@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.36.85 (build 128) - 2026-12-27
+- The CodeGraph, language-server, plugins, doctor, and
+  env_status cluster (parity KG25, with U12 settled).
+  New crate core/30-tools-envdiag serves nine tools in
+  one family: codegraph_explore, codegraph_node,
+  codegraph_impact, codegraph_affected, and
+  codegraph_sync over a built-in workspace code index
+  (declarations and call edges, saved under the named
+  index folder); lsp (diagnostics, definition,
+  references, hover, symbols) over the same index;
+  app_plugins (list, search, inspect, install, enable,
+  disable, auto_update, uninstall over a JSON plugin
+  store, world-acting on the approvals ladder); doctor
+  (the GitHub check list: login, account type, plan,
+  granted scopes with missing-scope warnings, the
+  token file mode, git transport, and the free-plan
+  rulesets probe); and env_status (the live environment
+  report). The app-settings half of KG25 was already
+  shipped as NG32 in 0.36.48 and is not duplicated.
+  The env_status and doctor reports are also on screen
+  in the new Environment screen under Settings,
+  Integrations. All values are named envdiag_*
+  settings. DRIFT-0.36.85.md carries the per-piece
+  record, the deliberate differences (built-in indexer
+  rather than the external CodeGraph CLI, the index
+  language server rather than plugin-shipped servers,
+  local plugin catalogs only), and the proof shape.
 ## 0.36.84 (build 127) - 2026-12-27
 - File history, rewind, and the patch tools (parity
   KG24). The workspace family grows from ten tools to

@@ -522,6 +522,11 @@ public class SettingsActivity extends Activity {
             "Add and configure MCP servers",
             () -> startActivity(new Intent(this,
                 McpActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_globe,
+            "Environment",
+            "Code index, plugins, doctor, and environment status",
+            () -> startActivity(new Intent(this,
+                EnvDiagActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_logo_github,
             "GitHub",
             "Sign-in and read tools are here. Writing stays "

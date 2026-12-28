@@ -83,6 +83,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Transfer tools (FTP and SFTP sync, FTP sharing, remote workspaces)",
         },
         KnownFamily {
+            id: "envdiag",
+            display: "Environment tools (CodeGraph, LSP, plugins, doctor, env status)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -214,6 +218,7 @@ mod tests {
                 "git_tools",
                 "shell_tools",
                 "transfer_tools",
+                "envdiag",
                 "memory",
                 "skills",
                 "github_read",

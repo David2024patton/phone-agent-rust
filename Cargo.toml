@@ -49,6 +49,7 @@ members = [
   "core/30-key-pool",
   "core/30-global-proxy",
   "core/30-tools-browser",
+  "core/30-tools-envdiag",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

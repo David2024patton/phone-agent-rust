@@ -1763,6 +1763,7 @@ dependencies = [
  "pa-telemetry",
  "pa-tools-browser",
  "pa-tools-chat",
+ "pa-tools-envdiag",
  "pa-tools-git",
  "pa-tools-settings",
  "pa-tools-shell",
@@ -2098,6 +2099,15 @@ dependencies = [
 
 [[package]]
 name = "pa-tools-chat"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "pa-tools-envdiag"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -3340,6 +3350,8 @@ dependencies = [
  "once_cell",
  "rustls",
  "rustls-pki-types",
+ "serde",
+ "serde_json",
  "url",
  "webpki-roots 0.26.11",
 ]

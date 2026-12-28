@@ -227,6 +227,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".EnvDiagActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".ToolsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
