@@ -151,9 +151,9 @@ share_stopped, sftp_unavailable).
   dedicated Connections editor screen is not built in
   this release. The settings sheet export never
   carries a credential or profile value.
-- Sharper, found by the emulator proof: in this
-  build the share password has no reachable user
-  editor at all. The Settings rows "FTP server" and
+- Sharper, found by the emulator proof: no working
+  editor for the share password was found in this
+  build. The Settings rows "FTP server" and
   "FTP / SFTP sync" are still the old pointer pages
   ("not in the plan yet"), the agent settings tool
   refuses credential keys by design, and the Tools
@@ -162,15 +162,17 @@ share_stopped, sftp_unavailable).
   the emulator); the password is not, so
   transfer_share_start refuses until an editor
   lands. The NG31 custom settings sections were
-  also tried on the emulator: a created section did
-  not appear in the Settings list. Closing this
-  needs one small follow-up: a real FTP server
-  settings page (username, password, port, read
-  only, LAN) writing through its own user-only save
-  path, and the two stale pointer rows pointed at
-  it. The refusal sentence in the tool names
-  "Settings, Connections, FTP server"; that page
-  name is the follow-up's to build.
+  also tried on the emulator: a section created in
+  the proof session could not be found in the
+  Settings list afterward, so that route is
+  unverified, not disproven. Closing this needs
+  one small follow-up: a real FTP server settings
+  page (username, password, port, read only, LAN)
+  writing through its own user-only save path, and
+  the two stale pointer rows pointed at it. The
+  refusal sentence in the tool names "Settings,
+  Connections, FTP server"; that page name is the
+  follow-up's to build.
 - The original's FTP share runs in a foreground
   service with a Stop action in its notification.
   Ours runs the server in the app process behind the
