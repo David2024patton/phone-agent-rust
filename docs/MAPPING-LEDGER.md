@@ -808,7 +808,7 @@ Non Kotlin parts from feature-map section 2:
 | local_gpu/ Gradle module | NOT-YET | No GPU runtime package. No phase named. |
 | assets/editor-tools/ (JavaScript editor) | NOT-YET | Deliberate divergence: no JavaScript editor asset will be ported; the editor, when built, is native (Phase 6). |
 | assets/richtext/ (KaTeX, Mermaid) | NOT-YET | Phase 4. No rich text assets ship. |
-| assets/skills/ (24 bundled skills) | MAPPED | Deliberate divergence in shape, mapped by job: our playbooks ship as data folders inside core/13-skills (ten per-app playbooks in 0.24.0), embedded in the binary, not as an assets folder; the count differs because the set is the apps the owner actually uses, and user playbooks live in a folder on the phone instead. |
+| assets/skills/ (24 bundled skills) | MAPPED | Deliberate divergence in shape only: our skills ship as data folders inside core/13-skills, embedded in the binary, not as an assets folder, and user playbooks live in a folder on the phone instead. The subject divergence closed in 0.36.94 (KG36): 22 of the 24 development skills are ported into the same bundle beside the ten per-app playbooks and the capability router (33 bundled total), androidharness-environment renamed alpha83-environment; asstest and browser are recorded not applicable in DRIFT-0.36.94. |
 | assets/learn/ (22 guide JSON files) | NOT-YET | Guides live in GuideActivity code, English only. No guide data files. |
 | assets/net/ (Mozilla CA bundle) | NOT-YET | No bundled CA store. |
 | docs/ (their config and plugin docs) | MAPPED | Our docs/ tree (HARNESS-PLAN, DRIFT-0.10.1, drift lanes, MAP, RULES, RUNBOOK). Different content, same job. |

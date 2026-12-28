@@ -24,6 +24,7 @@
 
 pub mod builtins;
 pub mod catalog;
+pub mod diag;
 pub mod frontmatter;
 pub mod index;
 pub mod manage;
