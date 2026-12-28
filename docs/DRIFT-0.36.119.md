@@ -171,3 +171,54 @@ suite showed 30 temp-dir failures while /tmp (a 512M
 tmpfs) sat at 100 percent; with TMPDIR redirected the
 same suite passed 73 of 73 locally, and the server run
 above is the gate of record.
+
+## PRE-GATE (2026-12-27)
+
+- Rebased onto main b3faa25 (0.36.68) with
+  `git rebase --onto origin/main a52b7be`: only this
+  release's own three commits replayed. The rebased tree
+  does NOT contain 0.36.117's server_provider code or
+  settings, nor 0.36.118's core/29-handoff; the finisher
+  restacks this release on top of them at landing, in
+  campaign order, at versionCode 163.
+- Seam recheck against 0.36.118's FINAL parked head
+  9ea341a0fb1a1e97296b2f0928b9df19612933fd: PASS.
+  ContextPackage in core/29-handoff/src/context.rs
+  carries thread_id and run_id, the exact ReturnPackage
+  join keys, same names and meanings. No alignment
+  change was needed.
+- 0.36.117 pulse wiring verdict: NAMED REMAINDER, not
+  in this release's scope. At 0.36.117's final head
+  7e206fd, the Beacon event server_provider_shaped
+  (TELEMETRY_EVENT_SHAPED) is defined with its count but
+  its pulse emission is not wired into the presets
+  render (app-core's render path has no pulse channel;
+  the diag half is live). This release supplies the
+  channel shape that pulse belongs with: the
+  server_return_settled event on the settle receipt,
+  placement marker unconditional in diagnostics. The
+  actual emission wiring of server_provider_shaped at
+  the presets render stays a named remainder for the
+  0.36.117 finisher; it is also recorded in the
+  0.36.119 landing note for the coordinator to carry.
+- Gates rerun on the rebased tree (ubuntu-server, RAID
+  lane area, private target dir target-0.36.119-pregate,
+  gate values set explicitly per the proven fallback):
+  cargo metadata --locked exit 0; cargo test --workspace
+  exit 0, 1,936 passed, 0 failed, 131 suites (counts read
+  directly from the test log, including the crate
+  idempotency test and the app-core real-store test);
+  clippy exit 0; fmt exit 0; full-tree javac exit 0,
+  480 classes, canonical classpath with the Shizuku jars
+  and the aapt2 generated R.java, log read directly.
+- settings.rs duplicate check on the rebased tree: each
+  server_return_* setting appears exactly once as a
+  field, once as a default, and once in its defaults
+  test. No server_provider_* settings were carried.
+- CHANGELOG: the 0.36.119 entry sits on top of main's
+  0.36.68 entry, no duplicates. VERSION 0.36.119, code
+  162 placeholder (lands at 163). Ledger diff against
+  main: none, as recorded at park.
+- READY-TO-LAND. Hold until the predecessor publishes
+  plus STATUS on main; the coordinator dispatches the
+  finisher. No merge, no publish in this lane.
