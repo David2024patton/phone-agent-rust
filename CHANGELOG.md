@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 0.36.116 (build 159) - 2026-12-27
+- Bottom navigation bar (David feature). A bottom nav
+  bar now sits under the chat carrying the app's primary
+  sections: Chats, Assistant, Code, Pros, and Settings,
+  with the active section marked. It is one shared
+  module (BottomNav) attached by the home surface, the
+  thread screen, the Pros screen, and the Settings
+  screen; it takes its own space at the bottom of each
+  layout, above the system navigation, and never covers
+  the composer. Every section leads to the app's real
+  surface for it: Chats is the home conversation list,
+  Assistant and Code are the home surface in that mode,
+  Pros is the Pros screen, and Settings is the Settings
+  screen. Section switches never finish the screen left
+  behind, so unsent composer text and in-flight chat
+  state survive a switch away and back. Icons are the
+  app's existing drawn set; the top bar and its model
+  pill are untouched.
+
 ## 0.36.115 (build 158) - 2026-12-27
 - The header model pill now shows the clean model name
   plus where the model runs, and nothing else:
