@@ -133,6 +133,10 @@
 //!   sections `Core` JNI exports (NG31): the list read,
 //!   the validated bulk apply, and the keyed get, set,
 //!   and remove access over pa-config custom_sections.
+//! - `model_visibility_jni` holds the model visibility
+//!   `Core` JNI exports (KG10): the state read, one
+//!   provider's save and reset, and the ensure-visible
+//!   wire over pa-config model_visibility.
 //! - `documents_jni` holds the documents `Core` JNI
 //!   exports: the PDF extract wire (classify, extract,
 //!   and OCR when a models dir is given) and the PDF
@@ -183,6 +187,7 @@ mod key_pool_jni;
 mod library;
 mod memory_jni;
 mod message_edit;
+mod model_visibility_jni;
 mod multimodal_config;
 mod multimodal_config_jni;
 mod multimodal_jni;

@@ -1,3 +1,31 @@
+# CHANGELOG
+
+## 0.36.71 (build 114) - 2026-12-27
+- Model visibility (parity KG10). You can now hide
+  models from the model picker, per provider: the
+  picker's Edit list opens the new Manage models sheet,
+  where each provider's list (the on-device models and
+  every connected provider) carries a checkbox per
+  model, a search, a selected count, and select or
+  clear over the search results. Save commits the lists
+  you edited. The same sheet opens from Models and
+  providers, under Manage models.
+- A hidden model has no row anywhere in the picker:
+  not in the full list, not in a provider's section,
+  not in Recent or Favourites, and not in the catalog
+  search results. Until you customize a provider's
+  list it shows everything; after that, new models a
+  provider gains stay hidden until you show them, and
+  a model that is temporarily missing is not forgotten.
+- Hiding never changes a saved selection. A chat whose
+  model you hide keeps that model and keeps working;
+  the global pick, per chat picks, Pal picks, and
+  planning picks are all left exactly as stored, and
+  unhiding brings the row back with the selection
+  untouched.
+- New settings: model_visibility_enabled (on), the
+  per provider visible sets in model_visibility_selected,
+  and the sheet's labels, all named in the settings file.
 ## 0.36.70 (build 114) - 2026-12-27
 - Custom provider headers and per-provider proxy
   (parity KG9). Each provider can carry up to 20
@@ -26,8 +54,6 @@
   provider_proxy_default_port (8080),
   provider_proxy_username_max_chars (1024),
   provider_proxy_password_max_chars (4096).
-# CHANGELOG
-
 ## 0.36.69 (build 113) - 2026-12-27
 - Multiple API keys per provider with rotation (parity
   KG8). A provider can now hold up to 20 named keys, each
