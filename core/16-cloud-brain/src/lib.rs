@@ -47,6 +47,11 @@
 //!   the original's one policy for the editor, the
 //!   KeyVault storage, and every transport; secret values
 //!   never render, log, or pulse.
+//! - `placement`: the Phase 14 step 4 placement gate: the
+//!   one decision for whether a job may offload to the
+//!   user's home computer, made from request metadata only
+//!   (class names, sizes, Pro id, manual choice), never a
+//!   payload, enforcing the never-offload list first.
 //! - `catalog`: the models.dev catalog of real windows,
 //!   prices, and flags for the whole shelf, plus the
 //!   snapshot of it bundled with the crate.
@@ -85,6 +90,7 @@ mod harness_card;
 mod harness_pool;
 mod kilo_catalog;
 mod models;
+mod placement;
 mod presets;
 mod prices;
 mod prices_table;
@@ -133,6 +139,11 @@ pub use harness_pool::{
 };
 pub use kilo_catalog::filter_kilo_free_models;
 pub use models::{parse_models, parse_reported_models, ReportedModel};
+pub use placement::{
+    decide as placement_decide, ManualChoice, PlacementDecision, PlacementGate, PlacementPolicy,
+    PlacementReason, PlacementRequest, PolicyGate,
+    TELEMETRY_EVENT_DECIDED as PLACEMENT_TELEMETRY_EVENT,
+};
 pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
 pub use prices::{
     cost_for, deepseek_off_peak, estimate, estimate_at, estimate_split, estimate_with,

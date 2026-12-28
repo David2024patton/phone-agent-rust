@@ -1071,6 +1071,46 @@ pub struct Settings {
     /// short job never pays the move. Core: read by
     /// core/29-handoff.
     pub handoff_min_tool_results: u32,
+    /// Placement (Phase 14 step 4): the master switch for
+    /// offloading work to the user's own home computer (the
+    /// "Use my server" door from step 1). Default OFF: no job
+    /// offloads unless the owner turns this on AND the job
+    /// passes every other placement rule in
+    /// core/16-cloud-brain's placement module, the one
+    /// placement gate. The safe default is deny, matching the
+    /// never-offload principle: work stays on the phone until
+    /// the owner allows it off, by name. Java: read through
+    /// the provider settings surface.
+    pub offload_enabled: bool,
+    /// Placement: the Pro ids whose jobs may offload when the
+    /// master switch is on. Empty (the default) allows no Pro
+    /// at all. A job whose Pro is not named here is refused by
+    /// the placement gate with the ProNotAllowed reason.
+    /// Core: read by the placement module in
+    /// core/16-cloud-brain.
+    pub offload_allowed_pro_ids: Vec<String>,
+    /// Placement: whether a job with NO Pro context may
+    /// offload. Default false: a job with no Pro falls back to
+    /// the global posture, which is deny, unless the owner
+    /// turns this on. When on, a no-Pro job is judged by the
+    /// master switch, the never-offload list, the size rules,
+    /// and the manual choice only.
+    pub offload_allow_no_pro_jobs: bool,
+    /// Placement: size rule, estimated tokens. A job counts
+    /// as big enough to offload when its estimated tokens
+    /// reach this value OR its estimated bytes reach
+    /// `offload_min_estimated_bytes`. Default 4096: small
+    /// turns stay on the phone, where they are already fast.
+    pub offload_min_estimated_tokens: u64,
+    /// Placement: size rule, estimated bytes. See
+    /// `offload_min_estimated_tokens`.
+    pub offload_min_estimated_bytes: u64,
+    /// Placement: size ceiling, estimated bytes. 0 (the
+    /// default) means no ceiling. Above 0, a job estimated
+    /// larger than this is refused with the TooLarge reason:
+    /// the owner can keep very large jobs local even when
+    /// they would otherwise qualify.
+    pub offload_max_estimated_bytes: u64,
     /// Pals (Phase 4): the master switch for the Pal presets
     /// feature, with `pals_enabled = false` in the settings file
     /// as its named opt-out. When off, the Pals core exports
@@ -5389,6 +5429,12 @@ impl Default for Settings {
             handoff_context_max_bytes: 262_144,
             handoff_context_max_messages: 512,
             handoff_min_tool_results: 1,
+            offload_enabled: false,
+            offload_allowed_pro_ids: Vec::new(),
+            offload_allow_no_pro_jobs: false,
+            offload_min_estimated_tokens: 4096,
+            offload_min_estimated_bytes: 65_536,
+            offload_max_estimated_bytes: 0,
             pals_enabled: true,
             crew_pull_in_mode: "ask".to_owned(),
             crew_roster_enabled: true,
@@ -6397,6 +6443,19 @@ mod tests {
         assert_eq!(s.server_return_max_artifacts, 64);
         assert_eq!(s.server_return_max_reply_chars, 200_000);
         assert!(s.server_return_show_placement);
+    }
+
+    #[test]
+    fn placement_defaults_are_conservative_phase14_step4() {
+        let s = Settings::default();
+        // Deny unless allowed: master off, no Pro allowed,
+        // no-Pro jobs denied, size floors set, no ceiling.
+        assert!(!s.offload_enabled);
+        assert!(s.offload_allowed_pro_ids.is_empty());
+        assert!(!s.offload_allow_no_pro_jobs);
+        assert_eq!(s.offload_min_estimated_tokens, 4096);
+        assert_eq!(s.offload_min_estimated_bytes, 65_536);
+        assert_eq!(s.offload_max_estimated_bytes, 0);
     }
 
     #[test]

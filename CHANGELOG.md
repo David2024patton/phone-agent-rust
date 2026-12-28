@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## 0.36.120 (build 163) - 2026-12-27
+- Phase 14 step 4, placement settings: the one placement
+  gate for offloading work to the user's own home
+  computer, in core/16-cloud-brain (placement module),
+  enforced against request metadata only (data class
+  names, estimated sizes, the Pro id, and the user's
+  manual choice for the job), never payload contents.
+  The request type the gate reads carries no payload
+  field at all, so a placement decision cannot read
+  message text, file contents, or tool inputs by
+  construction.
+- The never-offload list (the named setting
+  never_offload_classes from Phase 1) is enforced first:
+  a job carrying a listed class is refused over the
+  master switch, the Pro rule, the size rules, and the
+  manual choice alike.
+- New named settings in core/01-config, all conservative
+  by default: offload_enabled (master switch, off),
+  offload_allowed_pro_ids (empty: no Pro may offload),
+  offload_allow_no_pro_jobs (off: a job with no Pro
+  context falls back to the global deny posture),
+  offload_min_estimated_tokens (4096) and
+  offload_min_estimated_bytes (65536) as the size floor
+  (either measure reaching its floor qualifies), and
+  offload_max_estimated_bytes (0: no ceiling).
+- The gate is exposed through the PlacementGate seam for
+  the handoff rule (0.36.118) to consult at its
+  pre-gate; nothing calls it yet, so this release changes
+  no existing behavior. Diagnostics and the Beacon pulse
+  (placement_decided) carry reason names, class names,
+  and sizes only.
+
 ## 0.36.119 (build 162, placeholder code) - 2026-12-27
 - Phase 14 step 3: the return path. Results and artifacts
   produced by a run executing on the user's own computer
