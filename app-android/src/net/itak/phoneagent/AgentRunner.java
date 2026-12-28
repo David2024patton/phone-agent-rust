@@ -451,6 +451,11 @@ public class AgentRunner {
     }
 
     private void failLocally(String cls, String msg) {
+        if (msg == null || msg.trim().isEmpty()) {
+            msg = FailureText.noReasonReported("The run");
+        }
+        Core.nativeDiag("agent run: "
+            + FailureText.diagLine(msg));
         try {
             record.put("state", RunStore.STATE_FAILED);
             record.put("failClass", cls);
@@ -462,7 +467,8 @@ public class AgentRunner {
         } catch (Exception ignored) {}
         if (thread != null) {
             thread.messages.add(new ChatStore.Msg(ChatRunner.ROLE_ASSISTANT,
-                ChatRunner.FAILURE_PREFIX + " " + msg,
+                FailureText.storedFailure(
+                    ChatRunner.FAILURE_PREFIX, msg),
                 System.currentTimeMillis()));
             ChatStore.save(ctx, thread);
         }

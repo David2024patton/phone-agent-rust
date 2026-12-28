@@ -431,11 +431,13 @@ public class RemoteProvider implements Provider {
                     conn.disconnect();
                 }
             } catch (IOException e) {
-                storeUnreachable();
-                diagRedacted("remote load failed: unreachable", key);
+                storeUnreachable(e);
+                diagRedacted("remote load failed: unreachable: "
+                    + lastErrorMessage, key);
             } catch (Throwable t) {
                 lastErrorCode = "load_failed";
-                lastErrorMessage = "The provider could not be loaded.";
+                lastErrorMessage = FailureText.appFailure(
+                    "The provider load", t);
                 diagRedacted("remote load failed: load_failed", key);
             }
             ready = ok;
@@ -621,8 +623,9 @@ public class RemoteProvider implements Provider {
                     storeCancelled();
                     Core.nativeDiag("remote generate cancelled");
                 } else {
-                    storeUnreachable();
-                    diagRedacted("remote generate failed: unreachable", key);
+                    storeUnreachable(e);
+                    diagRedacted("remote generate failed: unreachable: "
+                        + lastErrorMessage, key);
                 }
                 Core.nativePulse("provider_request_error");
                 if (!done && l != null) l.onDone(false);
@@ -632,8 +635,10 @@ public class RemoteProvider implements Provider {
                     Core.nativeDiag("remote generate cancelled");
                 } else {
                     lastErrorCode = "request_failed";
-                    lastErrorMessage = "The request failed unexpectedly.";
-                    diagRedacted("remote generate failed: request_failed", key);
+                    lastErrorMessage = FailureText.appFailure(
+                        "The request", t);
+                    diagRedacted("remote generate failed: request_failed: "
+                        + lastErrorMessage, key);
                 }
                 Core.nativePulse("provider_request_error");
                 if (!done && l != null) l.onDone(false);
@@ -770,9 +775,9 @@ public class RemoteProvider implements Provider {
                 storeCancelled();
                 Core.nativeDiag("harness generate cancelled");
             } else {
-                storeUnreachable();
-                diagRedacted("harness generate failed: unreachable",
-                    key);
+                storeUnreachable(e);
+                diagRedacted("harness generate failed: unreachable: "
+                    + lastErrorMessage, key);
             }
             Core.nativePulse("provider_request_error");
             if (!done && l != null) l.onDone(false);
@@ -782,9 +787,10 @@ public class RemoteProvider implements Provider {
                 Core.nativeDiag("harness generate cancelled");
             } else {
                 lastErrorCode = "request_failed";
-                lastErrorMessage = "The request failed unexpectedly.";
+                lastErrorMessage = FailureText.appFailure(
+                    "The request", t);
                 diagRedacted("harness generate failed: "
-                    + "request_failed", key);
+                    + "request_failed: " + lastErrorMessage, key);
             }
             Core.nativePulse("provider_request_error");
             if (!done && l != null) l.onDone(false);
@@ -1204,12 +1210,26 @@ public class RemoteProvider implements Provider {
     }
 
     private void storeUnreachable() {
+        storeUnreachable(null);
+    }
+
+    /** storeUnreachable with the transport failure's own
+     *  detail, so the thread text names why the connection
+     *  failed (refused, timed out, a name that does not
+     *  resolve) and not only that it failed. */
+    private void storeUnreachable(Throwable t) {
         lastErrorStatus = -1;
         lastRetryAfterSeconds = -1;
         lastRetryable = null;
         lastErrorCode = "unreachable";
-        lastErrorMessage = "Could not reach " + hostOf(rec.baseUrl)
-            + ". Check the address and the network.";
+        String detail = "";
+        if (t != null) {
+            detail = t.getClass().getSimpleName();
+            String m = t.getMessage();
+            if (m != null && !m.isEmpty()) detail += ": " + m;
+        }
+        lastErrorMessage = FailureText.unreachable(
+            hostOf(rec == null ? "" : rec.baseUrl), detail);
     }
 
     private static String hostOf(String baseUrl) {

@@ -204,7 +204,10 @@ impl RouterSession {
                     .decision(Action::Fail)
                     .at(&current.provider_id, &current.model_id);
                 d.message = if outcome.message.is_empty() {
-                    "The reply stopped partway through.".to_owned()
+                    format!(
+                        "The reply from {} on {} stopped partway through and the door gave no reason for stopping.",
+                        current.model_id, current.provider_name
+                    )
                 } else {
                     outcome.message.clone()
                 };
@@ -587,6 +590,17 @@ mod tests {
         assert_eq!(d["message"], "stream died");
         assert_eq!(d["pulses"], serde_json::json!(["router_midstream_stop"]));
         assert_eq!(s.backoff_snapshot().get("p-harness"), Some(&(NOW + 30_000)));
+    }
+
+    #[test]
+    fn midstream_failure_without_a_reason_names_the_door() {
+        let (mut s, _) = begin(&shelf(), 1000, 4096);
+        let d = report(&mut s, &outcome(false, "server_error", "", true));
+        assert_eq!(d["action"], "fail");
+        let message = d["message"].as_str().unwrap();
+        assert!(message.contains("stopped partway"), "{message}");
+        assert!(message.contains("gave no reason"), "{message}");
+        assert!(message.contains("kilo-auto/free"), "{message}");
     }
 
     #[test]

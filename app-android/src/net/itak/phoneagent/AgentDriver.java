@@ -740,21 +740,28 @@ final class AgentDriver {
 
     private void settleFailed(String cls, String msg) {
         if (r.ended) return;
+        // A failed run always words its cause: an empty reason
+        // becomes the no-reason sentence, never a bare prefix.
+        final String cause = msg == null || msg.trim().isEmpty()
+            ? FailureText.noReasonReported("The run") : msg;
+        Core.nativeDiag("agent run: "
+            + FailureText.diagLine(cause));
         try {
             r.record.put("failClass", cls == null ? "" : cls);
-            r.record.put("failMessage", msg == null ? "" : msg);
+            r.record.put("failMessage", cause);
         } catch (Exception ignored) {}
         if (r.thread != null) {
             r.thread.messages.add(new ChatStore.Msg(
                 ChatRunner.ROLE_ASSISTANT,
-                ChatRunner.FAILURE_PREFIX + " " + (msg == null ? "" : msg),
+                FailureText.storedFailure(
+                    ChatRunner.FAILURE_PREFIX, cause),
                 System.currentTimeMillis()));
             ChatStore.save(r.ctx, r.thread);
         }
         completeRecord(RunStore.STATE_FAILED, r.step);
         r.setState(AgentRunner.STATE_FAILED, r.step);
         r.endSessionOnce();
-        r.fireFailed(cls, msg);
+        r.fireFailed(cls, cause);
     }
 
     private void settleStopped() {

@@ -110,6 +110,15 @@ public class ChatEngine {
     /** The router's plain-words failure for the last routed turn,
      *  folded into lastFailureMessage while it is set. */
     private volatile String routedFailureMessage = "";
+    /** This engine's own plain-words failure for the last turn
+     *  (a refusal, an exception, or an empty reply), folded into
+     *  lastFailureMessage ahead of the provider's own message.
+     *  Set at the settle that ends the turn, never before. */
+    private volatile String turnFailureMessage = "";
+
+    void setTurnFailureMessage(String message) {
+        turnFailureMessage = message == null ? "" : message;
+    }
     /** One-shot routing override: the next execute routes even
      *  when the active selection is pinned. Consumed by execute. */
     private volatile boolean forceRouteOnce = false;
@@ -360,12 +369,16 @@ public class ChatEngine {
     }
 
     /**
-     * The plain-words reason the current provider last failed
-     * with, when it is a remote provider; empty otherwise. The run
-     * layer shows this to the user in place of a bare failure
-     * marker so a remote failure says what went wrong.
+     * The plain-words reason the last turn failed with: this
+     * engine's own settle message first, then the router's,
+     * then the serving provider's, remote or local. Empty only
+     * when no seam recorded a cause; the run layer then words
+     * the no-reason sentence itself through FailureText, so a
+     * bare failure marker never reaches the user.
      */
     public String lastFailureMessage() {
+        String own = turnFailureMessage;
+        if (own != null && !own.isEmpty()) return own;
         String routed = routedFailureMessage;
         if (routed != null && !routed.isEmpty()) return routed;
         Provider p = provider;
@@ -373,7 +386,27 @@ public class ChatEngine {
             String m = ((RemoteProvider) p).lastErrorMessage();
             return m == null ? "" : m;
         }
+        if (p instanceof LocalProvider) {
+            String m = ((LocalProvider) p).lastErrorMessage();
+            return m == null ? "" : m;
+        }
         return "";
+    }
+
+    /** The serving label for failure wording: the current
+     *  entry's title when one is loaded, else a plain name. */
+    String servingLabel() {
+        if (current != null && current.title != null
+                && !current.title.isEmpty()) {
+            return current.title;
+        }
+        Provider p = provider;
+        if (p instanceof LocalProvider) return "The on-device model";
+        if (p instanceof RemoteProvider) {
+            String t = ((RemoteProvider) p).title();
+            return t == null || t.isEmpty() ? "The provider" : t;
+        }
+        return "The provider";
     }
 
     /**
@@ -400,6 +433,7 @@ public class ChatEngine {
         lastTurnModelLine = "";
         lastTurnNotice = "";
         routedFailureMessage = "";
+        turnFailureMessage = "";
         lastTurnInTokens = -1;
         lastTurnOutTokens = -1;
         lastTurnProviderKey = "";
@@ -407,11 +441,15 @@ public class ChatEngine {
         lastTurnMediaTokens = 0;
         if (busy) {
             Core.nativeDiag("generate refused: engine already busy");
+            setTurnFailureMessage("Another reply is still "
+                + "running, so this message was not answered.");
             safeDone(l, false, 0, "");
             return;
         }
         if (!isReady()) {
             Core.nativeDiag("generate refused: no model ready");
+            setTurnFailureMessage("No model is loaded and ready, "
+                + "so this message was not answered.");
             safeDone(l, false, 0, "");
             return;
         }
@@ -437,8 +475,14 @@ public class ChatEngine {
                 }
 
                 @Override
-                public void onDone(boolean ok, long durationMs,
+                public void onDone(boolean okIn, long durationMs,
                                    String finalText) {
+                    boolean ok = okIn;
+                    if (ok && routeFull.length() == 0) {
+                        ok = false;
+                        setRoutedFailureMessage(
+                            FailureText.emptyReply(servingLabel()));
+                    }
                     // The router set the served line before this
                     // call when it switched doors; when it is
                     // empty the shelf door that served is the
@@ -461,6 +505,8 @@ public class ChatEngine {
             } catch (Throwable t) {
                 Core.nativeDiag("generate ERROR: " + t);
                 Core.nativePulse("generate_error");
+                setTurnFailureMessage(FailureText.appFailure(
+                    "The routed generate", t));
                 busy = false;
                 long measuredMs =
                     (System.nanoTime() - routeStartNs) / 1_000_000L;
@@ -486,7 +532,20 @@ public class ChatEngine {
                 }
 
                 @Override
-                public void onDone(boolean ok) {
+                public void onDone(boolean okIn) {
+                    boolean ok = okIn;
+                    if (ok && full.length() == 0) {
+                        ok = false;
+                        setTurnFailureMessage(FailureText.emptyReply(
+                            servingLabel()));
+                    }
+                    if (!ok && turnFailureMessage.isEmpty()) {
+                        String cause = lastFailureMessage();
+                        if (!cause.isEmpty()) {
+                            Core.nativeDiag("chat engine: "
+                                + FailureText.diagLine(cause));
+                        }
+                    }
                     long durationMs =
                         (System.nanoTime() - startNs) / 1_000_000L;
                     // Snapshot the serving remote provider's
@@ -518,6 +577,8 @@ public class ChatEngine {
         } catch (Throwable t) {
             Core.nativeDiag("generate ERROR: " + t);
             Core.nativePulse("generate_error");
+            setTurnFailureMessage(FailureText.appFailure(
+                "The generate", t));
             busy = false;
             long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
             recordTurn(userText.length(), full.length(), durationMs);
@@ -544,6 +605,7 @@ public class ChatEngine {
         lastTurnModelLine = "";
         lastTurnNotice = "";
         routedFailureMessage = "";
+        turnFailureMessage = "";
         lastTurnInTokens = -1;
         lastTurnOutTokens = -1;
         lastTurnProviderKey = "";
@@ -602,7 +664,13 @@ public class ChatEngine {
                 }
 
                 @Override
-                public void onDone(boolean ok) {
+                public void onDone(boolean okIn) {
+                    boolean ok = okIn;
+                    if (ok && full.length() == 0) {
+                        ok = false;
+                        setTurnFailureMessage(FailureText.emptyReply(
+                            servingLabel()));
+                    }
                     long durationMs =
                         (System.nanoTime() - startNs) / 1_000_000L;
                     lastTurnMediaTokens = local.lastMediaTokens();
@@ -623,6 +691,8 @@ public class ChatEngine {
         } catch (Throwable t) {
             Core.nativeDiag("media generate ERROR: " + t);
             Core.nativePulse("generate_error");
+            setTurnFailureMessage(FailureText.appFailure(
+                "The media generate", t));
             busy = false;
             long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
             recordTurn(userText.length(), full.length(), durationMs);
@@ -643,6 +713,10 @@ public class ChatEngine {
             String c = ((RemoteProvider) p).lastErrorCode();
             return c == null ? "" : c;
         }
+        if (p instanceof LocalProvider) {
+            String c = ((LocalProvider) p).lastErrorCode();
+            return c == null ? "" : c;
+        }
         return "";
     }
 
@@ -655,6 +729,10 @@ public class ChatEngine {
         Provider p = provider;
         if (p instanceof RemoteProvider) {
             String m = ((RemoteProvider) p).lastErrorMessage();
+            return m == null ? "" : m;
+        }
+        if (p instanceof LocalProvider) {
+            String m = ((LocalProvider) p).lastErrorMessage();
             return m == null ? "" : m;
         }
         return "";
@@ -734,13 +812,18 @@ public class ChatEngine {
                             final String toolsJson,
                             final StepListener l) {
         lastTurnModelLine = "";
+        turnFailureMessage = "";
         if (busy) {
             Core.nativeDiag("step refused: engine already busy");
+            setTurnFailureMessage("Another reply is still "
+                + "running, so this step was not run.");
             safeStepDone(l, false, "", "", "", 0);
             return;
         }
         if (!isReady()) {
             Core.nativeDiag("step refused: no model ready");
+            setTurnFailureMessage("No model is loaded and ready, "
+                + "so this step was not run.");
             safeStepDone(l, false, "", "", "", 0);
             return;
         }
@@ -832,6 +915,8 @@ public class ChatEngine {
         } catch (Throwable t) {
             Core.nativeDiag("step ERROR: " + t);
             Core.nativePulse("generate_error");
+            setTurnFailureMessage(FailureText.appFailure(
+                "The model step", t));
             busy = false;
             long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
             recordTurn(inputChars, full.length(), durationMs);

@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 0.36.62 (build 106) - 2026-12-26
+- A failed generation can no longer reach the thread
+  as the bare "[generation failed]" marker. Every
+  failure seam (chat runner, agent loop, router,
+  local provider, remote provider, core router, agent
+  runner) now words the actual cause in plain words:
+  door unreachable with the transport detail, the
+  HTTP status with the provider's own message, the
+  native engine's last step, an empty reply, or the
+  no-reason sentence when a door reports nothing.
+- The same cause goes out on the diag channel at the
+  same moment, and the run record keeps the structured
+  error as before.
+- One shared formatter (FailureText) shapes every
+  failure text so the seams word causes the same way.
+  The old suffix survives only to strip it from legacy
+  stored messages in history.
+
 ## 0.36.61 (build 105) - 2026-12-26
 - The line under each reply now names the model that
   actually produced that reply. Before this release the
