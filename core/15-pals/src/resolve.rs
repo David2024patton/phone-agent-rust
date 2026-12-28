@@ -76,7 +76,6 @@ pub fn known_families() -> Vec<KnownFamily> {
         KnownFamily {
             id: "shell_tools",
             display: "Shell tools (background, packages, logcat, doctor)",
-
         },
         KnownFamily {
             id: "transfer_tools",
