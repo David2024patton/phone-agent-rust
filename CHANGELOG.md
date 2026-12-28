@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.36.124 (rollup) - 2026-12-28
+- Front-door docs fix (README, TODO, DECISIONS). This build
+  also rolls up releases 0.36.71 to 0.36.122 onto main in one
+  integration merge. Every activity is now portrait locked,
+  and a local reply stamp keeps its quant while the top bar
+  pill stays the clean name plus Local or API.
+
 ## 0.36.122 (build 165) - 2026-12-27
 - Home header model entry resolution fix (the 0.36.115
   follow-up): the home pill now resolves its entry through

@@ -156,7 +156,7 @@
             android:name=".VoiceSessionService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".PrivilegeActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -211,7 +211,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".ProviderControlsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -220,11 +220,11 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".LoopExtrasActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".BackupsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -233,11 +233,11 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".ImageTextActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".MarketplaceActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -246,7 +246,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".UsageActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -255,7 +255,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".AutomationsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -269,7 +269,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".GlobalProxyActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -278,11 +278,11 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".EnvDiagActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".TelegramActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -291,7 +291,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".McpActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -335,7 +335,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".ChatGptActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -361,7 +361,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".SnippetsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -375,7 +375,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".DevicesActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -404,7 +404,7 @@
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".ProCreationActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
@@ -480,7 +480,7 @@
         <receiver
             android:name=".HandsStopReceiver"
             android:exported="false" />
-        <activity
+        <activity android:screenOrientation="portrait"
             android:name=".LiveActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
