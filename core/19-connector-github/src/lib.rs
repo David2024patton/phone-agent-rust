@@ -17,6 +17,11 @@
 //!   reply as compact plain text.
 //! - `prepared`: the prepared change store the write tools
 //!   keep their approved change sets in.
+//! - `api_door`: the generic GitHub API door and GitHub
+//!   search (0.36.95, KG38): `github_api` with its fence
+//!   rules (reads ride the stored credential, writes ride
+//!   the write tools' grant rule, DELETE refused outright)
+//!   and `github_search` with the original's five kinds.
 //! - `write_tools`: the write tools (prepare a pull request,
 //!   push it, open it, comment on an issue), each fenced by
 //!   an approval record from pa-approvals, and only offered
@@ -34,6 +39,7 @@
 //! as parameters from the caller, who reads them from pa-config.
 //! Nothing about a specific account is wired into this code.
 
+mod api_door;
 mod base64;
 mod contract;
 mod device_flow;
@@ -48,6 +54,11 @@ mod reply;
 mod tools;
 mod write_tools;
 
+pub use api_door::{
+    api_tool_definitions, is_github_api_tool, normalize_api_path, ApiDoorConfig, ApiToolOutcome,
+    GithubApiDoor, API_TOOL_FAMILY, API_TOOL_NAMES, API_WRITE_STAGE, DELETE_REFUSED_TEXT,
+    DOOR_OFF_TEXT,
+};
 pub use contract::{AuthState, Connector, GithubConnector, HealthReport, TOOL_FAMILY};
 pub use device_flow::{
     build_device_code_request, build_poll_request, device_code_from, parse_device_code_response,

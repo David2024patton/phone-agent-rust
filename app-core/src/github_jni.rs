@@ -145,6 +145,25 @@ impl Http for UreqHttp {
     ) -> Result<String, String> {
         self.send_json("DELETE", url, bearer, body)
     }
+
+    /// The generic door's explicit-method verb (0.36.95,
+    /// KG38): GET rides the read verb, every other method
+    /// rides `send_json`, so PATCH works beside POST and
+    /// PUT. The door refuses DELETE before this is ever
+    /// called with it.
+    fn request_json(
+        &self,
+        method: &str,
+        url: &str,
+        bearer: Option<&str>,
+        body: Option<&serde_json::Value>,
+    ) -> Result<String, String> {
+        if method == "GET" {
+            return self.get(url, bearer);
+        }
+        let empty = serde_json::json!({});
+        self.send_json(method, url, bearer, body.unwrap_or(&empty))
+    }
 }
 
 impl UreqHttp {
@@ -196,6 +215,12 @@ pub(crate) struct GithubToolRegistry {
     /// changes and approval grants are run state), so it
     /// sits behind a mutex: the registry trait is `&self`.
     writes: Option<Mutex<GithubWriteTools>>,
+    /// The generic API door and search runner (0.36.95,
+    /// KG38), present only when `github_api_door_enabled`
+    /// was on when this registry was built. It takes
+    /// `&mut self` (approval grants are run state), so it
+    /// sits behind a mutex like the write tools runner.
+    api_door: Option<Mutex<pa_connector_github::GithubApiDoor>>,
 }
 
 /// The counter that makes approval record ids unique
@@ -232,12 +257,51 @@ impl GithubToolRegistry {
             writes: settings
                 .github_write_tools_enabled
                 .then(|| Mutex::new(GithubWriteTools::new(true))),
+            api_door: settings.github_api_door_enabled.then(|| {
+                Mutex::new(pa_connector_github::GithubApiDoor::new(
+                    pa_connector_github::ApiDoorConfig {
+                        allowed_methods: settings.github_api_allowed_methods.clone(),
+                        max_output_chars: settings.github_api_max_output_chars as usize,
+                        max_body_chars: settings.github_api_max_body_chars as usize,
+                        search_default_results: settings.github_search_default_results,
+                        search_max_results: settings.github_search_max_results,
+                        search_kinds: settings.github_search_kinds.clone(),
+                    },
+                    true,
+                    settings.github_write_tools_enabled,
+                ))
+            }),
         }
     }
 }
 
 impl ToolRegistry for GithubToolRegistry {
     fn lookup(&self, name: &str, arguments: &serde_json::Value) -> ToolOutcome {
+        if pa_connector_github::is_github_api_tool(name) {
+            let Some(door) = &self.api_door else {
+                // The door is switched off for this run, so
+                // the name is not this family's to run; the
+                // empty registry answers honestly.
+                return EmptyRegistry.lookup(name, arguments);
+            };
+            let Some(token) = self.token.as_deref() else {
+                return ToolOutcome::error(pa_connector_github::NOT_CONNECTED_TEXT);
+            };
+            let mut door = door.lock().unwrap_or_else(|e| e.into_inner());
+            let outcome = door.run(&self.http, &self.api_base, token, name, arguments);
+            // Event name and outcome word only: never the
+            // path, the query, the body, or the token.
+            state::diag_log(&format!(
+                "github: door tool {name} finished, proof {}",
+                outcome.proof
+            ));
+            let base = if outcome.is_error {
+                ToolOutcome::error(outcome.text)
+            } else {
+                ToolOutcome::ok(outcome.text)
+            };
+            return base.with_proof(outcome.proof);
+        }
         if pa_connector_github::is_github_write_tool(name) {
             let Some(writes) = &self.writes else {
                 // The write tools are switched off for this
@@ -273,14 +337,37 @@ impl ToolRegistry for GithubToolRegistry {
     }
 
     fn tool_schemas(&self) -> serde_json::Value {
-        if self.writes.is_some() {
+        let mut defs = if self.writes.is_some() {
             pa_connector_github::tool_definitions_with_writes(true)
         } else {
             pa_connector_github::tool_definitions()
+        };
+        if self.api_door.is_some() {
+            if let (Some(all), Some(door_defs)) = (
+                defs.as_array_mut(),
+                pa_connector_github::api_tool_definitions().as_array(),
+            ) {
+                all.extend(door_defs.iter().cloned());
+            }
         }
+        defs
     }
 
     fn tool_info(&self, name: &str) -> Option<ToolInfo> {
+        if pa_connector_github::is_github_api_tool(name) {
+            // github_search only reads. github_api can
+            // write, so the ask ladder treats it as
+            // world-acting; the door's own grant check is
+            // the second fence behind the ladder.
+            return Some(ToolInfo {
+                family: pa_connector_github::TOOL_FAMILY.to_owned(),
+                class: if name == "github_search" {
+                    ToolClass::ReadOnly
+                } else {
+                    ToolClass::WorldActing
+                },
+            });
+        }
         if let Some(info) = pa_connector_github::write_tool_info(name) {
             return Some(ToolInfo {
                 family: info.family.to_owned(),
@@ -316,6 +403,35 @@ impl ToolRegistry for GithubToolRegistry {
         rung: u32,
         at_unix: i64,
     ) {
+        if name == "github_api" {
+            // The door's write grant (0.36.95, KG38): the
+            // same record shape as a write tool grant, at
+            // the door's single stage, noted on the door
+            // runner and in the persisted approval log.
+            let Some(door) = &self.api_door else {
+                return;
+            };
+            let (payload_hash, recipient) = pa_approvals::payload_fingerprint(name, arguments);
+            let record = ApprovalRecord {
+                id: format!(
+                    "gh-{at_unix}-{}",
+                    APPROVAL_COUNTER.fetch_add(1, Ordering::Relaxed)
+                ),
+                tool: name.to_owned(),
+                stage: pa_connector_github::API_WRITE_STAGE,
+                payload_hash,
+                recipient,
+                decision: Decision::Allow,
+                rung,
+                at_unix,
+            };
+            door.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .note_approval(record.clone());
+            approvals_jni::record_approval(&record);
+            state::diag_log("github: approval noted for the github_api door at stage 0");
+            return;
+        }
         if !pa_connector_github::is_github_write_tool(name) {
             return;
         }
