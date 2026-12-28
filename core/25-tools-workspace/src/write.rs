@@ -44,6 +44,9 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
             ));
         }
     }
+    if let Err(reason) = crate::history::record(config, &path, &relative, "before write", false) {
+        return WorkspaceToolOutcome::error(reason);
+    }
     let Some(file_name) = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())

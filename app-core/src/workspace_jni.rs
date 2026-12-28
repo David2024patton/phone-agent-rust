@@ -66,6 +66,10 @@ fn tool_toggle(settings: &Settings, name: &str) -> bool {
         "NoteRead" => settings.tool_workspace_note_read_enabled,
         "NoteList" => settings.tool_workspace_note_list_enabled,
         "NoteSearch" => settings.tool_workspace_note_search_enabled,
+        "MultiEdit" => settings.tool_workspace_multi_edit_enabled,
+        "ApplyPatch" => settings.tool_workspace_apply_patch_enabled,
+        "FileHistory" => settings.tool_workspace_file_history_enabled,
+        "FileRestore" => settings.tool_workspace_file_restore_enabled,
         _ => false,
     }
 }
@@ -85,6 +89,10 @@ fn set_tool_toggle(settings: &mut Settings, name: &str, value: bool) -> bool {
         "NoteRead" => settings.tool_workspace_note_read_enabled = value,
         "NoteList" => settings.tool_workspace_note_list_enabled = value,
         "NoteSearch" => settings.tool_workspace_note_search_enabled = value,
+        "MultiEdit" => settings.tool_workspace_multi_edit_enabled = value,
+        "ApplyPatch" => settings.tool_workspace_apply_patch_enabled = value,
+        "FileHistory" => settings.tool_workspace_file_history_enabled = value,
+        "FileRestore" => settings.tool_workspace_file_restore_enabled = value,
         _ => return false,
     }
     true
@@ -144,6 +152,12 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
         notes_topic_max_chars: settings.workspace_notes_topic_max_chars,
         notes_core_max_lines: settings.workspace_notes_core_max_lines,
         notes_search_max_results: settings.workspace_notes_search_max_results,
+        history_enabled: settings.workspace_history_enabled,
+        history_dir: settings.workspace_history_dir.clone(),
+        history_subdir: settings.workspace_history_subdir.clone(),
+        history_max_bytes: settings.workspace_history_max_bytes,
+        history_list_max: settings.workspace_history_list_max,
+        patch_search_window: settings.workspace_patch_search_window,
     }
 }
 

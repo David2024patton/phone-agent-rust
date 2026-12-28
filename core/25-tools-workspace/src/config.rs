@@ -111,6 +111,25 @@ pub struct WorkspaceConfig {
     pub notes_core_max_lines: u32,
     /// Cap on matches one NoteSearch call returns.
     pub notes_search_max_results: u32,
+    /// File history master switch (KG24): when false, no
+    /// checkpoint is recorded and the history tools hold
+    /// no versions. Mirrors the 01-config
+    /// `workspace_history_enabled` default.
+    pub history_enabled: bool,
+    /// The folder inside the workspace that holds the
+    /// history store. Mirrors the notes folder shape.
+    pub history_dir: String,
+    /// The subfolder inside `history_dir` for versions.
+    pub history_subdir: String,
+    /// Cap on one checkpointed file, in bytes: the
+    /// original's WorkspaceFileHistory MAX_BYTES.
+    pub history_max_bytes: u32,
+    /// Cap on versions one FileHistory call lists: the
+    /// original's list cap.
+    pub history_list_max: u32,
+    /// Hunk search window for ApplyPatch, in lines: the
+    /// original's sliding window around the stated line.
+    pub patch_search_window: u32,
 }
 
 impl WorkspaceConfig {
@@ -160,6 +179,12 @@ impl Default for WorkspaceConfig {
             notes_topic_max_chars: 40_000,
             notes_core_max_lines: 120,
             notes_search_max_results: 15,
+            history_enabled: true,
+            history_dir: ".harness".to_string(),
+            history_subdir: "file-history".to_string(),
+            history_max_bytes: 32 * 1024 * 1024,
+            history_list_max: 50,
+            patch_search_window: 40,
         }
     }
 }

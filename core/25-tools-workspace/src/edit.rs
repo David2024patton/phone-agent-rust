@@ -64,6 +64,9 @@ pub fn run(config: &WorkspaceConfig, arguments: &Value) -> WorkspaceToolOutcome 
             "That string appears {count} times in {relative}; Edit needs it to appear exactly once."
         ));
     }
+    if let Err(reason) = crate::history::record(config, &path, &relative, "before edit", false) {
+        return WorkspaceToolOutcome::error(reason);
+    }
     let updated = content.replacen(old_string, new_string, 1);
     if let Err(e) = std::fs::write(&path, updated.as_bytes()) {
         return WorkspaceToolOutcome::error(format!(
