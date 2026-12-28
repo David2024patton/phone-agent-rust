@@ -24,10 +24,13 @@ import java.util.Locale;
  * Harness card), plus a Your providers section listing the real
  * saved records from ProviderStore; tapping one opens the edit
  * form. Provider counts come from the catalog, switch and chip
- * states from ProviderSettings. Proxy support, bulk selection,
- * and cross provider model search are not built yet, so those
- * links open slot pages that say so plainly; local model
- * downloads live on their own screen and are not provider rows.
+ * states from ProviderSettings. The Global proxy link and each
+ * card's Connection controls link open the real provider
+ * controls screen (KG9: custom headers and per-provider
+ * proxy). Bulk selection and cross provider model search are
+ * not built yet, so those links open slot pages that say so
+ * plainly; local model downloads live on their own screen and
+ * are not provider rows.
  * All colors and sizes come from UiTheme.
  */
 public class ProvidersActivity extends Activity {
@@ -180,6 +183,14 @@ public class ProvidersActivity extends Activity {
         keyState.setText(rec.hasKey ? "Key saved" : "No key");
         card.addView(keyState);
 
+        TextView controls = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_TEXT, true);
+        controls.setText("Connection controls");
+        controls.setPadding(0, UiTheme.dp(this, UiTheme.GAP), 0, 0);
+        controls.setOnClickListener(v ->
+            ProviderControlsActivity.open(this, rec.id));
+        card.addView(controls);
+
         card.setOnClickListener(v -> AddProviderSheet.showEdit(this,
             rec, this::rebuildYourProviders));
         return card;
@@ -221,11 +232,8 @@ public class ProvidersActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView proxy = link("Global proxy");
-        proxy.setOnClickListener(v -> SlotActivity.open(this,
-            "Global proxy", "Not built yet",
-            "Proxy support is not built yet. Provider connections "
-                + "go direct today; a single proxy for every "
-                + "connection arrives in a later phase."));
+        proxy.setOnClickListener(v ->
+            ProviderControlsActivity.openGlobal(this));
         row.addView(proxy, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView select = link("Select providers");

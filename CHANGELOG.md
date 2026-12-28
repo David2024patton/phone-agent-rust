@@ -1,3 +1,31 @@
+## 0.36.70 (build 114) - 2026-12-27
+- Custom provider headers and per-provider proxy
+  (parity KG9). Each provider can carry up to 20
+  custom headers (name, value, on or off) that ride
+  every request through that provider: chat, the Test
+  connection probe, and the model list fetch. Header
+  values can be credentials, so the list lives in the
+  KeyVault (Keystore-wrapped, like the API key), is
+  never shown beyond a bullet mask, never logged, and
+  is never forwarded through a redirect.
+- Each provider can also name its own proxy: inherit
+  the global proxy, go direct, or use a custom HTTP or
+  SOCKS5 proxy with optional HTTP credentials. The
+  global proxy is set on the same controls screen. A
+  saved proxy that no longer validates fails the
+  request in plain words instead of silently going
+  direct.
+- Connection controls live on the Providers screen:
+  the Global proxy link and a Connection controls link
+  on each saved provider card. Deleting a provider
+  removes its headers and proxy with its key.
+- New settings: provider_headers_max (20),
+  provider_header_name_max_chars (256),
+  provider_header_value_max_chars (8192),
+  provider_proxy_host_max_chars (253),
+  provider_proxy_default_port (8080),
+  provider_proxy_username_max_chars (1024),
+  provider_proxy_password_max_chars (4096).
 # CHANGELOG
 
 ## 0.36.69 (build 113) - 2026-12-27

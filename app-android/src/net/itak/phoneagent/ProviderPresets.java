@@ -35,6 +35,12 @@ public final class ProviderPresets {
     public static final String CONFIG_READ_TIMEOUT_MS = "readTimeoutMs";
     public static final String CONFIG_PROBE_TIMEOUT_MS = "probeTimeoutMs";
     public static final String CONFIG_PROBE_MAX_TOKENS = "probeMaxTokens";
+    /** The core's provider_proxy_default_port setting (KG9),
+     *  read through configInt from the same core provider
+     *  config JSON: the port a fresh custom proxy starts
+     *  with. */
+    public static final String CONFIG_PROVIDER_PROXY_DEFAULT_PORT =
+        "providerProxyDefaultPort";
     /** The core's thinking_default_level setting (NG10),
      *  read through configString: the level word a fresh
      *  install resolves to and a pre-NG10 "on" migrates to. */

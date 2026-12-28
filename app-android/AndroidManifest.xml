@@ -187,6 +187,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
+            android:name=".ProviderControlsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".SignInListActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

@@ -436,7 +436,7 @@ public final class ProviderForm {
             final ProviderProbe.ProbeResult r;
             ProviderProbe.ProbeResult tmp;
             try {
-                tmp = ProviderProbe.test(st.act, url, key, model);
+                tmp = ProviderProbe.test(st.act, st.editing, url, key, model);
             } catch (Exception e) {
                 tmp = null;
                 Core.nativeDiag("provider form: probe failed ("
@@ -579,12 +579,15 @@ public final class ProviderForm {
         new AlertDialog.Builder(st.act)
             .setTitle("Delete provider")
             .setMessage("Delete " + st.editing.name + "? Its saved "
-                + "key is removed too.")
+                + "key, custom headers, and proxy are removed too.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete", (d, w) -> {
                 String id = st.editing.id;
                 ProviderStore.delete(st.act, id);
                 KeyPoolStore.removeAll(st.act, id);
+                KeyVault.remove(st.act, id);
+                ProviderHeaders.remove(st.act, id);
+                ProviderProxy.remove(st.act, id);
                 if (id.equals(ProviderStore.activeId(st.act))) {
                     ProviderStore.clearActive(st.act);
                 }

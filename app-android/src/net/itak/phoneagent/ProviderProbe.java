@@ -52,6 +52,22 @@ public final class ProviderProbe {
      */
     public static ProbeResult test(Context ctx, String baseUrl,
                                    String keyOrNull, String modelHint) {
+        return test(ctx, null, baseUrl, keyOrNull, modelHint);
+    }
+
+    /**
+     * Tests one base URL for one saved provider record
+     * (KG9): the probe opens through ProviderNetwork, so
+     * the record's custom headers and its proxy ride the
+     * test exactly as they ride a real request. A null
+     * record probes a not-yet-saved provider: no stored
+     * headers exist for it yet, and the global proxy still
+     * applies.
+     */
+    public static ProbeResult test(Context ctx,
+                                   ProviderStore.Record rec,
+                                   String baseUrl,
+                                   String keyOrNull, String modelHint) {
         ProbeResult result = new ProbeResult();
         int timeout = ProviderPresets.configInt(
             ProviderPresets.CONFIG_PROBE_TIMEOUT_MS, 15000);
@@ -60,7 +76,7 @@ public final class ProviderProbe {
         // First road: the model list.
         boolean tryCompletion = false;
         try {
-            HttpURLConnection conn = open(baseUrl, "models", key);
+            HttpURLConnection conn = open(ctx, rec, baseUrl, "models", key);
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(timeout);
             conn.setReadTimeout(timeout);
@@ -121,7 +137,7 @@ public final class ProviderProbe {
                 String body = Core.nativeProviderBuildRequestJson(
                     messagesJson, modelHint, maxTokens, "", "");
                 HttpURLConnection conn =
-                    open(baseUrl, "chat/completions", key);
+                    open(ctx, rec, baseUrl, "chat/completions", key);
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(timeout);
                 conn.setReadTimeout(timeout);
@@ -240,11 +256,14 @@ public final class ProviderProbe {
         return baseUrl == null ? "" : baseUrl;
     }
 
-    private static HttpURLConnection open(String baseUrl, String path,
+    private static HttpURLConnection open(Context ctx,
+                                          ProviderStore.Record rec,
+                                          String baseUrl, String path,
                                           String key) throws IOException {
-        URL url = new URL(RemoteProvider.joinUrl(baseUrl, path));
-        HttpURLConnection conn =
-            (HttpURLConnection) url.openConnection();
+        String full = RemoteProvider.joinUrl(baseUrl, path);
+        HttpURLConnection conn = rec != null
+            ? ProviderNetwork.open(ctx, rec, full)
+            : ProviderNetwork.openProxyOnly(ctx, null, full);
         if (key != null && !key.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + key);
         }
