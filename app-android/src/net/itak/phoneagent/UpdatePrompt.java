@@ -128,6 +128,30 @@ public final class UpdatePrompt {
     // MainActivity model download poll uses.
     static final int POLL_MS = 600;
 
+    /** True while a surface that is already polling must
+     *  schedule its next poll after rendering this phase.
+     *  Mirrors UpdatePhase.surface_poll_continues in the
+     *  Rust state machine (core/03-downloader update_state),
+     *  the seam of record for this rule. Paused is the
+     *  load-bearing case (the 0.36.111 proof findings): a
+     *  poll started by a Resume tap can land while the
+     *  record still says paused, before the resume worker
+     *  claims the download and rewrites the record; if that
+     *  poll were the last one, the open card froze in the
+     *  paused shape for the whole resumed download, and a
+     *  poll landing in the same claim window on a fresh
+     *  start froze the downloading shape's progress text at
+     *  its first frame. A surface that opens in the paused
+     *  shape never starts a poll (begin polls only for
+     *  downloading and verifying), so a standing pause is
+     *  not polled forever; only a poll already running
+     *  continues through paused until the record moves. */
+    static boolean pollContinues(String phase) {
+        return phase.equals(UpdateState.PHASE_DOWNLOADING)
+            || phase.equals(UpdateState.PHASE_VERIFYING)
+            || phase.equals(UpdateState.PHASE_PAUSED);
+    }
+
     // The body scroll area never grows past this height, however
     // long the release notes run; shorter notes take only the
     // height they need.
@@ -786,9 +810,18 @@ public final class UpdatePrompt {
                         return;
                     }
                     render(e);
-                    if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)
-                            || e.phase.equals(
-                                UpdateState.PHASE_VERIFYING)) {
+                    // The continuation rule is the state
+                    // machine's (pollContinues, mirroring
+                    // surface_poll_continues in the Rust
+                    // seam): downloading and verifying keep
+                    // the poll, and so does paused, because
+                    // a poll started by a Resume tap can land
+                    // while the record still says paused and
+                    // must not be the last poll the card
+                    // ever takes. Before this fix the loop
+                    // ended on that tick and the card froze
+                    // in whatever shape it had rendered.
+                    if (pollContinues(e.phase)) {
                         poller.postDelayed(this, POLL_MS);
                     }
                 }

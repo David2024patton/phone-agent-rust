@@ -226,6 +226,49 @@ fn pausable_update_download_stops_paused_and_keeps_the_part_file() {
 }
 
 #[test]
+fn surface_poll_continues_through_paused_so_a_resume_is_seen() {
+    // Regression test for the 0.36.111 proof findings. The
+    // shell's poll is the only refresh a live update card
+    // gets. A poll started by a Resume tap can land while
+    // the record still says Paused (the resume worker has
+    // not claimed the download yet); if the poll ended on
+    // that tick, the card froze in the paused shape for the
+    // whole resumed download (finding 1), and a poll that
+    // landed in the same claim window on a fresh start
+    // froze the downloading shape's progress text at its
+    // first frame (finding 2). The continuation rule is
+    // part of this seam: the Java shell mirrors it in
+    // UpdatePrompt.pollContinues.
+    assert!(UpdatePhase::Paused.surface_poll_continues());
+    assert!(UpdatePhase::Downloading.surface_poll_continues());
+    assert!(UpdatePhase::Verifying.surface_poll_continues());
+}
+
+#[test]
+fn surface_poll_stops_on_standing_and_terminal_phases() {
+    // Standing and terminal shapes are static, or another
+    // surface owns them: the poll ends there. A surface
+    // that opens in the paused shape never starts a poll,
+    // so including Paused above does not poll a standing
+    // pause forever; it only keeps a poll that a user
+    // action or an in-flight phase already started.
+    for phase in [
+        UpdatePhase::Idle,
+        UpdatePhase::Offering,
+        UpdatePhase::Ready,
+        UpdatePhase::Installing,
+        UpdatePhase::Refused,
+        UpdatePhase::Failed,
+    ] {
+        assert!(
+            !phase.surface_poll_continues(),
+            "{} must end the poll",
+            phase.as_record()
+        );
+    }
+}
+
+#[test]
 fn pausable_update_download_without_a_pause_completes() {
     let dir = test_dir("pausable-done");
     let part = dir.join("update.apk.part");

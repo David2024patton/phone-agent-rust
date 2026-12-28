@@ -56,6 +56,34 @@ pub enum UpdatePhase {
 }
 
 impl UpdatePhase {
+    /// True while a live update surface that is already
+    /// polling must schedule its next poll after rendering
+    /// this phase. Downloading and Verifying are in flight.
+    /// Paused is the load-bearing case (the 0.36.111 proof
+    /// findings): a poll started by a Resume tap can land
+    /// while the record still says Paused, because the
+    /// resume worker has not claimed the download and
+    /// rewritten the record yet. If that poll were the
+    /// last one, the open card would freeze in the paused
+    /// shape for the whole resumed download, and a poll
+    /// that lands in the same claim window on a fresh
+    /// start would freeze the downloading shape's progress
+    /// text at its first frame. A surface that opens in
+    /// the paused shape does not start a poll (Paused is a
+    /// standing state); only a poll already running, started
+    /// by a user action or an in-flight phase, continues
+    /// through it. Terminal and standing phases (Idle,
+    /// Offering, Ready, Installing, Refused, Failed) end
+    /// the poll: their shapes are static, or another
+    /// surface owns them. The Java shell mirrors this rule
+    /// in UpdatePrompt.pollContinues, with the same words.
+    pub fn surface_poll_continues(self) -> bool {
+        matches!(
+            self,
+            UpdatePhase::Downloading | UpdatePhase::Verifying | UpdatePhase::Paused
+        )
+    }
+
     /// The persisted record string for this phase, the same
     /// words UpdateState writes on the Java side.
     pub fn as_record(self) -> &'static str {
