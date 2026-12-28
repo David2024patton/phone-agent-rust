@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 0.36.105 (build 148 placeholder) - 2026-12-27
+- GitLab refresh token rotation (ledger U23, GitLab
+  half; the GitHub half closed in 0.36.46): a stored
+  GitLab sign-in now renews itself. Near access token
+  expiry the app redeems the stored refresh token at
+  the instance token endpoint and replaces the stored
+  pair, so a spent refresh token is never used twice.
+  The skew and the failure throttle are named settings
+  (gitlab_refresh_before_expiry_seconds and
+  gitlab_refresh_failure_throttle_seconds, 60 each).
+  Device flow replies now carry their lifetimes, and
+  the connector screen saves the grant deadlines at
+  sign-in and after each refresh. No client secret
+  exists or was created. The live GitLab refresh on a
+  real account is David's phone test, named in
+  DRIFT-0.36.105.
+
 ## 0.36.104 (build 147) - 2026-12-27
 - Per-workspace tool gating (U13): a trusted workspace
   document can now gate the tools a run in that workspace

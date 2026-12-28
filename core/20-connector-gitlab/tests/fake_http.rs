@@ -47,7 +47,8 @@ impl Http for FakeHttp {
         }
     }
 
-    fn post_form(&self, _url: &str, _fields: &[(String, String)]) -> Result<String, String> {
+    fn post_form(&self, url: &str, _fields: &[(String, String)]) -> Result<String, String> {
+        *self.last_url.borrow_mut() = Some(url.to_string());
         match &self.error {
             Some(err) => Err(err.clone()),
             None => Ok(self.body.clone()),

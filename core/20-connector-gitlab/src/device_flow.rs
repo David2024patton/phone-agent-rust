@@ -200,6 +200,13 @@ pub enum PollOutcome {
         refresh_token: Option<String>,
         /// The scopes that were granted, as one string.
         scope: String,
+        /// Seconds until the access token expires, when
+        /// sent. The shell stores the deadline so the
+        /// refresh road knows when to redeem.
+        expires_in: Option<u64>,
+        /// Seconds until the refresh token itself
+        /// expires, when sent, on the same terms.
+        refresh_token_expires_in: Option<u64>,
     },
     /// The device code expired before the user approved.
     Expired,
@@ -255,6 +262,8 @@ pub fn parse_poll_response(body: &str) -> PollOutcome {
             access_token: access_token.to_string(),
             refresh_token: fields.text("refresh_token").map(str::to_string),
             scope: fields.text("scope").unwrap_or("").to_string(),
+            expires_in: fields.number("expires_in"),
+            refresh_token_expires_in: fields.number("refresh_token_expires_in"),
         };
     }
     match fields.text("error") {

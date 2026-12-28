@@ -813,6 +813,13 @@ public final class Core {
     public static native String nativeGitlabHealth(String token,
         String baseUrl);
     public static native String nativeGitlabToolsJson();
+    /** Refresh redemption with rotation (0.36.105, the
+     *  GitLab half of U23): trades the stored refresh
+     *  token at the token endpoint built from the base
+     *  address for a fresh token pair; the shell replaces
+     *  the stored pair on done. */
+    public static native String nativeGitlabRefresh(String refreshToken,
+        String baseUrl);
     /** Forgejo connector (see ForgejoActivity): PKCE
      *  challenge building, code exchange and refresh for the
      *  browser sign-in door, a health check for a stored

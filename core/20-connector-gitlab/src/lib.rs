@@ -33,6 +33,7 @@ mod errors;
 mod health;
 mod http;
 mod read_tools;
+mod refresh;
 mod reply;
 mod tools;
 
@@ -45,5 +46,9 @@ pub use device_flow::{
 pub use health::check_health;
 pub use http::Http;
 pub use read_tools::run_read_tool;
+pub use refresh::{
+    build_refresh_request, expiry_at_ms, parse_refresh_response, redeem_refresh, refresh_due,
+    refresh_outcome_from, RefreshGrant, RefreshOutcome, RefreshThrottle, REFRESH_TOKEN_GRANT_TYPE,
+};
 pub use reply::{parse_reply_fields, FailureKind, ReplyFields};
 pub use tools::{is_gitlab_tool, tool_definitions, ReadToolOutcome, NOT_CONNECTED_TEXT};
