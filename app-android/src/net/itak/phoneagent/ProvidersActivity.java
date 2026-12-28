@@ -20,17 +20,19 @@ import java.util.Locale;
  * and Select providers link row, the Add provider button opening
  * the Add provider sheet, the provider search field, the Show
  * disabled chip and Search all models link, the helper text, and
- * one card per provider: the built-in Alpha83 card and the
- * real saved records from ProviderStore, in ONE list under
- * the one persisted order (U4, ProviderListOrder): every card
- * carries Move up and Move down actions that swap it with its
- * visible neighbor in the stored order, and the list renders
- * in that order on every open. Tapping a saved record opens
- * the edit form. Provider counts come from the catalog,
- * switch and chip states from ProviderSettings. The Global
- * proxy link and each card's Connection controls link open
- * the real provider controls screen (KG9: custom headers and
- * per-provider proxy). Bulk selection and cross provider
+ * one card per provider: the built-in Alpha83 card backed
+ * by its real serving record (U7, through HarnessStore) and
+ * the other saved records from ProviderStore, in ONE list
+ * under the one persisted order (U4, ProviderListOrder):
+ * every card carries Move up and Move down actions that swap
+ * it with its visible neighbor in the stored order, and the
+ * list renders in that order on every open. Tapping a saved
+ * record opens the edit form. The built-in card's counts
+ * come from the core card decision over the live serving
+ * pool, switch and chip states from ProviderSettings. The
+ * Global proxy link and each card's Connection controls link
+ * open the real provider controls screen (KG9: custom headers
+ * and per-provider proxy). Bulk selection and cross provider
  * model search are not built yet, so those links open slot
  * pages that say so plainly; local model downloads live on
  * their own screen and are not provider rows. All colors and
@@ -42,6 +44,8 @@ public class ProvidersActivity extends Activity {
     private static final int TILE_RADIUS = 12;
 
     private LinearLayout harnessCard;
+    private TextView harnessStatusView;
+    private android.widget.Switch harnessToggle;
     private LinearLayout yourBox;
     private TextView showDisabledChip;
     private String query = "";
@@ -60,6 +64,11 @@ public class ProvidersActivity extends Activity {
         Core.setup(this);
         super.onCreate(savedInstanceState);
         Core.nativeDiag("providers list opened");
+        // U7: the built-in card is backed by a real serving
+        // record. Ensure it on open so the card, the active
+        // selection, and the serving path all name the same
+        // provider from the first paint.
+        HarnessStore.ensureServingRecord(this);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(UiTheme.COLOR_BG);
@@ -102,6 +111,7 @@ public class ProvidersActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshHarnessCard();
         rebuildYourProviders();
     }
 
@@ -124,6 +134,7 @@ public class ProvidersActivity extends Activity {
         availableIds = new java.util.ArrayList<String>();
         availableIds.add(ProviderListOrder.BUILT_IN_ID);
         for (ProviderStore.Record rec : records) {
+            if (HarnessStore.isHarness(rec)) continue;
             if (rec.id != null && !rec.id.isEmpty()) {
                 availableIds.add(rec.id);
             }
@@ -133,6 +144,7 @@ public class ProvidersActivity extends Activity {
             visibleIncoming.add(ProviderListOrder.BUILT_IN_ID);
         }
         for (ProviderStore.Record rec : records) {
+            if (HarnessStore.isHarness(rec)) continue;
             if (rec.id != null && !rec.id.isEmpty()
                     && recordVisible(rec, q)) {
                 visibleIncoming.add(rec.id);
@@ -465,9 +477,45 @@ public class ProvidersActivity extends Activity {
         rebuildYourProviders();
     }
 
+    // Recompute the built-in card status line from the core
+    // card decision over the live serving pool (U7). Falls
+    // back to the pool size itself when the core gives no
+    // answer, never to a stored count.
+    private void refreshHarnessCard() {
+        if (harnessStatusView == null) return;
+        ProviderStore.Record rec = HarnessStore.servingRecord(this);
+        boolean active = rec != null
+            && rec.id != null
+            && rec.id.equals(ProviderStore.activeId(this));
+        String line = "";
+        try {
+            String json = HarnessStore.cardJson(this, active);
+            if (!json.isEmpty()) {
+                line = new org.json.JSONObject(json)
+                    .optString("statusLine", "");
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("providers: harness card status "
+                + "parse failed (" + e.getClass().getSimpleName()
+                + ")");
+        }
+        if (line.isEmpty()) {
+            int total = HarnessStore.poolIds(this).size();
+            int enabled = ProviderSettings.harnessEnabled(this)
+                ? total : 0;
+            line = ProviderCatalog.harnessStatus(enabled, total,
+                active);
+        }
+        harnessStatusView.setText(line);
+    }
+
     // The built-in provider card: identity row with overflow, then
-    // the Enabled switch and Manage models footer. Counts and the
-    // status line come from ProviderCatalog data.
+    // the Enabled switch and Manage models footer. The card is
+    // the serving record's row (U7): tapping its name area
+    // selects that record as the active provider, its counts
+    // and status line come from the core card decision over
+    // the live pool, and its overflow and Manage models open
+    // the serving record's real edit form.
     private LinearLayout harnessCard() {
         LinearLayout card = UiTheme.rowCard(this);
 
@@ -498,10 +546,17 @@ public class ProvidersActivity extends Activity {
             UiTheme.COLOR_TEXT, true);
         name.setText(ProviderCatalog.HARNESS_NAME);
         col.addView(name);
-        TextView status = UiTheme.text(this, UiTheme.TEXT_SMALL,
+        harnessStatusView = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        status.setText(ProviderCatalog.harnessStatus());
-        col.addView(status);
+        col.addView(harnessStatusView);
+        refreshHarnessCard();
+        col.setOnClickListener(v -> {
+            HarnessStore.selectServing(this);
+            Core.nativeDiag("providers: harness card selected "
+                + "the serving provider");
+            refreshHarnessCard();
+            rebuildYourProviders();
+        });
         row.addView(col);
 
         LinearLayout overflow = new LinearLayout(this);
@@ -512,10 +567,14 @@ public class ProvidersActivity extends Activity {
             + ProviderCatalog.HARNESS_NAME);
         overflow.addView(UiTheme.iconView(this, R.drawable.ic_dots_v,
             UiTheme.ICON_GLYPH, UiTheme.COLOR_MUTED));
-        overflow.setOnClickListener(v -> SlotActivity.open(this,
-            ProviderCatalog.HARNESS_NAME, "Phase 1",
-            "Provider actions arrive with the provider system in "
-                + "Phase 1."));
+        overflow.setOnClickListener(v -> {
+            ProviderStore.Record rec =
+                HarnessStore.ensureServingRecord(this);
+            if (rec != null) {
+                AddProviderSheet.showEdit(this, rec,
+                    this::rebuildYourProviders);
+            }
+        });
         row.addView(overflow);
         card.addView(row);
 
@@ -529,6 +588,7 @@ public class ProvidersActivity extends Activity {
         footer.setLayoutParams(flp);
 
         Switch toggle = new Switch(this);
+        harnessToggle = toggle;
         toggle.setText("Enabled");
         toggle.setTextColor(UiTheme.COLOR_TEXT);
         toggle.setTextSize(UiTheme.TEXT_SMALL);
@@ -538,17 +598,36 @@ public class ProvidersActivity extends Activity {
         toggle.setOnCheckedChangeListener((btn, on) -> {
             ProviderSettings.setHarnessEnabled(this, on);
             Core.nativeDiag("providers: harness enabled set to " + on);
+            // The toggle governs the serving record too (U7):
+            // its enabled flag follows, and switching it off
+            // while it is the active provider clears the
+            // active selection so nothing points at a provider
+            // that will not serve.
+            ProviderStore.Record rec =
+                HarnessStore.ensureServingRecord(this);
+            if (rec != null) {
+                rec.enabled = on;
+                ProviderStore.save(this, rec);
+                if (!on && rec.id != null
+                        && rec.id.equals(ProviderStore.activeId(this))) {
+                    ProviderStore.clearActive(this);
+                }
+            }
+            refreshHarnessCard();
             applyFilters();
         });
         footer.addView(toggle, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView manage = link("Manage models");
-        manage.setOnClickListener(v -> SlotActivity.open(this,
-            "Manage models", "Not built yet",
-            "Choosing which of a provider's models are on is not "
-                + "built yet. A provider's models are listed when "
-                + "you test its connection on the add or edit form."));
+        manage.setOnClickListener(v -> {
+            ProviderStore.Record rec =
+                HarnessStore.ensureServingRecord(this);
+            if (rec != null) {
+                AddProviderSheet.showEdit(this, rec,
+                    this::rebuildYourProviders);
+            }
+        });
         footer.addView(manage);
         card.addView(footer);
 

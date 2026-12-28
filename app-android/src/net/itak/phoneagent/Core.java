@@ -670,6 +670,8 @@ public final class Core {
         String customIdsJson, String savedModel);
     public static native String nativeHarnessZenGateJson(String poolJson,
         String customIdsJson, String modelId);
+    public static native String nativeHarnessCardJson(String poolJson,
+        boolean cardEnabled, boolean isActive);
     public static native String nativeHarnessProbePlanJson(String modelId);
     public static native boolean nativeHarnessProbeAccepts(int status,
         String body);

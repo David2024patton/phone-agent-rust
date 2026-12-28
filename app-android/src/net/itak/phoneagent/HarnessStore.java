@@ -60,6 +60,90 @@ public final class HarnessStore {
         return rec != null && PRESET_ID.equals(rec.presetId);
     }
 
+    /** The saved record that stands behind the built-in
+     *  provider card (U7), or null when none is saved yet. */
+    public static ProviderStore.Record servingRecord(Context ctx) {
+        if (ctx == null) return null;
+        for (ProviderStore.Record rec : ProviderStore.list(ctx)) {
+            if (isHarness(rec)) return rec;
+        }
+        return null;
+    }
+
+    /**
+     * The serving record behind the built-in card, creating
+     * and saving it from the preset values when none exists
+     * yet: the catalog name, the Zen base URL, and the
+     * default model from the named settings, with its enabled
+     * flag taken from the card toggle. An existing record is
+     * returned untouched, apart from the 0.36.58 name migration
+     * ProviderStore.list already applies. This is what makes
+     * the card a real provider: the record created here is
+     * the one RemoteProvider serves through generateHarness.
+     */
+    public static ProviderStore.Record ensureServingRecord(
+            Context ctx) {
+        ProviderStore.Record existing = servingRecord(ctx);
+        if (existing != null) return existing;
+        if (ctx == null) return null;
+        ProviderStore.Record rec = new ProviderStore.Record(
+            PRESET_ID, ProviderCatalog.HARNESS_NAME,
+            ProviderPresets.harnessZenBaseUrl());
+        rec.defaultModel = ProviderPresets.harnessDefaultModel();
+        rec.enabled = ProviderSettings.harnessEnabled(ctx);
+        ProviderStore.save(ctx, rec);
+        diag("harness store: serving record created for the "
+            + "built-in card");
+        try {
+            Core.nativePulse("harness_card_record_created");
+        } catch (Throwable ignored) {}
+        return rec;
+    }
+
+    /**
+     * Select the built-in provider as the active provider:
+     * ensure its serving record, sanitize the model against
+     * the live pool, and pin the selection the way an
+     * explicit user pick is pinned. Returns the record, or
+     * null when no record could be ensured.
+     */
+    public static ProviderStore.Record selectServing(Context ctx) {
+        ProviderStore.Record rec = ensureServingRecord(ctx);
+        if (rec == null) return null;
+        String saved = ProviderStore.activeModel(ctx);
+        String model = sanitize(ctx, rec,
+            saved == null || saved.isEmpty()
+                ? rec.defaultModel : saved);
+        ProviderStore.setActivePinned(ctx, rec.id, model);
+        diag("harness store: built-in provider selected, model "
+            + model);
+        try {
+            Core.nativePulse("harness_card_selected");
+        } catch (Throwable ignored) {}
+        return rec;
+    }
+
+    /**
+     * The core card decision for the built-in card (U7), as a
+     * JSON object string: name, presetId, builtIn,
+     * totalModels, enabledModels, serving, active, and
+     * statusLine, computed from the live pool. An empty
+     * string on any failure; callers fall back to formatting
+     * the pool size themselves rather than inventing counts.
+     */
+    public static String cardJson(Context ctx, boolean isActive) {
+        if (ctx == null) return "";
+        try {
+            String json = Core.nativeHarnessCardJson(poolJson(ctx),
+                ProviderSettings.harnessEnabled(ctx), isActive);
+            return json == null ? "" : json;
+        } catch (Throwable t) {
+            diag("harness store: card decision failed ("
+                + t.getClass().getSimpleName() + ")");
+            return "";
+        }
+    }
+
     private static String idsJson(Context ctx) {
         try {
             JSONArray rows = new JSONArray();

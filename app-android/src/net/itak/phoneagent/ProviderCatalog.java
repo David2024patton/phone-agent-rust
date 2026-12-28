@@ -58,21 +58,24 @@ public final class ProviderCatalog {
     }
 
     // The built-in provider shown on the Providers list screen.
-    // Enabled and total model counts are catalog data, never
-    // literals in the card builder.
+    // Only its name lives here. Its counts and Active word are
+    // NOT catalog data (U7): they come live from the core card
+    // decision over the real serving pool, through
+    // HarnessStore.cardJson, so the card can never claim models
+    // or a serving state the provider does not have.
     public static final String HARNESS_NAME = "Alpha83";
-    public static final int HARNESS_MODELS_ENABLED = 15;
-    public static final int HARNESS_MODELS_TOTAL = 15;
     public static final boolean HARNESS_BUILT_IN = true;
-    public static final boolean HARNESS_ACTIVE = true;
 
-    /** Status line for the built-in provider card, from the data. */
-    public static String harnessStatus() {
+    /** Status line for the built-in provider card, formatted
+     *  from live counts the core card decision computed. */
+    public static String harnessStatus(int enabledModels,
+                                       int totalModels,
+                                       boolean active) {
         StringBuilder sb = new StringBuilder();
         if (HARNESS_BUILT_IN) sb.append("Built-in \u00B7 ");
-        sb.append(HARNESS_MODELS_ENABLED).append('/')
-            .append(HARNESS_MODELS_TOTAL).append(" models");
-        if (HARNESS_ACTIVE) sb.append(" \u00B7 Active");
+        sb.append(enabledModels).append('/').append(totalModels);
+        sb.append(totalModels == 1 ? " model" : " models");
+        if (active) sb.append(" \u00B7 Active");
         return sb.toString();
     }
 
