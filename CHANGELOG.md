@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.36.109 (build 152 placeholder) - 2026-12-27
+- KG37 Forgejo OAuth, built to the decision point: the
+  baked-in Codeberg default instance is removed, so
+  forgejo_instance_url ships empty and the Forgejo
+  screen asks for the address of your own instance
+  before either door can run. A new oauth_setup module
+  checks the setup (missing instance, invalid instance,
+  missing client ID, or ready) and carries the steps
+  for registering an OAuth application on your own
+  instance; the exchange, refresh, and health wires run
+  the same check before any call. The one open decision,
+  public client with PKCE or confidential client with a
+  secret, is stated exactly in DRIFT-0.36.109; KG37
+  stays open on that decision and the phone proof.
 ## 0.36.108 (build 151 placeholder) - 2026-12-27
 - Records only, no code change: parity ledger KG43
   (version-bound partial downloads) is closed by

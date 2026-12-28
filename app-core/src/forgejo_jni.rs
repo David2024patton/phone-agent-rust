@@ -249,6 +249,74 @@ fn grant_json(grant: &pa_connector_forgejo::TokenGrant) -> String {
     .to_string()
 }
 
+/// `nativeForgejoSetup(String instanceUrl, String
+/// clientId)`: the OAuth setup check for the connect
+/// screen, returning `{"ok":bool,"state":..,"detail":..,
+/// "steps":[..]}`. The check is pure: no network call is
+/// made. Diagnostics carry only the state word, never
+/// the instance address or the client id.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeForgejoSetup<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    instance_url: JString<'local>,
+    client_id: JString<'local>,
+) -> JString<'local> {
+    let instance_text = jstring_to_string(&mut env, &instance_url);
+    let client_text = jstring_to_string(&mut env, &client_id);
+    let settings = state::settings_or_default();
+    if !settings.forgejo_enabled {
+        return string_to_jstring(&mut env, &switched_off_json());
+    }
+    let instance = instance_or_setting(&settings, &instance_text);
+    let client_id = client_or_setting(&settings, &client_text);
+    let setup = pa_connector_forgejo::oauth_setup::assess(
+        &instance,
+        &client_id,
+        settings.forgejo_instance_url_max_chars,
+    );
+    state::diag_log(&format!(
+        "forgejo: oauth setup checked, state {}",
+        setup.state_word()
+    ));
+    let json = serde_json::json!({
+        "ok": setup.is_ready(),
+        "state": setup.state_word(),
+        "detail": setup.sentence(),
+        "steps": pa_connector_forgejo::oauth_setup::registration_steps(
+            &settings.forgejo_redirect_uri,
+        ),
+    })
+    .to_string();
+    string_to_jstring(&mut env, &json)
+}
+
+/// The fail JSON for the OAuth calls when the setup
+/// check refuses the instance or the client id, with
+/// the check's plain sentence as the error.
+fn setup_refusal_json(settings: &Settings, instance: &str, client_id: &str) -> Option<String> {
+    let setup = pa_connector_forgejo::oauth_setup::assess(
+        instance,
+        client_id,
+        settings.forgejo_instance_url_max_chars,
+    );
+    if setup.is_ready() {
+        None
+    } else {
+        state::diag_log(&format!(
+            "forgejo: oauth call refused, state {}",
+            setup.state_word()
+        ));
+        Some(
+            serde_json::json!({
+                "ok": false,
+                "error": setup.sentence(),
+            })
+            .to_string(),
+        )
+    }
+}
+
 /// `nativeForgejoChallenge(String verifier)`: build the
 /// PKCE S256 challenge for a verifier the shell made,
 /// returning `{"ok":true,"challenge":..}`. A verifier
@@ -323,8 +391,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeForgejoExchange<'loca
         state::diag_log("forgejo: exchange refused, no OAuth app ID is set");
         return string_to_jstring(&mut env, &no_client_id_json());
     }
-    let http = UreqHttp::new(&settings);
     let instance = instance_or_setting(&settings, &instance_text);
+    if let Some(refusal) = setup_refusal_json(&settings, &instance, &client_id) {
+        return string_to_jstring(&mut env, &refusal);
+    }
+    let http = UreqHttp::new(&settings);
     let json = match pa_connector_forgejo::exchange_code(
         &http,
         &instance,
@@ -376,8 +447,11 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeForgejoRefresh<'local
         state::diag_log("forgejo: refresh refused, no OAuth app ID is set");
         return string_to_jstring(&mut env, &no_client_id_json());
     }
-    let http = UreqHttp::new(&settings);
     let instance = instance_or_setting(&settings, &instance_text);
+    if let Some(refusal) = setup_refusal_json(&settings, &instance, &client_id) {
+        return string_to_jstring(&mut env, &refusal);
+    }
+    let http = UreqHttp::new(&settings);
     let json =
         match pa_connector_forgejo::refresh_tokens(&http, &instance, &client_id, &refresh_text) {
             Ok(grant) => {
@@ -426,6 +500,19 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeForgejoHealth<'local>
         return string_to_jstring(&mut env, &json);
     }
     let instance = instance_or_setting(&settings, &instance_text);
+    if let Err(reason) = pa_connector_forgejo::oauth_setup::check_instance(
+        &instance,
+        settings.forgejo_instance_url_max_chars,
+    ) {
+        state::diag_log("forgejo: health check refused, instance not usable");
+        let json = serde_json::json!({
+            "ok": false,
+            "login": "",
+            "detail": reason,
+        })
+        .to_string();
+        return string_to_jstring(&mut env, &json);
+    }
     let http = UreqHttp::new(&settings);
     let report = pa_connector_forgejo::check_health(&http, &instance, &token_text);
     let login = if report.ok {
