@@ -1,5 +1,77 @@
 # STATUS
 
+2026-12-27 (0.36.61 shipped):
+Reply attribution truthfulness
+(David's Item 2): the per-reply
+model stamp binds to the
+producing model, landed through
+PR #54 on the stored credential
+route: PASS verdict (comment
+8133638174 on PR #54), marked
+ready, squash merge ceb7009.
+Final head 0d66479: the
+finisher-prep head cf676b9
+rebased onto ad337ca (landed
+0.36.60 plus its STATUS commit).
+Conflicts mechanical only:
+VERSION by rule and the
+CHANGELOG union (0.36.61 entry
+at build 105, 96 entries, base
+95 plus one, no duplicates).
+Records by rule: versionCode
+105 (last published 104 plus
+one); the parity ledger is
+byte-identical to the landed
+base and reads 54 OPEN; this
+release flips no ledger row.
+Seams verified: ServedStamp is
+captured at production time,
+stored per message on
+Msg.modelLine, and round-trips
+through ChatStore and the
+app-core thread store; pre-stamp
+messages render no model line;
+settings.rs 502 pub fields,
+zero duplicates. Gates rerun in
+full on the exact merging tree
+(gate-0.36.61-landing, server):
+cargo test 1,849 passed, 0
+failed; clippy exit 0; fmt exit
+0; javac exit 0 with 457
+classes; ServedStamp seam test
+11 of 11 PASS. Wall clock 270
+seconds. Published from the
+merged tree: APK 142,932,304
+bytes under the 146,800,640 cap,
+versionCode 105 by badging,
+signer SHA-256 175b1863...
+unchanged, readelf sweep clean
+on all 8 libraries, strings
+sweep zero hits for
+AndroidHarness and Sanuu7. APK
+SHA-256 8b38e94c70193add0b689be
+49807ef797025b9ea111fc1b3fa9149
+e3dddda995. Feed read-back over
+HTTPS matched on versionCode,
+byte count, and SHA-256 for
+version.json and the full APK
+(the publish script's read-back,
+plus an independent version.json
+read); feed is LIVE at
+versionCode 105. Item 2: a reply
+produced by the API model is
+never stamped with a local or
+lightweight label; the stamp
+names the model that actually
+generated the reply. The
+emulator proof (harness61) is in
+the landing note; David's phone
+end test (API replies read
+AlphaSi, a local reply names
+the real local model) remains
+the last open half of
+DRIFT-0.36.61.
+
 2026-12-27 (0.36.60 shipped):
 Alpha83's own privilege bridge,
 part 2 (the in-app start flow
