@@ -1748,6 +1748,7 @@ dependencies = [
  "pa-inference",
  "pa-key-pool",
  "pa-live-mode",
+ "pa-marketplace",
  "pa-mcp-client",
  "pa-memory",
  "pa-model-store",
@@ -1976,6 +1977,14 @@ dependencies = [
 [[package]]
 name = "pa-local-api"
 version = "0.1.0"
+
+[[package]]
+name = "pa-marketplace"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pa-mcp-client"

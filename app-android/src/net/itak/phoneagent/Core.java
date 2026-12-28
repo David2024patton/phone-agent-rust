@@ -433,6 +433,20 @@ public final class Core {
     /** The configured update feed URL (the feed_url setting),
      *  so surfaces can name the door the check actually uses. */
     public static native String nativeFeedUrl();
+    /** Marketplace (KG34): the catalog door and fetch
+     *  settings from the named marketplace_* settings. */
+    public static native String nativeMarketplaceConfigJson();
+    /** Marketplace: parse a fetched catalog document and
+     *  answer its listings with installed state. */
+    public static native String nativeMarketplaceCatalogJson(String catalogText);
+    /** Marketplace: land one listing's bundle (its
+     *  SKILL.md text) through the one skill store, with
+     *  its pin and install record. */
+    public static native String nativeMarketplaceInstallJson(String listingJson,
+        String bundleText);
+    /** Marketplace: remove one installed listing back
+     *  out through the same store. */
+    public static native String nativeMarketplaceRemoveJson(String listingJson);
     public static native String nativeDownloadUpdate(String apkUrl,
         long expectedBytes, int versionCode, ProgressCallback cb);
     /** External provider data layer (see ProviderPresets,

@@ -273,6 +273,23 @@ pub struct Settings {
     /// Self-update: the public releases feed the app polls.
     /// Java: `Updater.FEED_URL`.
     pub feed_url: String,
+    /// Marketplace: the catalog door the marketplace
+    /// surface reads its listings from. Empty means no
+    /// catalog is configured and the surface says so.
+    pub marketplace_catalog_url: String,
+    /// Marketplace: base that relative bundle paths in
+    /// a listing resolve against. Empty resolves beside
+    /// the catalog URL.
+    pub marketplace_bundle_base_url: String,
+    /// Marketplace: catalog and bundle fetch timeout,
+    /// in milliseconds.
+    pub marketplace_fetch_timeout_ms: u64,
+    /// Marketplace: most listings one catalog document
+    /// may carry onto the surface.
+    pub marketplace_listing_cap: u32,
+    /// Marketplace: longest listing description the
+    /// surface shows, in characters.
+    pub marketplace_description_max_chars: u32,
     /// Self-update: total download attempts before giving up.
     /// Java: the `attempt <= 30` loop bound in `Updater`.
     pub update_max_attempts: u32,
@@ -4620,6 +4637,11 @@ impl Default for Settings {
             progress_notify_ms: 1000,
 
             feed_url: "https://pulse.itak.live/feed/version.json".to_owned(),
+            marketplace_catalog_url: String::new(),
+            marketplace_bundle_base_url: String::new(),
+            marketplace_fetch_timeout_ms: 20_000,
+            marketplace_listing_cap: 200,
+            marketplace_description_max_chars: 300,
             update_max_attempts: 30,
             update_retry_sleep_ms: 4000,
             update_connect_timeout_ms: 20_000,

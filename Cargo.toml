@@ -56,6 +56,7 @@ members = [
   "core/34-live-mode",
   "core/35-skill-attach",
   "core/36-snippets",
+  "core/36-marketplace",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

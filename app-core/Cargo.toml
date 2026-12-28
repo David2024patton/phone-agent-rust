@@ -37,6 +37,7 @@ pa-provider-router = { path = "../core/18-provider-router" }
 pa-key-pool = { path = "../core/30-key-pool" }
 pa-agent-loop = { path = "../core/07-agent-loop" }
 pa-skills = { path = "../core/13-skills" }
+pa-marketplace = { path = "../core/36-marketplace" }
 pa-memory = { path = "../core/14-memory" }
 pa-approvals = { path = "../core/12-approvals" }
 pa-tools-chat = { path = "../core/08-tools-chat" }

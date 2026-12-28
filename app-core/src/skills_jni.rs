@@ -58,11 +58,11 @@ fn now_unix() -> i64 {
 /// ever built from a stale copy.
 pub(crate) struct SkillsCore {
     /// The folder holding the owner's own playbooks.
-    user_root: PathBuf,
+    pub(crate) user_root: PathBuf,
     /// The pins file path.
-    pins_path: PathBuf,
+    pub(crate) pins_path: PathBuf,
     /// The loaded settings.
-    settings: pa_config::Settings,
+    pub(crate) settings: pa_config::Settings,
 }
 
 impl SkillsCore {

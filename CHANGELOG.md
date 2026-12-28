@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 0.36.92 (build 135, placeholder code) - 2026-12-27
+- Skill and plugin marketplace install flow (parity
+  KG34). A new Marketplace surface in Settings,
+  beside Playbooks: it reads listings from the
+  configured catalog door (the new named setting
+  marketplace_catalog_url; no live catalog is baked
+  in), searches them, and opens a listing to show its
+  name, source, publisher, version, and what it
+  contains. Install lands the listing's skill through
+  the one skill store (the skill_manage road), pinned
+  by name plus source, with an install record beside
+  the pins file; the listing then reads as Installed,
+  and Remove takes it back out through the same
+  store. Installing grants no approvals and widens no
+  tool's authority. A plugin listing that carries
+  more than its skill (a server, a hook, an agent) is
+  refused in plain words until a later build can land
+  those parts. Failures state their reason (catalog
+  unreachable, listing malformed, install refused)
+  and log the same cause on the diag channel.
+- This release closes KG34. Ledger open count 55 to
+  54.
+
 ## 0.36.91 (build 134) - 2026-12-27
 - Snippets as their own store (parity KG33). A
   snippet is a saved prompt with a name: make one in

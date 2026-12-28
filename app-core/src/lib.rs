@@ -206,6 +206,7 @@ mod key_pool_jni;
 mod library;
 mod live_jni;
 mod mcp_jni;
+mod marketplace_jni;
 mod memory_jni;
 mod message_edit;
 mod model_visibility_jni;
