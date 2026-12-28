@@ -125,6 +125,13 @@
 //!   builder. The pairing code never crosses this
 //!   wire: it is not a fact and no export here takes
 //!   it.
+//! - `telegram_jni` holds the Telegram remote control
+//!   `Core` JNI exports (KG27): the settings read and
+//!   save, the token validation wire, the pairing scan,
+//!   and the gateway step (poll, process, deliver) over
+//!   pa-telegram (core/32-telegram), with the bot token
+//!   handed in from KeyVault by the shell one call at a
+//!   time and never logged or stored here.
 //! - `output_rules_jni` holds the output rules `Core`
 //!   JNI exports (Phase 17): the completed assistant text
 //!   filter wire over pa-output-rules, plus the two
@@ -217,6 +224,7 @@ mod state;
 mod step_mirror;
 mod thread_fork;
 mod subagent_jni;
+mod telegram_jni;
 mod threads;
 mod threads_jni;
 mod tools_jni;

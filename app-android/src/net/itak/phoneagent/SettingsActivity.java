@@ -533,6 +533,11 @@ public class SettingsActivity extends Activity {
                 + "locked until approvals.",
             () -> startActivity(new Intent(this,
                 GithubActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_globe,
+            "Telegram",
+            "Remote control from a paired private chat",
+            () -> startActivity(new Intent(this,
+                TelegramActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_logo_gitlab,
             "GitLab",
             "Device sign-in and read tools. Works with "

@@ -1,5 +1,46 @@
 # CHANGELOG
 
+## 0.36.87 (build 130) - 2026-12-27
+- Telegram remote control (parity KG27), in
+  core/32-telegram (pa-telegram): a private bot paired
+  with one account drives the agent from a phone chat.
+  The paired owner's private chat (chat id equal to
+  user id) is the whole allowlist; a message from any
+  other chat does nothing and says nothing, proven by
+  the crate's allowlist refusal tests.
+- The bot token is a secret: it lives in KeyVault only
+  under the telegram_connection record as one encrypted
+  connection record, is never logged, never in
+  telemetry, never in the gateway store or the settings
+  file, and never in a backup. Setup validates the
+  BotFather token shape, calls getMe, and pairs with a
+  16 hex character code that lives ten minutes, sent as
+  /pair <code> from the account to pair.
+- The gateway store is durable in the original's shape:
+  the update offset advances in the same atomic change
+  as the requests it carried, text over the named
+  12,000 character cap is rejected with a reply, the
+  prompt queue caps at 100, terminal rows prune to 200,
+  interrupted deliveries recover as PENDING or
+  UNCERTAIN, and button actions are one shot with a ten
+  minute expiry and a decision fingerprint.
+- Commands answer directly (/help, /status, /projects,
+  /chats, /model, /new, /mode ACT or PLAN, /stop,
+  /retry, /resume, /pause, /pair, /ask, /answer); a
+  plain message queues a prompt for the agent path, and
+  replies return chunked at 3,000 characters with the
+  original's HTML rendering. Telegram can only answer a
+  decision a run already raised; a remote sender never
+  gains a rung on the approvals ladder.
+- Every value is a named telegram_* setting in
+  core/01-config, including the Bot API door
+  (telegram_base_url), so a stub door can stand in for
+  Telegram in tests and in the emulator proof.
+- The Telegram screen (Settings, Integrations) connects
+  the bot, pairs the owner, switches the runtime, and
+  drives one gateway step with Poll once, listing the
+  gateway requests on screen.
+
 ## 0.36.86 (build 129) - 2026-12-27
 - Subagents as tools (parity KG26) plus the subagent
   model override (parity U6). A new tool family,
