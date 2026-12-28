@@ -629,6 +629,31 @@ public class ChatEngine {
         }
         final LocalProvider local = (LocalProvider) p;
         LocalProvider.MediaSupport support = local.mediaSupport();
+        // Read text in images (KG28): when the loaded
+        // model cannot see photos but can hear any audio
+        // riding along, and the switch is on, the photos
+        // are read on this phone and the message goes out
+        // as text through the ordinary text path, the way
+        // the original feeds a blind model. A read that
+        // cannot run falls through to the refusal below.
+        {
+            java.util.List<String> kinds = MediaItems.kindsOf(mediaJson);
+            boolean imageUncovered = kinds.contains(MediaItems.KIND_IMAGE)
+                    && !support.vision;
+            boolean audioUncovered = kinds.contains(MediaItems.KIND_AUDIO)
+                    && !support.audio;
+            if (imageUncovered && !audioUncovered
+                    && ImageText.isEnabled()) {
+                String substituted = ImageText.substituteForMedia(
+                    appCtx, userText, mediaJson);
+                if (substituted != null) {
+                    Core.nativeDiag("media generate: images read as"
+                        + " text for a model that cannot see them");
+                    execute(substituted, history, l);
+                    return;
+                }
+            }
+        }
         for (String kind : MediaItems.kindsOf(mediaJson)) {
             boolean covered = MediaItems.KIND_IMAGE.equals(kind)
                     ? support.vision

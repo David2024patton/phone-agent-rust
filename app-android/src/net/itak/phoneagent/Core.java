@@ -279,6 +279,27 @@ public final class Core {
      *  plain reason the shell can show verbatim. */
     public static native String nativeOcrImage(byte[] bytes,
         String ocrModelsDir);
+    /** The image text settings (KG28, core/33-image-text),
+     *  as one JSON object: {enabled, maxEdge,
+     *  cacheDirName}. */
+    public static native String nativeImageTextSettingsJson();
+    /** Save the Read text in images switch from one JSON
+     *  document: {enabled}. */
+    public static native boolean nativeImageTextSaveSettingsJson(
+        String json);
+    /** Read one image's text on the device (KG28): the
+     *  cache beside the image answers first, on a miss
+     *  the documents OCR engine reads the file. Input
+     *  JSON: {name, caption, imagePath, imagesDir,
+     *  modelsDir}. Answers {ok, text, block, cached,
+     *  chars} or {ok:false, reason}. */
+    public static native String nativeImageTextReadJson(
+        String docJson);
+    /** The view_image_ocr tool wire (KG28). Input JSON:
+     *  {image, imagesDir, modelsDir}. Answers {ok, text,
+     *  proof}. */
+    public static native String nativeViewImageOcrJson(
+        String docJson);
     public static native String nativeVoiceSessionStartJson();
     public static native String nativeVoiceSessionPushJson(byte[] pcmLe16);
     public static native String nativeVoiceSessionStopJson();

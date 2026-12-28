@@ -1744,6 +1744,7 @@ dependencies = [
  "pa-github-provision",
  "pa-github-workspace",
  "pa-global-proxy",
+ "pa-image-text",
  "pa-inference",
  "pa-key-pool",
  "pa-mcp-client",
@@ -1935,6 +1936,14 @@ version = "0.1.0"
 dependencies = [
  "pa-config",
  "serde",
+]
+
+[[package]]
+name = "pa-image-text"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 0.36.88 (build 131) - 2026-12-27
+- Offline OCR, the images-as-text remainder (parity
+  KG28). New module core/33-image-text (pa-image-text):
+  when the loaded model cannot see images and the new
+  Read text in images switch is on (setting
+  image_text_enabled, default on, the original's
+  default), a picture or screenshot is read on the
+  phone and the message goes out carrying the read
+  text in the original's exact block wording instead
+  of the picture. A picture is read once: its text is
+  kept in a cache beside the image (image_text_cache_
+  dir_name, "text"), and the decode edge cap is a
+  named setting (image_text_max_edge, 2400).
+- The view_image_ocr tool reads one named image the
+  app holds and returns its block. The recognizer runs
+  through the documents module's sceptre engine, wired
+  at the app-core seam: one OCR engine in the app, no
+  cloud OCR road, nothing leaves the device for a read.
+- Chat wiring: ChatEngine's media path substitutes the
+  read text through the ordinary text path instead of
+  refusing when the loaded model lacks vision and the
+  switch is on; audio attachments still refuse as
+  before. A new Read text in images surface under
+  Settings carries the switch, the OCR models state,
+  and the read proof. Diag and telemetry for the
+  family carry event names and counts only, never
+  recognized text.
 ## 0.36.87 (build 130) - 2026-12-27
 - Telegram remote control (parity KG27), in
   core/32-telegram (pa-telegram): a private bot paired

@@ -479,6 +479,13 @@ public class SettingsActivity extends Activity {
             "What the assistant remembers, recalls, and can forget",
             () -> startActivity(new Intent(this,
                 MemoryActivity.class))));
+        assistant.rows.add(new RowData(R.drawable.ic_image,
+            "Read text in images",
+            "For models that cannot see images, the text in "
+                + "your pictures and screenshots is read on "
+                + "this phone and sent instead. Works offline.",
+            () -> startActivity(new Intent(this,
+                ImageTextActivity.class))));
         assistant.rows.add(new RowData(R.drawable.ic_code,
             "Loop extras",
             "Steering messages, side questions, subagents, and goals with a judge, for a running task",

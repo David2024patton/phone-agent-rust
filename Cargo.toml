@@ -52,6 +52,7 @@ members = [
   "core/30-tools-envdiag",
   "core/31-subagents",
   "core/32-telegram",
+  "core/33-image-text",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

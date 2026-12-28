@@ -73,5 +73,6 @@ pa-global-proxy = { path = "../core/30-global-proxy" }
 pa-tools-browser = { path = "../core/30-tools-browser" }
 pa-subagents = { path = "../core/31-subagents" }
 pa-telegram = { path = "../core/32-telegram" }
+pa-image-text = { path = "../core/33-image-text" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }
