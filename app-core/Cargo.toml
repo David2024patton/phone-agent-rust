@@ -62,5 +62,6 @@ pa-drafts = { path = "../core/29-drafts" }
 pa-pro-creation = { path = "../core/29-pro-creation" }
 pa-privilege-bridge = { path = "../core/29-privilege-bridge" }
 pa-projects = { path = "../core/30-projects" }
+pa-provider-chatgpt = { path = "../core/30-provider-chatgpt" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

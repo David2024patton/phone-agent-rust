@@ -1,0 +1,14 @@
+//! Test fixtures: one locally generated RSA test key,
+//! its JWKS document, and an ID token signed with it.
+//! The key exists only for these tests and signs
+//! nothing real.
+
+pub const TEST_JWT: &str = "eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3RrZXkxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2F1dGgub3BlbmFpLmNvbSIsImF1ZCI6ImNsaWVudC1hYmMiLCJzdWIiOiJ1c2VyLTEyMyIsImVtYWlsIjoiZGF2aWRAZXhhbXBsZS5jb20iLCJleHAiOjIwMDAwMDAwMDAsIm5iZiI6MTAwMDAwMDAwMCwibm9uY2UiOiJub25jZS14eXoifQ.PxnweJkXEToO3G8PnfgYo22CIdFWTWisM8qDQuD89W5idVe9-CkW_z7INsbtDaqEbsbF4cLsyx4OuMP7oha2RaaR9qWNf8wQbwqdV2CjWuG8kULHyTFTiylxyFTXR4UM4pCNX1KfUAWGQMGgUvsCa544VlnQaXijMJX9Snu-dntgkFQbL5h5lJZxdoM_ZGZDjjbzTo3fxnC0OuOBF1y6VPi-LeuUQk2dlQib81W9I1YiQi30GHgKUE0IoVt_Bwy58A1wUPFo2v9jsPh9gRHAkDtSj3qjf5V_mFgBm4emH6j8g64YvJD0uW_bV-FgrK8mCd2uTnj53RUVFkNxYMRWoA";
+
+pub const TEST_N: &str = "yPS6lHlCuyJRFlziJ8ADTouv_fxdzeUiSo4voZYVP0lYhWfmWub6zHFetYniCOsdz22pxh2hH9dzG7XWIVSJOiFZOpI0MlNNb9eloqQfzNI43PMApMJHyiCXKSUyMz7xfA8AuJuSEyggtL-_CqsaDqOAQK2_4x-h2-8DdpsaA1l1V7YxoDXApo1hremlVOU6pjAgNQGTDetW-hUiRQhrpYBVjtCerQ6byAgYaSfu4RPjl0NpVA8yPVuudqeVkJfGbEk9EfT1S0HffceWvp98RsdbqqaIBRyZ4B4lrTU2CbcbS_eSyJZdPArYziery0jlqzGx27CdhU_-aPm-sE_N_w";
+
+pub const TEST_KID: &str = "testkey1";
+
+pub const TEST_CLIENT: &str = "client-abc";
+
+pub const TEST_NONCE: &str = "nonce-xyz";

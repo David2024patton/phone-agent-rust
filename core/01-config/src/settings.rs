@@ -1502,6 +1502,74 @@ pub struct Settings {
     /// Core: read by the Phase 5 context assembly in
     /// app-core.
     pub sourcehut_family_token_estimate: u64,
+    /// ChatGPT subscription provider (KG7): the master
+    /// switch for the whole ChatGPT account family, with
+    /// `chatgpt_enabled = false` in the settings file as
+    /// its named opt-out. When off, the Connected accounts
+    /// screen refuses sign-in and no ChatGPT provider is
+    /// offered. Core: read by module 30-provider-chatgpt
+    /// through app-core.
+    pub chatgpt_enabled: bool,
+    /// ChatGPT provider: the OAuth issuer. Every other
+    /// authentication address is built from it or checked
+    /// against it. Core: read by 30-provider-chatgpt.
+    pub chatgpt_issuer: String,
+    /// ChatGPT provider: the resource base address. The
+    /// model catalog and the responses endpoint hang off
+    /// it, and it is the OAuth resource parameter.
+    pub chatgpt_resource: String,
+    /// ChatGPT provider: the scope string requested at
+    /// sign-in, space separated, exactly the original set.
+    pub chatgpt_scopes: String,
+    /// ChatGPT provider: the one scope that marks plan
+    /// access. An account counts as connected only when
+    /// its granted scopes carry this scope.
+    pub chatgpt_plan_scope: String,
+    /// ChatGPT provider: the usage page the panel footer
+    /// and the usage-limit error open.
+    pub chatgpt_usage_url: String,
+    /// ChatGPT provider: the agent name hint sent on a
+    /// first sign-in (the dynamic registration door).
+    pub chatgpt_agent_name_hint: String,
+    /// ChatGPT provider: the tool namespace the plan
+    /// endpoint expects wrapped around the app tools.
+    pub chatgpt_tool_namespace: String,
+    /// ChatGPT provider: the namespace description sent
+    /// with the wrapped tools.
+    pub chatgpt_tool_namespace_description: String,
+    /// ChatGPT provider: the note stamped on catalog
+    /// models, naming the plan as their source.
+    pub chatgpt_model_note: String,
+    /// ChatGPT provider: the note stamped on a model a
+    /// newer-model check verified by inference.
+    pub chatgpt_verified_model_note: String,
+    /// ChatGPT provider: the whole sign-in attempt's
+    /// timeout, in milliseconds. The original holds
+    /// 300 seconds; cancellation closes the loopback
+    /// receiver.
+    pub chatgpt_sign_in_timeout_ms: u64,
+    /// ChatGPT provider: how long before expiry a token
+    /// counts as stale and is refreshed, in seconds.
+    pub chatgpt_refresh_skew_secs: u64,
+    /// ChatGPT provider: the longest token lifetime the
+    /// credentials step accepts, in seconds.
+    pub chatgpt_token_lifetime_max_secs: u64,
+    /// ChatGPT provider: how far in the future an ID
+    /// token nbf may sit and still validate, in seconds.
+    pub chatgpt_id_token_nbf_leeway_secs: u64,
+    /// ChatGPT provider: the tiny inference check for one
+    /// candidate newer model gets this long, in
+    /// milliseconds.
+    pub chatgpt_model_check_timeout_ms: u64,
+    /// ChatGPT provider: HTTP timeout for one ChatGPT
+    /// authentication or catalog call, in milliseconds.
+    pub chatgpt_request_timeout_ms: u64,
+    /// ChatGPT provider: sign-out revocation attempts
+    /// before the local sign-out reports unconfirmed.
+    pub chatgpt_revoke_attempts: u32,
+    /// ChatGPT provider: delay between revocation
+    /// attempts, in milliseconds.
+    pub chatgpt_revoke_retry_delay_ms: u64,
     /// Chat tools (Phase 6): the master switch for the
     /// whole chat tools family, with
     /// `tools_chat_enabled = false` in the settings file
@@ -3398,6 +3466,25 @@ impl Default for Settings {
             sourcehut_git_url: "https://git.sr.ht/query".to_owned(),
             sourcehut_request_timeout_ms: 20_000,
             sourcehut_family_token_estimate: 300,
+            chatgpt_enabled: true,
+            chatgpt_issuer: "https://auth.openai.com".to_owned(),
+            chatgpt_resource: "https://api.openai.com/v1".to_owned(),
+            chatgpt_scopes: "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct".to_owned(),
+            chatgpt_plan_scope: "chatgpt.tokens.use.direct".to_owned(),
+            chatgpt_usage_url: "https://chatgpt.com/settings/usage".to_owned(),
+            chatgpt_agent_name_hint: "Alpha83".to_owned(),
+            chatgpt_tool_namespace: "harness".to_owned(),
+            chatgpt_tool_namespace_description: "Alpha83 tools for coding and working with the user's project.".to_owned(),
+            chatgpt_model_note: "Using ChatGPT plan".to_owned(),
+            chatgpt_verified_model_note: "Verified with ChatGPT plan".to_owned(),
+            chatgpt_sign_in_timeout_ms: 300_000,
+            chatgpt_refresh_skew_secs: 60,
+            chatgpt_token_lifetime_max_secs: 86_400,
+            chatgpt_id_token_nbf_leeway_secs: 30,
+            chatgpt_model_check_timeout_ms: 45_000,
+            chatgpt_request_timeout_ms: 45_000,
+            chatgpt_revoke_attempts: 2,
+            chatgpt_revoke_retry_delay_ms: 1_000,
             tools_chat_enabled: true,
             chat_search_depth: "instant".to_owned(),
             research_min_reads_deep: 2,
@@ -4220,6 +4307,25 @@ mod tests {
         // Two read tools, so a smaller estimate than the
         // eight-tool families.
         assert_eq!(s.sourcehut_family_token_estimate, 300);
+    }
+    #[test]
+    fn chatgpt_defaults_match_original_shape() {
+        let s = Settings::default();
+        assert!(s.chatgpt_enabled);
+        assert_eq!(s.chatgpt_issuer, "https://auth.openai.com");
+        assert_eq!(s.chatgpt_resource, "https://api.openai.com/v1");
+        assert_eq!(
+            s.chatgpt_scopes,
+            "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
+        );
+        assert_eq!(s.chatgpt_plan_scope, "chatgpt.tokens.use.direct");
+        assert_eq!(s.chatgpt_usage_url, "https://chatgpt.com/settings/usage");
+        assert_eq!(s.chatgpt_sign_in_timeout_ms, 300_000);
+        assert_eq!(s.chatgpt_refresh_skew_secs, 60);
+        assert_eq!(s.chatgpt_token_lifetime_max_secs, 86_400);
+        assert_eq!(s.chatgpt_id_token_nbf_leeway_secs, 30);
+        assert_eq!(s.chatgpt_model_check_timeout_ms, 45_000);
+        assert_eq!(s.chatgpt_revoke_attempts, 2);
     }
     #[test]
     fn chat_tools_defaults_match_phase6_spec() {

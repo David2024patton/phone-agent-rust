@@ -536,6 +536,39 @@ public final class Core {
      *  only). */
     public static native String nativeSourcehutHealth(String token);
     public static native String nativeSourcehutToolsJson();
+
+    // ChatGPT subscription provider (KG7, module
+    // 30-provider-chatgpt). The store JSON these calls
+    // carry holds the rotating credentials; it lives
+    // only in the KeyVault and is never logged.
+    public static native String nativeChatgptBeginSignIn(
+        String storeJson, String redirectUri,
+        String reconnectProviderId);
+    public static native String nativeChatgptValidateCallback(
+        String callbackUrl, String state,
+        String reconnectClientId);
+    public static native String nativeChatgptFinishSignIn(
+        String storeJson, String redirectUri,
+        String callbackUrl, String state, String nonce,
+        String verifier, String reconnectProviderId);
+    public static native String nativeChatgptAccountsJson(
+        String storeJson);
+    public static native String nativeChatgptDismissWelcome(
+        String storeJson);
+    public static native String nativeChatgptRefreshModels(
+        String storeJson, String providerId);
+    public static native String nativeChatgptSelectAccount(
+        String storeJson, String providerId,
+        String currentModel);
+    public static native String nativeChatgptAccessToken(
+        String storeJson, String providerId, boolean force);
+    public static native String nativeChatgptSignOut(
+        String storeJson, String providerId);
+    public static native String nativeChatgptShapeBody(
+        String baseBodyJson, String effort, String replayJson,
+        boolean hasNativeState);
+    public static native String nativeChatgptCheckNewerModels(
+        String storeJson, String providerId);
     /** Chat tools (Phase 6, see ToolHost and the tools
      *  toggle sheet): register the shell's ToolHost for the
      *  phone-side tools, read the toggle-filtered chat tool

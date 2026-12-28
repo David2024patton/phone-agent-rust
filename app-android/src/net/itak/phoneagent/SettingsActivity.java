@@ -403,11 +403,8 @@ public class SettingsActivity extends Activity {
         ai.rows.add(new RowData(R.drawable.ic_person,
             "Connected accounts",
             "Connect your ChatGPT account",
-            () -> SlotActivity.open(this, "Connected accounts",
-                "Phase 12",
-                "Accounts connect one connector at a time. GitHub "
-                    + "sign-in is here, under Integrations below; "
-                    + "the rest arrive in Phase 12.")));
+            () -> startActivity(new Intent(this,
+                ChatGptActivity.class))));
         ai.rows.add(new RowData(R.drawable.ic_chip,
             "Local models",
             "Choose and manage models that run on your phone",
