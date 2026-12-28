@@ -42,6 +42,7 @@ public class TierCard {
         void onDownload(ModelEntry e);
         void onUseCurrent(ModelEntry e);
         void onDelete(ModelEntry e);
+        void onLimits(ModelEntry e);
     }
 
     private final Context ctx;
@@ -235,6 +236,7 @@ public class TierCard {
         PopupMenu menu = new PopupMenu(ctx, anchor);
         if (!downloaded && fits(entry)) menu.getMenu().add("Download");
         if (downloaded && !current) menu.getMenu().add("Use this model");
+        if (downloaded) menu.getMenu().add("Model settings");
         if (downloaded) menu.getMenu().add("Delete model");
         if (menu.getMenu().size() == 0) menu.getMenu().add("No actions yet");
         menu.setOnMenuItemClickListener(item -> {
@@ -242,6 +244,7 @@ public class TierCard {
             String t = String.valueOf(item.getTitle());
             if ("Download".equals(t)) listener.onDownload(entry);
             else if ("Use this model".equals(t)) listener.onUseCurrent(entry);
+            else if ("Model settings".equals(t)) listener.onLimits(entry);
             else if ("Delete model".equals(t)) listener.onDelete(entry);
             return true;
         });

@@ -22,9 +22,67 @@ import org.json.JSONObject;
  * path here reports text only and never calls onToolCalls.
  */
 public class LocalProvider implements Provider {
+    /** Fallback context when the core hands back no record
+     *  for this entry (a user model the catalog does not
+     *  carry): the value every load used before U5. */
     public static final int CTX_TOKENS = 4096;
+    /** Fallback thread count on the same no-record path. */
     public static final int LOAD_THREADS = 4;
     public static final String PROVIDER_ID = "local";
+
+    /**
+     * This model's saved local limits (U5), read from the
+     * core at load time: the context and thread counts the
+     * load below uses, and the reply cap every generate
+     * applies. Zero means no record was read, and the load
+     * and generate paths fall back to the constants above
+     * and the core's global token cap, exactly as builds
+     * before this release behaved.
+     */
+    private volatile int limitsContext = 0;
+    private volatile int limitsThreads = 0;
+    private volatile int limitsOutput = 0;
+
+    /** Reads this entry's limits record from the core. */
+    private void readLimits() {
+        limitsContext = 0;
+        limitsThreads = 0;
+        limitsOutput = 0;
+        if (entry == null) return;
+        try {
+            int cores = Runtime.getRuntime().availableProcessors();
+            String json = Core.nativeLocalLimitsJson(entry.id, cores, 0);
+            if (json == null || json.trim().isEmpty()) return;
+            JSONObject o = new JSONObject(json.trim());
+            if (o.has("error")) return;
+            limitsContext = o.optInt("context", 0);
+            limitsThreads = o.optInt("threads", 0);
+            limitsOutput = o.optInt("output", 0);
+            Core.nativeDiag("local provider limits for " + entry.id
+                + ": context=" + limitsContext
+                + " threads=" + limitsThreads
+                + " output=" + limitsOutput);
+        } catch (Throwable t) {
+            Core.nativeDiag("local provider limits read failed: " + t);
+        }
+    }
+
+    private int loadContext() {
+        return limitsContext > 0 ? limitsContext : CTX_TOKENS;
+    }
+
+    private int loadThreads() {
+        return limitsThreads > 0 ? limitsThreads : LOAD_THREADS;
+    }
+
+    /** The token cap for one generate: the global cap, or
+     *  this model's saved reply length when it is smaller. */
+    private int cappedTokens(int requested) {
+        if (limitsOutput > 0 && requested > limitsOutput) {
+            return limitsOutput;
+        }
+        return requested;
+    }
 
     private final ModelEntry entry;
     private final String modelPath;
@@ -202,6 +260,7 @@ public class LocalProvider implements Provider {
         new Thread(() -> {
             boolean ok = false;
             try {
+                readLimits();
                 if (bridge != null) {
                     try { bridge.nativeFree(); } catch (Throwable ignored) {}
                     bridge = null;
@@ -220,7 +279,7 @@ public class LocalProvider implements Provider {
                 String companionPath = companionPathIfComplete();
                 if (companionPath != null) {
                     ok = bridge.nativeLoadMultimodal(modelPath,
-                        companionPath, CTX_TOKENS, LOAD_THREADS);
+                        companionPath, loadContext(), loadThreads());
                     if (ok) {
                         multimodalLoaded = true;
                         mediaSupport = readMediaSupport(bridge);
@@ -232,8 +291,8 @@ public class LocalProvider implements Provider {
                     } else {
                         Core.nativeDiag("local provider pair load failed,"
                             + " falling back to text only");
-                        ok = bridge.nativeLoad(modelPath, CTX_TOKENS,
-                            LOAD_THREADS);
+                        ok = bridge.nativeLoad(modelPath, loadContext(),
+                            loadThreads());
                     }
                 } else {
                     if (entry != null && entry.hasCompanion()) {
@@ -242,8 +301,8 @@ public class LocalProvider implements Provider {
                             + " incomplete, loading text only; the"
                             + " senses are missing until it arrives");
                     }
-                    ok = bridge.nativeLoad(modelPath, CTX_TOKENS,
-                        LOAD_THREADS);
+                    ok = bridge.nativeLoad(modelPath, loadContext(),
+                        loadThreads());
                 }
             } catch (Throwable t) {
                 Core.nativeDiag("local provider load ERROR: " + t);
@@ -318,7 +377,7 @@ public class LocalProvider implements Provider {
 
     @Override
     public void generate(final String userText, final GenListener l) {
-        generate(userText, Core.nativeMaxTokens(), l);
+        generate(userText, cappedTokens(Core.nativeMaxTokens()), l);
     }
 
     /**
@@ -599,8 +658,9 @@ public class LocalProvider implements Provider {
      * core default cap, and generateRaw, which passes the
      * caller's cap for this step.
      */
-    private void generate(final String userText, final int maxTokens,
+    private void generate(final String userText, int maxTokens,
                           final GenListener l) {
+        final int cap = cappedTokens(maxTokens);
         if (!isReady()) {
             Core.nativeDiag("local provider generate refused: model not loaded");
             recordFailure("local_not_loaded",
@@ -623,7 +683,7 @@ public class LocalProvider implements Provider {
                 });
                 ok = b.nativeGenerate(
                     userText.getBytes(StandardCharsets.UTF_8),
-                    maxTokens);
+                    cap);
             } catch (Throwable t) {
                 Core.nativeDiag("local provider generate ERROR: " + t);
                 recordFailure("local_error",
@@ -678,7 +738,7 @@ public class LocalProvider implements Provider {
                 });
                 ok = b.nativeGenerateMedia(
                     userText.getBytes(StandardCharsets.UTF_8),
-                    Core.nativeMaxTokens(), media);
+                    cappedTokens(Core.nativeMaxTokens()), media);
                 lastMediaTokens = b.nativeLastMediaTokens();
             } catch (Throwable t) {
                 Core.nativeDiag("local provider media generate ERROR: " + t);

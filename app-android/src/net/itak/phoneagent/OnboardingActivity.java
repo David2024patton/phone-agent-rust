@@ -1338,6 +1338,9 @@ public class OnboardingActivity extends Activity {
         @Override public void onDownload(ModelEntry e) { onCardDownload(e); }
         @Override public void onUseCurrent(ModelEntry e) { onUseCurrent(e); }
         @Override public void onDelete(ModelEntry e) { onDeleteModel(e); }
+        @Override public void onLimits(ModelEntry e) {
+            LocalModelSettingsSheet.show(OnboardingActivity.this, e);
+        }
     };
 
     private void buildTierCards(LinearLayout page) {

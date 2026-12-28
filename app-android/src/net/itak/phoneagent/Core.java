@@ -90,6 +90,19 @@ public final class Core {
     public static native String nativeCompanionFor(String fileName,
         String[] existingFileNames);
     public static native String nativeLibraryJson(long totalRamBytes);
+    /** Per-model local limits (U5, 0.36.101): the effective
+     *  limits record for one local model plus the sheet data
+     *  around it (presets, estimate, fit, warnings) as one
+     *  JSON object, the validated save of one record into
+     *  the settings file, and the last save refusal text
+     *  ("" when the last save landed). All limits logic
+     *  lives in Rust (pa-config); the shell only renders
+     *  the sheet and moves strings across this seam. */
+    public static native String nativeLocalLimitsJson(
+        String modelId, int cores, long totalRamBytes);
+    public static native boolean nativeSaveLocalLimits(
+        String modelId, String limitsJson);
+    public static native String nativeLocalLimitsError();
     /** Hugging Face hub search (NG12, 0.36.28): the hub
      *  settings as one JSON object, the search URL for a
      *  query, format, sort, and limit, the parsed result

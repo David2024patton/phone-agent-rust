@@ -80,6 +80,11 @@
 //!   `multimodal_config_jni` holds their `Core` JNI exports
 //!   plus the companion pairing export (0.20.0) and the
 //!   multimodal master switch save (0.21.0).
+//! - `local_limits` builds the per-model local limits JSON
+//!   (U5) from pa-config's record, and `local_limits_jni`
+//!   holds its `Core` JNI exports: the sheet read, the
+//!   validated save into the settings file, and the last
+//!   refusal text.
 //! - `perception_jni` holds the perception `Core` JNI
 //!   exports (Phase 8): the `ScreenHost` bridge to the Java
 //!   `ToolHost`, the settings mapping into pa-perception's
@@ -220,6 +225,8 @@ mod library;
 mod live_jni;
 mod marketplace_jni;
 mod mcp_jni;
+mod local_limits;
+mod local_limits_jni;
 mod memory_jni;
 mod message_edit;
 mod model_visibility_jni;

@@ -1184,6 +1184,54 @@ pub struct Settings {
     /// Phase 5 agent loop at begin and by the shell's
     /// window choice.
     pub learned_context_limits: std::collections::BTreeMap<String, u64>,
+    /// Per-model local limits (U5): the memory preset sizes
+    /// the local model settings sheet offers, in tokens.
+    /// Each preset splits 3 to 1 between input and output.
+    /// Java: read through `Core.nativeLocalLimitsJson` by
+    /// the local model settings sheet.
+    pub local_limits_presets: Vec<u32>,
+    /// Per-model local limits (U5): the context a model's
+    /// default record starts from, in tokens, before the
+    /// model's max context caps it. The original's record
+    /// default and its spec defaultContext rule share this
+    /// value.
+    pub local_limits_default_context: u32,
+    /// Per-model local limits (U5): the trained length the
+    /// sheet caps presets by and warns past, in tokens. Our
+    /// catalog carries no per-model trained length, so this
+    /// one named value stands for every local model until
+    /// the catalog learns one; it is the original spec's
+    /// own default maxContext.
+    pub local_limits_model_max_context: u32,
+    /// Per-model local limits (U5): ceiling on the thread
+    /// count a default record takes from the device core
+    /// count. The original clamps cores into 1..=4.
+    pub local_limits_default_threads_max: u32,
+    /// Per-model local limits (U5): runtime room added to a
+    /// model's file size in the sheet's memory estimate, in
+    /// bytes (640 MiB in the original's estimatedMemory).
+    pub local_limits_runtime_overhead_bytes: u64,
+    /// Per-model local limits (U5): KV cache bytes per
+    /// context token in the sheet's memory estimate. Our
+    /// catalog carries no per-model KV fact, so the shipped
+    /// value is 0 and the estimate counts the model file,
+    /// its companion, and the runtime room only.
+    pub local_limits_kv_bytes_per_token: u64,
+    /// Per-model local limits (U5): the experimental
+    /// section of the sheet (the processor choice) is shown.
+    /// Off by default, as the original's
+    /// localModelExperimental defaults false.
+    pub local_limits_experimental_enabled: bool,
+    /// Per-model local limits (U5): the saved record for
+    /// each local model, keyed by the catalog entry id.
+    /// This is state the user sets on the sheet, merged on
+    /// write one model at a time, and it survives restart
+    /// in the settings file. A model with no row runs on
+    /// the default record for its facts. Java: read and
+    /// written through `Core.nativeLocalLimitsJson` and
+    /// `Core.nativeSaveLocalLimits`.
+    #[serde(default)]
+    pub local_model_limits: std::collections::BTreeMap<String, crate::local_limits::LocalLimits>,
     /// Custom settings sections (NG31): the user created
     /// sections holding keyed values, persisted in this
     /// settings file beside the built in sections. Core:
@@ -5094,6 +5142,14 @@ impl Default for Settings {
             model_visibility_search_label: "Search this provider".to_owned(),
             model_visibility_empty_label: "No matching models".to_owned(),
             model_visibility_local_label: "On this phone".to_owned(),
+            local_limits_presets: vec![2048, 4096, 8192],
+            local_limits_default_context: 2048,
+            local_limits_model_max_context: 8192,
+            local_limits_default_threads_max: 4,
+            local_limits_runtime_overhead_bytes: 640 * 1024 * 1024,
+            local_limits_kv_bytes_per_token: 0,
+            local_limits_experimental_enabled: false,
+            local_model_limits: std::collections::BTreeMap::new(),
             custom_sections: Vec::new(),
             custom_sections_max_sections: 24,
             custom_sections_max_name_chars: 40,

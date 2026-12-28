@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.101 (build 144) - 2026-12-27
+- Per-model local limits (U5): every local model now has
+  its own limits record and settings sheet, in the
+  original's shape. The record holds total memory, chat
+  history, and reply length in tokens, writing and reading
+  thread counts, the processor choice, the thinking mode,
+  and the speed boost mode, with the original's defaults
+  (2048, 1536, 512, 4 threads) and its validation messages.
+  Before this release two hard constants in the local
+  provider (4096 tokens, 4 threads) governed every model.
+- The sheet opens from a downloaded model's card menu, on
+  the Local models surface. Memory presets (Short, Medium,
+  Long) split 3 to 1 between history and reply, the sheet
+  shows the memory estimate and whether it fits, the
+  warnings ride along, and the exact numbers sit under
+  Fine-tune. The processor choice stays behind the named
+  experimental setting, off by default, as in the original.
+  A refused save shows the core's reason in a popup and
+  opens Fine-tune.
+- Records live in the settings file, one per model, beside
+  the learned context limits. The local provider reads the
+  saved record when it loads its model: the load uses the
+  record's context and threads, and each reply is capped
+  at the record's reply length. A model the catalog does
+  not carry keeps the old fallback values.
+
 ## 0.36.100 (build 143) - 2026-12-27
 - Providers list reorder (ledger U4): the Providers list
   is now one list under one persisted order, like the
