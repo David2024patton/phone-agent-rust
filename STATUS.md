@@ -1,5 +1,80 @@
 # STATUS
 
+2026-12-27 (0.36.62 shipped):
+No bare generation failure
+marker (David's Item 3): every
+generation failure words its
+actual cause in plain words in
+the thread, and the same cause
+goes out on the diag channel,
+landed through PR #52 on the
+stored credential route: PASS
+verdict (comment 8134137432 on
+PR #52), marked ready, squash
+merge 6a4fe98. Final head
+54f65ef: the finisher-prep head
+27e4cb6 rebased onto 541fed1
+(landed 0.36.61 plus its STATUS
+commit). Conflicts: ChatEngine
+two hunks by union (the
+empty-reply failure check ahead
+of the base ServedStamp capture;
+the step-start reset clearing
+both the stamp line and the
+failure message), VERSION by
+rule, and the CHANGELOG union
+(0.36.62 entry at build 106, 97
+entries, base 96 plus one, no
+duplicates). Records by rule:
+versionCode 106 (last published
+105 plus one); the parity ledger
+is byte-identical to the landed
+base and reads 54 OPEN; this
+release flips no ledger row.
+Seams verified: FailureText at
+all eight failure seams; the
+marker grep shows no code path
+that can emit the bare marker;
+the same cause reaches diag
+through FailureText.diagLine.
+Gates rerun in full on the exact
+merging tree (gate-0.36.62-
+landing, server): cargo test
+1,850 passed, 0 failed; clippy
+exit 0; fmt exit 0; javac exit 0
+with 458 classes; FailureTextTest
+16 passed. Wall clock 154
+seconds. Published from the
+merged tree: APK 142,936,400
+bytes under the 146,800,640 cap,
+versionCode 106 by badging,
+signer SHA-256 175b1863...
+unchanged, readelf sweep clean
+on all 8 libraries, strings
+sweep zero hits for
+AndroidHarness and Sanuu7. APK
+SHA-256 5b928c90484242fa1f9cbaa
+c0b9f59359b01eb1c2d0783a5ea7a62
+dfc03073d3. Feed read-back over
+HTTPS matched on versionCode,
+byte count, and SHA-256 for
+version.json and the full APK
+(the publish script's read-back,
+plus an independent version.json
+read); feed is LIVE at
+versionCode 106. Item 3: a failed
+generation puts the actual cause
+in the thread in plain words and
+emits the same cause on diag; no
+bare failure marker may reach
+the user. The emulator proof
+(harness62, captures 62-*) is in
+the landing note; David's phone
+end test (force a failure and
+see the plain-words cause) remains
+the last open half of
+DRIFT-0.36.62.
+
 2026-12-27 (0.36.61 shipped):
 Reply attribution truthfulness
 (David's Item 2): the per-reply
