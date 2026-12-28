@@ -7,11 +7,10 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import net.itak.phoneagent.runui.RunSummaryLine;
 import net.itak.phoneagent.runui.RunUi;
 import net.itak.phoneagent.runui.ThoughtsRow;
 import net.itak.phoneagent.runui.ToolCard;
-import net.itak.phoneagent.runui.VerificationCard;
-import net.itak.phoneagent.runui.WorkSummaryCard;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -246,13 +245,8 @@ public final class RunRender {
                 if ("proven".equals(proof) || "claimed".equals(proof)) done++;
             }
         }
-        col.addView(WorkSummaryCard.build(ctx, secs, done, total));
-        String verification = record.optString("verification", "");
-        if (!verification.isEmpty()) {
-            View card = VerificationCard.build(ctx, verification);
-            card.setLayoutParams(RunUi.belowGap(ctx));
-            col.addView(card);
-        }
+        col.addView(RunSummaryLine.build(ctx, secs, done, total,
+            record.optString("verification", "")));
         return col;
     }
 
