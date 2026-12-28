@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 0.36.110 (build 153) - 2026-12-27
+- Records only: parity item KG39 (GitHub writes)
+  moves from OPEN to PHONE-PROOF. The write path
+  itself shipped in 0.19.0 and is unchanged here:
+  prepare, push, and open a pull request, plus issue
+  comments, all off by default behind the "GitHub
+  write tools" toggle on the Approvals screen, every
+  write behind its own approval at the rung in force,
+  proven end to end against fixtures. What remains is
+  the first live write, which is David's on his
+  phone: DRIFT-0.36.110.md carries the exact steps,
+  what each step should show, and what result closes
+  the row. No code, settings, or surface changed in
+  this release.
+
 ## 0.36.109 (build 152 placeholder) - 2026-12-27
 - KG37 Forgejo OAuth, built to the decision point: the
   baked-in Codeberg default instance is removed, so
