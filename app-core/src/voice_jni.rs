@@ -435,6 +435,65 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeVoiceDoorHealthJson<'
     string_to_jstring(&mut env, &reply)
 }
 
+/// `nativeVoiceWerGradeJson(String referenceText, String
+/// transcriptText)`: grade one transcript against its
+/// known reference with the WER grade in pa-voice-in,
+/// enforcing the named ceiling
+/// (`voice_wer_ceiling_percent`) under its named switch
+/// (`voice_wer_enforcement_enabled`). The reply carries
+/// the measurement, the verdict, the action, and the
+/// plain-words reason. A breach is stated on the diag
+/// channel with the numbers only: the reason text never
+/// carries transcript or reference words. The transcript
+/// is the caller's and is never dropped by a grade: a
+/// breach flags it and keeps it.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeVoiceWerGradeJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    reference_text: JString<'local>,
+    transcript_text: JString<'local>,
+) -> JString<'local> {
+    let reference_text = jstring_to_string(&mut env, &reference_text);
+    let transcript_text = jstring_to_string(&mut env, &transcript_text);
+    let settings = state::settings_or_default();
+    let verdict = pa_voice_in::wer_grade(
+        &reference_text,
+        &transcript_text,
+        settings.voice_wer_ceiling_percent,
+        settings.voice_wer_enforcement_enabled,
+    );
+    let gate = pa_voice_in::wer_road_gate(&verdict);
+    if verdict.action == pa_voice_in::WerAction::FlagAndKeep {
+        state::diag_log(&format!(
+            "voice: {} {}",
+            pa_voice_in::wer::events::WER_BREACH,
+            verdict.reason
+        ));
+    } else if verdict.measured {
+        state::diag_log(&format!(
+            "voice: {} {}",
+            pa_voice_in::wer::events::WER_GRADED,
+            verdict.reason
+        ));
+    }
+    let reply = json!({
+        "ok": true,
+        "measured": verdict.measured,
+        "edits": verdict.edits,
+        "referenceWords": verdict.reference_words,
+        "werTenthsPercent": verdict.wer_tenths_percent,
+        "ceilingPercent": verdict.ceiling_percent,
+        "withinCeiling": verdict.within_ceiling,
+        "action": verdict.action.as_str(),
+        "reason": verdict.reason,
+        "roadGateOk": gate.ok,
+        "roadGateReason": gate.reason,
+    })
+    .to_string();
+    string_to_jstring(&mut env, &reply)
+}
+
 /// `nativeVoiceSpeakTextJson(String replyText)`: prepare
 /// one assistant reply for speech with pa-voice-out (think
 /// blocks stripped, text chunked at the settings' first

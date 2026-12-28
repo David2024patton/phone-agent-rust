@@ -437,6 +437,8 @@ public final class Core {
     public static native String nativeVoiceTranscribeJson(String wavPath,
         String doorAuth);
     public static native String nativeVoiceDoorHealthJson(String doorAuth);
+    public static native String nativeVoiceWerGradeJson(String referenceText,
+        String transcriptText);
     public static native String nativeVoiceSpeakTextJson(String replyText);
     /** Chat thread store (see ChatStore): summaries JSON, one
      *  thread's full JSON, save, and delete. */

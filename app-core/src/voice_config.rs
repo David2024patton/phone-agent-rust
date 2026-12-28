@@ -30,6 +30,7 @@ pub fn voice_config_json(settings: &Settings) -> String {
         "ttsRate": settings.voice_tts_rate,
         "ttsVoice": settings.voice_tts_voice,
         "werCeilingPercent": settings.voice_wer_ceiling_percent,
+        "werEnforcementEnabled": settings.voice_wer_enforcement_enabled,
         "dictationRobustnessEnabled": settings.dictation_robustness_enabled,
     })
     .to_string()
@@ -63,6 +64,10 @@ mod tests {
         assert_eq!(
             root["werCeilingPercent"],
             defaults.voice_wer_ceiling_percent
+        );
+        assert_eq!(
+            root["werEnforcementEnabled"],
+            defaults.voice_wer_enforcement_enabled
         );
         assert_eq!(
             root["dictationRobustnessEnabled"],
