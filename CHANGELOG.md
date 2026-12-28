@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.122 (build 165) - 2026-12-27
+- Home header model entry resolution fix (the 0.36.115
+  follow-up): the home pill now resolves its entry through
+  ModelScope, the one road the chat header's restore path
+  uses, so an active remote selection names the home pill
+  with the remote model's name and the API word instead of
+  falling back to a local model with the Local word.
+- The home fallback stands when nothing is selected: the
+  first downloaded local model, as before.
+- Picking a model in the home picker now writes the stored
+  shape the resolver reads, mirroring the chat screen's
+  pick: a remote pick leaves the ProviderStore active pair
+  the picker sheet stored and writes no empty model_file;
+  a local pick clears the active provider and saves the
+  local selection.
+- Resolution and picks are counted on the Beacon pulse by
+  event name only and written to the diag channel in plain
+  words. The pill label rule, the picker card, and
+  per-reply stamps are untouched. This release closes no
+  parity ledger item.
+
 ## 0.36.121 (build 164) - 2026-12-27
 - Phase 14 connection release (the Antigravity
   release): QR pairing, the Devices sheet, the

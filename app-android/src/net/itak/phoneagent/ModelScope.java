@@ -141,6 +141,56 @@ public final class ModelScope {
     }
 
     /**
+     * The home header entry (0.36.122): the global active
+     * selection, resolved through globalEntry exactly the way
+     * the chat header's restore path resolves it, so the home
+     * pill and the chat pill can never name different models.
+     * When the global selection cannot be built synchronously
+     * (no selection stored, or a remote selection whose model
+     * must be fetched), the recorded home fallback stands: the
+     * first downloaded local model, or null when none is on
+     * the phone. The resolution source is counted through the
+     * Beacon pulse (event name only, never a model name) and
+     * written to the diag channel in plain words.
+     */
+    public static ModelEntry homeEntry(Context ctx,
+                                       List<ModelEntry> models) {
+        List<ModelEntry> list = models != null
+            ? models : ModelCatalog.load(ctx);
+        ModelEntry fallback = null;
+        for (ModelEntry e : list) {
+            if (e != null && ModelCatalog.isDownloaded(ctx, e)) {
+                fallback = e;
+                break;
+            }
+        }
+        ModelEntry resolved = resolveHome(globalEntry(ctx, list),
+            fallback);
+        try {
+            Core.nativePulse(resolved == null
+                ? "home_model_none"
+                : resolved.isRemote()
+                    ? "home_model_remote" : "home_model_local");
+        } catch (Throwable ignored) {}
+        if (resolved != null && resolved.isRemote()) {
+            diag("model scope: home header resolved the active"
+                + " remote selection");
+        }
+        return resolved;
+    }
+
+    /**
+     * The pure home resolution seam: the global entry when one
+     * resolved, else the recorded fallback (the first
+     * downloaded local model), else null. Kept free of Android
+     * state so the seam can be exercised directly in tests.
+     */
+    public static ModelEntry resolveHome(ModelEntry globalEntry,
+                                         ModelEntry fallback) {
+        return globalEntry != null ? globalEntry : fallback;
+    }
+
+    /**
      * The effective pick for a chat: the thread override entry
      * when the thread sets one and it still resolves, else the
      * given global entry. This is the single resolution the chat
