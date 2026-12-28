@@ -1,35 +1,28 @@
 # TODO
 
-## Phase 0 (scaffold) - done when
-- [x] Cargo workspace with all 17 core modules and 2 shared modules
-- [x] Hardware and model fit reference under docs/
-- [x] Device rules as data in core/02-model-store/devices.toml
-- [x] Workspace compiles clean (cargo check, clippy, fmt)
-- [x] Repo published and verified on GitHub
+This file is a pointer now. It used to hold the Phase 0 and
+Phase 1 checklists. Every item on those lists has shipped: the
+app is at the version named in app-android/VERSION, the Rust
+core modules are built and in daily use, the Java shell hosts
+the core and shows chat, and the on-device proof the old list
+asked for has been run many times over by the owner on his own
+phone. Keeping the old checklists here made the front door
+describe a scaffold that no longer exists, so they are retired.
 
-## Phase 1 (first shippable milestone, from PLAN.md)
-- [ ] 01-config: named settings with defaults for the TCL
-- [ ] 02-model-store: catalog, fit estimator reading devices.toml
-- [ ] 03-downloader: Hugging Face search and resumable GGUF download
-- [ ] 04-inference: llama.cpp session on the real TCL, streaming chat
-- [ ] app-android: minimal shell that hosts the core and shows chat
-- [ ] Proof on the real phone: download Qwen3.5-4B Q4_K_M in the app
-      and hold a conversation on device
+Live work lives in two places, and only there:
 
-## Phase 1 quick build (2026-12-15, ahead of the module plan)
-David asked for a tryable APK the same day. app-android ships a
-Java shell plus a JNI bridge straight to llama.cpp (pinned commit
-4530d1c): in-app download of the SOMPOA Q4_K_M file, streaming
-chat, and diagnostics (step log, native crash last-words marker,
-Share debug log button). The Rust core modules above remain the
-plan; the bridge is the seam they plug into.
-- [x] APK built, signed (app-android/SIGNING.md), delivered to
-      David in chat 2026-12-15
-- [x] Host smoke proof: the bridge's exact call sequence ran on
-      this machine against the real 2.71 GB model file. Template
-      applied, 26 prompt tokens, reply generated, SMOKE OK
-- [ ] On-device proof: David installs and converses on the TCL
+- `docs/HARNESS-PLAN.md` is the plan: the phases in order,
+  with the gate that proves each phase.
+- `docs/PARITY-LEDGER.md` is the parity record: every open
+  gap against the original app, with its status (OPEN, CLOSED
+  with its release, or PHONE-PROOF). If work is open, it is
+  open there, by item number.
 
-## Later phases
-See PLAN.md phases 2 to 7: voice in and out, perception, actions,
-approvals, skills, memory, pals, cloud brain, local API.
+One still-open item from the old list, named so it is not
+lost: the local API (old Phase 15). It still waits for the
+owner's go. Its named home is the placeholder crate
+`core/17-local-api`, which serves nothing yet, and its plan
+step lives in docs/HARNESS-PLAN.md. Nothing else from the old
+TODO remains open as written; later phases named there
+(voice, perception, actions, approvals, skills, memory, Pros,
+Crews, cloud brain) are built and tracked in the ledger.
