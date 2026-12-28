@@ -123,6 +123,15 @@ public class HomeActivity extends Activity {
         // launch one shot (NG36): onResume schedules it after
         // the named initial delay, on every resume.
         diag("foreground update check runs from onResume");
+        // Reopen the last conversation (0.36.114): one cold
+        // start read of the remembered thread, after the
+        // onboarding gate above so a first run is never
+        // preempted. When the named switch is off, nothing
+        // was remembered, or the conversation is gone, this
+        // is a no-op and the home list stands.
+        if (!onboardingLaunched) {
+            ReopenLast.maybeReopen(this);
+        }
         Core.nativePulse("app_start");
         startHeartbeat();
     }

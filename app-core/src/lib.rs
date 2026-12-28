@@ -242,6 +242,8 @@ mod privilege_jni;
 mod pro_creation_jni;
 mod projects_jni;
 mod provider_jni;
+mod reopen;
+mod reopen_jni;
 mod router_jni;
 mod safetensors_jni;
 mod saved;

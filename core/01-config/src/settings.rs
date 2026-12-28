@@ -1794,6 +1794,21 @@ pub struct Settings {
     /// silently. Core: read by the usage aggregation in
     /// core/30-usage-stats through app-core.
     pub usage_stats_max_model_rows: u32,
+    /// Reopen last conversation (0.36.114): the master
+    /// switch for landing back on the conversation the
+    /// user was last in when the app cold starts, with
+    /// `reopen_last_conversation_enabled = false` in the
+    /// settings file as its named opt-out. Default on.
+    /// When on, the cold start routing in app-core reads
+    /// the remembered thread id once and opens that
+    /// conversation instead of the home list; a remembered
+    /// conversation that no longer exists falls back to
+    /// the home list with no error. When off, the start
+    /// behavior is the home list, exactly as before.
+    /// Shell: read and written through app-core (the
+    /// reopen JNI pair), surfaced as a switch row in
+    /// Settings.
+    pub reopen_last_conversation_enabled: bool,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -5446,6 +5461,7 @@ impl Default for Settings {
             usage_stats_week_days: 7,
             usage_stats_month_days: 30,
             usage_stats_max_model_rows: 20,
+            reopen_last_conversation_enabled: true,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
@@ -6505,6 +6521,25 @@ mod tests {
         assert_eq!(s.dictation_robustness_block.chars().count(), 793);
         assert_eq!(estimate, 199);
         assert!(estimate <= 200, "dictation block estimate: {estimate}");
+    }
+
+    #[test]
+    fn reopen_last_conversation_defaults_on() {
+        let s = Settings::default();
+        // Reopening the last conversation ships on; the
+        // named opt-out is
+        // reopen_last_conversation_enabled = false in the
+        // settings file.
+        assert!(s.reopen_last_conversation_enabled);
+        // An override file written before this setting
+        // existed carries no such key; the container
+        // default keeps the switch on for it.
+        let older: Settings = serde_json::from_str("{}").expect("empty override parses");
+        assert!(older.reopen_last_conversation_enabled);
+        // The named opt-out parses to off.
+        let off: Settings = serde_json::from_str("{\"reopen_last_conversation_enabled\": false}")
+            .expect("opt-out override parses");
+        assert!(!off.reopen_last_conversation_enabled);
     }
 
     #[test]
