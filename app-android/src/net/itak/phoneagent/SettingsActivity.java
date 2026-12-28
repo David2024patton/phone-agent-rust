@@ -124,6 +124,11 @@ public class SettingsActivity extends Activity {
     }
 
     private final List<Section> sections = new ArrayList<>();
+    // The deep settings search index (KG40, 0.36.96),
+    // built lazily from the sections below plus the
+    // derived and declared control entries, and dropped
+    // whenever the sections are rebuilt.
+    private SettingsSearchIndex searchIndex;
     private LinearLayout listHost;
     private TextView pulseState;
     private Updater updater;
@@ -151,6 +156,7 @@ public class SettingsActivity extends Activity {
         // screen, so the list is rebuilt on return.
         if (listHost != null) {
             sections.clear();
+            searchIndex = null;
             buildSections();
             rebuildList("");
         }
@@ -370,6 +376,7 @@ public class SettingsActivity extends Activity {
                     Core.nativePulse("custom_section_created");
                     Core.nativeDiag("custom section created");
                     sections.clear();
+                    searchIndex = null;
                     buildSections();
                     rebuildList("");
                     CustomSectionActivity.open(this, id);
@@ -802,6 +809,17 @@ public class SettingsActivity extends Activity {
         updatesSub = null;
         updatesState = null;
         updatesBar = null;
+        // Deep settings search (KG40, 0.36.96): with a
+        // query and the deep index switched on, the list
+        // renders the index's results (pages plus the
+        // controls inside them) instead of filtering the
+        // top-level rows. With the switch off, the list
+        // keeps the old filter behavior below.
+        if (query != null && !query.trim().isEmpty()
+                && SettingsSearchIndex.config().enabled) {
+            rebuildSearchResults(query.trim());
+            return;
+        }
         for (Section section : sections) {
             boolean headerHit = section.headerMatches(query);
             List<RowData> visible = new ArrayList<>();
@@ -846,6 +864,170 @@ public class SettingsActivity extends Activity {
             }
             listHost.addView(group);
         }
+    }
+
+    // The deep search index, built once per sections
+    // build: page entries from the sections' own rows (the
+    // row's title, subtitle, and tap action, read off the
+    // row as built), plus the derived and declared control
+    // entries SettingsSearchIndex adds.
+    private SettingsSearchIndex searchIndex() {
+        if (searchIndex != null) return searchIndex;
+        List<SettingsDestination> pages = new ArrayList<>();
+        for (Section section : sections) {
+            for (RowData row : section.rows) {
+                pages.add(SettingsDestination.actionEntry(
+                    row.title, row.subtitle, pageKeyFor(row),
+                    row.title, row.action));
+            }
+        }
+        searchIndex = SettingsSearchIndex.build(pages);
+        return searchIndex;
+    }
+
+    // The page key a top-level row opens, by row title.
+    // Only used to group a control entry with its page
+    // (so the page steps aside when its own control
+    // matched) and to name the destination on diag counts;
+    // the row's own action stays the authority for what a
+    // tap does.
+    private String pageKeyFor(RowData row) {
+        switch (row.title) {
+            case "Chat tools":
+                return SettingsDestination.PAGE_TOOLS;
+            case "Voice & speech":
+                return SettingsDestination.PAGE_VOICE;
+            case "Models & providers":
+                return SettingsDestination.PAGE_MODELS;
+            case "Local models":
+            case "Setup guide":
+                return SettingsDestination.PAGE_ONBOARDING;
+            case "Pros":
+                return SettingsDestination.PAGE_PALS;
+            case "Eyes and screen reading":
+                return SettingsDestination.PAGE_PERCEPTION;
+            case "Hands and acting":
+                return SettingsDestination.PAGE_HANDS;
+            case "Memory":
+                return SettingsDestination.PAGE_MEMORY;
+            case "Workspace config":
+                return SettingsDestination.PAGE_WORKSPACE_CONFIG;
+            case "Playbooks":
+                return SettingsDestination.PAGE_SKILLS;
+            case "Approvals and blocked apps":
+                return SettingsDestination.PAGE_APPROVALS;
+            case "GitHub":
+                return SettingsDestination.PAGE_GITHUB;
+            case "GitLab":
+                return SettingsDestination.PAGE_GITLAB;
+            case "Forgejo":
+                return SettingsDestination.PAGE_FORGEJO;
+            case "Bitbucket":
+                return SettingsDestination.PAGE_BITBUCKET;
+            case "Azure DevOps":
+                return SettingsDestination.PAGE_AZURE;
+            case "SourceHut":
+                return SettingsDestination.PAGE_SOURCEHUT;
+            default:
+                return SettingsDestination.PAGE_SLOT;
+        }
+    }
+
+    // Render the deep index's results for a query: one
+    // grouped block of result rows, each showing its
+    // title and, for a control, its path (page, then the
+    // sections holding it) with its description, the
+    // original's result shape. Choosing a control opens
+    // its page with the anchor and within extras; choosing
+    // a page runs the row's own action.
+    private void rebuildSearchResults(String query) {
+        List<SettingsDestination> results =
+            searchIndex().search(query);
+        Core.nativeDiag("settings search: " + results.size()
+            + " results");
+        if (results.isEmpty()) {
+            TextView empty = UiTheme.text(this, UiTheme.TEXT_BODY,
+                SettingsPalette.COLOR_MUTED, false);
+            empty.setText("No settings match your search.");
+            LinearLayout.LayoutParams elp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            elp.setMargins(UiTheme.dp(this, UiTheme.GAP),
+                UiTheme.dp(this, UiTheme.GAP), 0, 0);
+            empty.setLayoutParams(elp);
+            listHost.addView(empty);
+            return;
+        }
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setBackground(UiTheme.rounded(this,
+            SettingsPalette.COLOR_GROUP,
+            SettingsPalette.GROUP_RADIUS));
+        int gp = UiTheme.dp(this, SettingsPalette.GROUP_PAD);
+        group.setPadding(gp, gp, gp, gp);
+        LinearLayout.LayoutParams glp =
+            new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        glp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0,
+            UiTheme.dp(this, UiTheme.GAP));
+        group.setLayoutParams(glp);
+        for (SettingsDestination dest : results) {
+            group.addView(buildSearchRow(dest));
+        }
+        listHost.addView(group);
+    }
+
+    // One search result row: search icon tile, title and
+    // subtitle (the path for a control), chevron.
+    private View buildSearchRow(final SettingsDestination dest) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        int h = UiTheme.dp(this, UiTheme.PAD_CARD);
+        int v = UiTheme.dp(this, UiTheme.ROW_PAD_V);
+        card.setPadding(h, v, h, v);
+        card.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout tile = new LinearLayout(this);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(SettingsPalette.blob(
+            SettingsPalette.COLOR_TILE_BLUE, dest.title.hashCode()));
+        int tileSize = UiTheme.dp(this, UiTheme.ICON_TILE);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            tileSize, tileSize);
+        tlp.setMargins(0, 0, UiTheme.dp(this, UiTheme.GAP), 0);
+        tile.setLayoutParams(tlp);
+        tile.addView(UiTheme.iconView(this, R.drawable.ic_search,
+            UiTheme.ICON_GLYPH, SettingsPalette.COLOR_TILE_GLYPH));
+        card.addView(tile);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = UiTheme.text(this, UiTheme.TEXT_BODY,
+            SettingsPalette.COLOR_TEXT, false);
+        title.setText(dest.title);
+        col.addView(title);
+        TextView sub = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            SettingsPalette.COLOR_MUTED, false);
+        sub.setText(dest.subtitle);
+        col.addView(sub);
+        card.addView(col);
+
+        card.addView(UiTheme.iconView(this,
+            R.drawable.ic_chev_right, UiTheme.ICON_GLYPH,
+            SettingsPalette.COLOR_MUTED));
+        card.setOnClickListener(view -> {
+            Core.nativeDiag("settings search: result chosen");
+            Core.nativePulse("settings_search_open");
+            dest.open(this);
+        });
+        return card;
     }
 
     // One row inside its section's grouped block: blob icon
@@ -1069,6 +1251,7 @@ public class SettingsActivity extends Activity {
                 row.setOnClickListener(v -> {
                     if (UpdateInstallMethod.set(this, m)) {
                         sections.clear();
+                        searchIndex = null;
                         buildSections();
                         rebuildList("");
                     }

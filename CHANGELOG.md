@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.36.96 (build 139) - 2026-12-27
+- Settings search depth (parity KG40). The settings
+  search no longer only filters the top-level rows by
+  title and subtitle: it searches an index of pages
+  plus the controls inside them, built from the same
+  data the pages render (the Settings rows as built,
+  the three tool settings sheets the core hands over,
+  and the Voice page's entries declared beside its
+  cards). A result for a control shows its path (page,
+  then the sections holding it) and, when chosen, opens
+  its page, expands the section holding it, scrolls to
+  the control, and highlights it briefly, the
+  original's landing shape.
+- The landing values are named settings:
+  settings_search_enabled (default on; off restores
+  the old filter), settings_search_highlight_ms
+  (2,600), settings_search_scroll_margin_dp (72),
+  settings_search_highlight_alpha_percent (55), and
+  settings_search_settle_attempts (8). Search queries
+  and anchor labels never ride the diagnostic or
+  telemetry channels; events and counts only.
+
 ## 0.36.95 (build 138) - 2026-12-27
 - The generic GitHub door and GitHub search (parity
   KG38). Two new tools in the GitHub family, in

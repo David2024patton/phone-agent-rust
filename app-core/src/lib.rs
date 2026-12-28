@@ -169,6 +169,10 @@
 //!   delete, the manual and due run starts, the step link,
 //!   and the step outcome wires over pa-automations
 //!   (core/29-automations).
+//! - `settings_search_jni` holds the settings search
+//!   depth `Core` JNI export (0.36.96, KG40): the named
+//!   config values the Java settings search index and
+//!   anchor landing run on, as one JSON reply.
 //! - `voice_config` builds the voice config JSON from
 //!   pa-config settings, `voice_config_jni` holds its
 //!   `Core` JNI exports plus the voice setting saves and
@@ -235,6 +239,7 @@ mod saved_jni;
 mod settings_jni;
 mod shell_jni;
 mod skill_attach_jni;
+mod settings_search_jni;
 mod skill_command;
 mod skills_jni;
 mod snippets_jni;

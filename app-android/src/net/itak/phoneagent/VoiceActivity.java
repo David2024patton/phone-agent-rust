@@ -62,9 +62,46 @@ public class VoiceActivity extends Activity {
     private static final double[] RATES =
         {0.5, 0.75, 1.0, 1.25, 1.5};
 
+    /** The deep settings search entries for this page
+     *  (KG40, 0.36.96), declared beside the cards they
+     *  point at: each anchor is the exact label the row
+     *  renders below (the switchRow calls in dictationCard,
+     *  outputRulesCard, and speechCard), and each within
+     *  names the section header those cards render, so a
+     *  renamed label renames its entry with it. Read by
+     *  SettingsSearchIndex. */
+    public static final SettingsDestination[] SEARCH_ENTRIES = {
+        SettingsDestination.controlEntry(
+            "Dictation robustness",
+            "Treat dictated words as intent, resolved from context",
+            SettingsDestination.PAGE_VOICE, TITLE,
+            "Dictation robustness",
+            java.util.Collections.singletonList("Dictation")),
+        SettingsDestination.controlEntry(
+            "Use the public door",
+            "Send dictation through the public transcription door",
+            SettingsDestination.PAGE_VOICE, TITLE,
+            "Use the public door",
+            java.util.Collections.singletonList("Dictation")),
+        SettingsDestination.controlEntry(
+            "No em dashes in replies",
+            "Keep em dashes out of spoken and written replies",
+            SettingsDestination.PAGE_VOICE, TITLE,
+            "No em dashes in replies",
+            java.util.Collections.singletonList("Output rules")),
+        SettingsDestination.controlEntry(
+            "Speak replies",
+            "Read finished replies aloud",
+            SettingsDestination.PAGE_VOICE, TITLE,
+            "Speak replies",
+            java.util.Collections.singletonList("Speech")),
+    };
+
     private LinearLayout host;
     private boolean syncing;
     private TextView ttsLine;
+    private ScrollView scrollView;
+    private boolean landingPending;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,14 +122,29 @@ public class VoiceActivity extends Activity {
         host = new LinearLayout(this);
         host.setOrientation(LinearLayout.VERTICAL);
         root.addView(host);
+        scrollView = scroll;
         setContentView(scroll);
         refresh();
+        // Settings search landing (KG40): scroll to and
+        // highlight the anchor this page was opened with,
+        // if any. The onResume refresh below replaces the
+        // rows, so the landing is armed here and applied
+        // after that refresh, once.
+        landingPending =
+            SettingsDestination.anchorOf(getIntent()) != null;
+        if (landingPending) {
+            SettingsAnchorLand.apply(this, scrollView, getIntent());
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refresh();
+        if (landingPending && scrollView != null) {
+            landingPending = false;
+            SettingsAnchorLand.apply(this, scrollView, getIntent());
+        }
     }
 
     // ---- Screen building ---------------------------------------

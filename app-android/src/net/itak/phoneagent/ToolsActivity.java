@@ -297,6 +297,10 @@ public class ToolsActivity extends Activity {
             root.addView(withGapView(saRunsCard()));
         }
         setContentView(scroll);
+        // Settings search landing (KG40): scroll to and
+        // highlight the anchor this page was opened with,
+        // if any.
+        SettingsAnchorLand.apply(this, scroll, getIntent());
     }
 
     /** The settings JSON from the core, or null when it
