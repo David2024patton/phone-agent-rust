@@ -948,6 +948,16 @@ pub struct Settings {
     /// that count. Core: read by the Phase 5 agent loop in
     /// app-core.
     pub agent_circle_threshold: u32,
+    /// Agent loop (KG16): how many times in a row the same
+    /// step-level tool error may be fed back to the model
+    /// as that call's result before the run stops instead.
+    /// Feeding an error back only helps when the model can
+    /// change course; the identical error returning again
+    /// and again is a loop, not a recovery. 0 turns the
+    /// repeat guard off (the step ceiling still bounds the
+    /// run). Core: read by the Phase 5 agent loop in
+    /// app-core.
+    pub agent_tool_error_feedback_limit: u32,
     /// Compaction (Phase 5): estimated conversation tokens as
     /// a fraction of the window that triggers compaction.
     /// David's standing order, 2026-12-19, after his
@@ -3548,6 +3558,7 @@ impl Default for Settings {
             model_price_heur_default_input_usd: 0.50,
             model_price_heur_default_output_usd: 2.0,
             agent_circle_threshold: 0,
+            agent_tool_error_feedback_limit: 3,
             compaction_trigger_fraction: 0.75,
             compaction_summary_max_tokens: 4096,
             compaction_max_input_chars: 24_000,
@@ -4274,6 +4285,7 @@ mod tests {
         assert_eq!(s.model_price_heur_default_input_usd, 0.50);
         assert_eq!(s.model_price_heur_default_output_usd, 2.0);
         assert_eq!(s.agent_circle_threshold, 0);
+        assert_eq!(s.agent_tool_error_feedback_limit, 3);
         assert_eq!(s.compaction_trigger_fraction, 0.75);
         assert_eq!(s.compaction_summary_max_tokens, 4096);
         assert_eq!(s.compaction_max_input_chars, 24_000);

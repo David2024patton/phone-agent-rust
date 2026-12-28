@@ -363,6 +363,141 @@ fn installed_registry_error_is_a_real_answer_not_the_no_tools_text() {
     assert!(!trail.contains("no tool is connected"), "{trail}");
 }
 
+fn failed_outcome(code: &str, message: &str, calls: Vec<Value>) -> String {
+    serde_json::json!({
+        "ok": false,
+        "text": "",
+        "thought": false,
+        "tool_calls": calls,
+        "finish_reason": null,
+        "error_code": code,
+        "error_message": message,
+        "usage": {"prompt": 10, "completion": 5, "total": 15},
+        "duration_ms": 5,
+    })
+    .to_string()
+}
+
+#[test]
+fn step_level_tool_error_is_fed_back_as_the_calls_result_and_the_run_continues() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "read the file" }]),
+    );
+    s.set_registry(Box::new(EchoRegistry));
+    let mut script = Script::new(vec![
+        failed_outcome(
+            "tool_call_failed",
+            "the file service is not connected",
+            vec![call("c1", "echo", "{\"a\":1}")],
+        ),
+        text_outcome("the tool failed, so here is what I know"),
+    ]);
+    let d = script.report(&mut s);
+    // The run did not fail: it asks for the next step.
+    assert_eq!(d["action"], "call_model", "{d}");
+    assert_eq!(d["state"], "running", "{d}");
+    // The error text is the tool message for that call.
+    let messages = d["messages"].as_array().unwrap();
+    let tool_message = messages
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .expect("tool message");
+    assert_eq!(tool_message["content"], "the file service is not connected");
+    assert_eq!(tool_message["tool_call_id"], "c1");
+    // The ledger event records it as an error result.
+    assert_eq!(d["tool_events"][0]["is_error"], true);
+    assert_eq!(d["tool_events"][0]["proof"], "error");
+    assert_eq!(
+        d["tool_events"][0]["result"],
+        "the file service is not connected"
+    );
+    assert!(trail_text(&d).contains("fed back"), "{}", trail_text(&d));
+    // And the model can finish on the next step.
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["text"], "the tool failed, so here is what I know");
+}
+
+#[test]
+fn step_level_tool_error_without_a_call_is_fed_back_as_a_note_and_the_run_continues() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "read the file" }]),
+    );
+    let mut script = Script::new(vec![failed_outcome(
+        "tool_execution_error",
+        "the workspace door dropped the call",
+        vec![],
+    )]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model", "{d}");
+    let messages = d["messages"].as_array().unwrap();
+    let note = messages
+        .iter()
+        .find(|m| {
+            m["content"]
+                .as_str()
+                .map(|c| c.contains("[Tool error feedback]"))
+                .unwrap_or(false)
+        })
+        .expect("feedback note");
+    assert!(note["content"]
+        .as_str()
+        .unwrap()
+        .contains("the workspace door dropped the call"));
+}
+
+#[test]
+fn identical_tool_errors_stop_feeding_back_past_the_named_limit() {
+    let mut settings = settings();
+    settings.agent_tool_error_feedback_limit = 2;
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "read the file" }]),
+    );
+    let fail = || {
+        failed_outcome(
+            "tool_call_failed",
+            "the file service is not connected",
+            vec![call("c1", "echo", "{}")],
+        )
+    };
+    let mut script = Script::new(vec![fail(), fail(), fail()]);
+    assert_eq!(script.report(&mut s)["action"], "call_model");
+    assert_eq!(script.report(&mut s)["action"], "call_model");
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "failed", "{d}");
+    assert_eq!(d["class"], "tool_error");
+    assert!(d["message"]
+        .as_str()
+        .unwrap()
+        .contains("the file service is not connected"));
+}
+
+#[test]
+fn non_tool_error_failure_still_fails_the_run() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    );
+    let mut script = Script::new(vec![failed_outcome(
+        "server_error",
+        "the door broke in a new way",
+        vec![],
+    )]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "failed", "{d}");
+    assert_eq!(d["class"], "failure");
+}
+
 #[test]
 fn default_registry_still_answers_no_tools_text() {
     let settings = settings();

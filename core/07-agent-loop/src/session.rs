@@ -56,7 +56,7 @@ use serde_json::Value;
 use crate::announce::{text_announced_unoffered, unoffered_line};
 use crate::assembly::{assemble, AssemblyInput};
 use crate::budget::TaskBudget;
-use crate::classify::{classify, ClassifyInput, FailureClass, NextMove};
+use crate::classify::{classify, Classification, ClassifyInput, FailureClass, NextMove};
 use crate::compact::{
     fallback_trim, judge_summary, needs_compaction, needs_compaction_scaled, split_for_summary,
     summary_message, summary_request_messages, CompactionLimits, CompactionPlan, CompactionStep,
@@ -307,6 +307,12 @@ pub struct AgentSession {
     /// A circle noticed while resolving calls in the
     /// current batch, acted on when the batch drains.
     tool_circled: Option<(String, u32)>,
+    /// KG16: the last step-level tool error fed back to
+    /// the model (its code plus cause text) and how many
+    /// times in a row that same error has been fed back.
+    /// The repeat guard beside agent_tool_error_feedback_limit.
+    tool_error_feedback_key: String,
+    tool_error_feedback_count: u32,
     /// The chat thread this run belongs to, from the
     /// begin call's "thread_id" (Phase 9). Empty means
     /// no thread, so no session checkpoint is emitted.
@@ -431,6 +437,8 @@ impl AgentSession {
             pending_tool_calls: Vec::new(),
             pending_head_arguments: None,
             tool_circled: None,
+            tool_error_feedback_key: String::new(),
+            tool_error_feedback_count: 0,
             thread_id: String::new(),
             task_budget: TaskBudget::off(),
             chat_turn: false,
@@ -2045,6 +2053,10 @@ impl AgentSession {
         if !outcome.ok {
             return self.advance_failure(outcome);
         }
+        // A step that landed breaks any run of identical
+        // tool errors being fed back (KG16).
+        self.tool_error_feedback_key.clear();
+        self.tool_error_feedback_count = 0;
 
         // Task budget, checked at the loop head before
         // anything the reply asks for runs (NG15): a limit
@@ -2752,6 +2764,105 @@ impl AgentSession {
         }
     }
 
+    /// KG16 ToolError feedback, the original's shape: a
+    /// tool call that fails with the ToolError class does
+    /// not fail the run. The error, in plain words naming
+    /// the real cause, goes back to the model as that
+    /// call's result (one tool message per call the failed
+    /// step carried, each recorded as an error tool event),
+    /// and the run continues to the next step so the model
+    /// can react and recover. When the failed step carried
+    /// no call to attach the result to, the error rides a
+    /// harness feedback note in the history instead, the
+    /// same road the ANSWER nudge takes, and the run still
+    /// continues. The approvals floor is untouched: this
+    /// path only runs for a step that already failed in
+    /// execution, never for a call the policy blocked,
+    /// which is stopped before it runs and never reaches
+    /// here. One guard: the identical error fed back again
+    /// and again is a loop, not a recovery, so after
+    /// agent_tool_error_feedback_limit identical repeats
+    /// in a row the run stops with the cause named.
+    fn feed_back_tool_error(
+        &mut self,
+        outcome: &Outcome,
+        classification: &Classification,
+    ) -> NextAction {
+        let cause = if !outcome.error_message.trim().is_empty() {
+            outcome.error_message.clone()
+        } else {
+            classification.message.clone()
+        };
+        let key = format!("{}:{cause}", outcome.error_code);
+        if key == self.tool_error_feedback_key {
+            self.tool_error_feedback_count += 1;
+        } else {
+            self.tool_error_feedback_key = key;
+            self.tool_error_feedback_count = 1;
+        }
+        let limit = self.settings.agent_tool_error_feedback_limit;
+        if limit > 0 && self.tool_error_feedback_count > limit {
+            self.log(&format!(
+                "the same tool error was fed back {limit} times in a row and came back again, so the run stops instead of looping: {cause}"
+            ));
+            return self.fail(
+                FailureClass::ToolError,
+                &format!(
+                    "The run stopped: the same tool error came back {} times in a row, and feeding it back to the model did not fix it. Last error: {cause}",
+                    self.tool_error_feedback_count
+                ),
+            );
+        }
+        self.pulse("agent_tool_error_feedback");
+        if outcome.tool_calls.is_empty() {
+            self.messages.push(serde_json::json!({
+                "role": "user",
+                "content": format!(
+                    "[Tool error feedback] The last tool step failed: {cause} Treat this as that call's result: change course and continue, or answer with what you already know and say plainly that the tool failed if it matters."
+                ),
+            }));
+            self.log(&format!(
+                "step-level tool error fed back as a harness note because the failed step carried no call to attach it to, and the run continues: {cause}"
+            ));
+            return self.tool_queue_tail();
+        }
+        let mut assistant = serde_json::json!({
+            "role": "assistant",
+            "content": outcome.text,
+        });
+        assistant["tool_calls"] =
+            Value::Array(outcome.tool_calls.iter().map(|c| c.raw.clone()).collect());
+        self.messages.push(assistant);
+        for call in &outcome.tool_calls {
+            let class_word = self
+                .registry
+                .tool_info(&call.name)
+                .map(|i| i.class.as_str());
+            self.tool_events.push(serde_json::json!({
+                "name": call.name,
+                "arguments": call.arguments,
+                "result": cause,
+                "is_error": true,
+                "proof": "error",
+                "rung": self.approval_rung,
+                "class": class_word,
+                "approval": "not_asked",
+            }));
+            self.tool_names.push(call.name.clone());
+            self.last_batch.push((call.name.clone(), cause.clone()));
+            self.messages.push(serde_json::json!({
+                "role": "tool",
+                "tool_call_id": call.id,
+                "content": cause,
+            }));
+        }
+        self.log(&format!(
+            "step-level tool error fed back to the model as the result of {} call(s), and the run continues: {cause}",
+            outcome.tool_calls.len()
+        ));
+        self.tool_queue_tail()
+    }
+
     fn advance_failure(&mut self, outcome: &Outcome) -> NextAction {
         let classification = classify(&ClassifyInput {
             ok: outcome.ok,
@@ -2930,14 +3041,7 @@ impl AgentSession {
                     self.fail(FailureClass::BadOutput, &classification.message)
                 }
             }
-            FailureClass::ToolError => {
-                // A step-level tool error in this build: the
-                // registry is empty, there is no tool to
-                // blame or feed back to, so the run surfaces
-                // it as failed with the class kept honest.
-                self.log("a step-level tool error cannot feed back in this build (no tools are connected), so the run surfaces it as failed");
-                self.fail(FailureClass::ToolError, &classification.message)
-            }
+            FailureClass::ToolError => self.feed_back_tool_error(outcome, &classification),
             FailureClass::Failure => self.fail_recoverable(
                 FailureClass::Failure,
                 &classification.message,
