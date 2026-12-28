@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 0.36.112 (build 155) - 2026-12-27
+- Background update download: the self-update download
+  now runs in its own foreground service
+  (UpdateDownloadService), so it keeps running when you
+  switch to another app. The service shows the progress
+  notification Android requires, with live byte counts
+  from the same download engine, and holds a wake lock
+  for the transfer. The download itself is unchanged:
+  the same resumable part file, the same byte count and
+  SHA-256 verification before anything is called ready.
+  When you come back to the app, the update card shows
+  the download at its real progress, or ready when it
+  finished while you were away. This closes the 0.36.11
+  remainder, where a download only survived as a paused
+  record after the app was backgrounded. New named
+  settings (update_download_*) cover the service
+  switch, its notification channel and id, the progress
+  cadence, and the wake lock bound; the state hand-off
+  seam lives in core/29-update-download with host tests.
+
 ## 0.36.111 (build 154 placeholder) - 2026-12-27
 - Updater state honesty, David's phone fix: a fresh
   update download now shows the downloading shape from

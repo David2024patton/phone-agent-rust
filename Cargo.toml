@@ -61,6 +61,7 @@ members = [
   "core/29-automations",
   "core/33-backup",
   "core/30-first-run",
+  "core/29-update-download",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

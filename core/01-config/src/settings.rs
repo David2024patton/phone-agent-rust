@@ -410,6 +410,37 @@ pub struct Settings {
     /// relative links resolve beside the feed. Original: the
     /// hard-coded GitHub blob base in UpdateDialog.
     pub update_release_base_url: String,
+    /// Self-update background download (0.36.112): the
+    /// master switch for running the update download in
+    /// the foreground service (UpdateDownloadService),
+    /// so it keeps running when the user switches to
+    /// another app. Named opt-out is
+    /// `update_download_enabled = false`, which returns
+    /// the download to the Updater's own thread.
+    /// Java: read through `Core.nativeUpdateDownloadServiceJson`.
+    pub update_download_enabled: bool,
+    /// Self-update background download: the notification
+    /// channel id the service's progress notification
+    /// posts on. Java: read through
+    /// `Core.nativeUpdateDownloadServiceJson`.
+    pub update_download_channel_id: String,
+    /// Self-update background download: the notification
+    /// id the service's progress notification uses.
+    /// Distinct from the model download's id 1, so the
+    /// two services never replace each other's notice.
+    pub update_download_notification_id: i64,
+    /// Self-update background download: minimum gap
+    /// between progress notification updates, in
+    /// milliseconds. The live fields the card polls
+    /// update on every engine callback; only the
+    /// notification keeps this cadence.
+    pub update_download_progress_notify_ms: u64,
+    /// Self-update background download: the longest the
+    /// service holds its wake lock for one download, in
+    /// milliseconds (the model download's own one hour
+    /// bound). The lock releases when the download ends,
+    /// well before this bound on any real update.
+    pub update_download_wake_lock_max_ms: u64,
 
     /// Settings search depth (0.36.96, KG40): the master
     /// switch for the deep settings search index, with
@@ -5103,6 +5134,11 @@ impl Default for Settings {
             update_foreground_retry_delays_ms: vec![0, 10_000, 30_000],
             update_foreground_success_cooldown_ms: 60_000,
             update_release_base_url: "https://pulse.itak.live/feed/".to_owned(),
+            update_download_enabled: true,
+            update_download_channel_id: "update_download".to_owned(),
+            update_download_notification_id: 2,
+            update_download_progress_notify_ms: 1000,
+            update_download_wake_lock_max_ms: 3_600_000,
 
             settings_search_enabled: true,
             settings_search_highlight_ms: 2600,
@@ -6105,6 +6141,11 @@ mod tests {
         assert_eq!(s.update_foreground_retry_delays_ms, vec![0, 10_000, 30_000]);
         assert_eq!(s.update_foreground_success_cooldown_ms, 60_000);
         assert_eq!(s.update_release_base_url, "https://pulse.itak.live/feed/");
+        assert!(s.update_download_enabled);
+        assert_eq!(s.update_download_channel_id, "update_download");
+        assert_eq!(s.update_download_notification_id, 2);
+        assert_eq!(s.update_download_progress_notify_ms, 1000);
+        assert_eq!(s.update_download_wake_lock_max_ms, 3_600_000);
     }
 
     #[test]

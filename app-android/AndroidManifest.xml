@@ -125,6 +125,17 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- The background update download (0.36.112):
+             the foreground service that owns the updater
+             download while it runs, so it keeps going
+             when the user switches to another app. It
+             rides the FOREGROUND_SERVICE,
+             FOREGROUND_SERVICE_DATA_SYNC, WAKE_LOCK, and
+             POST_NOTIFICATIONS permissions declared above. -->
+        <service
+            android:name=".UpdateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name=".PerceptionService"
             android:label="Alpha83 eyes"

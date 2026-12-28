@@ -156,6 +156,46 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeFetchUpdateInfo<'loca
     string_to_jstring(&mut env, &result)
 }
 
+/// `nativeUpdateDownloadServiceJson()`: the background
+/// update download service configuration (0.36.112) as one
+/// JSON object, from core/29-update-download over the
+/// named `update_download_*` settings. Read by
+/// UpdateDownloadService when it starts.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeUpdateDownloadServiceJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    string_to_jstring(&mut env, &pa_update_download::config_json(&settings))
+}
+
+/// `nativeUpdateDownloadNotification(String phase, String
+/// versionName, long doneBytes, long totalBytes)`: the
+/// foreground notification text for one progress reading,
+/// worded by core/29-update-download so the service
+/// notification and the updater card format progress the
+/// same way.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeUpdateDownloadNotification<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    phase: JString<'local>,
+    version_name: JString<'local>,
+    done_bytes: jlong,
+    total_bytes: jlong,
+) -> JString<'local> {
+    let phase_text = jstring_to_string(&mut env, &phase);
+    let name_text = jstring_to_string(&mut env, &version_name);
+    let text = pa_update_download::notification_text(
+        pa_update_download::Phase::parse(&phase_text),
+        &name_text,
+        done_bytes as i64,
+        total_bytes as i64,
+    );
+    string_to_jstring(&mut env, &text)
+}
+
 /// `nativeFeedUrl()`: the configured update feed URL (the
 /// `feed_url` setting), so the Java side can name the door
 /// the update check goes to instead of assuming one.
