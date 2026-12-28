@@ -41,6 +41,13 @@ public final class ProviderPresets {
      *  with. */
     public static final String CONFIG_PROVIDER_PROXY_DEFAULT_PORT =
         "providerProxyDefaultPort";
+    /** The KG18 stream stall guard's watchdog check
+     *  interval, read through configInt from the same core
+     *  provider config JSON. The guard's windows themselves
+     *  are resolved in the core from the named settings;
+     *  the shell only needs how often to ask. */
+    public static final String CONFIG_STREAM_STALL_CHECK_INTERVAL_MS =
+        "streamStallCheckIntervalMs";
     /** The core's thinking_default_level setting (NG10),
      *  read through configString: the level word a fresh
      *  install resolves to and a pre-NG10 "on" migrates to. */
@@ -281,6 +288,12 @@ public final class ProviderPresets {
     /** The source tag stored beside a refreshed Harness catalog. */
     public static String harnessCatalogSourceTag() {
         return configString(CONFIG_HARNESS_CATALOG_SOURCE_TAG, "");
+    }
+
+    /** How often the KG18 stream stall guard's watchdog
+     *  asks the core whether the stream went silent, in ms. */
+    public static int streamStallCheckIntervalMs() {
+        return configInt(CONFIG_STREAM_STALL_CHECK_INTERVAL_MS, 1000);
     }
 
     /** Connect timeout for one Harness wire probe step, in ms. */

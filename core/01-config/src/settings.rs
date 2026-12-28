@@ -436,6 +436,51 @@ pub struct Settings {
     pub global_proxy_username_max_chars: u32,
     /// Global proxy: longest password the editor accepts.
     pub global_proxy_password_max_chars: u32,
+    /// Stream stall guard: master switch for the guard that
+    /// cuts a streaming reply whose door has gone silent
+    /// (KG18, the original's stream stall timeout). The guard
+    /// fires only on no bytes arriving for the whole window;
+    /// a slow stream that keeps arriving never fires it.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_enabled: bool,
+    /// Stream stall guard: how long a silent stream waits
+    /// before the guard fires, in seconds. The original's
+    /// default is 15 minutes (900). Zero means Never: the
+    /// guard never fires. Values outside the clamp range
+    /// below are clamped by the guard module, matching the
+    /// original's picker range of 0.5 to 60 minutes.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_timeout_seconds: u64,
+    /// Stream stall guard: the window for a door on this
+    /// device or the local network, in seconds. The
+    /// original gives local models 10 minutes (600).
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_local_timeout_seconds: u64,
+    /// Stream stall guard: how long a reasoning request may
+    /// stay fully silent before its first output, in
+    /// seconds. The original gives a thinking request
+    /// 5 minutes (300) before its first output.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_first_output_seconds: u64,
+    /// Stream stall guard: how long a self-hosted door may
+    /// stay silent before its first output, in seconds. The
+    /// original gives 10 minutes (600): a local server
+    /// sends nothing while it reads the prompt.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_self_hosted_first_output_seconds: u64,
+    /// Stream stall guard: the smallest window the guard
+    /// accepts, in seconds (the original's picker floor).
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_min_seconds: u64,
+    /// Stream stall guard: the largest window the guard
+    /// accepts, in seconds (the original's picker ceiling).
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_max_seconds: u64,
+    /// Stream stall guard: how often the shell watchdog
+    /// asks the guard whether the stream has gone silent,
+    /// in milliseconds.
+    /// Java: read through `Core.nativeProviderConfigJson`.
+    pub provider_stream_stall_check_interval_ms: u64,
     /// Harness pool: the pooled free provider door (NG9) is on.
     /// The named opt-out: set false and the harness preset
     /// stops pooling free routes.
@@ -3472,6 +3517,14 @@ impl Default for Settings {
             global_proxy_host_max_chars: 253,
             global_proxy_username_max_chars: 1024,
             global_proxy_password_max_chars: 4096,
+            provider_stream_stall_enabled: true,
+            provider_stream_stall_timeout_seconds: 900,
+            provider_stream_stall_local_timeout_seconds: 600,
+            provider_stream_stall_first_output_seconds: 300,
+            provider_stream_stall_self_hosted_first_output_seconds: 600,
+            provider_stream_stall_min_seconds: 30,
+            provider_stream_stall_max_seconds: 3600,
+            provider_stream_stall_check_interval_ms: 1000,
             harness_enabled: true,
             harness_zen_base_url: "https://opencode.ai/zen/v1".to_owned(),
             harness_kilo_base_url: "https://api.kilo.ai/api/gateway".to_owned(),
@@ -4158,6 +4211,17 @@ mod tests {
         assert_eq!(s.provider_proxy_default_port, 8080);
         assert_eq!(s.provider_proxy_username_max_chars, 1024);
         assert_eq!(s.provider_proxy_password_max_chars, 4096);
+        assert!(s.provider_stream_stall_enabled);
+        assert_eq!(s.provider_stream_stall_timeout_seconds, 900);
+        assert_eq!(s.provider_stream_stall_local_timeout_seconds, 600);
+        assert_eq!(s.provider_stream_stall_first_output_seconds, 300);
+        assert_eq!(
+            s.provider_stream_stall_self_hosted_first_output_seconds,
+            600
+        );
+        assert_eq!(s.provider_stream_stall_min_seconds, 30);
+        assert_eq!(s.provider_stream_stall_max_seconds, 3600);
+        assert_eq!(s.provider_stream_stall_check_interval_ms, 1000);
         assert_eq!(s.never_offload_classes, vec!["private".to_owned()]);
     }
 

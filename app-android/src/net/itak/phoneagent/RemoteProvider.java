@@ -65,6 +65,10 @@ public class RemoteProvider implements Provider {
     /** Set by cancel(); a generate that fails with this set
      *  reports the plain code "cancelled". */
     private volatile boolean cancelled = false;
+    /** Whether the current request is really reasoning, as
+     *  resolved by resolveThinking: the KG18 stall guard's
+     *  first-output window reads it in streamReply. */
+    private volatile boolean streamThinkingActive = false;
     private volatile String lastErrorCode = "";
     private volatile String lastErrorMessage = "";
     /** NG14: HTTP status of the last step failure, or -1
@@ -358,6 +362,11 @@ public class RemoteProvider implements Provider {
                     ? "" : thinkingCustomLevelsJson);
             if (json == null || json.isEmpty()) return null;
             JSONObject resolved = new JSONObject(json);
+            // The KG18 stall guard's first-output window
+            // follows the thinking level actually sent, so
+            // the resolution records whether this request
+            // is really reasoning; streamReply reads it.
+            streamThinkingActive = resolved.optBoolean("active", false);
             Core.nativeDiag("thinking: "
                 + resolved.optString("detail", "")
                 + " [" + modelId + "]");
@@ -603,16 +612,17 @@ public class RemoteProvider implements Provider {
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(ProviderPresets.configInt(
                     ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS, 15000));
-                // No read timeout on a streaming generate: a
-                // silent stream is never killed by a clock
-                // (David's ruling, 2026-12-22). The old
-                // stream idle timeout is gone; a stream that
-                // goes quiet waits until the user stops it,
-                // and cancel() still cuts it at once. The
-                // connect timeout above stays: it only
-                // bounds waiting for the door to answer at
-                // all. Read timeout 0 means no timeout in
-                // HttpURLConnection.
+                // No read timeout on a streaming generate:
+                // the socket itself carries no clock. The
+                // KG18 stall guard in streamReply is the
+                // activity watchdog instead: it fires only
+                // when no bytes have arrived for the whole
+                // named window, never on a slow but living
+                // stream, and cancel() still cuts a stream
+                // at once. The connect timeout above stays:
+                // it only bounds waiting for the door to
+                // answer at all. Read timeout 0 means no
+                // timeout in HttpURLConnection.
                 conn.setReadTimeout(0);
                 conn.setRequestProperty("Content-Type",
                     "application/json");
@@ -686,6 +696,10 @@ public class RemoteProvider implements Provider {
                 if (cancelled) {
                     storeCancelled();
                     Core.nativeDiag("remote generate cancelled");
+                } else if (e instanceof StreamStallGuard.StalledException) {
+                    storeStall(e.getMessage());
+                    diagRedacted("remote generate failed: stream_stalled: "
+                        + e.getMessage(), key);
                 } else {
                     storeUnreachable(e);
                     diagRedacted("remote generate failed: unreachable: "
@@ -838,6 +852,10 @@ public class RemoteProvider implements Provider {
             if (cancelled) {
                 storeCancelled();
                 Core.nativeDiag("harness generate cancelled");
+            } else if (e instanceof StreamStallGuard.StalledException) {
+                storeStall(e.getMessage());
+                diagRedacted("harness generate failed: stream_stalled: "
+                    + e.getMessage(), key);
             } else {
                 storeUnreachable(e);
                 diagRedacted("harness generate failed: unreachable: "
@@ -896,8 +914,9 @@ public class RemoteProvider implements Provider {
         conn.setConnectTimeout(ProviderPresets.configInt(
             ProviderPresets.CONFIG_CONNECT_TIMEOUT_MS, 15000));
         // No read timeout on a streaming generate, the same
-        // ruling as the plain road: read timeout 0 means no
-        // timeout in HttpURLConnection.
+        // shape as the plain road: the KG18 stall guard in
+        // streamReply watches activity instead of the
+        // socket carrying a clock.
         conn.setReadTimeout(0);
         conn.setRequestProperty("Content-Type", "application/json");
         conn.setRequestProperty("User-Agent",
@@ -1115,34 +1134,48 @@ public class RemoteProvider implements Provider {
     private void streamReply(HttpURLConnection conn, GenListener l,
                              long handle)
             throws IOException {
+        // KG18: the stall guard rides this read loop, the
+        // one seam every road (plain, Zen, pooled) streams
+        // through. Every read is the guard's proof of life;
+        // when the guard fires it disconnects the
+        // connection, the blocked read wakes, and the loop
+        // settles with the stall's plain-words cause.
+        StreamStallGuard guard = StreamStallGuard.start(conn, handle,
+            rec == null ? "" : rec.baseUrl, streamThinkingActive,
+            modelId == null ? "" : modelId);
         try {
             InputStream in = conn.getInputStream();
             byte[] buf = new byte[CHUNK_BYTES];
             int n;
-            while ((n = in.read(buf)) != -1) {
-                // A cancel that lands mid stream (KG17)
-                // settles this generate as cancelled, never
-                // as a success: the disconnect in cancel()
-                // can end the read cleanly, so the flag is
-                // checked per chunk and again after the
-                // loop, and a set flag throws into the
-                // caller's cancelled handling.
-                if (cancelled) {
-                    throw new IOException("cancelled");
+            try {
+                while ((n = in.read(buf)) != -1) {
+                    // A cancel that lands mid stream (KG17)
+                    // settles this generate as cancelled, never
+                    // as a success: the disconnect in cancel()
+                    // can end the read cleanly, so the flag is
+                    // checked per chunk and again after the
+                    // loop, and a set flag throws into the
+                    // caller's cancelled handling.
+                    if (cancelled) {
+                        throw new IOException("cancelled");
+                    }
+                    if (n == 0) continue;
+                    byte[] chunk = new byte[n];
+                    System.arraycopy(buf, 0, chunk, 0, n);
+                    String visible = guard.feed(chunk);
+                    if (visible != null && !visible.isEmpty()
+                            && l != null) {
+                        l.onPiece(visible);
+                    }
                 }
-                if (n == 0) continue;
-                byte[] chunk = new byte[n];
-                System.arraycopy(buf, 0, chunk, 0, n);
-                String visible = Core.nativeProviderStreamFeed(
-                    handle, chunk);
-                if (visible != null && !visible.isEmpty()
-                        && l != null) {
-                    l.onPiece(visible);
-                }
+            } catch (IOException e) {
+                guard.throwIfFired();
+                throw e;
             }
             if (cancelled) {
                 throw new IOException("cancelled");
             }
+            guard.throwIfFired();
             lastThought = Core.nativeProviderStreamThought(handle);
             Core.nativeDiag("remote generate thought=" + lastThought);
             String usage = Core.nativeProviderStreamUsageJson(handle);
@@ -1162,6 +1195,7 @@ public class RemoteProvider implements Provider {
                 lastToolCallsJson = "";
             }
         } finally {
+            guard.stop();
             Core.nativeProviderStreamFree(handle);
         }
     }
@@ -1291,6 +1325,20 @@ public class RemoteProvider implements Provider {
         } catch (Exception e) {
             Core.nativeDiag("remote retry facts failed: " + e);
         }
+    }
+
+    /** A stall the KG18 guard fired: the thread and the
+     *  diag channel name the stall in plain words, never a
+     *  bare marker (the 0.36.62 FailureText discipline). */
+    private void storeStall(String plain) {
+        lastErrorStatus = -1;
+        lastRetryAfterSeconds = -1;
+        lastRetryable = null;
+        lastErrorCode = "stream_stalled";
+        lastErrorMessage = plain == null || plain.isEmpty()
+            ? "The model sent nothing for a long while mid-reply, "
+                + "so the connection looked dead."
+            : plain;
     }
 
     private void storeCancelled() {

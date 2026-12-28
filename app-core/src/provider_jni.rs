@@ -81,11 +81,13 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderPresetsJson<'
 /// limits from Settings as `{"connectTimeoutMs":..,
 /// "readTimeoutMs":..,"probeTimeoutMs":..,
 /// "probeMaxTokens":..}`, plus the harness pool's
-/// settings under the `harness*` keys. There is no stream
-/// idle timeout: a silent stream is never killed by a
-/// clock (David's ruling, 2026-12-22), so the old
-/// `provider_stream_idle_timeout_ms` setting is gone and
-/// a stored value under that name is not read any more.
+/// settings under the `harness*` keys, plus the stream
+/// stall guard's windows under the `streamStall*` keys
+/// (KG18). The guard is an activity watchdog, not a clock
+/// on the run: it fires only when no bytes have arrived
+/// for the whole window, never on a slow but living
+/// stream, which is the original's own behavior for a
+/// dead stream.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'local>(
     mut env: JNIEnv<'local>,
@@ -120,6 +122,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderConfigJson<'l
         "providerProxyDefaultPort": s.provider_proxy_default_port,
         "providerProxyUsernameMaxChars": s.provider_proxy_username_max_chars,
         "providerProxyPasswordMaxChars": s.provider_proxy_password_max_chars,
+        "streamStallEnabled": s.provider_stream_stall_enabled,
+        "streamStallTimeoutSeconds": s.provider_stream_stall_timeout_seconds,
+        "streamStallLocalTimeoutSeconds": s.provider_stream_stall_local_timeout_seconds,
+        "streamStallFirstOutputSeconds": s.provider_stream_stall_first_output_seconds,
+        "streamStallSelfHostedFirstOutputSeconds": s.provider_stream_stall_self_hosted_first_output_seconds,
+        "streamStallCheckIntervalMs": s.provider_stream_stall_check_interval_ms,
         "thinkingDefaultLevel": s.thinking_default_level,
         "thinkingCustomLevelsMax": s.thinking_custom_levels_max,
         "thinkingCustomLevelNameMaxChars": s.thinking_custom_level_name_max_chars,
@@ -525,6 +533,83 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamFeed<'l
         .map(|session| session.feed(&raw))
         .unwrap_or_default();
     string_to_jstring(&mut env, &visible)
+}
+
+/// `nativeStreamStallArm(long handle, String baseUrl,
+/// boolean thinking, String who, long nowMs)`: arm the
+/// KG18 stall guard on a stream session, with the windows
+/// resolved from the named settings for that door. An
+/// unknown handle is a no-op.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeStreamStallArm<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    base_url: JString<'local>,
+    thinking: jboolean,
+    who: JString<'local>,
+    now_ms: jlong,
+) {
+    let base_text = jstring_to_string(&mut env, &base_url);
+    let who_text = jstring_to_string(&mut env, &who);
+    let settings = state::settings_or_default();
+    let windows =
+        pa_cloud_brain::StallWindows::from_settings(&settings, &base_text, thinking == JNI_TRUE);
+    if let Some(session) = streams().get_mut(&handle) {
+        session.set_stall_guard(windows, &who_text, now_ms.max(0) as u64);
+    }
+}
+
+/// `nativeProviderStreamFeedAt(long handle, byte[] bytes,
+/// long nowMs)`: feed raw reply bytes read at `nowMs` on
+/// the shell's monotonic clock; the stall guard sees the
+/// proof of life. Returns the visible text, or "" for an
+/// unknown handle.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamFeedAt<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    bytes: JByteArray<'local>,
+    now_ms: jlong,
+) -> JString<'local> {
+    let Ok(raw) = env.convert_byte_array(&bytes) else {
+        return string_to_jstring(&mut env, "");
+    };
+    let visible = streams()
+        .get_mut(&handle)
+        .map(|session| session.feed_at(&raw, now_ms.max(0) as u64))
+        .unwrap_or_default();
+    string_to_jstring(&mut env, &visible)
+}
+
+/// `nativeStreamStallCheckJson(long handle, long nowMs)`:
+/// the watchdog's question for one session, as
+/// `{"fired":true,"message":..,"plain":..}` when the
+/// guard fired, or "" while the stream is alive or no
+/// guard is armed. Event names only on the pulse: the
+/// stall text itself goes to the thread and the diag
+/// channel, never to telemetry.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeStreamStallCheckJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    now_ms: jlong,
+) -> JString<'local> {
+    let fired = streams()
+        .get_mut(&handle)
+        .and_then(|session| session.check_stall(now_ms.max(0) as u64));
+    let json = match fired {
+        Some(stall) => serde_json::json!({
+            "fired": true,
+            "message": stall.message,
+            "plain": stall.plain,
+        })
+        .to_string(),
+        None => String::new(),
+    };
+    string_to_jstring(&mut env, &json)
 }
 
 /// `nativeProviderStreamThought(long handle)`: true when

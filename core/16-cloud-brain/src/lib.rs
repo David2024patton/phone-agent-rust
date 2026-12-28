@@ -20,6 +20,9 @@
 //!   the same parsing for the other three wires, emitting
 //!   the same facts.
 //! - `stream`: one reply session, SSE plus think filtering.
+//! - `stall`: the stream stall guard (KG18): fires only
+//!   when no bytes have arrived for the whole named
+//!   window, never on a slow but living stream.
 //! - `harness_pool`: the pooled free provider behind the
 //!   harness preset (NG9): pool rules, sanitize and gate,
 //!   and the wire probe plan.
@@ -86,6 +89,7 @@ mod sse;
 mod sse_anthropic;
 mod sse_gemini;
 mod sse_responses;
+pub mod stall;
 mod stream;
 mod thinking;
 mod thinking_spec_table;
@@ -141,6 +145,10 @@ pub use sse::{ChunkFact, SseParser, ToolCallDelta, Usage};
 pub use sse_anthropic::AnthropicSseParser;
 pub use sse_gemini::GeminiSseParser;
 pub use sse_responses::ResponsesSseParser;
+pub use stall::{
+    describe_stall, describe_stall_for_status, format_stall, is_stall_failure, stalled_message,
+    Stall, StallGuard, StallWindows, NO_STALL_LIMIT_MS, STALL_NEVER_SECONDS,
+};
 pub use stream::{build_wire_body_from_json, StreamSession, ToolCall};
 pub use thinking::ThinkingLevel;
 pub use thinking_spec_table::provider_key_for_url;
