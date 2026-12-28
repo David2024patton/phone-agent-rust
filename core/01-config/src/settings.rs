@@ -2877,6 +2877,69 @@ pub struct Settings {
     /// edited text is empty and the message carries no
     /// media, so there is nothing to resend.
     pub message_edit_empty_refusal: String,
+    /// Loop extras (KG19): the master switch for steering
+    /// messages between steps. When off, a message sent
+    /// while a run works is refused by the loop extras
+    /// door and the chat keeps its plain next-turn shape.
+    /// Rust-only. Core: core/07-agent-loop steering.
+    pub loop_steering_enabled: bool,
+    /// Loop extras (KG19): what a steering message does:
+    /// "auto" reads it at the run's next step, "after_task"
+    /// holds it until the task ends and it starts the next
+    /// turn. The original's SteeringMode words. Rust-only.
+    pub loop_steering_mode: String,
+    /// Loop extras (KG19): cap on steering messages held
+    /// for one run; past the cap the oldest is dropped and
+    /// the trail says so. Rust-only.
+    pub loop_steering_max_queued: u32,
+    /// Loop extras (KG19): the master switch for side
+    /// questions (/btw). Rust-only.
+    pub loop_side_questions_enabled: bool,
+    /// Loop extras (KG19): model rounds one side question
+    /// may spend, the original's MAX_ROUNDS. Rust-only.
+    pub loop_side_question_max_rounds: u32,
+    /// Loop extras (KG19): finished exchanges one side
+    /// thread replays, the original's MAX_THREAD_TURNS.
+    /// Rust-only.
+    pub loop_side_thread_max_turns: u32,
+    /// Loop extras (KG19): the master switch for subagents
+    /// in the loop (the task tool family). Rust-only.
+    pub loop_subagents_enabled: bool,
+    /// Loop extras (KG19): subagents running at once, the
+    /// original's parallelism. Rust-only.
+    pub loop_subagent_parallelism: u32,
+    /// Loop extras (KG19): finished subagent runs kept per
+    /// session beside the live ones. Rust-only.
+    pub loop_subagent_keep_finished: u32,
+    /// Loop extras (KG19): cap on one subagent's stored
+    /// output, in characters. Rust-only.
+    pub loop_subagent_output_max_chars: u32,
+    /// Loop extras (KG19): cap on the task text inside one
+    /// subagent report line set, in characters. Rust-only.
+    pub loop_subagent_report_task_max_chars: u32,
+    /// Loop extras (KG19): the master switch for goals
+    /// with a judge and auto-continue. Rust-only.
+    pub loop_goals_enabled: bool,
+    /// Loop extras (KG19): goal turns a new goal starts
+    /// with, the original's DEFAULT_TURN_LIMIT. A turn
+    /// count, never a clock: David's no-time-limits law.
+    /// Rust-only.
+    pub loop_goal_default_turn_limit: u32,
+    /// Loop extras (KG19): the largest turn limit a goal
+    /// may carry, the original's MAX_TURN_LIMIT. Rust-only.
+    pub loop_goal_max_turn_limit: u32,
+    /// Loop extras (KG19): cap on goal text, in characters,
+    /// the original's MAX_GOAL_CHARS. Rust-only.
+    pub loop_goal_max_chars: u32,
+    /// Loop extras (KG19): checks kept in one goal's
+    /// history, the original's MAX_HISTORY. Rust-only.
+    pub loop_goal_history_max: u32,
+    /// Loop extras (KG19): cap on one judge field (reason,
+    /// next, changed), in characters. Rust-only.
+    pub loop_goal_field_max_chars: u32,
+    /// Loop extras (KG19): cap on parts one check may name.
+    /// Rust-only.
+    pub loop_goal_parts_max: u32,
     /// Skills (Phase 10): the master switch for the
     /// whole skills module, with `skills_enabled =
     /// false` in the settings file as its named
@@ -4001,6 +4064,24 @@ impl Default for Settings {
             message_edit_confirm_title: "Edit this message?".to_owned(),
             message_edit_confirm_text: "Everything after this message will be deleted. The message is then resent with your new text.".to_owned(),
             message_edit_empty_refusal: "Write a message first.".to_owned(),
+            loop_steering_enabled: true,
+            loop_steering_mode: "auto".to_owned(),
+            loop_steering_max_queued: 20,
+            loop_side_questions_enabled: true,
+            loop_side_question_max_rounds: 6,
+            loop_side_thread_max_turns: 8,
+            loop_subagents_enabled: true,
+            loop_subagent_parallelism: 2,
+            loop_subagent_keep_finished: 39,
+            loop_subagent_output_max_chars: 32000,
+            loop_subagent_report_task_max_chars: 1000,
+            loop_goals_enabled: true,
+            loop_goal_default_turn_limit: 20,
+            loop_goal_max_turn_limit: 100,
+            loop_goal_max_chars: 4000,
+            loop_goal_history_max: 100,
+            loop_goal_field_max_chars: 600,
+            loop_goal_parts_max: 8,
             skills_enabled: true,
             skill_body_max_bytes: 32768,
             skills_loaded_heading:
@@ -5158,6 +5239,12 @@ mod tests {
         assert_eq!(s.memory_project_name_max_chars, 80);
         assert!(s.projects_enabled);
         assert_eq!(s.projects_max_projects, 200);
+        assert!(s.loop_steering_enabled);
+        assert_eq!(s.loop_steering_mode, "auto");
+        assert_eq!(s.loop_side_question_max_rounds, 6);
+        assert_eq!(s.loop_subagent_parallelism, 2);
+        assert_eq!(s.loop_goal_default_turn_limit, 20);
+        assert_eq!(s.loop_goal_max_turn_limit, 100);
     }
 
     #[test]

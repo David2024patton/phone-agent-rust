@@ -2184,6 +2184,215 @@ public class AgentRunner {
             || "paused".equals(act) || "stopped".equals(act);
     }
 
+    // ---- KG19 loop extras -----------------------------------
+    //
+    // Steering, side questions, subagents, and goals ride
+    // the same command channel as pause and the plan
+    // answers. Each method returns the core's action
+    // object (or null when no run is live); the extras'
+    // actions are not drivable model actions, so they are
+    // answered here and never injected into the driver.
+
+    /** Sends one raw command object and parses the answer. */
+    JSONObject sendExtra(JSONObject c) {
+        if (!active || handle == 0 || c == null) return null;
+        try {
+            String out = Core.nativeAgentCommand(handle, c.toString());
+            if (out == null || out.isEmpty()) return null;
+            return new JSONObject(out);
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: loop extra failed: " + e);
+            return null;
+        }
+    }
+
+    private JSONObject extraBase(String name) throws Exception {
+        JSONObject c = new JSONObject();
+        c.put("command", name);
+        return c;
+    }
+
+    /** Queues a steering message for this run: in auto
+     *  mode the loop reads it at its next step; in
+     *  after-task mode it is held for the next turn and
+     *  takeSteering() hands it over. */
+    public JSONObject steer(String promptId, String text) {
+        try {
+            JSONObject c = extraBase("steer");
+            c.put("prompt_id", promptId == null ? "" : promptId);
+            c.put("text", text == null ? "" : text);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Takes the held steering messages (after-task mode)
+     *  as stored chat messages for the next turn. */
+    public JSONObject takeSteering() {
+        try {
+            return sendExtra(extraBase("steer_take"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Builds one side question on this run's live
+     *  prefix. The answer carries the request messages
+     *  and the read-only tools allowed; the caller runs
+     *  the side model call and records the answer with
+     *  recordSideAnswer. The main run never sees it. */
+    public JSONObject sideQuestion(String question) {
+        try {
+            JSONObject c = extraBase("side_question");
+            c.put("text", question == null ? "" : question);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Records a finished side exchange in the side
+     *  thread only. */
+    public JSONObject recordSideAnswer(String question, String answer) {
+        try {
+            JSONObject c = extraBase("side_answer");
+            c.put("text", question == null ? "" : question);
+            c.put("note", answer == null ? "" : answer);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Spawns a subagent: the core answers run_subagent
+     *  with the delegate spec, or a refusal in plain
+     *  words. The delegate runs as its own agent session
+     *  under the same approvals ladder and BLOCKED floor;
+     *  its outcome comes back through subagentReport. */
+    public JSONObject spawnSubagent(String id, String name,
+                                    String prompt, boolean background) {
+        try {
+            JSONObject c = extraBase("subagent_spawn");
+            c.put("id", id == null ? "" : id);
+            c.put("note", name == null ? "" : name);
+            c.put("text", prompt == null ? "" : prompt);
+            c.put("background", background);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Reports a subagent's activity step (step non-null)
+     *  or its finished outcome (step null). */
+    public JSONObject subagentReport(String id, String step,
+                                     boolean ok, String output) {
+        try {
+            JSONObject c = extraBase("subagent_report");
+            c.put("id", id == null ? "" : id);
+            if (step != null) {
+                c.put("step", step);
+            } else {
+                c.put("allow", ok);
+                c.put("text", output == null ? "" : output);
+            }
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The subagent status report for one id, or for the
+     *  whole chat when id is null. */
+    public JSONObject subagentStatus(String id) {
+        try {
+            JSONObject c = extraBase("subagent_status");
+            if (id != null) c.put("id", id);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Asks one subagent to stop; the main run and the
+     *  other subagents keep working. */
+    public JSONObject subagentStop(String id) {
+        try {
+            JSONObject c = extraBase("subagent_stop");
+            c.put("id", id == null ? "" : id);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Sets this run's goal: the core answers with the
+     *  kickoff message the goal's first turn sends. */
+    public JSONObject goalSet(String text) {
+        try {
+            JSONObject c = extraBase("goal_set");
+            c.put("text", text == null ? "" : text);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The goal's current state, in words and as JSON. */
+    public JSONObject goalStatus() {
+        try {
+            return sendExtra(extraBase("goal_status"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Builds the judge check for the goal: the caller
+     *  runs the judge model call on the returned messages
+     *  plus the judge prompt, then hands the reply to
+     *  goalCheck. The judge is a model verdict, never a
+     *  timer. */
+    public JSONObject goalCheckRequest() {
+        try {
+            return sendExtra(extraBase("goal_check_request"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Hands the judge's reply back: a continue verdict
+     *  answers goal_continue with the saved continuation
+     *  message that starts the next turn on its own. */
+    public JSONObject goalCheck(String judgeReply) {
+        try {
+            JSONObject c = extraBase("goal_check");
+            c.put("text", judgeReply == null ? "" : judgeReply);
+            return sendExtra(c);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Resumes a blocked or paused goal; the answer
+     *  carries the resume message. */
+    public JSONObject goalResume() {
+        try {
+            return sendExtra(extraBase("goal_resume"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Clears the goal. */
+    public JSONObject goalClear() {
+        try {
+            return sendExtra(extraBase("goal_clear"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     JSONObject sendCommand(String name, String note) {
         try {
             JSONObject c = new JSONObject();
