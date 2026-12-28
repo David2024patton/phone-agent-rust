@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.36.115 (build 158) - 2026-12-27
+- The header model pill now shows the clean model name
+  plus where the model runs, and nothing else:
+  "Qwen3.5-Local" for an on-device model, "Qwen3.5-API"
+  for a remote one (David's format, 2026-12-27). The
+  quant and the size no longer appear on the pill, on
+  either the chat header or the home header; both render
+  the one shared rule in ModelEntry.pillLabel, which cuts
+  the trailing quant and size segments from the model's
+  display name. The size, quant, and full detail still
+  show on the model's card in the picker the pill opens;
+  the picker card is unchanged, and per-reply model
+  stamps are unchanged.
+
 ## 0.36.114 (build 157) - 2026-12-27
 - Reopen the last conversation. The app now remembers
   the conversation you were last in and, on a cold
