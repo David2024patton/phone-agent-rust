@@ -57,6 +57,7 @@ members = [
   "core/35-skill-attach",
   "core/36-snippets",
   "core/36-marketplace",
+  "core/29-automations",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

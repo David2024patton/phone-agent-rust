@@ -1726,6 +1726,7 @@ dependencies = [
  "pa-actions",
  "pa-agent-loop",
  "pa-approvals",
+ "pa-automations",
  "pa-brief",
  "pa-cloud-brain",
  "pa-config",
@@ -1786,6 +1787,14 @@ dependencies = [
 
 [[package]]
 name = "pa-approvals"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pa-automations"
 version = "0.1.0"
 dependencies = [
  "serde",

@@ -1435,6 +1435,57 @@ pub struct Settings {
     /// first. Core: read by core/36-snippets through
     /// app-core.
     pub snippets_slash_cap: u32,
+    /// Scheduled automations (parity KG35): the master
+    /// switch for saved workflows and their schedules,
+    /// with `automations_enabled = false` in the settings
+    /// file as its named opt-out. Default on. When off, no
+    /// workflow comes due and the Automations surface says
+    /// so; workflows stay stored. Core: read by
+    /// core/29-automations through app-core.
+    pub automations_enabled: bool,
+    /// Scheduled automations (parity KG35): cap on saved
+    /// workflows in the store, spelled
+    /// `automations_max_workflows`. Creating past the cap
+    /// is refused in plain words. Core: read by
+    /// core/29-automations through app-core.
+    pub automations_max_workflows: u32,
+    /// Scheduled automations (parity KG35): cap on steps
+    /// in one workflow, spelled `automations_max_steps`.
+    /// Core: read by core/29-automations through app-core.
+    pub automations_max_steps: u32,
+    /// Scheduled automations (parity KG35): cap on a
+    /// workflow name's length in characters, spelled
+    /// `automations_name_max_chars`. Core: read by
+    /// core/29-automations through app-core.
+    pub automations_name_max_chars: u32,
+    /// Scheduled automations (parity KG35): cap on one
+    /// step's text (a prompt, or a check command) in
+    /// characters, spelled `automations_step_text_max_chars`.
+    /// Core: read by core/29-automations through app-core.
+    pub automations_step_text_max_chars: u32,
+    /// Scheduled automations (parity KG35): the ceiling a
+    /// check step's max attempts is coerced to, spelled
+    /// `automations_check_attempts_cap`. The original
+    /// coerces maxAttempts to 1..20; the 20 lives here as a
+    /// named value. Core: read by core/29-automations
+    /// through app-core.
+    pub automations_check_attempts_cap: u32,
+    /// Scheduled automations (parity KG35): cap on run
+    /// history entries kept in the store, spelled
+    /// `automations_history_max`. The original trims its
+    /// history at 200; the number lives here as a named
+    /// value. Oldest entries past the cap are dropped.
+    /// Core: read by core/29-automations through app-core.
+    pub automations_history_max: u32,
+    /// Scheduled automations (parity KG35): how often
+    /// the shell's due check may run, in milliseconds,
+    /// spelled `automations_check_interval_ms`. A due
+    /// workflow that starts later than this after its
+    /// due instant is marked late. At the 0.36.53 join
+    /// this cadence folds into the standing jobs check
+    /// interval so one hook drives both stores. Core:
+    /// read by core/29-automations through app-core.
+    pub automations_check_interval_ms: u64,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -4913,6 +4964,14 @@ impl Default for Settings {
             snippets_name_max_chars: 200,
             snippets_body_max_chars: 100_000,
             snippets_slash_cap: 12,
+            automations_enabled: true,
+            automations_max_workflows: 50,
+            automations_max_steps: 20,
+            automations_name_max_chars: 80,
+            automations_step_text_max_chars: 2000,
+            automations_check_attempts_cap: 20,
+            automations_history_max: 200,
+            automations_check_interval_ms: 60_000,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),

@@ -78,5 +78,6 @@ pa-image-text = { path = "../core/33-image-text" }
 pa-live-mode = { path = "../core/34-live-mode" }
 pa-skill-attach = { path = "../core/35-skill-attach" }
 pa-snippets = { path = "../core/36-snippets" }
+pa-automations = { path = "../core/29-automations" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

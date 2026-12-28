@@ -1,5 +1,43 @@
 # CHANGELOG
 
+## 0.36.93 (build 136) - 2026-12-27
+- Scheduled automations as saved workflows (parity
+  KG35). New crate core/29-automations: a workflow is a
+  name, an ordered list of steps, and one schedule,
+  kept in its own store with the run history (every
+  run reads back step by step) and an act log. Steps
+  are the original's task body pieces made list items:
+  a prompt step (an agent prompt run), a check step
+  (a verification command with attempts, retrying with
+  the failure as feedback, the original's verification
+  loop), and a playbook step that invokes a named
+  playbook from the skills catalog, which is ours
+  alone (the original has no skill step; U21 stays a
+  known gap, read and recorded in DRIFT-0.36.93).
+  Schedules are the original's four kinds (manual,
+  once, hourly, daily) plus weekly; the daily and
+  weekly attachments serialize exactly like the
+  standing jobs schedule from 0.36.53, and the join
+  that wires both stores to one due check at landing
+  is written out in DRIFT-0.36.93.
+- A workflow run is a sequence of ordinary agent runs,
+  one Code thread per step under the active Pro, so
+  every step rides the approvals ladder like a live
+  run; a workflow holds no approval state of its own.
+  A run that cannot start or is refused is recorded
+  blocked with its reason in the history, never
+  silently. Schedules decide when a run starts, never
+  when it is killed.
+- The Home tools "Scheduled tasks" row, the slot the
+  original's automation editor occupied, now opens the
+  Scheduled automations surface: the workflow list
+  with schedules and last outcomes, the run history,
+  and an editor that builds a workflow by name, steps,
+  and schedule. New named settings: automations_enabled
+  and the automations caps and check interval in
+  core/01-config.
+- This release closes parity ledger item KG35
+  (open count 55 to 54).
 ## 0.36.92 (build 135, placeholder code) - 2026-12-27
 - Skill and plugin marketplace install flow (parity
   KG34). A new Marketplace surface in Settings,
