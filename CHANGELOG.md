@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 0.36.75 (build 118) - 2026-12-27
+- Loop limits now match the original by default
+  (parity KG15 and U10). The original's default
+  maxIterations is 0, unlimited, at every call site,
+  and its loop has no step ceiling, per-turn token
+  budget, or circle detector. Our three hardening
+  settings now default the same way: agent_max_steps
+  0 (unlimited), agent_turn_token_budget 0
+  (unlimited), agent_circle_threshold 0 (off). A run
+  with no limits set is no longer stopped by any of
+  them, which also matches the standing
+  no-time-limits rule.
+- The hardening is still there when you want it:
+  set any of the three settings to a positive value
+  in the settings file and that guard turns on at
+  that value, with the same plain-words stop reports
+  as before.
+- NG15 per-task budgets are unchanged: they are
+  limits you set on a task, not loop defaults.
 ## 0.36.74 (build 117) - 2026-12-27
 - Safetensors local models (parity KG14). The Explore
   Safetensors sub-tab is real: pick a model folder and
