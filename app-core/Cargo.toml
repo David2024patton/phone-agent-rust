@@ -1,0 +1,66 @@
+[package]
+name = "pa-android-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "phoneagent"
+crate-type = ["cdylib"]
+
+[features]
+# Host proof harnesses (examples that link the real llama
+# library and so need PA_LLAMA_LIB_DIR at build time). Off by
+# default so the normal workspace gates never try to link
+# them, the same pattern as pa-inference's smoke bin.
+proofs = []
+
+[[example]]
+name = "tools_grammar_proof"
+required-features = ["proofs"]
+
+[dependencies]
+jni = "0.21"
+libc = "0.2"
+serde_json = "1"
+ureq = { version = "2", features = ["tls"] }
+pa-config = { path = "../core/01-config" }
+pa-model-store = { path = "../core/02-model-store" }
+pa-downloader = { path = "../core/03-downloader" }
+pa-inference = { path = "../core/04-inference" }
+pa-voice-in = { path = "../core/05-voice-in" }
+pa-voice-out = { path = "../core/06-voice-out" }
+pa-pals = { path = "../core/15-pals" }
+pa-crews = { path = "../core/29-crews" }
+pa-crew-roster = { path = "../core/29-crew-roster" }
+pa-cloud-brain = { path = "../core/16-cloud-brain" }
+pa-provider-router = { path = "../core/18-provider-router" }
+pa-agent-loop = { path = "../core/07-agent-loop" }
+pa-skills = { path = "../core/13-skills" }
+pa-memory = { path = "../core/14-memory" }
+pa-approvals = { path = "../core/12-approvals" }
+pa-tools-chat = { path = "../core/08-tools-chat" }
+pa-perception = { path = "../core/09-perception" }
+pa-actions = { path = "../core/10-actions" }
+pa-virtual-display = { path = "../core/11-virtual-display" }
+pa-connector-github = { path = "../core/19-connector-github" }
+pa-connector-gitlab = { path = "../core/20-connector-gitlab" }
+pa-connector-forgejo = { path = "../core/21-connector-forgejo" }
+pa-connector-bitbucket = { path = "../core/22-connector-bitbucket" }
+pa-connector-azuredevops = { path = "../core/23-connector-azuredevops" }
+pa-connector-sourcehut = { path = "../core/24-connector-sourcehut" }
+pa-tools-workspace = { path = "../core/25-tools-workspace" }
+pa-output-rules = { path = "../core/26-output-rules" }
+pa-documents = { path = "../core/27-documents" }
+pa-reasoning-cel = { path = "../core/28-reasoning-cel" }
+pa-github-workspace = { path = "../core/29-github-workspace" }
+pa-github-provision = { path = "../core/29-github-provision" }
+pa-tools-settings = { path = "../core/29-tools-settings" }
+pa-workspace-config = { path = "../core/29-workspace-config" }
+pa-brief = { path = "../core/29-brief" }
+pa-standing-jobs = { path = "../core/29-standing-jobs" }
+pa-drafts = { path = "../core/29-drafts" }
+pa-pro-creation = { path = "../core/29-pro-creation" }
+pa-privilege-bridge = { path = "../core/29-privilege-bridge" }
+pa-projects = { path = "../core/30-projects" }
+pa-diagnostics = { path = "../shared/diagnostics" }
+pa-telemetry = { path = "../shared/telemetry" }

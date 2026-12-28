@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580">
+<rect x="0" y="0" width="960" height="580" fill="#ffffff"/>
+<text x="480" y="28" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">THE 16 PHASES, IN ORDER</text>
+<rect x="8" y="48" width="222" height="96" rx="7" fill="#e6f2e6" stroke="#2e7d32" stroke-width="1.8"/>
+<text x="119.0" y="70" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 0</text>
+<text x="119.0" y="95" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Rust parity rebuild</text>
+<text x="119.0" y="116" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">Everything 0.6.0 does, in Rust</text>
+<rect x="112" y="35" width="112" height="20" rx="10" fill="#e6f2e6" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="168" y="49.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e7d32">RUNNING NOW</text>
+<rect x="246" y="48" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="357.0" y="70" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 1</text>
+<text x="357.0" y="95" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Provider system</text>
+<text x="357.0" y="116" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">One narrow door to every brain</text>
+<rect x="484" y="48" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="595.0" y="70" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 2</text>
+<text x="595.0" y="95" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">The router</text>
+<text x="595.0" y="116" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">Seamless failover across free</text>
+<text x="595.0" y="133" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">models</text>
+<rect x="722" y="48" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="833.0" y="70" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 3</text>
+<text x="833.0" y="95" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Model library + catalog</text>
+<text x="833.0" y="116" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">The full shelf, local and</text>
+<text x="833.0" y="133" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">cloud</text>
+<rect x="722" y="178" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="833.0" y="200" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 4</text>
+<text x="833.0" y="225" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Chat home</text>
+<text x="833.0" y="246" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">The harness&#x27;s front room</text>
+<rect x="484" y="178" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="595.0" y="200" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 5</text>
+<text x="595.0" y="225" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Agent loop</text>
+<text x="595.0" y="246" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">Plan, act, verify, repeat</text>
+<rect x="246" y="178" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="357.0" y="200" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 6</text>
+<text x="357.0" y="225" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Tools</text>
+<text x="357.0" y="246" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">Small useful work,</text>
+<text x="357.0" y="263" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">draft-don&#x27;t-send</text>
+<rect x="8" y="178" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="119.0" y="200" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 7</text>
+<text x="119.0" y="225" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Approvals</text>
+<text x="119.0" y="246" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">The safety fence and the</text>
+<text x="119.0" y="263" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">ladder</text>
+<rect x="8" y="308" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="119.0" y="330" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 8</text>
+<text x="119.0" y="355" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Hands</text>
+<text x="119.0" y="376" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">See the screen, act one</text>
+<text x="119.0" y="393" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">gesture at a time</text>
+<rect x="246" y="308" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="357.0" y="330" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 9</text>
+<text x="357.0" y="355" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Memory</text>
+<text x="357.0" y="376" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">Remembers what David says to</text>
+<text x="357.0" y="393" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">remember</text>
+<rect x="484" y="308" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="595.0" y="330" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 10</text>
+<text x="595.0" y="355" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Skills</text>
+<text x="595.0" y="376" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">Playbooks loaded on demand</text>
+<rect x="722" y="308" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="833.0" y="330" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 11</text>
+<text x="833.0" y="355" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">GitHub connector</text>
+<text x="833.0" y="376" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">First connector: David&#x27;s</text>
+<text x="833.0" y="393" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">GitHub</text>
+<rect x="722" y="438" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="833.0" y="460" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 12</text>
+<text x="833.0" y="485" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Later connectors</text>
+<text x="833.0" y="506" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">One crate each, in David&#x27;s</text>
+<text x="833.0" y="523" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">order</text>
+<rect x="484" y="438" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="595.0" y="460" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 13</text>
+<text x="595.0" y="485" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Voice in and out</text>
+<text x="595.0" y="506" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">Dictate in, spoken answers out</text>
+<rect x="246" y="438" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="357.0" y="460" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 14</text>
+<text x="357.0" y="485" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Cloud brain</text>
+<text x="357.0" y="506" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">The house server does the</text>
+<text x="357.0" y="523" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">heavy thinking</text>
+<rect x="8" y="438" width="222" height="96" rx="7" fill="#f2f5f9" stroke="#5b7186" stroke-width="1.4"/>
+<text x="119.0" y="460" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#5b7186" letter-spacing="1.5">PHASE 15</text>
+<text x="119.0" y="485" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="17.5" font-weight="700" text-anchor="middle" fill="#1f2937">Local API</text>
+<text x="119.0" y="506" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">An OpenAI-style server on the</text>
+<text x="119.0" y="523" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#45586a">phone</text>
+<line x1="230" y1="96.0" x2="246" y2="96.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="246" y1="96.0" x2="237.68127859230782" y2="99.43494892847099" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="246" y1="96.0" x2="237.68127859230782" y2="92.56505107152901" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="238.0,89.5 244.5,96.0 238.0,102.5 231.5,96.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="468" y1="96.0" x2="484" y2="96.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="484" y1="96.0" x2="475.6812785923078" y2="99.43494892847099" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="484" y1="96.0" x2="475.6812785923078" y2="92.56505107152901" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="476.0,89.5 482.5,96.0 476.0,102.5 469.5,96.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="706" y1="96.0" x2="722" y2="96.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="722" y1="96.0" x2="713.6812785923079" y2="99.43494892847099" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="722" y1="96.0" x2="713.6812785923079" y2="92.56505107152901" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="714.0,89.5 720.5,96.0 714.0,102.5 707.5,96.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="833.0" y1="144" x2="833.0" y2="178" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="833.0" y1="178" x2="829.5650510715291" y2="169.68127859230782" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="833.0" y1="178" x2="836.4349489284709" y2="169.68127859230782" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="833.0,154.5 839.5,161.0 833.0,167.5 826.5,161.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="722" y1="226.0" x2="706" y2="226.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="706" y1="226.0" x2="714.3187214076921" y2="222.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="706" y1="226.0" x2="714.3187214076921" y2="229.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="714.0,219.5 720.5,226.0 714.0,232.5 707.5,226.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="484" y1="226.0" x2="468" y2="226.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="468" y1="226.0" x2="476.3187214076922" y2="222.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="468" y1="226.0" x2="476.3187214076922" y2="229.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="476.0,219.5 482.5,226.0 476.0,232.5 469.5,226.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="246" y1="226.0" x2="230" y2="226.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="230" y1="226.0" x2="238.31872140769218" y2="222.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="230" y1="226.0" x2="238.31872140769218" y2="229.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="238.0,219.5 244.5,226.0 238.0,232.5 231.5,226.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="119.0" y1="274" x2="119.0" y2="308" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="119.0" y1="308" x2="115.56505107152901" y2="299.6812785923078" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="119.0" y1="308" x2="122.43494892847099" y2="299.6812785923078" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="119.0,284.5 125.5,291.0 119.0,297.5 112.5,291.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="230" y1="356.0" x2="246" y2="356.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="246" y1="356.0" x2="237.68127859230782" y2="359.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="246" y1="356.0" x2="237.68127859230782" y2="352.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="238.0,349.5 244.5,356.0 238.0,362.5 231.5,356.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="468" y1="356.0" x2="484" y2="356.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="484" y1="356.0" x2="475.6812785923078" y2="359.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="484" y1="356.0" x2="475.6812785923078" y2="352.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="476.0,349.5 482.5,356.0 476.0,362.5 469.5,356.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="706" y1="356.0" x2="722" y2="356.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="722" y1="356.0" x2="713.6812785923079" y2="359.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="722" y1="356.0" x2="713.6812785923079" y2="352.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="714.0,349.5 720.5,356.0 714.0,362.5 707.5,356.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="833.0" y1="404" x2="833.0" y2="438" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="833.0" y1="438" x2="829.5650510715291" y2="429.6812785923078" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="833.0" y1="438" x2="836.4349489284709" y2="429.6812785923078" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="833.0,414.5 839.5,421.0 833.0,427.5 826.5,421.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="722" y1="486.0" x2="706" y2="486.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="706" y1="486.0" x2="714.3187214076921" y2="482.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="706" y1="486.0" x2="714.3187214076921" y2="489.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="714.0,479.5 720.5,486.0 714.0,492.5 707.5,486.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="484" y1="486.0" x2="468" y2="486.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="468" y1="486.0" x2="476.3187214076922" y2="482.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="468" y1="486.0" x2="476.3187214076922" y2="489.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="476.0,479.5 482.5,486.0 476.0,492.5 469.5,486.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<line x1="246" y1="486.0" x2="230" y2="486.0" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="230" y1="486.0" x2="238.31872140769218" y2="482.565051071529" stroke="#5b7186" stroke-width="1.8"/>
+<line x1="230" y1="486.0" x2="238.31872140769218" y2="489.434948928471" stroke="#5b7186" stroke-width="1.8"/>
+<polygon points="238.0,479.5 244.5,486.0 238.0,492.5 231.5,486.0" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<polygon points="28,545 35,552 28,559 21,552" fill="#e8a33d" stroke="#a87b2a" stroke-width="1.2"/>
+<text x="44" y="557" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="start" fill="#37485a">Gate: a phase does not start until the gate before it passes.</text>
+</svg>

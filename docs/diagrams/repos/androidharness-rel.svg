@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700">
+<rect x="0" y="0" width="960" height="700" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">ANDROIDHARNESS: WHO CALLS WHOM</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">A composition root over two hubs: RunManager schedules, AgentEngine executes, and neither does the</text>
+<text x="480" y="74" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">other&#x27;s job.</text>
+<rect x="14" y="100" width="288" height="64" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="158.0" y="124" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">MainActivity</text>
+<text x="158.0" y="145" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">renders the shell, calls nothing deep</text>
+<rect x="336" y="100" width="288" height="64" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="480.0" y="124" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">HarnessApp.AppContainer</text>
+<text x="480.0" y="145" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">COMPOSITION ROOT: builds everything</text>
+<rect x="658" y="100" width="288" height="64" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="802.0" y="124" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">ui/chat: ChatViewModel</text>
+<text x="802.0" y="145" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">starts runs, reads run state</text>
+<rect x="14" y="192" width="288" height="64" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="158.0" y="216" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">data/ repositories</text>
+<text x="158.0" y="237" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">ProviderRepository, SessionRepository</text>
+<rect x="336" y="192" width="288" height="64" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="480.0" y="216" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent/RunManager</text>
+<text x="480.0" y="237" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">CONTROL PLANE: lifecycle, keys, writes</text>
+<rect x="658" y="192" width="288" height="64" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="802.0" y="216" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">tools/mcp/McpManager</text>
+<text x="802.0" y="237" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">fetches run-scoped MCP tools</text>
+<rect x="14" y="284" width="288" height="64" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="158.0" y="308" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">llm/FallbackProvider</text>
+<text x="158.0" y="329" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the provider choke point</text>
+<rect x="336" y="284" width="288" height="64" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="480.0" y="308" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent/AgentEngine</text>
+<text x="480.0" y="329" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">DATA PLANE: the turn loop, 2,915 lines</text>
+<rect x="658" y="284" width="288" height="64" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="802.0" y="308" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">skills/SkillStore</text>
+<text x="802.0" y="329" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the prompt catalog, from assets/skills</text>
+<rect x="14" y="376" width="288" height="64" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="158.0" y="400" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">llm/ProviderFactory</text>
+<text x="158.0" y="421" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">create(config), rebuilt per attempt</text>
+<rect x="336" y="376" width="288" height="64" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="480.0" y="400" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">tools/ToolRegistry</text>
+<text x="480.0" y="421" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">name lookup, then tool.execute</text>
+<rect x="658" y="376" width="288" height="64" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="802.0" y="397" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">repomap/RepoMapCache</text>
+<text x="802.0" y="414.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">read by the engine only, capped at 10K</text>
+<text x="802.0" y="428.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">chars</text>
+<rect x="14" y="468" width="288" height="64" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="158.0" y="492" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">concrete providers</text>
+<text x="158.0" y="513" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">Anthropic, OpenAiCompat, Gemini, Harness...</text>
+<rect x="336" y="468" width="288" height="64" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="480.0" y="489" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">tool families</text>
+<text x="480.0" y="506.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">File, Git, GitHub, Browser, AppSettings,</text>
+<text x="480.0" y="520.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">plugins</text>
+<rect x="658" y="468" width="288" height="64" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="802.0" y="492" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">browser/BrowserController</text>
+<text x="802.0" y="513" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">tools and chat preview share one controller</text>
+<rect x="14" y="560" width="288" height="64" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="158.0" y="584" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">provider APIs + free shelf</text>
+<text x="158.0" y="605" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">Anthropic, OpenAI-style, Kilo, Pollinations</text>
+<rect x="336" y="560" width="288" height="64" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="480.0" y="581" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">data/env + workspace</text>
+<text x="480.0" y="598.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">LinuxEnvironment, ShellTierRouter,</text>
+<text x="480.0" y="612.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">WorkspaceFs</text>
+<rect x="658" y="560" width="288" height="64" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="802.0" y="584" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">Room DB + DataStore</text>
+<text x="802.0" y="605" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">harness.db, settings, checkpoints</text>
+<line x1="302" y1="132" x2="336" y2="132" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="132" x2="327.6812785923078" y2="135.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="132" x2="327.6812785923078" y2="128.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="285.92" y="114.64" width="66.16" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="128.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">container</text>
+<line x1="480" y1="164" x2="480" y2="192" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="192" x2="476.565051071529" y2="183.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="192" x2="483.434948928471" y2="183.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="519.8" y="168.64" width="72.4" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="556" y="182.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">constructs</text>
+<line x1="560" y1="164" x2="560" y2="178" stroke="#5b7186" stroke-width="1.7" stroke-dasharray="6 4"/>
+<line x1="560" y1="178" x2="641" y2="178" stroke="#5b7186" stroke-width="1.7" stroke-dasharray="6 4"/>
+<line x1="641" y1="178" x2="641" y2="316" stroke="#5b7186" stroke-width="1.7" stroke-dasharray="6 4"/>
+<line x1="641" y1="316" x2="624" y2="316" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="316" x2="632.3187214076921" y2="312.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="316" x2="632.3187214076921" y2="319.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="558.0" y="272.64" width="166.0" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="641" y="286.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">ToolRegistry.default(...)</text>
+<line x1="658" y1="140" x2="649" y2="140" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="649" y1="140" x2="649" y2="214" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="649" y1="214" x2="624" y2="214" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="214" x2="632.3187214076921" y2="210.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="214" x2="632.3187214076921" y2="217.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="603.44" y="170.64" width="91.12" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="649" y="184.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">startRun(...)</text>
+<line x1="480" y1="256" x2="480" y2="284" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="284" x2="476.565051071529" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="284" x2="483.434948928471" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="378.2" y="260.64" width="103.60000000000001" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="430" y="274.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">engine.run(...)</text>
+<line x1="336" y1="224" x2="302" y2="224" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="302" y1="224" x2="310.3187214076922" y2="220.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="302" y1="224" x2="310.3187214076922" y2="227.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="248.48000000000002" y="206.64" width="141.04" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="220.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">resolve config + keys</text>
+<line x1="624" y1="224" x2="658" y2="224" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="224" x2="649.6812785923079" y2="227.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="224" x2="649.6812785923079" y2="220.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="571.72" y="206.64" width="128.56" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="636" y="220.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">activeTools per run</text>
+<line x1="794" y1="256" x2="794" y2="270" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="270" x2="520" y2="270" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="520" y1="270" x2="520" y2="284" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="520" y1="284" x2="516.5650510715291" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="520" y1="284" x2="523.4349489284709" y2="275.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="542.8" y="254.64" width="228.4" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="657" y="268.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">extraTools merged into the registry</text>
+<line x1="400" y1="348" x2="400" y2="362" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="400" y1="362" x2="158" y2="362" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="362" x2="158" y2="376" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="376" x2="154.565051071529" y2="367.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="376" x2="161.434948928471" y2="367.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="202.24" y="346.64" width="153.52" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="279" y="360.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">providerFactory(config)</text>
+<line x1="158" y1="440" x2="158" y2="468" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="468" x2="154.565051071529" y2="459.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="468" x2="161.434948928471" y2="459.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="136.76" y="444.64" width="178.48000000000002" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="226" y="458.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">factory(config) per attempt</text>
+<line x1="158" y1="532" x2="158" y2="560" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="560" x2="154.565051071529" y2="551.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="560" x2="161.434948928471" y2="551.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="142.76" y="536.64" width="178.48000000000002" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="232" y="550.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">HTTPS, incl. the free shelf</text>
+<line x1="480" y1="348" x2="480" y2="376" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="376" x2="476.565051071529" y2="367.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="376" x2="483.434948928471" y2="367.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="486.84" y="352.64" width="122.32000000000001" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="548" y="366.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">registry.get(name)</text>
+<line x1="480" y1="440" x2="480" y2="468" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="468" x2="476.565051071529" y2="459.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="468" x2="483.434948928471" y2="459.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="468.12" y="444.64" width="159.76" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="548" y="458.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">default() registers them</text>
+<line x1="480" y1="532" x2="480" y2="560" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="560" x2="476.565051071529" y2="551.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="560" x2="483.434948928471" y2="551.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="443.15999999999997" y="536.64" width="209.68" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="548" y="550.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">ShellTool(linuxEnv, shellRouter)</text>
+<line x1="624" y1="500" x2="658" y2="500" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="500" x2="649.6812785923079" y2="503.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="500" x2="649.6812785923079" y2="496.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="594.56" y="482.64" width="84.88" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="637" y="496.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">Browser*Tool</text>
+<line x1="400" y1="532" x2="400" y2="546" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="400" y1="546" x2="319" y2="546" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="546" x2="319" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="592" x2="336" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="592" x2="327.6812785923078" y2="595.4349489284709" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="592" x2="327.6812785923078" y2="588.5650510715291" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="255.48000000000002" y="558.64" width="141.04" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="326" y="572.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">ToolContext.workspace</text>
+<line x1="624" y1="300" x2="633" y2="300" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="633" y1="300" x2="633" y2="316" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="633" y1="316" x2="658" y2="316" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="316" x2="649.6812785923079" y2="319.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="316" x2="649.6812785923079" y2="312.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="607.92" y="298.64" width="66.16" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="641" y="312.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">catalog()</text>
+<line x1="624" y1="332" x2="649" y2="332" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="649" y1="332" x2="649" y2="408" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="649" y1="408" x2="658" y2="408" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="408" x2="649.6812785923079" y2="411.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="408" x2="649.6812785923079" y2="404.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="584.72" y="362.64" width="128.56" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="649" y="376.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">getMap, sole reader</text>
+<line x1="158" y1="256" x2="158" y2="270" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="270" x2="311" y2="270" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="311" y1="270" x2="311" y2="638" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="311" y1="638" x2="794" y2="638" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="638" x2="794" y2="624" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="624" x2="797.4349489284709" y2="632.3187214076921" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="624" x2="790.5650510715291" y2="632.3187214076921" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="442.03999999999996" y="622.64" width="215.92000000000002" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="550" y="636.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">addMessage, settings, checkpoints</text>
+<text x="480" y="686" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#37485a">Not drawn: FallbackProvider imports five helpers back from agent/, so the llm package is not a leaf.</text>
+</svg>

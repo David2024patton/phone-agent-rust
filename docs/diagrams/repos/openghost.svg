@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" width="960" height="430">
+<rect x="0" y="0" width="960" height="430" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">OPENGHOST: THE MODULE MAP</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">Electron desktop app with no src folder at all: 148 plain JavaScript files flat at the repo root.</text>
+<rect x="6" y="74" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="108.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">ENTRY</text>
+<rect x="138.0" y="74" width="266.0" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="271.0" y="95" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">index.html</text>
+<text x="271.0" y="112.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">334 lines, the shell</text>
+<rect x="412.0" y="74" width="266.0" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="545.0" y="95" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">script.js</text>
+<text x="545.0" y="112.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">627 lines, the wiring</text>
+<rect x="686.0" y="74" width="266.0" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="819.0" y="95" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">styles.css + blocks*.css</text>
+<text x="819.0" y="112.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the look</text>
+<rect x="6" y="144" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="178.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">AGENT</text>
+<rect x="138.0" y="144" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="236.75" y="165" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent-plan.js</text>
+<text x="236.75" y="182.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">plans with proof checks</text>
+<rect x="343.5" y="144" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="442.25" y="165" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent-tools.js</text>
+<text x="442.25" y="182.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the tool set</text>
+<rect x="549.0" y="144" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="647.75" y="165" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent-prompt.js</text>
+<text x="647.75" y="182.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the prompt</text>
+<rect x="754.5" y="144" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="853.25" y="165" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1f2937">approval-card.js · ask-card.js</text>
+<text x="853.25" y="182.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the permission cards</text>
+<rect x="6" y="214" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="248.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">FEATURES</text>
+<rect x="138.0" y="214" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="236.75" y="235" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">calendar*.js</text>
+<text x="236.75" y="252.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">7 files, one family prefix</text>
+<rect x="343.5" y="214" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="442.25" y="235" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">settings-*.js</text>
+<text x="442.25" y="252.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">10 files, one per page</text>
+<rect x="549.0" y="214" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="647.75" y="235" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">diagram*.js</text>
+<text x="647.75" y="252.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the drawing engine</text>
+<rect x="754.5" y="214" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="853.25" y="235" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1f2937">routines*.js · skills.js</text>
+<text x="853.25" y="252.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">routines and skills</text>
+<rect x="6" y="284" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="318.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">MORE</text>
+<rect x="138.0" y="284" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="236.75" y="305" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">browser-panel.js</text>
+<text x="236.75" y="322.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">its own browser panel</text>
+<rect x="343.5" y="284" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="442.25" y="305" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.0" font-weight="700" text-anchor="middle" fill="#1f2937">memory.js · chat-store.js</text>
+<text x="442.25" y="322.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">memory and chats</text>
+<rect x="549.0" y="284" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="647.75" y="305" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">providers.js</text>
+<text x="647.75" y="322.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the provider doors</text>
+<rect x="754.5" y="284" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="853.25" y="305" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">i18n*.js</text>
+<text x="853.25" y="322.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">base file plus 6 languages</text>
+<rect x="6" y="354" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="388.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">DESKTOP</text>
+<rect x="138.0" y="354" width="197.5" height="58" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="236.75" y="375" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">desktop/main.js</text>
+<text x="236.75" y="392.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the Electron main process</text>
+<rect x="343.5" y="354" width="197.5" height="58" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="442.25" y="375" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">desktop/llm.js</text>
+<text x="442.25" y="392.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the model calls</text>
+<rect x="549.0" y="354" width="197.5" height="58" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="647.75" y="375" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">desktop/browser.js</text>
+<text x="647.75" y="392.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the browser engine side</text>
+<rect x="754.5" y="354" width="197.5" height="58" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="853.25" y="375" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.0" font-weight="700" text-anchor="middle" fill="#1f2937">desktop/keys.js + 28 more</text>
+<text x="853.25" y="392.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">key holding and the rest of</text>
+<text x="853.25" y="406.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the folder</text>
+</svg>

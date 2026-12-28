@@ -1,0 +1,12 @@
+10:20:29 github provision: toolchain auth files removed, gitconfig kept without a rewrite
+10:20:29 github provision: sync finished, ok true, provisioned false, written 1, removed 2
+---
+-rw------- 1 u0_a192 u0_a192 113 2026-12-26 10:20 /data/data/net.itak.phoneagent/files/toolchain/etc/gitconfig
+---
+[safe]
+	directory = *
+[user]
+	name = Android Harness
+	email = harness@android.local
+[init]
+	defaultBranch = main

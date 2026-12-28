@@ -3,4 +3,26 @@ name = "pa-inference"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# Builds the host smoke binary (src/bin/pa-smoke.rs). It links the
+# real llama.cpp libraries, so it also needs PA_LLAMA_LIB_DIR set at
+# build time (see build.rs).
+smoke = []
+
 [dependencies]
+pa-config = { path = "../01-config" }
+
+[[bin]]
+name = "pa-smoke"
+path = "src/bin/pa-smoke.rs"
+required-features = ["smoke"]
+
+[[bin]]
+name = "pa-grammar-smoke"
+path = "src/bin/pa-grammar-smoke.rs"
+required-features = ["smoke"]
+
+[[bin]]
+name = "pa-mtmd-proof"
+path = "src/bin/pa-mtmd-proof.rs"
+required-features = ["smoke"]

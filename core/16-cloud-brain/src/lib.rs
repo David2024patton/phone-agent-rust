@@ -1,6 +1,137 @@
-//! Module 16-cloud-brain: Optional OpenAI-compatible cloud client. Off by default; the local model is the default brain. Keys stay in the Android Keystore via the shim.
+//! Module 16-cloud-brain: Optional OpenAI-compatible cloud
+//! client. Off by default; the local model is the default
+//! brain. Keys stay in the Android Keystore via the shim.
 //!
-//! Phase 0 scaffold. This crate is an empty shell that names the
-//! module, its job, and its place in the flow. Behavior lands one
-//! module at a time, each behind its switch in 01-config, each with
-//! diagnostics, lint gates, and telemetry from birth.
+//! Phase 1 provider core: the pure-Rust half of talking to a
+//! cloud door. The network calls themselves live in the Java
+//! shell (it owns the keystore and the HTTP stack); this
+//! crate owns everything that can be decided without a
+//! socket:
+//!
+//! - `presets`: the shipped provider preset catalog, as data.
+//! - `request`: building a streaming chat completions body.
+//! - `wire`: the four request wires a door can speak, and
+//!   the pin names and tokens that name them.
+//! - `request_anthropic` / `request_responses` /
+//!   `request_gemini`: building the same conversation in
+//!   the other three wires' shapes.
+//! - `sse`: incremental parsing of the streamed reply.
+//! - `sse_anthropic` / `sse_responses` / `sse_gemini`:
+//!   the same parsing for the other three wires, emitting
+//!   the same facts.
+//! - `stream`: one reply session, SSE plus think filtering.
+//! - `harness_pool`: the pooled free provider behind the
+//!   harness preset (NG9): pool rules, sanitize and gate,
+//!   and the wire probe plan.
+//! - `kilo_catalog`: the Kilo free model list filter that
+//!   feeds the pool.
+//! - `errors`: classifying an HTTP failure in plain words.
+//! - `redact`: scrubbing secrets out of text.
+//! - `urlrule`: which base URLs a door may use at all.
+//! - `models`: reading a door's `/models` answer.
+//! - `prices` / `prices_table`: the ModelPrices port
+//!   (NG15 part 2): catalog prices first, the static rate
+//!   table second, name heuristics third, local models
+//!   priced zero, with the DeepSeek off-peak halving.
+//! - `catalog`: the models.dev catalog of real windows,
+//!   prices, and flags for the whole shelf, plus the
+//!   snapshot of it bundled with the crate.
+//! - `thinking` / `thinking_spec_table` / `thinking_specs`:
+//!   the NG10 thinking ladder: the eight stored levels,
+//!   the family data tables, and the per-model spec and
+//!   resolution engine the picker and every transport
+//!   share.
+//! - `reasoning_defaults`: the native request fields one
+//!   resolution puts on the chat and router roads, and
+//!   the inherited CEL expressions that generate the
+//!   same fields for a custom vocabulary (R5).
+//! - `custom_reasoning` / `reasoning_store`: the custom
+//!   reasoning vocabularies (NG10 R5): the config type,
+//!   its routed-identity keying, validation, resolution,
+//!   and the request-time mapping application, plus the
+//!   global store the configs live in.
+//!
+//! Provider timeouts and limits are named settings in
+//! pa-config (`provider_*`), never literals here. The app
+//! core reaches this crate through the `Core` JNI exports in
+//! app-core's `provider_jni`.
+
+mod catalog;
+mod catalog_parse;
+mod custom_reasoning;
+mod errors;
+mod free_limit;
+mod harness_pool;
+mod kilo_catalog;
+mod models;
+mod presets;
+mod prices;
+mod prices_table;
+mod reasoning_defaults;
+mod reasoning_store;
+mod redact;
+mod request;
+mod request_anthropic;
+mod request_gemini;
+mod request_responses;
+mod retry_after;
+mod sse;
+mod sse_anthropic;
+mod sse_gemini;
+mod sse_responses;
+mod stream;
+mod thinking;
+mod thinking_spec_table;
+mod thinking_specs;
+mod urlrule;
+mod wire;
+
+pub use catalog::{models_dev_provider_id, Catalog, CatalogHit, ModelFacts, ReasoningFacts};
+pub use custom_reasoning::{
+    config_key, default_levels, effective_expression, mapping_patch, merge_mapping_patch,
+    normalized, resolve_custom, type_name, validate_config, CustomReasoningConfig, CustomSettings,
+    LEVEL_HELP,
+};
+pub use errors::{classify, Classified, ErrorClass};
+pub use free_limit::{
+    normalize as normalize_free_limit, FreeLimit, FreeLimitKind, QUOTA_CODE, RATE_CODE,
+};
+pub use harness_pool::{
+    effective_key, effective_pool, fallback_pool, is_opencode_branded, is_pooled, pool_from_json,
+    pool_to_json, probe_accepts, probe_plan, route_for, route_rule, sanitize_model, wire_path,
+    zen_base_for_wire, zen_gate, HarnessConfig, PoolEntry, ProbeStep, Route, ANONYMOUS_TITLE,
+    HARNESS_PRESET_ID, KEYLESS_SENTINEL, KILO_NOTE, POLLINATIONS_MODEL, POLLINATIONS_NOTE,
+    USER_AGENT,
+};
+pub use kilo_catalog::filter_kilo_free_models;
+pub use models::{parse_models, parse_reported_models, ReportedModel};
+pub use presets::{by_id, presets, KeyPolicy, Preset, PRESETS};
+pub use prices::{
+    cost_for, deepseek_off_peak, estimate, estimate_at, estimate_split, estimate_with,
+    is_local_model, Cost, PriceRoad, LOCAL_MODEL_PREFIX,
+};
+pub use reasoning_defaults::{inherited_expression, native_patch};
+pub use reasoning_store::ReasoningConfigStore;
+pub use redact::{redact, MASK};
+pub use request::{
+    build_body, build_body_from_json, build_body_with_tools, merge_patch, parse_messages_from_json,
+    ChatMessage, ToolCallOut,
+};
+pub use request_anthropic::{build_body_anthropic, ANTHROPIC_DEFAULT_MAX_TOKENS};
+pub use request_gemini::build_gemini_body;
+pub use request_responses::build_body_responses;
+pub use retry_after::{body_retry_after_seconds, header_retry_after_seconds};
+pub use sse::{ChunkFact, SseParser, ToolCallDelta, Usage};
+pub use sse_anthropic::AnthropicSseParser;
+pub use sse_gemini::GeminiSseParser;
+pub use sse_responses::ResponsesSseParser;
+pub use stream::{build_wire_body_from_json, StreamSession, ToolCall};
+pub use thinking::ThinkingLevel;
+pub use thinking_spec_table::provider_key_for_url;
+pub use thinking_specs::{
+    custom_label, custom_native, custom_wire, for_provider, resolve, router_reasoning,
+    uses_router_reasoning, DevEntry, LiveEntry, ProviderKind, ResolvedThinking, RouterReasoning,
+    Spec, Style, ThinkingQuery, ThinkingSettings,
+};
+pub use urlrule::{check, UrlCheck};
+pub use wire::Wire;

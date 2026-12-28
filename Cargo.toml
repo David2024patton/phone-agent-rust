@@ -18,8 +18,32 @@ members = [
   "core/15-pals",
   "core/16-cloud-brain",
   "core/17-local-api",
+  "core/18-provider-router",
+  "core/19-connector-github",
+  "core/20-connector-gitlab",
+  "core/21-connector-forgejo",
+  "core/22-connector-bitbucket",
+  "core/23-connector-azuredevops",
+  "core/24-connector-sourcehut",
+  "core/25-tools-workspace",
+  "core/26-output-rules",
+  "core/27-documents",
+  "core/28-reasoning-cel",
+  "core/29-github-workspace",
+  "core/29-github-provision",
+  "core/29-tools-settings",
+  "core/29-workspace-config",
+  "core/29-brief",
+  "core/29-standing-jobs",
+  "core/29-drafts",
+  "core/29-crews",
+  "core/29-crew-roster",
+  "core/29-pro-creation",
+  "core/29-privilege-bridge",
+  "core/30-projects",
   "shared/telemetry",
   "shared/diagnostics",
+  "app-core",
 ]
 
 [workspace.package]
@@ -28,3 +52,13 @@ edition = "2021"
 
 [workspace.lints.clippy]
 all = "warn"
+
+[profile.release]
+# Size tuning (0.36.0): fat LTO and a single codegen unit shrink
+# libphoneagent.so enough to keep the APK under the releases feed
+# limit. opt-level stays at 3 on purpose: the app is
+# speed-sensitive on the phone, and size is never bought with
+# speed here.
+opt-level = 3
+lto = "fat"
+codegen-units = 1

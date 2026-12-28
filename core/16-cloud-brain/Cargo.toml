@@ -4,3 +4,9 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+pa-inference = { path = "../04-inference" }
+pa-config = { path = "../01-config" }
+pa-reasoning-cel = { path = "../28-reasoning-cel" }

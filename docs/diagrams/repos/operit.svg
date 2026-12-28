@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 519" width="960" height="519">
+<rect x="0" y="0" width="960" height="519" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">OPERIT: THE MODULE MAP</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">Android monorepo: Gradle modules for the engines, one big :app in packages. Package root</text>
+<text x="480" y="74" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">com.ai.assistance.operit.</text>
+<rect x="6" y="93" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="127.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">MODULES</text>
+<rect x="138.0" y="93" width="197.5" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="236.75" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:app</text>
+<text x="236.75" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the whole product</text>
+<rect x="343.5" y="93" width="197.5" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="442.25" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:llama · :mnn</text>
+<text x="442.25" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">llm/ engine modules</text>
+<rect x="549.0" y="93" width="197.5" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="647.75" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.0" font-weight="700" text-anchor="middle" fill="#1f2937">:terminal · :quickjs</text>
+<text x="647.75" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">shell and JS engines</text>
+<rect x="754.5" y="93" width="197.5" height="58" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="853.25" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:showerclient</text>
+<text x="853.25" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the desktop link client</text>
+<rect x="6" y="163" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="197.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">FACE</text>
+<rect x="138.0" y="163" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="236.75" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">ui/</text>
+<text x="236.75" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the Compose screens</text>
+<rect x="343.5" y="163" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="442.25" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">widget/</text>
+<text x="442.25" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">home-screen widgets</text>
+<rect x="549.0" y="163" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="647.75" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/voice/</text>
+<text x="647.75" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">TTS, one file per provider</text>
+<rect x="754.5" y="163" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="853.25" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/speech/</text>
+<text x="853.25" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">STT: Sherpa, Deepgram, +2</text>
+<rect x="6" y="233" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="267.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">BRAIN</text>
+<rect x="138.0" y="233" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="236.75" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/tools/</text>
+<text x="236.75" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">AIToolHandler + registration</text>
+<rect x="343.5" y="233" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="442.25" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.0" font-weight="700" text-anchor="middle" fill="#1f2937">core/tools/mcp · skill · js</text>
+<text x="442.25" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">tool families as subpackages</text>
+<rect x="549.0" y="233" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="647.75" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/chat/</text>
+<text x="647.75" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">AIMessageManager + plugins</text>
+<rect x="754.5" y="233" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="853.25" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/workflow/</text>
+<text x="853.25" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">WorkflowExecutor + schedulers</text>
+<rect x="6" y="303" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="337.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">PROVIDERS</text>
+<rect x="138.0" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="236.75" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/chat/EnhancedAIService</text>
+<text x="236.75" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the chat engine</text>
+<rect x="343.5" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="442.25" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/chat/llmprovider/</text>
+<text x="442.25" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the provider doors</text>
+<rect x="549.0" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="647.75" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">provider/</text>
+<text x="647.75" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the provider package</text>
+<rect x="754.5" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="853.25" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/config/</text>
+<text x="853.25" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">SystemPromptConfig + prompts</text>
+<rect x="6" y="373" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="407.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">WORLD</text>
+<rect x="138.0" y="373" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="236.75" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1f2937">integrations/ · plugins/</text>
+<text x="236.75" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">outside connections</text>
+<rect x="343.5" y="373" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="442.25" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/</text>
+<text x="442.25" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">background services</text>
+<rect x="549.0" y="373" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="647.75" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">data/</text>
+<text x="647.75" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">stores and models</text>
+<rect x="754.5" y="373" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="853.25" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">assets/</text>
+<text x="853.25" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">bundled helper APKs</text>
+<rect x="6" y="443" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="477.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">EXTRAS</text>
+<rect x="138.0" y="443" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="236.75" y="464" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">avator/ modules</text>
+<text x="236.75" y="481.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">dragonbones, mmd, fbx</text>
+<rect x="343.5" y="443" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="442.25" y="464" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">web-chat/</text>
+<text x="442.25" y="481.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">a separate web UI</text>
+<rect x="549.0" y="443" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="647.75" y="464" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">app/src/main/cpp</text>
+<text x="647.75" y="481.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">native stream code</text>
+<rect x="754.5" y="443" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="853.25" y="464" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">examples/ · docs/</text>
+<text x="853.25" y="481.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">samples and docs</text>
+</svg>

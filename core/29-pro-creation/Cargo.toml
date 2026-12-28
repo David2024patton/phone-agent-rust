@@ -1,0 +1,9 @@
+[package]
+name = "pa-pro-creation"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde_json = "1"
+pa-config = { path = "../01-config" }
+pa-pals = { path = "../15-pals" }

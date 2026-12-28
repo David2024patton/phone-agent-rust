@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="net.itak.phoneagent">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Coarse location only, for the chat tools' get_location
+         read (Phase 6): the ToolHost reads the last known
+         approximate location and never requests the permission
+         itself; the human grants it in system settings. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Media projection foreground service (Phase 8): the
+         screen-seeing helper runs as a mediaProjection
+         foreground service while the user allows it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Voice (Phase 13 part one): the microphone for
+         dictation, and the microphone foreground service
+         type so a dictation or a spoken reply survives the
+         screen going off mid-exchange. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Shizuku client permission (Phase 8): the second
+         screen (virtual display) work talks to the Shizuku
+         service through its client API. -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+    <!-- Alpha83's own privilege permission (0.36.59): guards
+         Alpha83's own privilege provider, under the app's
+         own package. Declared here, used by the provider
+         below. -->
+    <permission
+        android:name="net.itak.phoneagent.permission.ALPHA83_PRIVILEGE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="net.itak.phoneagent.permission.ALPHA83_PRIVILEGE" />
+    <!-- Package visibility for the approvals tiers list
+         (Phase 7): since Android 11 an app sees only the
+         packages it names here, so the bundled BLOCKED
+         floor is named package by package. The tiers
+         screen can then show David the banking,
+         authenticator, and crypto apps on his own phone
+         as locked rows. This list mirrors the floor in
+         core/12-approvals (floor.rs); when the floor
+         grows, this list grows with it. -->
+    <queries>
+        <!-- 0.36.63: the app launch door (open_app and the
+             Phase 8 launch action) can only see a package
+             Android lets it see. The launcher intent query
+             makes every app with a launcher entry visible,
+             so a launch can be attempted and then verified
+             against the real foreground instead of failing
+             as "not installed" for an app that is there.
+             The packages below are the known name table in
+             core/08-tools-chat foreground_verify, named
+             explicitly as well. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.google.android.deskclock" />
+        <package android:name="com.google.android.calendar" />
+        <package android:name="com.android.camera2" />
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.chase.sig.android" />
+        <package android:name="com.bankofamerica.digitalwallet" />
+        <package android:name="com.wf.wellsfargomobile" />
+        <package android:name="com.citi.citimobile" />
+        <package android:name="com.usaa.mobile.android.usaa" />
+        <package android:name="com.konylabs.capitalone" />
+        <package android:name="com.fidelity.android" />
+        <package android:name="com.vanguard" />
+        <package android:name="com.schwab.mobile" />
+        <package android:name="com.robinhood.android" />
+        <package android:name="com.squareup.cash" />
+        <package android:name="com.venmo" />
+        <package android:name="com.paypal.android.p2pmobile" />
+        <package android:name="com.google.android.apps.authenticator2" />
+        <package android:name="com.azure.authenticator" />
+        <package android:name="com.authy.authy" />
+        <package android:name="com.duosecurity.duomobile" />
+        <package android:name="com.coinbase.android" />
+        <package android:name="com.coinbase.wallet" />
+        <package android:name="io.metamask" />
+        <package android:name="com.wallet.crypto.trustapp" />
+        <package android:name="com.exodus" />
+        <package android:name="com.ledger.live" />
+    </queries>
+    <!-- Cleartext is permitted at the platform level only so the
+         provider doors the plan sanctions can be reached at all
+         (localhost and tailnet addresses, HARNESS-PLAN Phase 1
+         step 3). The real gate is ours: the Rust URL rule refuses
+         plaintext anywhere else before an address can be saved,
+         and the form shows a plain-words warning for the allowed
+         plaintext doors. -->
+    <!-- The memory store (files/memory/, Phase 9) is excluded
+         from cloud backup and device transfer by the two rule
+         files below: it is encrypted under a key that lives in
+         the Android Keystore on this phone, and the owner's
+         password encrypted export is the move path. -->
+    <application
+        android:name=".App"
+        android:label="Alpha83"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:largeHeap="true"
+        android:usesCleartextTraffic="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:theme="@android:style/Theme.Material">
+        <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".PerceptionService"
+            android:label="Alpha83 eyes"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/perception_service_config" />
+        </service>
+        <service
+            android:name=".ProjectionCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <service
+            android:name=".VoiceSessionService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <activity
+            android:name=".PrivilegeActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".CaptureConsentActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false" />
+        <activity
+            android:name=".OnboardingActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- The opening logo (0.36.19): the launcher door.
+             Plays David's emblem once on a cold start, then
+             hands off to HomeActivity and finishes, so the
+             home flow and its onboarding gate run exactly as
+             before and warm returns never replay it. Its
+             OpeningTheme (0.36.39) keeps the system splash
+             plain black with no icon, so the animated emblem
+             is the only logo a cold start shows. -->
+        <activity
+            android:name=".OpeningActivity"
+            android:exported="true"
+            android:theme="@style/OpeningTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".HomeActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".CustomSectionActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SignInListActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".MemoryActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SkillsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".JobsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".VoiceActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ProvidersActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ModelsProvidersActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ToolsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".RouterActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".GithubWorkspaceActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".GithubActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".GitlabActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ForgejoActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".BitbucketActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".AzureActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SourcehutActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".OauthCallbackActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="alphaaide" android:host="oauth" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SlotActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".SavedActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".DraftsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".PalsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".PalEditActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".CrewsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".CrewEditActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".CrewChatActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ProCreationActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".ApprovalsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".PerceptionActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- Shizuku provider (Phase 8): hands this app its
+             Shizuku binder so the second screen transport can
+             reach the Shizuku service. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="net.itak.phoneagent.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <meta-data
+            android:name="moe.shizuku.client.V3_SUPPORT"
+            android:value="true" />
+        <!-- Alpha83 privilege provider (0.36.59): the
+             handover point where Alpha83's own privileged
+             server, started through app_process, delivers
+             its binder to the app. No manifest permission
+             is set on it on purpose: the server arrives at
+             shell identity, which cannot hold the app's
+             signature permission, so the provider enforces
+             its own uid gate in call() instead (shell,
+             system, root, or the app itself only). -->
+        <provider
+            android:name=".Alpha83PrivilegeProvider"
+            android:authorities="net.itak.phoneagent.alpha83_privilege"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false" />
+        <!-- Alpha83 privilege service (0.36.59): the local
+             binder carriage in its own process. It runs at
+             app level and is reported as app level; the
+             privileged road is the app_process server. -->
+        <service
+            android:name=".Alpha83PrivilegeService"
+            android:exported="false"
+            android:process=":alpha83_privilege" />
+        <!-- The capsule viewer and the Hands settings screen
+             (Phase 8): internal screens, opened from inside
+             the app only. -->
+        <activity
+            android:name=".CapsuleActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".HandsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- The workspace config screen (NG33): the
+             per-workspace harness.json document, its trust
+             fingerprint prompt, and the layered values. -->
+        <activity
+            android:name=".WorkspaceConfigActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- The hands emergency stop receiver (Phase 8):
+             internal only, fired by the hands notification. -->
+        <receiver
+            android:name=".HandsStopReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

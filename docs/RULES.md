@@ -8,6 +8,12 @@ brief for this repo.
   the flow in docs/MAP.md. A feature a user can name is its own
   module. Modules talk only through the typed contracts each module
   owns.
+- Hard modularity gate (David, restated for this build 2026-12-15):
+  files stay small and single-purpose, one job per file, inside
+  every module too. A module can be added or removed on the fly
+  without disrupting the rest. A change that makes a file big or
+  tangles two modules together is a defect to fix before the
+  milestone closes, not a style note.
 - Nothing hard coded. Every value, limit, label, and threshold is a
   named entry in core/01-config, readable by a dashboard.
 - Every feature lands behind a named settings switch with a named

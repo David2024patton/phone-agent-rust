@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 448" width="960" height="448">
+<rect x="0" y="0" width="960" height="448" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#1f2937">ANDROIDHARNESS: ONE REQUEST, ASSEMBLED FRESH</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">AgentEngine.roundRequest() builds the whole context on every request. Nothing is a fixed prompt.</text>
+<rect x="14" y="72" width="302" height="66" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="165.0" y="94" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937" letter-spacing="0.5">CORE PROMPT</text>
+<text x="165.0" y="113" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">Code: systemPrompt()</text>
+<text x="165.0" y="129" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">Chat: ChatExperience SYSTEM_PROMPT</text>
+<rect x="330" y="72" width="302" height="66" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="481.0" y="94" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937" letter-spacing="0.5">RICH-RESPONSE CATALOG</text>
+<text x="481.0" y="113" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">core/response/RichResponse</text>
+<text x="481.0" y="129" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">the INSTRUCTIONS block</text>
+<rect x="646" y="72" width="302" height="66" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="797.0" y="94" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937" letter-spacing="0.5">SKILLS (Code only)</text>
+<text x="797.0" y="113" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">skills catalog + the bundled</text>
+<text x="797.0" y="129" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">operating-guide skill, pre-loaded</text>
+<rect x="14" y="154" width="302" height="66" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="165.0" y="176" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937" letter-spacing="0.5">ENVIRONMENT BLOCK</text>
+<text x="165.0" y="195" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">runtimeEnvironment()</text>
+<text x="165.0" y="211" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">refreshed before every request</text>
+<rect x="330" y="154" width="302" height="66" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="481.0" y="176" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937" letter-spacing="0.5">SECTION EXTRA</text>
+<text x="481.0" y="195" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">Code: the todo list</text>
+<text x="481.0" y="211" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">Chat: the image inventory</text>
+<rect x="646" y="154" width="302" height="66" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="797.0" y="176" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937" letter-spacing="0.5">TOOL SCHEMAS</text>
+<text x="797.0" y="195" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">ToolRegistry: 52 base tools in Code, 26 in Chat,</text>
+<text x="797.0" y="211" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" text-anchor="middle" fill="#45586a">filtered per chat</text>
+<line x1="165.0" y1="138" x2="165.0" y2="154" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="165.0" y1="154" x2="161.565051071529" y2="145.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="165.0" y1="154" x2="168.434948928471" y2="145.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="481.0" y1="138" x2="481.0" y2="154" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="481.0" y1="154" x2="477.565051071529" y2="145.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="481.0" y1="154" x2="484.434948928471" y2="145.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="797.0" y1="138" x2="797.0" y2="154" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="797.0" y1="154" x2="793.5650510715291" y2="145.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="797.0" y1="154" x2="800.4349489284709" y2="145.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="165.0" y1="220" x2="165.0" y2="246" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="165.0" y1="246" x2="161.565051071529" y2="237.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="165.0" y1="246" x2="168.434948928471" y2="237.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="481.0" y1="220" x2="481.0" y2="246" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="481.0" y1="246" x2="477.565051071529" y2="237.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="481.0" y1="246" x2="484.434948928471" y2="237.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="797.0" y1="220" x2="797.0" y2="246" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="797.0" y1="246" x2="793.5650510715291" y2="237.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<line x1="797.0" y1="246" x2="800.4349489284709" y2="237.68127859230782" stroke="#5b7186" stroke-width="1.5"/>
+<rect x="14" y="246" width="932" height="54" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.8"/>
+<text x="480" y="269" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1f2937" letter-spacing="0.5">AgentEngine.roundRequest() PUTS IT TOGETHER</text>
+<text x="480" y="290" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" text-anchor="middle" fill="#45586a">system prompt + environment + section extra, with the tool schemas riding alongside</text>
+<line x1="480" y1="300" x2="480" y2="324" stroke="#5b7186" stroke-width="1.6"/>
+<line x1="480" y1="324" x2="476.565051071529" y2="315.6812785923078" stroke="#5b7186" stroke-width="1.6"/>
+<line x1="480" y1="324" x2="483.434948928471" y2="315.6812785923078" stroke="#5b7186" stroke-width="1.6"/>
+<rect x="190" y="324" width="580" height="54" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.8"/>
+<text x="480" y="347" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#1f2937" letter-spacing="0.5">llm/ PROVIDER SENDS IT</text>
+<text x="480" y="368" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" text-anchor="middle" fill="#45586a">FallbackProvider walks the backup chain when a call fails</text>
+<text x="480" y="412" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" font-weight="700" text-anchor="middle" fill="#37485a">Standing load before the first user word: about 14.3K tokens in Chat, 21.9K to 23.7K in Code.</text>
+</svg>

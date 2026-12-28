@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Memory store exclusion (Phase 9): the encrypted memory
+     store under files/memory/ never rides a cloud backup.
+     The owner's password encrypted export is the move path
+     to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="memory/" />
+    </cloud-backup>
+</data-extraction-rules>

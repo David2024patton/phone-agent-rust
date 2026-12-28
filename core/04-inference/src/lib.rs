@@ -1,6 +1,21 @@
-//! Module 04-inference: llama.cpp session through the llama-cpp-2 bindings: load, context, sampling, streaming tokens, grammar-constrained output for tool calls.
+//! Module 04-inference: llama.cpp session management (load,
+//! context, sampling, streaming tokens) plus the think filter
+//! that hides the model's reasoning from the chat surface.
 //!
-//! Phase 0 scaffold. This crate is an empty shell that names the
-//! module, its job, and its place in the flow. Behavior lands one
-//! module at a time, each behind its switch in 01-config, each with
-//! diagnostics, lint gates, and telemetry from birth.
+//! The engine is llama.cpp (C++), pinned at commit 4530d1c and
+//! linked as shared libraries; this crate talks to it through the
+//! hand-written FFI in `sys` (see that module for why the
+//! `llama_cpp` crate was evaluated and rejected). The session in
+//! `session` is a behavior port of the 0.6.0 JNI bridge: same call
+//! sequence, same sampler chain, same step markers, and text as
+//! raw UTF-8 bytes across the seam so emoji survive.
+
+pub mod multimodal;
+mod prompt;
+pub mod session;
+pub mod sys;
+pub mod think_filter;
+
+pub use multimodal::{MediaInput, MediaKind, MediaSupport};
+pub use session::{LoadError, Session, GRAMMAR_REFUSAL_STEP, GRAMMAR_ROOT};
+pub use think_filter::ThinkFilter;

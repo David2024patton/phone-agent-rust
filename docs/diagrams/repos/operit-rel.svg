@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 724" width="960" height="724">
+<rect x="0" y="0" width="960" height="724" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">OPERIT: WHO CALLS WHOM</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">A star at build time, two singletons at run time: the app module depends on every engine module, and</text>
+<text x="480" y="74" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">inside the app everything funnels through two hubs.</text>
+<rect x="14" y="100" width="300" height="60" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="164.0" y="124" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:app module</text>
+<text x="164.0" y="145" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the whole product, com.ai.assistance.operit</text>
+<rect x="658" y="100" width="288" height="60" rx="7" fill="#f1f1ea" stroke="#77775f" stroke-width="1.5"/>
+<text x="802.0" y="121" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:mmd :fbx :dragonbones</text>
+<text x="802.0" y="138.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">avatar modules, renderers live in</text>
+<text x="802.0" y="152.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">core/avatar</text>
+<rect x="14" y="188" width="170" height="56" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="99.0" y="212" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:llama</text>
+<text x="99.0" y="233" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">llama.cpp JNI session</text>
+<rect x="196" y="188" width="170" height="56" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="281.0" y="212" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:mnn</text>
+<text x="281.0" y="233" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">Alibaba MNN session</text>
+<rect x="378" y="188" width="170" height="56" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="463.0" y="209" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:terminal</text>
+<text x="463.0" y="226.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">declared, empty in this</text>
+<text x="463.0" y="240.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">tree</text>
+<rect x="560" y="188" width="170" height="56" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="645.0" y="212" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:quickjs</text>
+<text x="645.0" y="233" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">JS engine, app package</text>
+<rect x="742" y="188" width="204" height="56" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="844.0" y="212" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">:showerclient</text>
+<text x="844.0" y="233" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">virtual display client</text>
+<line x1="164" y1="160" x2="164" y2="170" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="99" y1="170" x2="844" y2="170" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="99" y1="170" x2="99" y2="188" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="99" y1="188" x2="95.56505107152901" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="99" y1="188" x2="102.43494892847099" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="281" y1="170" x2="281" y2="188" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="281" y1="188" x2="277.565051071529" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="281" y1="188" x2="284.434948928471" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="463" y1="170" x2="463" y2="188" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="463" y1="188" x2="459.565051071529" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="463" y1="188" x2="466.434948928471" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="645" y1="170" x2="645" y2="188" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="645" y1="188" x2="641.5650510715291" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="645" y1="188" x2="648.4349489284709" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="844" y1="170" x2="844" y2="188" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="844" y1="188" x2="840.5650510715291" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="844" y1="188" x2="847.4349489284709" y2="179.68127859230782" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="312.76" y="154.64" width="334.48" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="480" y="168.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">implementation(project(...)) in app/build.gradle.kts</text>
+<line x1="314" y1="130" x2="658" y2="130" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="130" x2="649.6812785923079" y2="133.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="130" x2="649.6812785923079" y2="126.56505107152901" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="378.03999999999996" y="112.64" width="215.92000000000002" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="486" y="126.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">core/avatar renderers import them</text>
+<rect x="14" y="292" width="288" height="60" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="158.0" y="316" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.178571428571425" font-weight="700" text-anchor="middle" fill="#1f2937">ui/ ChatViewModel + services</text>
+<text x="158.0" y="337" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">main chat and the floating window</text>
+<rect x="336" y="292" width="288" height="60" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="480.0" y="316" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">services/ChatServiceCore</text>
+<text x="480.0" y="337" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">one core shared by both chat surfaces</text>
+<rect x="658" y="292" width="288" height="60" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="802.0" y="316" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/chat AIMessageManager</text>
+<text x="802.0" y="337" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">memory, token limits, stream cutting</text>
+<rect x="14" y="384" width="288" height="60" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="158.0" y="408" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">api/chat EnhancedAIService</text>
+<text x="158.0" y="429" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">SINGLETON: holds both choke points</text>
+<rect x="336" y="384" width="288" height="60" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="480.0" y="405" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">enhance/MultiServiceManager</text>
+<text x="480.0" y="422.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">api/chat/enhance: rounds services, sticks</text>
+<text x="480.0" y="436.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">per round</text>
+<rect x="658" y="384" width="288" height="60" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="802.0" y="405" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.178571428571425" font-weight="700" text-anchor="middle" fill="#1f2937">llmprovider/AIServiceFactory</text>
+<text x="802.0" y="422.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">api/chat/llmprovider: builds the provider</text>
+<text x="802.0" y="436.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">per config</text>
+<rect x="14" y="488" width="288" height="60" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="158.0" y="512" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/tools AIToolHandler</text>
+<text x="158.0" y="533" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">SINGLETON: 30+ getInstance call sites</text>
+<rect x="336" y="488" width="288" height="60" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="480.0" y="512" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">LlamaProvider + MNNProvider</text>
+<text x="480.0" y="533" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">llmprovider doors into the engines</text>
+<rect x="658" y="488" width="288" height="60" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="802.0" y="512" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/tools ToolRegistration</text>
+<text x="802.0" y="533" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">registerAllTools wires the families</text>
+<rect x="14" y="592" width="288" height="60" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="158.0" y="616" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.499999999999998" font-weight="700" text-anchor="middle" fill="#1f2937">core/tools/packTool PackageManager</text>
+<text x="158.0" y="637" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">lazy MCP + Skill package activation</text>
+<rect x="336" y="592" width="288" height="60" rx="7" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+<text x="480.0" y="616" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="10.625" font-weight="700" text-anchor="middle" fill="#1f2937">:llama LlamaSession / :mnn MNNLlmSession</text>
+<text x="480.0" y="637" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the engine modules&#x27; entry points</text>
+<rect x="658" y="592" width="288" height="60" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="802.0" y="616" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.28125" font-weight="700" text-anchor="middle" fill="#1f2937">data/ repositories + preferences</text>
+<text x="802.0" y="637" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">ChatHistoryManager, MemoryRepository</text>
+<line x1="302" y1="322" x2="336" y2="322" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="322" x2="327.6812785923078" y2="325.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="322" x2="327.6812785923078" y2="318.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="287.04" y="290.64" width="59.92" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="317" y="304.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">chatCore</text>
+<line x1="158" y1="292" x2="158" y2="280" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="280" x2="794" y2="280" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="280" x2="794" y2="292" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="292" x2="790.5650510715291" y2="283.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="292" x2="797.4349489284709" y2="283.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="428.2" y="264.64" width="103.60000000000001" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="480" y="278.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">summarizeMemory</text>
+<line x1="336" y1="322" x2="319" y2="322" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="322" x2="319" y2="414" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="319" y1="414" x2="302" y2="414" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="302" y1="414" x2="310.3187214076922" y2="410.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="302" y1="414" x2="310.3187214076922" y2="417.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="257.84" y="358.64" width="122.32000000000001" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="319" y="372.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">AttachmentDelegate</text>
+<line x1="700" y1="352" x2="700" y2="364" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="700" y1="364" x2="200" y2="364" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="364" x2="200" y2="384" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="384" x2="196.565051071529" y2="375.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="384" x2="203.434948928471" y2="375.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="395.08" y="348.64" width="109.84" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="450" y="362.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">sendMessage(...)</text>
+<line x1="302" y1="414" x2="336" y2="414" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="414" x2="327.6812785923078" y2="417.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="336" y1="414" x2="327.6812785923078" y2="410.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="624" y1="414" x2="658" y2="414" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="414" x2="649.6812785923079" y2="417.434948928471" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="658" y1="414" x2="649.6812785923079" y2="410.565051071529" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="595.44" y="387.64" width="91.12" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="641" y="401.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">createService</text>
+<line x1="794" y1="444" x2="794" y2="456" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="456" x2="480" y2="456" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="456" x2="480" y2="488" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="488" x2="476.565051071529" y2="479.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="488" x2="483.434948928471" y2="479.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="563.36" y="440.64" width="147.28" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="637" y="454.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">when (ApiProviderType)</text>
+<line x1="480" y1="548" x2="480" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="592" x2="476.565051071529" y2="583.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="480" y1="592" x2="483.434948928471" y2="583.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="343.96000000000004" y="560.64" width="272.08" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="480" y="574.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">LlamaSession.create / MNNLlmSession.create</text>
+<line x1="158" y1="444" x2="158" y2="488" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="488" x2="154.565051071529" y2="479.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="488" x2="161.434948928471" y2="479.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="75.0" y="456.64" width="166.0" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="158" y="470.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">AIToolHandler.getInstance</text>
+<line x1="158" y1="548" x2="158" y2="560" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="158" y1="560" x2="794" y2="560" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="560" x2="794" y2="548" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="548" x2="797.4349489284709" y2="556.3187214076921" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="794" y1="548" x2="790.5650510715291" y2="556.3187214076921" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="425.08" y="544.64" width="109.84" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="480" y="558.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">registerAllTools</text>
+<line x1="120" y1="548" x2="120" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="120" y1="592" x2="116.56505107152901" y2="583.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="120" y1="592" x2="123.43494892847099" y2="583.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="87.0" y="568.64" width="166.0" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="170" y="582.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">getOrCreatePackageManager</text>
+<line x1="658" y1="322" x2="641" y2="322" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="641" y1="322" x2="641" y2="468" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="641" y1="468" x2="200" y2="468" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="468" x2="200" y2="488" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="488" x2="196.565051071529" y2="479.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="200" y1="488" x2="203.434948928471" y2="479.6812785923078" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="330.76" y="452.64" width="178.48000000000002" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="420" y="466.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">getInstance in initialize()</text>
+<line x1="820" y1="548" x2="820" y2="592" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="820" y1="592" x2="816.5650510715291" y2="583.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<line x1="820" y1="592" x2="823.4349489284709" y2="583.6812785923079" stroke="#5b7186" stroke-width="1.7"/>
+<rect x="743.24" y="560.64" width="153.52" height="16.799999999999997" rx="2" fill="#ffffff" stroke="none" stroke-width="0" opacity="0.92"/>
+<text x="820" y="574.08" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12" text-anchor="middle" fill="#37485a">MemoryQueryToolExecutor</text>
+<text x="480" y="680" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#37485a">Reverse edge: :showerclient runs shell commands by calling back into :app through an injected ShellRunner,</text>
+<text x="480" y="700" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" text-anchor="middle" fill="#37485a">set at startup in OperitApplication. Voice and speech factories are called from services and UI, not the chat chain.</text>
+</svg>

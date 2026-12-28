@@ -1,0 +1,19 @@
+-rw------- 1 u0_a192 u0_a192 229 2026-12-26 10:19 /data/data/net.itak.phoneagent/files/toolchain/etc/gitconfig
+-rw------- 1 u0_a192 u0_a192  93 2026-12-26 10:19 /data/data/net.itak.phoneagent/files/toolchain/home/.config/gh/hosts.yml
+-rw------- 1 u0_a192 u0_a192  40 2026-12-26 10:19 /data/data/net.itak.phoneagent/files/toolchain/home/.gh-token
+---TOKEN---
+fake-proof-token-03645-not-a-real-token
+---HOSTS---
+github.com:
+    git_protocol: https
+    oauth_token: fake-proof-token-03645-not-a-real-token
+---GITCONFIG---
+[safe]
+	directory = *
+[user]
+	name = Android Harness
+	email = harness@android.local
+[init]
+	defaultBranch = main
+[url "https://x-access-token:fake-proof-token-03645-not-a-real-token@github.com/"]
+	insteadOf = https://github.com/

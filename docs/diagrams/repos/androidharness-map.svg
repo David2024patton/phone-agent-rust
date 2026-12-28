@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 449" width="960" height="449">
+<rect x="0" y="0" width="960" height="449" fill="#ffffff"/>
+<text x="480" y="30" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#1f2937">ANDROIDHARNESS: THE MODULE MAP</text>
+<text x="480" y="55" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">Native Kotlin app, package per job, but a few very large files carry the center. 764 Kotlin files</text>
+<text x="480" y="74" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15" text-anchor="middle" fill="#5b7186">and 169,212 lines in the app source.</text>
+<rect x="6" y="93" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="127.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">FACE</text>
+<rect x="138.0" y="93" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="236.75" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">ui/chat</text>
+<text x="236.75" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">ChatScreen.kt, 3,677 lines</text>
+<rect x="343.5" y="93" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="442.25" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">ui/settings</text>
+<text x="442.25" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">SettingsScreen.kt, 3,115</text>
+<text x="442.25" y="145.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">lines</text>
+<rect x="549.0" y="93" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="647.75" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.0" font-weight="700" text-anchor="middle" fill="#1f2937">ui/projects · files · stats</text>
+<text x="647.75" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the side rooms</text>
+<rect x="754.5" y="93" width="197.5" height="58" rx="7" fill="#e8f0e9" stroke="#4c7a57" stroke-width="1.5"/>
+<text x="853.25" y="114" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.0" font-weight="700" text-anchor="middle" fill="#1f2937">MainActivity + HarnessApp</text>
+<text x="853.25" y="131.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the entry points</text>
+<rect x="6" y="163" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="197.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">BRAIN</text>
+<rect x="138.0" y="163" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="236.75" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.0" font-weight="700" text-anchor="middle" fill="#1f2937">agent/AgentEngine.kt</text>
+<text x="236.75" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">2,915 lines, assembles all</text>
+<rect x="343.5" y="163" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="442.25" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">agent/RunManager.kt</text>
+<text x="442.25" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">1,973 lines, run control</text>
+<rect x="549.0" y="163" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="647.75" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/ChatExperience.kt</text>
+<text x="647.75" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the Chat side prompt</text>
+<rect x="754.5" y="163" width="197.5" height="58" rx="7" fill="#e9eef7" stroke="#3a6ea5" stroke-width="1.5"/>
+<text x="853.25" y="184" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1f2937">core/response/RichResponse</text>
+<text x="853.25" y="201.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the UI catalog block</text>
+<rect x="6" y="233" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="267.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">TOOLS</text>
+<rect x="138.0" y="233" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="236.75" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">tools/Tool.kt</text>
+<text x="236.75" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">ToolRegistry.default()</text>
+<rect x="343.5" y="233" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="442.25" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.0" font-weight="700" text-anchor="middle" fill="#1f2937">tools/File · Git · GitHub</text>
+<text x="442.25" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">workspace tools</text>
+<rect x="549.0" y="233" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="647.75" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="11.0" font-weight="700" text-anchor="middle" fill="#1f2937">tools/Browser · AppSettings</text>
+<text x="647.75" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">device tools</text>
+<rect x="754.5" y="233" width="197.5" height="58" rx="7" fill="#f3ecfa" stroke="#6d5ba8" stroke-width="1.5"/>
+<text x="853.25" y="254" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937">tools/mcp/ + plugins/</text>
+<text x="853.25" y="271.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">outside tools</text>
+<rect x="6" y="303" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="337.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">PROVIDERS</text>
+<rect x="138.0" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="236.75" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937">llm/AnthropicProvider</text>
+<text x="236.75" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the Anthropic door</text>
+<rect x="343.5" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="442.25" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1f2937">llm/OpenAiCompatProvider</text>
+<text x="442.25" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">OpenAI-style doors</text>
+<rect x="549.0" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="647.75" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.5" font-weight="700" text-anchor="middle" fill="#1f2937">llm/HarnessProvider</text>
+<text x="647.75" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the free shelf</text>
+<rect x="754.5" y="303" width="197.5" height="58" rx="7" fill="#e6f4f6" stroke="#2e7d8c" stroke-width="1.5"/>
+<text x="853.25" y="324" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="15.0" font-weight="700" text-anchor="middle" fill="#1f2937">llm/FallbackProvider</text>
+<text x="853.25" y="341.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">the chain of backups</text>
+<rect x="6" y="373" width="120" height="58" rx="6" fill="#f7f9fb" stroke="#8fa3b5" stroke-width="1.0"/>
+<text x="66" y="407.5" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="13.5" font-weight="700" text-anchor="middle" fill="#37485a" letter-spacing="0.5">WORLD</text>
+<rect x="138.0" y="373" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="236.75" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.0" font-weight="700" text-anchor="middle" fill="#1f2937">data/env/LinuxEnvironment</text>
+<text x="236.75" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">2,076 lines, Linux on phone</text>
+<rect x="343.5" y="373" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="442.25" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.0" font-weight="700" text-anchor="middle" fill="#1f2937">browser/BrowserController</text>
+<text x="442.25" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">1,974 lines</text>
+<rect x="549.0" y="373" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="647.75" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="14.5" font-weight="700" text-anchor="middle" fill="#1f2937">workspace/ · repomap/</text>
+<text x="647.75" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">project and repo map</text>
+<rect x="754.5" y="373" width="197.5" height="58" rx="7" fill="#fdf3e0" stroke="#a87b2a" stroke-width="1.5"/>
+<text x="853.25" y="394" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1f2937">skills/ + assets/skills/</text>
+<text x="853.25" y="411.0" font-family="'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" text-anchor="middle" fill="#45586a">24 bundled playbooks</text>
+</svg>

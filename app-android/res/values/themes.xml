@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The opening theme (0.36.39): OpeningActivity only.
+     Before this theme existed the launcher activity carried
+     the stock Material theme, so the system showed its own
+     splash before the opening video: on Android 12 and later
+     that splash centers the launcher icon (the static armored
+     A) on the theme background, which is the static logo that
+     appeared before the animated emblem. This theme makes
+     the pre-video surface plain black on every version: the
+     starting window background is black here, and the
+     values-v31 copy of this theme also empties the system
+     splash icon, so the first emblem on screen is the video
+     fading in from its own black first frame. -->
+<resources>
+    <style name="OpeningTheme"
+        parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">
+            @android:color/black</item>
+    </style>
+</resources>

@@ -1,5 +1,2505 @@
 # CHANGELOG
 
+## 0.36.64 (build 108) - 2026-12-27
+- Projects and thread folders (parity KG2). The Code
+  mode Projects tab now lists real projects instead of
+  the bare "No projects yet." stub: a New project
+  button creates a project, folders can be created
+  inside a project, and chats can be assigned to a
+  project or one of its folders from the Add chat
+  picker. Assigned chats list under their project and
+  folder and open on tap; unassigned chats stay listed
+  in their own section.
+- Deleting a project clears its chats assignments
+  first; chats are never deleted with a project.
+- New module core/30-projects holds the project and
+  folder store; thread records carry projectId and
+  folderId. New settings: projects_enabled (on),
+  projects_name_max_chars (80),
+  projects_folder_name_max_chars (80),
+  projects_max_projects (200), and
+  projects_max_folders_per_project (50).
+## 0.36.63 (build 107) - 2026-12-26
+- Verify before claiming (David's phone test item 4):
+  open_app and launch_app now check the real
+  foreground after a launch and only claim success
+  when the target app is actually in front. A launch
+  that does not land, a missing app, or an unreadable
+  foreground gets a plain not open sentence, and the
+  agent takes the web fallback itself (the maps web
+  door for Maps) instead of asking the user to look
+  or asking permission. Draft, reminder, and link
+  results now say what was requested, not what
+  supposedly happened. New named settings for the
+  verify timeout, poll gap, fallback switch, and
+  fallback doors.
+- Truthful capability self-description: the line the
+  model answers "what can you do" from is now built
+  at run begin from the tools actually installed for
+  that run and the live availability of the screen
+  reading, hands, and second screen surfaces. An app
+  or ability with no tool behind it in the run is
+  not claimed.
+
+## 0.36.62 (build 106) - 2026-12-26
+- A failed generation can no longer reach the thread
+  as the bare "[generation failed]" marker. Every
+  failure seam (chat runner, agent loop, router,
+  local provider, remote provider, core router, agent
+  runner) now words the actual cause in plain words:
+  door unreachable with the transport detail, the
+  HTTP status with the provider's own message, the
+  native engine's last step, an empty reply, or the
+  no-reason sentence when a door reports nothing.
+- The same cause goes out on the diag channel at the
+  same moment, and the run record keeps the structured
+  error as before.
+- One shared formatter (FailureText) shapes every
+  failure text so the seams word causes the same way.
+  The old suffix survives only to strip it from legacy
+  stored messages in history.
+
+## 0.36.61 (build 105) - 2026-12-26
+- The line under each reply now names the model that
+  actually produced that reply. Before this release the
+  stamp was never recorded: the live view read the
+  screen's current selection and a reopened thread read
+  the thread's recorded model, so replies served by an
+  API model could render under the on-device tier title
+  "Lightweight", and two replies in one thread could
+  carry different stamps while only one model had
+  answered. The engine now captures the stamp from the
+  provider that served each turn (the router's served
+  line when the router switched doors mid-turn), the
+  runner stores it on the message record, and every
+  render, live or restored, reads the message's own
+  stamp.
+- Local replies stamp the real model name from its file
+  identity (for example "Qwen3.5-0.8B Q4_K_M · Local"),
+  never the tier nickname "Lightweight".
+- Messages stored before stamps existed carry no stamp
+  and render no model line, instead of borrowing the
+  thread's or the screen's current model.
+
+## 0.36.60 (build 104) - 2026-12-26
+- The built-in privilege bridge, part 2: the in-app
+  start flow for Alpha83's own privileged server
+  (0.36.59), usable with no computer and no separate
+  app. This closes NG35.
+- Auto-start is the normal path (David's order,
+  2026-12-26, overruling the one-tap design): when
+  Alpha83 starts, the privileged server is raised on
+  its own from the persisted wireless debugging
+  pairing, and a tiny check verifies it is on and
+  reports the level it reached (ADB shell or root).
+  Alpha83PrivilegeAutoStart.onAppLaunch is the
+  launch entry, called from App.onCreate, and its
+  checkJson is the verification the surfaces read.
+- When the auto-start check fails, a plain popup
+  says the hands server did not start, with the
+  reason, and gives one button that runs the
+  manual start (David's refinement, 2026-12-26:
+  "It needs to notify the user it didn't start and
+  give them a button. I would rather it all be
+  auto though."). When the check passes, no prompt
+  or button appears at all.
+- The manual flow is the recovery path only, and
+  the new Privilege bridge settings screen says so
+  in those words: pair inside Alpha83 (turn on
+  wireless debugging, open its pair screen, type
+  the pairing code into Alpha83), connect, run the
+  starter, or start with root where root exists.
+  The pairing code is a credential: it is wiped
+  after every attempt and never logged, pulsed, or
+  stored.
+- After a reboot the server is stopped, but the
+  next Alpha83 start raises it again from the saved
+  pairing; a new pairing is needed only when the
+  pairing itself is gone or refused. The settings
+  surface carries those honest limits and the
+  server's measured level, never a stronger claim.
+- New core module 29-privilege-bridge: the flow
+  policy and its one-job flow files (pairing,
+  connect, starter, restart), with ports, timeouts,
+  the server entry, and the server process name as
+  named settings in 01-config, and Beacon telemetry
+  as event names only.
+- U15 stays PHONE-PROOF with rewritten steps: no
+  separate Shizuku install anywhere; the pairing
+  happens inside Alpha83, and the end test names
+  the reported privilege level.
+
+
+## 0.36.59 (build 103) - 2026-12-26
+- Alpha83 has its own privilege bridge, part 1: a
+  privileged server built into Alpha83 itself, under
+  Alpha83's own names throughout. The server
+  (Alpha83PrivilegeServer) starts with shell identity
+  through app_process and hands the app a binder
+  (Alpha83PrivilegeBinder, interface
+  IAlpha83Privilege) through Alpha83's own provider,
+  so system calls can run at ADB privilege level
+  without the separate external app.
+- Level honesty: the bridge measures the server uid
+  and the permission (the getUid and checkPermission
+  shape) and reports the level it actually has, in
+  the Hands settings surface and in diag. App level
+  is reported as app level, never as privilege.
+- The privileged control path is retargeted:
+  PrivilegedControl is the one road for agent input
+  and exec, Alpha83's own server is the first
+  transport, and the external route remains as a
+  fallback transport inside the same privilege
+  module (core/29-privilege-bridge), chosen by the
+  named privilege_transport setting.
+- Launch seam for the auto-start (David's rule,
+  2026-12-26: the start is auto triggered when
+  Alpha83 starts, with a tiny check to verify it is
+  on; no tap): Alpha83PrivilegeAutoStart.onAppLaunch
+  runs at app launch from App.onCreate, using the
+  persisted pairing, and checkJson returns up or
+  down with the actual level and a plain down
+  reason, in the shape the next release reads.
+- Honest limits, stated in the settings surface: the
+  server stops when the phone restarts and has to be
+  started again; the guided in-app start flow is the
+  next release (0.36.60). ADB level is limited and
+  can change with Android versions, and the bridge
+  reports its actual level.
+- This release closes no parity ledger item. NG35
+  flips closed when 0.36.60 lands; the join points
+  for the NG35 code on release/0.36.37 are recorded
+  in DRIFT-0.36.59.
+
+## 0.36.57 (build 102) - 2026-12-26
+- The Pro creation skill (Phase 22 addenda two and three).
+  Pros can now be made by a skill, the way skills have been
+  made by a skill since 0.36.14: the new pro-creation skill
+  sits in the library, and a Propose a new Pro button on the
+  Pros list opens its front door in the shell.
+- Research first. The skill researches the specialty before
+  drafting, distills the findings into the draft's
+  instructions, persona, thinking habits, and examples, and
+  shows a short research basis with the proposal. A creator
+  without the Web capability cannot research, and its
+  proposal is marked unresearched in plain words.
+- Examples are required on the skill's road. A proposal
+  with an empty Examples section is refused with that
+  wording and nothing is written. Editor-made Pros may
+  still leave Examples empty.
+- The pro_creation_mode setting governs Pro-initiated
+  proposals: ask (the default) holds the proposal as a
+  prefilled editor draft for review and edit; auto creates
+  at once with the basis in the creation note. David's own
+  word creates in either mode. Creation writes only
+  through the Pro store, never edits or overwrites an
+  existing Pro, grants nothing against the approvals
+  ladder, starts the new Pro at its proposal's strictness,
+  and seats nobody in a crew.
+## 0.36.56 (build 101) - 2026-12-26
+ (0.36.57 records: VERSION 0.36.57 code 101, CHANGELOG, DRIFT-0.36.57)
+- The master Pro list (Phase 22 addendum two, part 1).
+  Every Pro can now see the roster of all the Pros on
+  the phone: name, avatar, and description only. A Pro's
+  instructions, persona, knowledge, and memory are never
+  on the roster; the roster entry carries no field that
+  could hold them. The roster is the same records the
+  Pro list shows, and it now rides a Pro's prompt context
+  in solo chats, built fresh from the Pro store on every
+  turn, so a Pro knows who exists and can ask for help
+  by name.
+- Crew pull-ins. A Pro in a crew may request that a
+  named outside Pro be pulled into the crew, with a
+  reason. The new named setting crew_pull_in_mode
+  governs the settle: ask (the default) writes the
+  request into the crew thread and waits for your tap;
+  approval seats the Pro and a join note is written into
+  the thread, and a refusal is written into the thread
+  too, so the crew sees the answer. Auto seats the named
+  Pro at once, with the join noted the same way. A
+  pulled-in Pro's memory of the crew reaches from its
+  join note onward; joining never backfills the crew's
+  earlier talk. New named settings beside the mode: the
+  roster switch (crew_roster_enabled), the reason cap,
+  and the pending request cap.
+- The landing join is in: the pull-in machinery runs
+  against the crews core that shipped in 0.36.55, behind
+  the same small crew seam. Crew records ride the real
+  crew store, a seated Pro gains its pull-in join record
+  there, and requests, refusals, and joins are recorded
+  as note messages in the real crew thread. The seam's
+  branch file store retired at this landing. No parity
+  ledger item closes.
+## 0.36.55 (build 100) - 2026-12-26
+- Crews, the core (Phase 22 Steps 2, 3, and 4). A crew
+  is a named group of two or more Pros. The crews list
+  and crew editor create a crew from the Pro list, add
+  and remove Pros, and reorder them; the listed order
+  is the table order. A Pro can sit in several crews at
+  once, and deleting a crew removes the crew record and
+  its crew threads only.
+- Crew conversations are their own thread kind. Every
+  message in a crew thread stores its speaker: David,
+  or the speaking Pro's id, and the thread reads back
+  exactly after a relaunch. One exchange driver beside
+  ChatRunner runs the exchange: each Pro speaks from
+  its own brain, system prompt, knowledge, tool set,
+  and memory mode, stamped per turn through the same
+  seams a solo chat uses, and each reply renders under
+  its Pro's name.
+- Crew talk is full mesh inside the crew and isolated
+  at the crew door: a Pro addresses another by name and
+  the addressed Pro speaks next, unaddressed turns go
+  round in listed order, and a name outside the crew
+  never resolves. David can address the whole crew or
+  one Pro, by name in the message or by the composer
+  pick, and can interject at any point. An exchange
+  stops when David stops it, at a natural close, or at
+  the named turn cap (crew_exchange_max_turns, default
+  40), which writes a plain note into the thread.
+- Per-Pro skill access (Phase 22 addendum one): a Pro
+  carries a skill access field, the whole live library
+  or a chosen set named by name plus source. The
+  default is an empty chosen set, which is snapshots
+  only, so no existing Pro gains reach. A disabled
+  skill, and a changed skill whose new text is
+  unapproved, cannot be loaded either way, and the
+  tool set ceiling still rules. The Pro editor carries
+  the new section.
+- Crew memory scoping (Step 4): memories saved from a
+  crew exchange record the speaking Pro's id and the
+  crew thread, and the recall rule reaches them only
+  for the speaker or a member seated at the time.
+- Every crew value is a named setting in core/01-config:
+  the switch, member caps, the turn cap and its note,
+  the labels, and the pull-in and Pro creation modes
+  (both defaulting to ask) that the next two releases
+  ride. Not in this release: pull-ins and the master
+  Pro list (0.36.56) and the Pro creation skill
+  (0.36.57).
+## 0.36.54 (build 99) - 2026-12-26
+- Drafts held for a tap (Phase 21 step 4). When the
+  Assistant prepares an outward action and its
+  approval ask is refused, expires, or is deferred,
+  the finished work is now held as a draft instead of
+  dying at the ask: the content, its target, the Pro
+  that prepared it, and the run it came from.
+- The Drafts list lives in the Assistant home beside
+  the brief, with a count of what is waiting. Each
+  draft opens to its full content; you can edit it,
+  approve it, or discard it. Discarding is final and
+  is recorded as discarded, by you, with the time.
+- Approving a draft runs through the approvals path
+  only: the same ladder decision at the same rung
+  under the same BLOCKED floor, the decision lands in
+  the approval log, and the send or write runs through
+  the same tool or connector call that prepared it.
+  There is no path from the Drafts list to a send
+  that skips the approvals ladder.
+- Drafts carry no expiry. If a target has gone stale
+  when a draft is approved, the failure is reported
+  in plain words and the draft is kept, marked with
+  what failed.
+- Every drafts value is a named setting: the switch,
+  the open cap, the content cap, the list preview
+  size, the list label, and the empty text.
+
+## 0.36.53 (build 98) - 2026-12-27
+- Standing jobs (Phase 21 step 3): the Assistant can now
+  do a named thing on a schedule, in the MyCo shape. Say
+  it in plain words, "every Monday at 8, check my week
+  and tell me what is waiting," and the task becomes a
+  playbook, written through the existing playbook save
+  path, with a job pointing at it. A job can also be
+  built on an existing playbook picked from the catalog,
+  with its days and time picked in dialogs. A job's body
+  is always a playbook; there is no second job format.
+- The one new store this phase allows holds each job:
+  its name, its playbook reference, its schedule (daily
+  or weekly, a time, and days where weekly), its enabled
+  flag, and its last-run pointer. The check interval is
+  a named setting (standing_jobs_check_interval_ms),
+  with the master switch, the job cap, and the name and
+  task caps beside it in the settings file.
+- When a job comes due and the app next runs, it starts
+  as an ordinary agent run under the active Pal and
+  produces an ordinary run record. A job that came due
+  while the app was closed runs on the next opening and
+  says so in its record. No background execution is
+  promised or claimed.
+- The Standing jobs surface (the Jobs door on the home
+  drawer) lists each job with its schedule in plain
+  words, its last outcome, and its next due time. Pause,
+  resume, and delete live there; they are the user's own
+  acts, need no approval, and are recorded in the job
+  store.
+- Every job carries the approvals ladder: a job run is
+  a live run, so a fenced step stops at exactly the rung
+  a live run would stop at, and a job never holds a
+  standing approval the user did not grant through the
+  ladder's own path. The morning brief reads standing
+  jobs through the new brief wire (nativeJobsBriefJson);
+  this store is the real fill for that line when the
+  two releases combine at landing. At this landing the
+  brief itself reads the store through the interface it
+  shipped with in 0.36.52: app-core's jobs_jni carries
+  a store-backed StandingJobs source, and the brief
+  assembly uses it whenever the store can be loaded,
+  with the playbook-only source kept as the fallback
+  from before setup.
+## 0.36.52 (build 97) - 2026-12-26
+- Phase 21 step 2: the morning brief. Once a day, after
+  the time in the new assistant_brief_time setting
+  (default 07:30, with the assistant_brief_enabled
+  switch default on), the Assistant home shows a brief
+  card as its first card, assembled on device from the
+  stores the app already keeps: finished and
+  interrupted runs since the last brief from the run
+  records (interrupted runs named with their last
+  step), waiting approvals counted and named by kind,
+  a standing jobs line that reads the playbook list
+  and reports none scheduled until the step 3 schedule
+  store exists, and the active Pro's starters under
+  the brief.
+- The card speaks in the active Pro's name and is
+  marked with its date. It is assembled once per day;
+  "Rebuild brief" is the named reassembly action, and
+  "Read it to me" speaks the brief through the voice
+  out path. On an empty store the brief says so
+  plainly instead of padding. Caps for the run lines
+  and the approval kinds are named settings
+  (assistant_brief_max_runs,
+  assistant_brief_max_approval_kinds).
+- This release closes no parity ledger item.
+
+## 0.36.51 (build 96) - 2026-12-26
+- Project-scoped memory (parity KG31). A memory can
+  carry a project scope: saved under a project, it is
+  recalled only in that project's context, alongside
+  the shared pool; no context ever recalls another
+  project's memories. Memories saved without a
+  project, and every memory saved before this release,
+  are shared.
+- The Memory screen shows each memory's scope (Shared
+  or Project: name), saves new memories under an
+  optional project, and filters the list by project
+  with the All, Shared, and per-project pills.
+- The remember tool takes an optional project, and
+  memory_list can filter by project and names each
+  memory's scope.
+- New settings: memory_project_scope_enabled (on),
+  memory_scope_shared_label, memory_scope_project_label,
+  and memory_project_name_max_chars (80).
+
+## 0.36.49 (build 94) - 2026-12-26
+- Workspace config documents (NG33). A workspace can
+  carry a harness.json or harness.jsonc document that
+  layers over the app settings: values it names win
+  for that workspace, values it leaves out keep the
+  app value. The .jsonc form allows comments and
+  trailing commas, matching the original; harness.json
+  takes precedence when both exist.
+- Trust fingerprint: a document takes no effect until
+  you approve its fingerprint on the new Workspace
+  config screen (Settings, then Workspace config).
+  Any change to the file changes the fingerprint and
+  asks again before the new text applies.
+- Secret redaction: values that look like secrets
+  (API keys, tokens, passwords, and anything under a
+  credential-shaped name) show as [redacted] on the
+  config screen and in logs, never raw.
+- Every bound is a named setting: the file names, the
+  256 KiB size cap, the depth and array caps, the
+  layer labels, and the master switch all live in the
+  settings file as workspace_config values.
+
+## 0.36.48 (build 93) - 2026-12-26
+- The agent can now find and change settings by key.
+  A new settings catalog is generated from the real
+  settings registry: every named setting with its
+  key, its kind, and its current value. The
+  app_settings_find tool searches the catalog by
+  words; the app_settings_change tool sets a keyed
+  setting with type checking, and answers unknown
+  keys and bad values with the original's refusal
+  wordings.
+- The change tool is world-acting and rides the
+  approvals ladder like the other world-acting
+  tools: it ships off in the tool defaults, and
+  every change is written to the run record with
+  its before and after values. A Settings tools
+  section in Tools settings carries the master
+  switch, the per-tool switches, and the agent
+  settings access choice (off, ask first, allowed)
+  from the original.
+- Catalog caps and labels are named settings:
+  the find result cap, the value display cap, the
+  per-call change cap, the text value cap, and the
+  page label. Credential-shaped values are never
+  shown to the agent and can only be changed by
+  the user. Structured settings (lists, maps, and
+  nested values) are listed in the catalog and
+  read-only for the agent by design.
+- Custom sections (NG31) join the same catalog by
+  registration: every keyed value in a section you
+  made is findable and changeable through the same
+  tools. See docs/DRIFT-0.36.48.md.
+
+## 0.36.47 (build 92) - 2026-12-26
+- Your own settings sections. The New section button
+  in Settings now creates a real section with your
+  name for it; it appears in a Your sections group
+  beside the built in sections and holds keyed values
+  you add, edit, and delete on its own screen. Delete
+  the section from the same screen when it is done.
+- Sections live in the settings file, so they survive
+  restarts, and every limit is a named setting: 24
+  sections, 40 character names, 60 keys per section.
+- The sections are exposed through the same keyed
+  access (section plus key) the built in settings use,
+  ready for the agent settings tools in the next
+  parity release (NG32). No agent tool ships yet.
+
+## 0.36.46 (build 91) - 2026-12-26
+- GitHub sign-in gains the original's second road: a
+  personal access token form on the connector screen.
+  The pasted token is checked with GitHub before
+  anything is stored, a token GitHub cannot name an
+  owner for is refused in plain words, and a good
+  token is stored only in the phone's key vault.
+- The device flow now asks for the original's scope
+  set: repo, workflow, and offline access, each
+  explained in plain words on the connector screen.
+  Offline access is GitHub's refresh road: GitHub
+  hands back a refresh token only when the app's
+  registration allows expiring tokens, and the
+  request now carries the word in the original's
+  shape.
+- Stored refresh tokens are redeemed now. When a
+  GitHub OAuth sign-in nears its expiry, the app
+  trades the stored refresh token for a fresh pair
+  and stores the new refresh token in place of the
+  spent one, so the sign-in renews without asking
+  you to sign in again. A failed renewal waits a
+  minute before trying again, and never signs you
+  out by itself.
+- The new roads are named settings: the token form
+  can be switched off, and the refresh timing (how
+  close to expiry to renew, and the wait after a
+  failed renewal) can be changed in the settings
+  file.
+
+## 0.36.45 (build 90) - 2026-12-26
+- GitHub sign-in now reaches the local toolchain
+  (NG29). On every app start and every sign-in state
+  change, the signed-in GitHub token is materialized
+  into the toolchain files, the same shape the
+  original wrote: a token file and a gh CLI hosts
+  file, both private to the owner (0600), and a
+  global gitconfig carrying a safe.directory entry,
+  a default commit identity, main as the default
+  branch, and a rewrite that injects the token into
+  GitHub HTTPS URLs, so workspace git flows use the
+  signed-in account without an interactive prompt.
+- Signing out removes the token file and the gh
+  hosts file and rewrites the gitconfig without the
+  credential rewrite, so public clones keep working.
+- The workspace Bash tool now points git and the gh
+  CLI at the provisioned files through their standard
+  environment settings. The token itself is never
+  logged, never sent in telemetry, and never shown;
+  diagnostics carry counts and event names only.
+- Every provisioning value is a named setting: the
+  switch, the toolchain folder, the three file
+  paths, the host, the commit identity, and the file
+  mode can all be changed in the settings file.
+
+## 0.36.44 (build 89) - 2026-12-26
+- A GitHub workspace screen, reached from the GitHub
+  connector screen. It imports a GitHub repository
+  into its own workspace folder, connects the current
+  workspace to a repository, and shows the repository
+  state: remote, branch, head, and every change.
+- Publishing from that screen: pick the changed files,
+  write a commit message, approve the exact change in
+  the approval step, and the app commits the picked
+  files, pushes the branch, and verifies the push.
+  A pull request is a second, separate approval: the
+  screen shows the branch comparison first, then opens
+  the pull request as a draft unless you say otherwise.
+- Publishing ships off. The named setting
+  github_workspace_publish_enabled turns it on, and
+  every publish and every pull request still needs
+  its own approval for that exact call, consumed on
+  use, the same two-stage rule as the GitHub write
+  tools. Import, connect, and inspect need no approval:
+  they are local or read-only.
+- Every workspace limit is a named setting: the git
+  program and its helper folder, the clone base, the
+  workspace API base, the git output cap, the pull
+  request comparison caps, and the commit identity
+  the publish commit carries when one is configured.
+
+## 0.36.43 (build 88) - 2026-12-26
+- Memory writes now refuse what the original
+  refused. Saving a fact that is already saved
+  answers "Already saved; no duplicate was
+  created." and stores nothing new. A near
+  duplicate is refused with the saved memory's
+  id and the choice to update it instead, unless
+  the two really are distinct facts.
+- Correcting a memory now needs the exact text
+  that is stored. An update based on old wording
+  is refused with "Memory changed or
+  previous_text is missing. Recall it again
+  before updating.", so a stale correction can
+  never overwrite a newer one.
+- Unused memories decay. Recall prefers memories
+  that get used; when the saved count passes the
+  cap (400 by the named setting), the lowest
+  scoring memories are switched off, never
+  deleted, and the Memory screen marks them
+  "decayed, not recalled". Recalling a memory
+  counts as using it again.
+- Every hygiene number is a named setting: the
+  switch, the near-duplicate overlap, the shared
+  word minimum, the size ratio, the decay
+  half-life in days, and the enabled cap.
+
+## 0.36.42 (build 87) - 2026-12-26
+- Memory consolidation digests (NG26). Related
+  memories now fold into one reviewed digest: the
+  Memory screen builds a plan over each cluster of
+  linked memories, shows the built digest in a
+  review dialog where you can edit it, and only
+  your approval replaces the originals with the
+  digest. If a memory changed after the plan was
+  built, approval refuses and folds nothing. The
+  originals stay saved under the digest and can be
+  restored from the same screen; forgetting a
+  digest removes its originals with it.
+- The memory map (NG26). The Memory screen shows
+  the folder-hub graph of your memories: one hub
+  per folder with its count, and the links between
+  memories that talk about the same things, with
+  strengths. The agent gets the same data through
+  the memory_graph tool, plus consolidation_plans,
+  consolidate_memories, and restore_originals
+  tools under the approvals ladder.
+- Every consolidation value is a named setting:
+  the master switch, the 24 hour review period,
+  the smallest cluster (3), the digest size cap
+  (20,000 characters), the digest headings, and
+  the graph's link cap and strength floor.
+
+
+## 0.36.41 (build 86) - 2026-12-26
+- Memory now has sections, the way the original does.
+  A memory belongs to Chat, Code, or Shared. Recall in
+  Chat reaches Chat and Shared memories; recall in Code
+  reaches Code and Shared. Two named switches can open
+  cross recall each way, and each section has its own
+  switch beside the master memory switch.
+- A memory can be private to one Pro. Only that Pro
+  recalls it; other Pros and the owner level view see
+  the shared pool only. The Memory screen shows each
+  memory's section and, for a private memory, which
+  Pro it belongs to, and its Move action changes both.
+- Memories saved before sections existed load as
+  Shared with no owner, so everything already saved
+  keeps working exactly as before. Exports carry the
+  section and owner, and older export files still
+  import into the shared pool.
+- The Memory screen gains a Recall preview card: pick
+  a section and an optional Pro id, type a topic, and
+  see the exact block that viewer would recall.
+- Every section name, label, switch, and the Pro id
+  length cap is a named setting.
+
+## 0.36.40 (build 85) - 2026-12-26
+- Task cost budgets are enforced now (NG15 part 2,
+  closing NG15). The original's ModelPrices is
+  ported into the cloud brain core: a model's price
+  is found on the local road first (on-device models
+  cost nothing), then the model catalog's published
+  prices, then the ported static rate table, then
+  name heuristics, with the heuristic rates and the
+  cache price multipliers as named settings. Each
+  step's reported usage is priced as it lands
+  (cached and cache-write tokens at their own
+  rates, DeepSeek doors at half price off-peak),
+  the running cost rides in the task budget record
+  beside the token and time totals, and the run
+  pauses with the plain reason "Estimated cost
+  limit reached" when the cost limit is reached,
+  exactly like the token and time limits. The
+  resumed run pre-checks the persisted cost before
+  sending anything.
+- Compaction calls are priced and counted toward
+  the task budget too, matching the original.
+- Fixed: agent steps against a remote provider
+  never carried the door's reported usage into the
+  step report (the step path in ChatEngine did not
+  take the usage snapshot the chat path takes), so
+  token spend fell back to an estimate and cost
+  stayed at zero. The step path now snapshots the
+  provider's reported counts the same way, and
+  clears them at step start.
+## 0.36.39 (build 84) - 2026-12-25
+- The cold start shows one logo now. Before this
+  release the phone first showed the still launcher
+  icon on the system splash screen, then the animated
+  emblem, then the app. The opening activity now
+  carries a theme whose splash is plain black with no
+  icon, so the first thing on screen is the animated
+  emblem fading in from black, and then the app.
+- The opening animation is shorter. The emblem clip
+  runs 4.50 seconds, down from 7.00, keeping the
+  fade-in and the full edge glow sweep.
+- The animated emblem shows a fifth larger on the
+  opening, at 120 percent of its natural size.
+
+## 0.36.38 (build 83) - 2026-12-25
+- The update check runs on a foreground cadence
+  now, the way the original does. Every time the
+  app comes to the front, a check is scheduled
+  two seconds after the resume. A failed check
+  retries inside the same foreground session,
+  after ten seconds and then after thirty, and
+  stays silent: nothing pops up, the failure is
+  written to the diagnostics log only. Only a
+  successful check earns the sixty second
+  cooldown, so backgrounding and returning inside
+  a minute costs no network call, and a failure
+  never earns a cooldown. A download or verify
+  already in flight, or a ready or refused update
+  already on record, counts as a successful check
+  and is not refetched.
+- The update pop-up renders the changelog the way
+  the original does. The offered version carries
+  its size in megabytes with one decimal when the
+  feed gives a byte count. A "What's new" heading
+  stands over the notes, and empty notes read "No
+  release notes provided." Links inside the notes,
+  written as markdown links or as plain web
+  addresses, are tappable and open in the browser,
+  and relative links resolve against the releases
+  base. A Release page link opens the release the
+  feed names, and the failed shape offers the same
+  link when a release is attached. Download
+  progress reads in the same one decimal format.
+- The feed carries one new field, releaseUrl, the
+  release page for the pop-up's link; the publish
+  script writes it from this release on.
+## 0.36.37 (build 82) - 2026-12-25
+- Updates gain an installation method choice, the
+  way the original offers it. Settings shows an
+  "Installation method" dropdown with four values:
+  Automatic, Root, Shizuku, and Android installer.
+  Automatic tries an already-authorized silent route
+  first and opens the Android installer when none is
+  available. Android installer is the route the app
+  has always used. Picking Root or Shizuku when that
+  route is not connected answers in plain words that
+  the selected method is unavailable, and never
+  silently falls back. The system installer route
+  now checks first whether installs from this source
+  are allowed, and when they are not it says so and
+  opens the setting to grant it. A silent install
+  through Root or Shizuku is built and dispatches
+  when the route is authorized, but it is not proven
+  on a real phone yet: it is marked PHONE-PROOF in
+  the parity ledger until it is exercised on a phone
+  with Shizuku installed and paired.
+
+## 0.36.36 (build 81) - 2026-12-25
+- Memories have organisation now, the way the
+  original keeps them. Every memory carries a
+  category (Profile, Preference, Project, Decision,
+  or Fact, which is also its built-in folder), a
+  custom folder when you put it in one, a pin, an
+  on or off state, trigger words, and an Only when
+  triggered flag. Custom folders can be created,
+  renamed, and deleted from the Memory screen;
+  deleting one moves its memories back to their
+  category folders and deletes nothing. A disabled
+  memory is never loaded into a chat. A trigger-only
+  memory loads only when one of its trigger words
+  comes up, and pinned memories load first. Memories
+  saved before this release keep their text and gain
+  the plain defaults: Fact, no custom folder,
+  unpinned, on, no trigger words.
+
+## 0.36.58 (build 79) - 2026-12-26
+- The built-in provider is now named Alpha83 everywhere
+  it shows: the provider list card, the preset catalog,
+  and the anonymous attribution title sent to the free
+  doors. Stored provider records that still carry the
+  old default name are renamed on load, in the same
+  migration shape as the 0.36.8 feed move. Plumbing ids
+  and stored keys are unchanged.
+- The user agent the app sends on the built-in
+  provider's wire requests now reads Alpha83.
+- The anonymous referer sent to the free doors no
+  longer names a third-party project page. It is the
+  new harness_anonymous_referer named setting, default
+  https://pulse.itak.live/feed/, read by the core and
+  the shell from the one config surface.
+- Live code comments that named the original project
+  now say "the original design" instead. Historical
+  docs keep the old name; they are the project's own
+  record and do not ship in the APK.
+## 0.36.35 (build 80) - 2026-12-25
+- Part 2 of the research and image parity item
+  (NG18), which closes it: the hidden mid-turn
+  notes and the post-answer nudges, standing on
+  the 0.36.34 substrates.
+- Hidden notes: after a tool batch in a Chat turn,
+  when the turn still owes reading for its depth,
+  or an Always-images chat has found no picture
+  yet, a short bracketed harness note rides the
+  next request on the newest tool result, in the
+  copy sent to the model only. The stored thread
+  and the on-screen tool card keep the executed
+  result byte for byte.
+- Research nudge: an answer written before the
+  turn's depth minimum is read does not commit.
+  The draft is pulled back off the screen, kept
+  in the history, and a note in the history asks
+  for the remaining pages to be read first, with
+  inline citations. Up to two nudges per turn
+  (a named setting); the next answer commits.
+- Image nudge: in an Always-images chat, a first
+  answer, or any answer of 400 or more
+  characters, with no picture does the same:
+  pulled back, and the history asks for a picture
+  to be found and the full answer given again.
+  Once per turn (a named setting). Shorter later
+  answers commit as they are.
+- Answer nudge: a reply that ends with thinking
+  but no visible answer now gets the nudge as a
+  plain message in the history and the turn
+  continues, the original's carriage, replacing
+  the hidden system note retry for that case.
+  Empty replies with no thinking keep the older
+  retry shape.
+
+## 0.36.34 (build 78) - 2026-12-25
+- Part 1 of the research and image parity item
+  (NG18): the substrates the nudges stand on. A
+  chat turn now carries a search depth: Instant,
+  Deep, Deep research, or Max research. Each
+  research depth names how many pages a turn must
+  read before answering (2, 5, and 8, each a named
+  setting that can be changed). Web search and
+  page reads now count against one per-turn source
+  budget: distinct result addresses claimed and
+  distinct pages read, counted once each, and the
+  counters are written to the diagnostics line
+  after every web tool runs.
+- Chats gained an image frequency pick: Never,
+  Sometimes, or Always, with App default inheriting
+  the app-wide image setting. The pick lives on
+  the chat itself, next to its thinking pick, and
+  the chat details sheet shows both new picks and
+  cycles them on tap. A run's begin now carries
+  the chat's depth and its resolved image
+  frequency, so the core and the loop read the
+  same values the sheet shows.
+- Nothing changes what a chat does with these
+  values yet: the hidden mid-turn notes and the
+  post-answer nudges that read the budget and the
+  frequency land in 0.36.35, the second half of
+  NG18.
+## 0.36.50 (build 95) - 2026-12-26
+- Workspace notes: the workspace now has its own
+  memory system, separate from your saved memories,
+  closing parity item KG30. Notes live as plain
+  files you can see in the workspace: a core notes
+  file at .harness/memory.md and one file per topic
+  under .harness/memory/.
+- Four new workspace tools ride the workspace tool
+  family: NoteWrite writes the core notes or a
+  topic note (append or replace), and NoteRead,
+  NoteList, and NoteSearch read them back. Writing
+  a note is a world-acting action, so it follows
+  the same approval rungs as writing a file, and
+  its switch ships off like the other writing
+  tools; the three reading tools ship on.
+- When a run works in the workspace, the core
+  notes ride into its context automatically, with
+  the topic names listed; a topic's full text
+  loads only when the run reads or searches for
+  it. Chats outside the workspace never see the
+  notes, and one workspace's notes never appear
+  in another.
+- The core notes are capped at 8,000 characters
+  and 120 lines, topic notes at 40,000 characters,
+  and every cap, folder name, and switch is a
+  named setting, including the new
+  workspace_notes context cap.
+## 0.36.33 (build 77) - 2026-12-25
+- History hygiene before every model request. The
+  copy of the conversation sent to the model is
+  shrunk each round: the newest 6 tool results stay
+  word for word, and an older tool result longer
+  than 4,000 characters is cut to its head and tail
+  with a marker that says how much was omitted and
+  how to get it back. The conversation on screen
+  and in storage always keeps the full output.
+- A new read_tool_output tool reads an earlier tool
+  result back from this chat in pages, so text the
+  marker omitted is one call away, with the page
+  footer saying where the next page starts.
+- Old images are kept to a budget of 2 per request,
+  counted newest first. The photos in the newest
+  user message and the images from the freshest
+  tool batch always go in full and count against
+  the budget; older images past it are left out of
+  that request only, with a note in their place.
+  Saved image files are never deleted.
+- Every hygiene limit is a named setting: the
+  switch, the verbatim count, the truncation size,
+  the image budget, and the read_tool_output page
+  caps can all be changed in the settings file.
+
+## 0.36.32 (build 76) - 2026-12-25
+- Compaction now works the way the original does.
+  When older messages fold, the conversation is
+  flattened to a plain transcript and cut into
+  capped chunks; each chunk is summarized by its
+  own bounded call, and the chunk summaries are
+  merged round by round until one summary remains
+  to carry forward. No single call ever sees the
+  whole fold set at once.
+- Every summary call is bounded by the model's
+  window: the input cap and the reply budget are
+  derived from the window under named settings,
+  and a window too small to compact refuses in
+  plain words instead of guessing.
+- A summary that comes back empty, too large, cut
+  off, filtered, or as tool calls instead of text
+  now fails the compaction with a plain reason
+  naming the way out, instead of silently dropping
+  the oldest messages. A summary call that fails
+  outright is still retried once, and the marked
+  fallback trim still covers repeated call
+  failures.
+- While a fold runs, the run shows its progress:
+  "Summarizing chat · part N" while chunks are
+  summarized and "Combining summaries · part N"
+  while they merge.
+
+## 0.36.31 (build 75) - 2026-12-25
+- A task can carry its own budgets now, set per chat
+  in Context & limits, on the Limits tab: a total
+  token limit and an active time limit in minutes.
+  Leave a field blank for unlimited; budgets are off
+  until you set one. When a run reaches a limit it
+  pauses before the next request or action and the
+  run record says why in plain words, "Token limit
+  reached" or "Time limit reached", with the spent
+  totals beside it. What a task has used is saved
+  with the run as it goes, so killing the app and
+  resuming keeps the spent tokens and time; resuming
+  a task whose limit is already reached pauses again
+  at once, and raising the limit first is the way
+  back in. The Limits tab also takes an estimated
+  cost limit and saves it with the task; cost
+  enforcement arrives with the pricing work in the
+  next budgets release. The per-turn token budget is
+  unchanged and stays its own setting.
+
+## 0.36.30 (build 74) - 2026-12-25
+- A run now retries a step that fails for a passing
+  reason instead of giving up on the first failure
+  (NG14). A server error, a timeout, a dropped
+  connection, or words like "overloaded" or "try
+  again" earns up to three more tries of the same
+  step, waiting about 1, 2, then 4 seconds with a
+  little random spread. A failure that already
+  produced words, thinking, or a tool call is never
+  retried, so nothing is ever shown or done twice.
+  Real refusals, a bad key, and a bad request still
+  fail at once.
+- The free models' temporary rate limit takes a
+  slower road: up to six tries on a 2, 4, 8, 12, 15,
+  20 second ladder, and when the door names a wait
+  in its answer the wait is at least that long, up
+  to 30 seconds. A used-up free allowance is not
+  retried at all. Every retry is written into the
+  run record with its step, its number, its wait,
+  and its reason, and a failure that only ran out
+  of retries says it could have been retried.
+- Local models and router-managed fallback runs
+  keep the old behavior: no step retries. A stall
+  on a self-hosted door is final too, because
+  resending would only restart the work.
+
+## 0.36.29 (build 73) - 2026-12-25
+- The agent loop learns a model's real context
+  window from the door that serves it. When a door
+  rejects a request as too long and names a smaller
+  window ("maximum context length is 32768 tokens"),
+  the loop parses that limit, compacts, and sends
+  again under the learned window, and the window is
+  saved per provider and model, so later runs budget
+  against it from the first request. A door's own
+  token count for a rejected request also moves the
+  compaction trigger earlier when it runs ahead of
+  the loop's estimate. Recovery is capped at two per
+  run, a named limit under 4,096 tokens is treated
+  as noise and never learned, and "too many tokens
+  per minute" is a rate limit, never an overflow:
+  it takes the limit path and learns nothing.
+
+## 0.36.28 (build 72) - 2026-12-25
+- Local models can now search Hugging Face. The
+  Explore tab carries Curated and Hugging Face
+  source chips for both the GGUF and Safetensors
+  formats. The Hugging Face source searches the
+  hub as you type, with Popular, Trending, Newest,
+  and Most liked sorts, a Fits my phone filter that
+  starts on, and a Load more button that pages by
+  25. Each result shows its name, its author, its
+  downloads and likes, its parameter count when the
+  hub or the name carries one, an About size for
+  safetensors weights, and a Should fit or Likely
+  too large badge from the hub fit estimate against
+  this phone. Gated and private repositories never
+  appear, because they need a login this app never
+  asks for. View files lists the repository files;
+  picking a GGUF file downloads it through the
+  normal link download flow and lands it in My
+  models. Safetensors files are listed but stop at
+  a plain note, because conversion on the phone is
+  not built yet.
+## 0.36.27 (build 71) - 2026-12-25
+- A Pro carries two new sections. Examples holds
+  worked examples that show the Pro what good work
+  in its specialty looks like, up to 16,000
+  characters. Thinking habits holds how the Pro
+  reasons, what it checks first and when it asks
+  instead of guessing, up to 2,000 characters. Both
+  ride into the Pro's instructions when it answers,
+  habits first, then the examples. Pros saved
+  before this release load with both sections
+  empty and work exactly as before.
+- The Pro editor's long text sections are easier
+  to fill. Description, Instructions, Examples,
+  Persona, Thinking habits, and Starters each have
+  a Paste button, an Upload file button that reads
+  a text file in, and a live count of characters
+  against the section's limit with the estimated
+  token count beside it. A paste or a file that
+  would pass the limit is refused in a plain box
+  naming the limit, and the section keeps what it
+  held.
+## 0.36.26 (build 70) - 2026-12-25
+- The two modes have their real names now. The
+  home screen's two halves read Code and
+  Assistant, and the plain conversation side is
+  called Assistant everywhere it is named as a
+  mode: the run environment line, the settings
+  rows, and the attach refusals. A single
+  conversation is still a chat, and chat tools
+  keep their name; only the mode was renamed.
+- Pals are Pros now. The list, the editor, the
+  picker wording, and every helper text and
+  popup that named the feature say Pro: New Pro,
+  Built-in Pros, Your Pros, Save Pro. A Pro saved
+  before this release is the same record after
+  it; nothing about the stored data changed,
+  only the words on the screen.
+## 0.36.25 (build 69) - 2026-12-25
+- Custom thinking levels are yours to shape now. The
+  Thinking menu on the current model's card gains
+  "Customize thinking" and "Add thinking level": the
+  editor lets you name your own reasoning levels for a
+  model (lowest to highest), reorder or remove them,
+  and, under Advanced request mapping, write a CEL
+  mapping that decides exactly which request fields
+  each level sends, with a live preview of the fields
+  per level. A mapping that does not work is refused
+  in a plain box saying why, in the evaluator's own
+  words. "Use defaults" removes your config and the
+  model's own ladder returns. Your levels apply on
+  the wire with the next message, and a config belongs
+  to the exact provider address and model it was made
+  for: the same model on another provider keeps its
+  own.
+## 0.36.24 (build 68) - 2026-12-25
+- Thinking on this device is real now. The
+  thinking level you pick for a model that runs
+  on the phone itself used to change only what
+  the picker showed; the engine never heard it.
+  Now the pick reaches the model's own template
+  when the template supports it: Off renders the
+  prompt with thinking turned off, and High
+  renders it with thinking on, exactly the way
+  the model's maker wrote the template to
+  behave. A model whose template has no
+  thinking switch behaves just as it did
+  before, and the picker says thinking on this
+  device follows the model's own template.
+  When thinking is on, the model's reasoning
+  stays in its Thought section instead of
+  spilling into the answer, the same as it
+  already did when the model opened its own
+  thinking.
+## 0.36.23 (build 67) - 2026-12-25
+- Gemini models get their own wire. A provider can
+  now be typed with the request format it speaks:
+  chat completions, Anthropic messages, OpenAI
+  responses, or Gemini. The Add provider list's
+  Anthropic and Gemini rows now connect for real
+  with the right address, format, and first model,
+  and the provider form has a Request format picker
+  for any provider you add or edit. A Gemini
+  provider lists its models, sends in Gemini's own
+  shape, and streams the reply back, key in the
+  header Gemini expects.
+- Thinking levels now reach Gemini in its own
+  shape. Gemini 2.5 models take a thinking budget
+  (Pro asks for at least 128 tokens of thought at
+  the lowest level and up to 32,768 at Max, and
+  offers no Off, exactly as Gemini's own rules run;
+  the flash models offer Off as a budget of zero),
+  and Gemini 3 models take a thinking level word.
+  The level picker shows the same ladder on a
+  Gemini provider as anywhere else.
+- A wrong "no reasoning control" verdict is fixed.
+  For some models the picker could say the model
+  has no reasoning control when it does: the app
+  borrowed a capability verdict from a different
+  provider's catalog entry for the same model name.
+  Capability facts now come only from the model's
+  own provider entry, the way the catalog is meant
+  to be read.
+
+## 0.36.22 (build 66) - 2026-12-24
+- Attaching a file in chat is real now. The "Any
+  file" row in the attach sheet used to open a
+  stale page saying the feature arrives later; it
+  opens the file picker instead. Pick a text file
+  and its words ride with your message so the
+  model can read them; pick a PDF and its text is
+  pulled out the same way documents are read
+  elsewhere in the app. A file too large to read
+  in chat, or a kind chat cannot read, is refused
+  in a plain box saying why. The sent message
+  shows a chip with the file's name, and the
+  folded text stays folded.
+
+## 0.36.21 (build 65) - 2026-12-24
+- The update download box stands its ground. While
+  an update downloads, the box now appears in the
+  middle of the screen as a clear card framed in
+  the logo's green-to-blue gradient, with the
+  progress bar filled in the same colors. Tapping
+  outside it or pressing back no longer slips it
+  into the background: it stays until the download
+  finishes, when it hands over to the usual install
+  prompt. Its one button, Cancel, closes the box;
+  the download itself keeps running and the box
+  comes back from the Updates row in Settings.
+- The model name at the top of the page is slim
+  now. The wide bar-wide pill is gone: the pill
+  fits its words, and the words are the model name
+  and its quant, plus where the model runs, for
+  example "Qwen3.5-0.8B Q4_K_M · Local" on this
+  phone or the model's name and "API" for a
+  provider model.
+
+## 0.36.20 (build 64) - 2026-12-24
+- Thinking levels now reach Claude and OpenAI
+  Responses models in their own native shape. On a
+  Claude model served on the Anthropic wire, your
+  picked level arrives as the thinking setting that
+  wire expects: adaptive thinking with the effort
+  level for current Claude models, a thinking token
+  budget for the 3.7 line, and a clean off that sends
+  the disabled setting and nothing else. On a model
+  served on the Responses wire, your level arrives
+  as the reasoning effort that wire expects, with
+  the reasoning summary turned on and encrypted
+  reasoning content requested, except at Off, which
+  sends the plain none effort. A model whose family
+  manages its own reasoning on those wires sends no
+  fields, exactly as its provider expects.
+
+## 0.36.19 (build 63) - 2026-12-23
+- Your emblem opens the app. On a cold start, the
+  animated emblem plays once on black, then the app
+  lands where it always landed, home screen or the
+  first-run setup offer on a new phone. A tap skips
+  the rest of the opening, and returning to the app
+  from something else never replays it.
+
+## 0.36.18 (build 62) - 2026-12-23
+- No visible change. A new internal module lands:
+  the reasoning mapping evaluator, the engine a
+  later release's custom thinking editor will use
+  to turn a model's own reasoning level names into
+  request fields. It reads a short expression
+  against one chosen level and produces the fields
+  to merge into the request, under hard structural
+  limits on what an expression may do (length,
+  nesting, size), with every refusal in plain
+  words. Nothing in the app calls it yet; it is
+  proven by its own test corpus, including every
+  request shape the built-in reasoning rules
+  produce. Detail in docs/DRIFT-0.36.18.md.
+## 0.36.17 (build 61) - 2026-12-23
+- Thinking is a ladder now, not a switch. The
+  Thinking control on the current model's card in
+  the model picker shows the level your pick
+  resolves to for the model you have selected, with
+  plain detail lines under it. Tapping the row opens
+  the levels that model actually offers: Off,
+  Minimal, Low, Medium, High, X-High, and Max. Your
+  pick is stored as a level and is never rewritten;
+  when you change models, the same pick is resolved
+  against the new model's own levels, stepping down
+  to the nearest level it offers, and the row says
+  so ("Requested X-High, Using High") instead of
+  silently changing your setting.
+- Every model speaks for itself. Levels come from
+  the model catalog and from what each provider
+  reports about its own models, so a model with no
+  reasoning control says exactly that, a model that
+  only turns thinking on or off offers just that,
+  and budget models show their thinking token
+  budget. Router doors (OpenRouter, Kilo) receive
+  the structured reasoning object; other chat doors
+  receive the fields their model family documents.
+  The old on/off shape the app used to send is gone.
+- Your current setting carries over: if thinking
+  was on, your level is now High; if it was off, it
+  stays Off, per chat and overall, exactly as you
+  left it.
+- A Pal's thinking level now applies to agent runs
+  as well as chats (runs used to ignore it), and a
+  Pal can carry any ladder level. Summary calls the
+  app makes for itself never reason.
+- On-device models show the same ladder display
+  (On/Off), and the row still says the on-device
+  engine manages its own thinking: the engine
+  cannot take a thinking instruction yet, so the
+  local pick is display and resolution only for
+  now. That binding is a named follow-up release,
+  not a silent gap.
+## 0.36.16 (build 60) - 2026-12-23
+- Onboarding stays done. Finishing the first-run
+  setup, or leaving it partway, is now remembered:
+  a user who skipped setup and never downloaded a
+  model or connected a provider is no longer
+  offered the welcome flow again on every cold
+  start. The app also remembers that a model on
+  the phone has matched its catalog once, so a
+  future update that changes a catalog entry's
+  size cannot mistake a model you already have
+  for a missing one and send you back to setup.
+## 0.36.15 (build 59) - 2026-12-23
+- A Pal's tool set now restricts. Before, a Pal
+  with a small tool set still got every tool the
+  app would normally hand a run. Now, when a Pal
+  names its tools, a run (coding runs and plain
+  chats alike) gets exactly the named tool
+  families and nothing more: a tool outside the
+  set is not offered, and if a model asks for it
+  anyway, the run refuses it and says so on the
+  card. Pals that do not name a tool set,
+  including the built-in Aide, Coder, and
+  Researcher, are unchanged.
+
+## 0.36.14 (build 58) - 2026-12-23
+- Playbooks grow their missing half. A playbook
+  can now carry extra files (references,
+  templates, scripts, and assets folders), and
+  the model can open them by name, run a
+  playbook's own script through the shell tool,
+  and read a playbook in full, frontmatter and
+  all.
+- Playbooks can live in the workspace too, in
+  its .harness/skills folder, and a workspace
+  copy wins over your own copy of the same
+  name, which wins over the built-in one.
+- Foreign playbooks fit in: skill files written
+  for other harnesses keep their extra fields,
+  their $VARIABLES are filled in, slash
+  commands take arguments, and @file mentions
+  inline the file's text. A playbook's
+  allowed-tools list is kept as information;
+  it never approves a tool by itself. Only
+  your own Always answers do that.
+- Each playbook has its own on/off switch on
+  the Playbooks screen, with categories,
+  search, and filters. A playbook can say the
+  model may not start it on its own, or that
+  it is not a slash command.
+- The agent can write playbooks now: create a
+  new one from a full SKILL.md, patch one with
+  an exact find-and-replace, or delete one of
+  yours. New playbooks you ask it to write are
+  live right away.
+- New built-in playbook: the capability
+  router. Ask which skill, tool family, or
+  connected account fits a job and it answers
+  from the real lists, reading the full
+  definition before it describes anything, and
+  names the points where a person has to
+  decide. It recommends; it never runs
+  anything itself.
+- All eleven built-in playbooks are rewritten
+  in the shared skill format: the description
+  says what the skill does and when to use it,
+  and requirements are declared up front.
+
+## 0.36.13 (build 57) - 2026-12-23
+- The Thinking switch now sits on the current
+  model's card in the model picker, under a
+  divider, instead of in a section of its own at
+  the foot of the sheet. It works exactly as
+  before: the same This chat and All chats scopes,
+  the same state line, and the same note when the
+  on-device engine manages its own thinking. Other
+  models' cards do not carry a switch.
+- The picker's bottom section is gone: the "For
+  all chats" summary line, the current model's
+  name and provider row with its details button,
+  and the "Current model" button row are removed,
+  and nothing replaces them. The sheet now ends
+  with the options row.
+- The top bars are smaller. The home top bar and
+  the chat header are 40 dp tall with 36 dp
+  buttons, and the model name sits in the same
+  compact pill on both screens. Buttons elsewhere,
+  the composer's included, keep their size.
+
+## 0.36.12 (build 56) - 2026-12-23
+- One free provider, named Harness. The separate
+  Kilo and Pollinations entries are gone. Harness
+  pools the free models: it starts with
+  kilo-auto/free and openai-fast, refreshes its
+  list from Kilo's free models that support tools,
+  and always keeps the Pollinations model last.
+  Pooled models answer with no key and no account.
+  A model you add yourself is checked once to find
+  which wire shape it speaks (chat, Anthropic, or
+  Responses), and the app remembers the answer, so
+  later chats go straight there. If a model you
+  had picked is no longer offered, the app quietly
+  moves you to the first pooled model instead of
+  failing, and says plainly when a model is no
+  longer available.
+- Add your own model IDs. Every provider's section
+  in the model picker now has a "Custom model"
+  entry: type any model ID the provider serves,
+  tick "Reasoning model" if it thinks, and it is
+  added at the top of that provider's list and
+  selected at once. Custom models carry a Custom
+  tag and a remove button, and they survive
+  restarts.
+- The free shelf now routes through the Harness
+  pool in pool order.
+
+## 0.36.11 (build 55) - 2026-12-23
+- Runs survive. Every run now writes a heartbeat
+  into its own record as it goes: the step it is on
+  and when that step started, refreshed on a timer
+  while it works. If the app dies mid-run, the next
+  start marks the run interrupted in the open, with
+  the last step named, and the chat shows an
+  interrupted card for it. Resume picks up from the
+  last checkpoint with the run's tool ledger and
+  plan marks intact, so a finished step is not run
+  twice. A run can no longer end as done without a
+  report written into its own record, and a run
+  with child runs cannot be called finished while
+  a child is unaccounted for.
+- No clock kills work any more. The Bash command
+  deadline, the tool host deadline, the provider
+  first-token watchdog, the transcription deadline,
+  and the total deadlines on web and forge requests
+  are gone: a call runs until it finishes or you
+  stop it. The old deadlines survive only as notice
+  thresholds that note in the diagnostics that work
+  is still running. The run bar shows the step you
+  are on and how long it has been there.
+- The update pop-up tells the truth now. It shows
+  the real state of an update at all times, and
+  turning the phone during a download shows the
+  download still in flight instead of offering the
+  same update again. A real progress bar, with
+  percent and megabytes, sits on the pop-up and on
+  the Settings Updates row, through downloading and
+  checking, up to the install prompt.
+- Compaction cannot loop in silence. Folding old
+  messages only counts as progress when new tool
+  results or new writes landed since the last
+  fold. After 3 folds in a row with no progress
+  (the named setting compaction_no_progress_limit;
+  0 turns the guard off), the run stops as failed
+  with the reason written into its own record.
+
+## 0.36.10 (build 54) - 2026-12-23
+- Documents are built in. A Pal's knowledge can now
+  come from a PDF or a photo of a document, not
+  just pasted or picked text: the editor's file
+  picker takes text files, PDFs, and images, and
+  the words land in the Pal's knowledge with the
+  same limits and the same citations as text.
+- Scanned pages are read by OCR. The two OCR model
+  files download themselves in the background after
+  install (about 98 MB, each checked against its
+  recorded hash) and are never part of the app
+  download. A page is sent to OCR only when it has
+  no text layer of its own. A password-protected
+  PDF, and a page that needs OCR but holds no
+  readable image, are refused in plain words with
+  nothing added.
+- The agent can make PDFs. Make PDF joins the
+  workspace tools (off until you turn it on in
+  Chat tools, and it asks first like Write): the
+  agent gives a title, headings, paragraphs,
+  bullet lists, and simple tables, and a real PDF
+  lands in the workspace.
+- The feed size cap is 140 MB now, raised from
+  100 MB at David's call on 2026-12-23 so the
+  documents build ships whole. This build is
+  133,797,866 bytes.
+
+## 0.36.9 (build 53) - 2026-12-22
+- Parity batch 2 (docs/PARITY-LEDGER.md tracks the
+  campaign): the remaining placeholders, the
+  Chat-mode empty state, and chat search at the
+  original's fidelity.
+- Settings labels are honest now. The Chat
+  settings, Coding, Live Mode, and Background &
+  notifications rows no longer cite phases that
+  shipped; each says in plain words what exists
+  and where it lives. The Web search row opens
+  Chat tools, where its switch and endpoint live.
+  The Updates row names the feed door your
+  settings point at, not GitHub.
+- The Context & limits sheet saves for real.
+  Each chat can carry pinned instructions and a
+  saved summary, plus a Remove older context
+  switch; all three are stored with the chat and
+  stand over its next turn. The Recovery tab
+  shows the real auto-continue switch (the same
+  one as on the Approvals screen), the real
+  approval expiry time, and plain words about
+  how resume works. The slots that promised
+  settings nothing saved are gone.
+- The Voice & speech screen no longer offers
+  on-device transcription as a choice: it is not
+  built yet, and the screen says so. Dictation
+  uses the server door.
+- Chat home has its own empty state: the active
+  Pal's name, description, and starters, or four
+  built-in starters that fill the message box
+  instead of sending. The Code home is unchanged.
+- Chat search matches like the original: word
+  mode, where every search word must match the
+  start of a word in the message; a Contains
+  text mode for plain substring matching; and a
+  Messages section under the chat list with
+  highlighted snippets of about 180 characters.
+  Tapping a result opens the chat at that
+  message.
+- core/17-local-api now says plainly in its own
+  docs that it is the Phase 15 placeholder: no
+  local API exists yet, and nothing listens on
+  localhost.
+
+## 0.36.8 (build 52) - 2026-12-22
+- The update feed moves home. Alpha83 now checks
+  for updates on David's own server
+  (pulse.itak.live) instead of GitHub Releases.
+- Installs that never changed the feed setting
+  are switched over on their own the first time
+  this build loads their settings. An address
+  you set yourself is left alone.
+- This build shipped from both doors: the GitHub
+  feed carries it so builds still looking there
+  find it, and the server door carries it as its
+  first release. From here on, releases publish
+  to the server door, and the GitHub feed stays
+  frozen at this build as the bridge.
+- One stale label rides along: the Settings
+  Updates row still says "Check GitHub Releases"
+  in its small print. The check itself goes to
+  the server; the words are fixed in a later
+  build.
+
+## 0.36.7 (build 51) - 2026-12-22
+- Parity batch 1, the Pal cluster (the parity
+  campaign's first release; docs/PARITY-LEDGER.md
+  tracks it). Pals become full agents like the
+  original's: the record and editor now carry
+  avatar, description, persona, thinking level,
+  capability toggles, memory mode, shared
+  history, starters, knowledge files, and skill
+  snapshots, all capped at the original's limits,
+  and the library is capped at 24 of your own.
+- Knowledge retrieval with citation: a Pal with
+  knowledge files can be asked in chat, and it
+  looks the answer up in its files and cites the
+  file and passage it came from.
+- Every Pal row gains Start: a chat started with
+  that Pal, carrying a snapshot of the Pal's full
+  setup, so later edits to the Pal never change
+  a chat that already started. Duplicate joins
+  the row menu: a full copy under a fresh id,
+  opened in the editor.
+- Two quiet fixes from the sweep's unread pile:
+  a run's approval rung now takes the active
+  Pal's strictness as its floor, and the memory
+  and skills tool families a Pal can name are
+  registered, so a Pal asking for them gets them.
+
+## 0.36.6 (build 50) - 2026-12-22
+- Phase 17: output rules, enforced by the
+  harness. The no em dash rule stops being
+  advice to the model and becomes a filter
+  the app runs itself. A new module
+  (core/26-output-rules) cleans em dashes
+  and double hyphens out of completed reply
+  prose before it is stored and shown:
+  clause dashes become commas, a dash
+  ending a paragraph becomes a period, and
+  code blocks, inline code, links, and
+  file paths are never touched. Chat
+  replies and run summaries are filtered;
+  speech reads the same filtered text, so
+  what is spoken matches what is on
+  screen. Two switches on the Voice &
+  speech screen, both on by default:
+  Output rules (output_rules_enabled) and
+  No em dashes in replies
+  (output_rule_no_em_dash). Off returns
+  the old behavior byte for byte.
+- The signing keystore password moved out
+  of the tracked files (it was a literal
+  in build.sh and SIGNING.md, the law
+  audit's security finding). It now lives
+  in a 600-permission file outside the
+  repo; build.sh and release.sh read it
+  from there and stop with a plain message
+  when it is missing. No rotation, at
+  David's decision; the value remains in
+  git history and DRIFT-0.36.6 says so.
+  Detail in docs/DRIFT-0.36.6.md.
+
+## 0.36.5 (build 49) - 2026-12-22
+- Two fixes from the drift sweep against
+  the original harness, both in the
+  trust-what-you-are-told department.
+- Code runs now really carry what they
+  are charged for. The memory recall and
+  the loaded playbook used to reach a run
+  by a side door, counted twice and able
+  to slip away without the record
+  noticing. Now the run's own opening
+  message carries every standing part it
+  is charged for (identity, the run's
+  facts, the skills list, recalled
+  memories, a loaded playbook), the
+  charge is figured from the words
+  themselves, and if the budget trims a
+  part, the words that ride are trimmed
+  to match, with the trim written in the
+  run's record.
+- The updater now checks what it
+  downloads. Every update file is matched
+  against the fingerprint (SHA-256) the
+  update feed publishes for it, and its
+  signing key is compared against this
+  app's own key, read from the phone at
+  the moment of the check. A file that
+  fails either check is refused, deleted,
+  and the refusal pops up in plain words
+  naming what failed. A feed that does
+  not publish a fingerprint is refused
+  too: no fingerprint, no update.
+
+## 0.36.4 (build 48) - 2026-12-22
+- The chat and home top bars are simpler:
+  the GitHub shortcut button and the
+  folder button are gone, and so is the
+  Thinking pill. Sign-in still lives in
+  the quick menu (the three dots) and in
+  Settings; the workspace lives in the
+  Tools screen.
+- Thinking now lives in the model picker.
+  Open the picker and the Thinking switch
+  sits at the bottom, over the current
+  model line. It applies the way the
+  picker already scopes: for all chats,
+  or for this chat only.
+- With Thinking off, an API model's
+  requests now carry the thinking-off
+  signal, so doors that speak it stop
+  spending on hidden thinking. The
+  on-device engine still manages its own
+  thinking, as it always has.
+
+## 0.36.3 (build 47) - 2026-12-22
+- The app now knows your words often come
+  from dictation. Every run and every chat
+  carries a standing note telling the model
+  your words are a voice transcript, not
+  exact words: read a jumbled word by the
+  conversation and the job in flight, never
+  let a garbled word change the task, ask
+  one short question only when two readings
+  would lead to different work (above all
+  before a write, a send, or a delete), and
+  act on a clear reading without making a
+  fuss about the correction.
+- The note is a named setting
+  (dictation robustness) and you can turn
+  it off on the Voice and speech screen.
+
+## 0.36.2 (build 46) - 2026-12-22
+- The app now says what it already knows.
+  If you tap the explore card before
+  anything has been built in your
+  workspace, it tells you the workspace is
+  empty and how to put something in it,
+  instead of starting a run to find that
+  out. The stop is only for the card:
+  typing the same words yourself still
+  runs as usual.
+- Every Code run now starts by telling
+  the model what is in the workspace (how
+  many files, and their names), so it does
+  not have to go looking first.
+- One under-the-hood fix that matters:
+  the standing instructions the app
+  prepares for a run (who the app is, the
+  run's facts, and the list of skills)
+  were counted in the run's budget but
+  never actually sent. They are sent now,
+  as the first message of every run.
+
+## 0.36.1 (build 45) - 2026-12-22
+- Three fixes in the work cards. File paths
+  in tool results print the short workspace
+  form again (alpha.txt, not a long doubled
+  folder path). A tool call you approve is
+  now recorded exactly once in the run
+  record, not twice. And a folded group of
+  calls opens the records it folds, instead
+  of saying no records were kept.
+
+## 0.36.0 (build 44) - 2026-12-22
+- The app has a workspace now. In Code mode the
+  model can list files in the app's own
+  workspace folder and read them. When you turn
+  them on in the Tools screen, it can also
+  write a file, change part of a file, and run
+  shell commands in that folder, and each of
+  those still asks for your OK first at the
+  usual setting. Nothing outside the folder can
+  be touched: a path that tries to climb out is
+  refused, with the reason written on the card.
+- One honesty fix: if a model only pretends to
+  call a tool by writing the call out as text
+  in its reply, the run no longer closes as if
+  the work ran. It says plainly that the model
+  asked for tools this app does not have, so
+  that work did not run.
+- Under the hood, the app package got smaller
+  (about 0.9 MB), which keeps your updates
+  flowing the usual way. Nothing about speed
+  changed on purpose.
+
+## 0.35.0 (build 43) - 2026-12-21
+- The hero on the workspace home is your actual
+  logo image now, the shaded emblem with the 83,
+  not the flat vector redrawing. It moves as one
+  piece the way it did before the vector version:
+  it pulses on its own, steps quicker while it is
+  working, rises and grows with the voice level so
+  it looks like it is talking, and compresses when
+  you tap it. The vector version is parked in the
+  app, unused. The launcher icon is unchanged, and
+  nothing else changed.
+
+## 0.34.0 (build 42) - 2026-12-21
+- Your new logo is in. The launcher icon is your
+  new emblem with the silver 83, cut out of the
+  black the same way as the last one and sitting
+  on transparency, so the drawer shows the emblem
+  itself with the 83 readable in the middle. The
+  hero emblem on the workspace home carries the
+  83 too: the digits are drawn as their own
+  pieces, traced from your artwork's pixels, and
+  they ride with the center of the emblem when it
+  moves and talks. One honest note: at the
+  smallest old-style icon size (48 px, a fallback
+  current phones do not use) the 83 blurs into the
+  plate; at every size your phone actually shows,
+  it reads clearly. Nothing else changed.
+
+## 0.33.0 (build 41) - 2026-12-21
+- Code mode works against your AlphaSi door now.
+  Every agent run was dying before it started with
+  a token count error: the app does not know
+  AlphaSi's context window (it is not in the model
+  catalog), so it assumed a small 8,192, but it was
+  also holding back a fixed 24,192 tokens for the
+  conversation and the answer, more than the whole
+  assumed window. The hold-backs now scale to the
+  window the run actually has, so a first message
+  in Code mode starts the run. Chat mode was never
+  affected. If a model's window is ever truly too
+  small for an agent run, the message now says to
+  pick a model with a bigger context window
+  instead of only reciting token counts.
+
+## 0.32.0 (build 40) - 2026-12-21
+- The update installer failure is fixed. Your
+  0.31.0 download was declared ready even though
+  the file on disk was a mix of two different
+  updates: an earlier download had stopped partway,
+  and the new update quietly resumed from those
+  leftover bytes, so the finished file matched the
+  expected size but was corrupt inside, and Android
+  refused it. Now each update downloads into its own
+  part file named for that update, leftover parts
+  from other updates are thrown away first, the
+  finished file only counts when its size matches
+  the feed exactly, and before the install prompt
+  the app checks the file really is this app's
+  package. A file that fails any check is deleted
+  and you get a plain message instead of a raw
+  installer error.
+- Suggestion cards send now. Tapping a card on the
+  workspace home ("Create a Python hello world and
+  run it" and the other three) starts the new chat
+  with the card's text sent as the first message,
+  the same as typing it and hitting send. Typing in
+  the home composer and sending works the same way;
+  before, the first message sat in the new room
+  unsent until you sent something else.
+- The emblem on the workspace home is bigger,
+  about double its old size. Its size is a named
+  setting (hero_emblem_size_dp, shipped at 192),
+  so it can be tuned without a code change. The
+  twin's motion is unchanged.
+
+## 0.31.0 (build 39) - 2026-12-21
+- The app is called Alpha83 now. The name is your
+  own coinage: Alpha plus 83, your birth year. You
+  picked it on 2026-12-21 after the name hunt.
+- The new name shows everywhere a person sees it:
+  the launcher label, the speaker label over
+  replies, settings and About, the guide, the
+  sign-in and connector screens, notifications,
+  and the standing identity the model is given.
+- What did not change, on purpose: the Android
+  package name, the signing key (same key, so
+  updates install over the top), the update feed
+  address, your saved sign-ins and keys, and the
+  alphaaide://oauth sign-in return address. Nothing
+  you have set up breaks.
+
+## 0.30.0 (build 38) - 2026-12-21
+- The workspace hero is a vector twin of your emblem
+  now. Your logo used to sit there as one flat
+  picture, so it could only move as a whole. The
+  hero redraws it as 21 named vector pieces: the
+  armor plates, the silver chevrons, and the teal
+  and blue edge runs, each its own shape in the code.
+- The pieces move on their own, in the same stepped
+  mechanical language as before: plates shift and
+  lock in small steps at idle, quicker steps while a
+  job is running, the edges and seams ride your
+  voice level at different rates while you dictate
+  or a reply is spoken so it looks like it is
+  talking, and a tap compresses the emblem.
+- The drawing was measured off your artwork pixel by
+  pixel, so the outline and proportions match: wide
+  triangle, teal on the left shading to blue on the
+  right. It is a flat drawing, so it does not carry
+  the shaded metal depth of the original; the
+  side-by-side in the build notes shows both.
+- Your launcher icon and every other use of your
+  original artwork are unchanged. The twin is the
+  hero only.
+
+## 0.29.0 (build 37) - 2026-12-21
+- Your own messages are blue now. In a chat, your
+  words sit in a blue bubble with white text on the
+  right, and the replies stay plain text under the
+  AlphaAide label, so you can tell who is talking at
+  a glance. The blue is the named user bubble color
+  in the app palette.
+- The standing instructions the app gives the model
+  now carry your punctuation rule: never use em
+  dashes or double hyphens; use commas, periods, or
+  colons instead. It is a prompt rule, not a filter
+  on the reply text, so code and quoted text are
+  never mangled. Replies written before this build
+  keep the marks they already have.
+
+## 0.28.0 (build 36) - 2026-12-21
+- The circle around the logo is gone. The workspace
+  hero is now just your emblem, the artwork itself,
+  with nothing drawn around it: no segmented ring, no
+  armor plates, no seam scan. The ring was our
+  addition; your logo never had it.
+- The emblem itself is what moves now. It rests
+  still, gives one small stepped pulse now and then
+  while idle, steps quicker while a job is running,
+  grows and lifts in steps with your voice while you
+  dictate or a reply is spoken (a loud peak fires one
+  bigger snap), and compresses briefly when tapped.
+  The motion stays mechanical, in discrete steps.
+  The hero motion switch and the system reduced
+  motion setting still stop all of it.
+
+## 0.27.0 (build 35) - 2026-12-21
+- The right-hand task menu now shows who you are
+  signed in as. The plain GitHub row is replaced by
+  one row per signed-in forge, with that forge's own
+  logo and your account name on it, read from the
+  sign-in already stored on the phone. Tapping a row
+  opens that forge's screen. When nothing is signed
+  in, the row reads Sign in and opens the sign-in
+  list. The menu never waits on the network to tell
+  you this; it reads what the sign-in saved.
+
+## 0.26.0 (build 34) - 2026-12-21
+- The sign-in list now shows the real logos. GitHub,
+  GitLab, Forgejo, Bitbucket, Azure DevOps, and
+  SourceHut each carry their own brand mark in the
+  row chip, drawn as a vector glyph in the app's
+  icon style, instead of the placeholder shapes
+  (a branch, a code sign, stacked layers, a globe)
+  they shipped with. The same marks appear in the
+  Settings Integrations rows, and the GitHub mark
+  now also sits on the chat header button and the
+  QuickMenu GitHub row. Sources are recorded in
+  docs/forge-logos.md.
+- The right-hand task menu scrolls now. Its content
+  ran past the bottom of the screen with no way to
+  reach the lower rows; the menu card is capped at
+  the screen height and its content scrolls inside
+  it, so every row down to Undo file changes can be
+  reached. The same cap and scroll treatment covers
+  the other floating cards and sheets built on the
+  shared sheet shapes, so none of them can push
+  their lower rows off screen either.
+
+## 0.25.0 (build 33) - 2026-12-21
+- You can talk to it now. Tap the microphone in the
+  message box, speak, tap again to stop. Your words are
+  recorded on the phone, cut into spoken pieces by the
+  app itself, and sent as sound to your own transcription
+  door on your server, which sends text back. The text
+  lands in the message box as each piece finishes, so a
+  long dictation fills in as you go, and it stays as the
+  chat record like anything you typed. If you have Auto
+  send on, a finished dictation sends itself.
+- It can talk back. Every reply carries a speak button,
+  and a Speak replies switch in the new Voice & speech
+  settings reads answers aloud on its own. The voice is
+  the phone's own speech engine, checked first to be one
+  that works without the internet; if the only voice on
+  a phone needed the network, the app would say so and
+  keep quiet instead. The app's thinking is stripped out
+  before anything is spoken, so it never reads its own
+  reasoning aloud.
+- The emblem on the workspace home moves with the
+  sound: while you dictate it follows your voice, and
+  while the app speaks it follows the speech, in the
+  same stepped, mechanical way it already moved.
+- A short voice exchange keeps working with the screen
+  off. An approval the app needs from you while the
+  screen is off waits for the screen instead: spoken
+  approval does not count as approval.
+- Voice & speech settings: the master voice switch, the
+  transcription road (your server door, with the public
+  door as an alternative you can sign into; on-device
+  transcription is honestly marked as arriving in part
+  two), a button that checks the door answers, the
+  speech voice and speed, and the speak-replies switch.
+  One thing stated plainly on that screen: when the
+  brain answering you is a cloud or free model, your
+  words leave the phone as text, like any typed chat.
+  The audio itself goes only to your own door.
+
+## 0.24.0 (build 32) - 2026-12-21
+- Playbooks arrive. A playbook is a short guide for one
+  app or one kind of job. Ten ship with the app, one each
+  for Settings, Files, Calendar, Photos, Chrome, Gmail,
+  Messages, YouTube, Maps, and WhatsApp. When a chat is
+  about one of those apps, or you are standing in it, its
+  guide loads on its own; the rest of the time only a
+  one-line list rides along, inside a fixed budget, so
+  the list can grow without crowding out your words.
+- You can add your own. Drop a folder holding a SKILL.md
+  file into the playbooks folder on your phone (the new
+  Playbooks screen in Settings shows the address), or
+  import the file from that screen. A playbook you add
+  never just starts working: the screen first shows where
+  it came from, the tools and apps it names, and its
+  size, and it installs only when you approve that exact
+  text. Change one word later and it asks again before it
+  loads. A playbook can never widen your permission
+  rules, grant a standing answer, or lower an app's
+  safety tier, whatever its text says, and one that is
+  too large or written wrong is refused with the reason
+  named, while the rest of the list still loads.
+- The Playbooks screen also carries the master switch,
+  every playbook with its source and state, and a test
+  box: type a job, say which app to pretend you are in,
+  and see exactly which playbook would load.
+
+## 0.23.0 (build 31) - 2026-12-21
+- Your assistant has a memory now. Facts it saves live in
+  an encrypted store on your phone only, each one with
+  the chat it came from and the date. A new Memory screen
+  in Settings shows every saved memory: read them, edit
+  them, forget one, or clear them all. Two switches sit
+  at the top: Memory turns the whole thing off, and Use
+  my memories turns recall off while keeping what is
+  saved (chats then load a short notice saying so,
+  instead of your memories).
+- The assistant can save a memory during a chat with the
+  remember tool, and forget one from the same card the
+  save appeared on. A memory that comes from something
+  you typed can save under your normal permission rules.
+  A memory the assistant worked out from a tool result,
+  a web page, or anything else you did not type always
+  asks you first, whatever your rules say, so text from
+  outside cannot plant a standing fact. Forgetting
+  reaches everywhere: saved checkpoints, the run's notes
+  and todo list, and later chats all lose it, and the
+  forget confirmation names any exports that still hold
+  a copy, because the app cannot reach into a file you
+  already took.
+- Long jobs survive the app being killed. Runs keep a
+  checkpoint plus their todo list and scratchpad, and
+  reopening a chat with an unfinished job offers to
+  resume it where it stopped or throw the saved state
+  away.
+- You can take your memories with you. Export writes one
+  file encrypted under a password you set for the export
+  (never the phone's own key), so it opens on a new
+  phone with that password. Import reads it back and
+  skips anything already saved.
+- Three fixes from the last build: a restored chat now
+  names the model that actually answered, even after the
+  chat was re-pinned to a different model (it said
+  Unknown model before); the Emergency stop switch on
+  the Hands screen says plainly what it does; and the
+  hands notification carries a proper stop icon drawn in
+  the app's own style instead of a borrowed system glyph.
+
+## 0.22.0 (build 30) - 2026-12-21
+- Your assistant can act on the screen now, one verified
+  gesture at a time. A new Hands and acting screen lives
+  in Settings: turn acting on or off as a whole, or one
+  gesture at a time (tap, long press, scroll, swipe,
+  typing, opening apps, and the system buttons). Every
+  action asks under your permission rules first, and a
+  blocked app (banking, authenticators, crypto) is never
+  acted on, ever. After each action the assistant checks
+  what the screen did and reports it in plain words: what
+  appeared, what is gone. A tap that lands on a moved
+  target is reported, not retried blindly.
+- There is a test row on the same screen: a target button
+  the assistant taps through the exact path its tap tool
+  uses, so you can watch the hands work before an agent
+  run does.
+- Stopping is always within reach. While the hands are
+  working, a notification stays up with a stop action;
+  holding volume down stops them too; and a watchdog
+  stops them on its own if actions keep failing their
+  checks, the battery hits your floor, or a run loops.
+  The hands also pause on their own at your battery
+  floor (20 percent to start) or when the battery gets
+  hot (45 degrees to start). Both numbers are settings.
+- A second screen is ready for Shizuku. With the Shizuku
+  helper installed and paired, the assistant can work on
+  a screen of its own in the capsule viewer while you
+  keep yours, and you can take over at any point. If
+  Shizuku is missing, stopped, or lost in a reboot, the
+  Hands screen and the capsule say so in plain words and
+  ask for what they need; nothing stops silently.
+  Background work on the second screen has its own
+  switch, off until you turn it on.
+- Screenshots taken during a run now show inside the
+  run's own cards as small pictures, so the proof sits
+  with the step it proves, under the same masking rules
+  as every other capture.
+
+## 0.21.0 (build 29) - 2026-12-21
+- Your assistant can look at the screen now, read-only.
+  A new Eyes and screen reading screen lives in Settings:
+  turn on AlphaAide's eyes in the phone's accessibility
+  settings, and the assistant can name the app in front
+  and read what is on the screen as a short written
+  summary. Blocked apps (banking, authenticators, crypto)
+  are always masked: their text never reaches the model,
+  on any surface, including screenshots.
+- Screenshots always ask first. Taking a screenshot so
+  the model can look at the screen needs a real answer
+  from you at every permission level, and a blocked app
+  is never captured. The app can screenshot its own
+  screens without any grant; seeing another app's screen
+  needs the screen grant Android asks for, each session.
+  A protected screen is reported as unseen, in plain
+  words. No tapping or typing on your screen yet: looking
+  only. The hands that act arrive in the next release.
+- Replies render bold text now: **words** the model
+  marks come out bold instead of showing the asterisks.
+- A chat restored from the drawer now tells the truth
+  about its own model: the chat's saved pick wins over
+  the global pick when the chat reopens.
+- The Photos and audio setting has its switch: Models
+  and providers carries a toggle for letting multimodal
+  models take photo and audio attachments.
+- The emblem on the workspace home now works during
+  agent runs too, at the run level: busy while a run is
+  going, idle when it settles.
+
+## 0.20.0 (build 28) - 2026-12-21
+- Your assistant can see photos and hear audio now. A new
+  on-device model, LFM3-Omni, joins the model library as a
+  pair of files (the model plus its vision and audio file,
+  downloaded together and counted together). In a chat with
+  it, the plus button attaches a photo or an audio clip;
+  the model answers about what it sees and hears, entirely
+  on your phone. Photos up to 12 MB and clips up to 5
+  minutes; anything bigger gets a plain popup saying so.
+  The Context sheet shows how many tokens the photo or
+  clip cost. Speech replies are not in this build: the
+  engine has no working speech driver yet, and that is
+  recorded honestly in the release notes in the repo.
+- The sign-in button now opens the sign-in list itself:
+  one screen listing GitHub, GitLab, Forgejo, Bitbucket,
+  Azure DevOps, and SourceHut, each opening its own
+  sign-in as before. In 0.19.0 it opened Settings with a
+  changed title; this is the correction.
+- The app icon is transparent now, at your call: the
+  emblem artwork with no white or black surround. Some
+  launchers may still put their own backing behind it;
+  the icon itself carries none.
+- The emblem on the workspace home is alive, and it
+  moves like machinery, not liquid: a segmented ring that
+  turns in small steps, armor plates that shift and lock,
+  and a light that travels the seams segment by segment.
+  It idles slowly, works faster while the model thinks,
+  and answers a tap with a quick plate press. It can be
+  stilled in settings (hero motion), and it respects your
+  phone's reduced-motion setting. When voice arrives, the
+  emblem will move with the voice; the hook for that is
+  already built in.
+- A fence fix under the hood: a tool call the registry
+  cannot classify is now refused outright as a registry
+  error, at two layers, instead of slipping past the
+  approval ladder. Covered by the fence proof tests.
+
+## 0.19.0 (build 27) - 2026-12-20
+- Approvals are here (Phase 7). Every tool the assistant
+  uses now passes one permission ladder, in Settings
+  under Approvals and blocked apps: Confirm everything,
+  Confirm risky actions, Full auto, or Full access (the
+  last one asks for your phone PIN or fingerprint first,
+  and shows in warning color). Banking, authenticator,
+  and crypto apps sit on a blocked floor that no setting
+  and no rung can soften; the app says so in a popup if
+  you try. Apps the app does not know always ask first.
+  When the assistant asks, the prompt says what it wants
+  to do, in which app, and what will change; you can
+  answer once, or always for that exact app, action, and
+  recipient, and review or undo those standing answers
+  one by one on the Approvals screen. Some things always
+  ask, at every rung: blocked apps, your location,
+  memory confirms, and playbook installs.
+- GitHub can now write, carefully (Phase 11). Four new
+  tools let the assistant prepare a change, push it, open
+  the pull request, and comment, in that order, and each
+  step after preparing needs its own approval from you:
+  you approve the prepared change and its diff first,
+  then approve opening the pull request, which opens as
+  a draft unless your approval says otherwise. The write
+  tools are OFF until you turn them on in Approvals, and
+  no write can happen without its approval record. This
+  build was proven against test fixtures only: the first
+  real write to GitHub is yours, on your phone, with your
+  approval.
+- Sign-in fix. The first full GitHub sign-in on a real
+  phone failed at the finish in 0.16.0 to 0.18.0: GitHub
+  had completed its side, but its answer arrived in a
+  shape the app could not read. The app now reads both
+  answer shapes, a single bad answer no longer ends a
+  sign-in (it keeps waiting until the code itself
+  expires), and when something does fail the app records
+  what kind of failure it was, never the answer itself.
+  Signing in again is the closing proof.
+- One door for sign-ins. The GitHub button in the chat
+  header and on the workspace home now opens one list of
+  everything you can sign in to, instead of jumping
+  straight to GitHub.
+- Your logo, everywhere it belongs. The launcher icon
+  now sits on white instead of black, and the workspace
+  home shows your emblem in place of the plain letter A.
+- The model picker's Switch provider row works: it opens
+  the real provider screens (it pointed at a placeholder
+  in 0.18.0).
+
+## 0.18.0 (build 26) - 2026-12-20
+- Tools are here (Phase 6). In a code run, the assistant
+  can now use twelve tools, each with its own switch in
+  Settings, under Chat tools: calculate, the date and
+  time, reading a web page, showing a small piece of HTML
+  safely, web search, drafting an email, drafting a text
+  message, the phone's time, setting an alarm, setting a
+  reminder, opening an app or link, and approximate
+  location. Plain chat still carries no tools at all; the
+  tools ride agent runs only.
+- Draft, never send. The email and text tools open the
+  phone's own apps with the words filled in; nothing is
+  sent until you send it. Alarms and reminders open the
+  clock and calendar apps for you to check and save. The
+  tools that change something on the phone (alarm,
+  reminder, open app) and the location tool ship OFF.
+  Until the approvals stage (Phase 7) lands, turning one
+  on means the app asks you first, every time, through
+  one standard prompt: Allow once, or Not now.
+- Web reading is guarded. The page reader checks where a
+  link really goes before fetching: private addresses,
+  your home network range, the tailnet range, and
+  localhost are refused, and every redirect is checked
+  again the same way. Search runs through a free door
+  that needs no key. If the assistant builds a search or
+  a link out of something it remembers instead of words
+  you just typed, it asks first, because the fetch itself
+  would give the words away.
+- Every tool call shows its card in the chat: what went
+  in, what came back, and its proof state (Executed,
+  Draft opened not sent, Refused, You said no, Error).
+  Tap a card for the full record. That record is also the
+  ledger of everything the tools have done.
+- On the phone's own brain, tool calls are constrained
+  by a grammar, so a small model answers with either a
+  well-formed call or plain words. A broken call is
+  refused with its reason in diagnostics and never runs.
+- Pals can now really use tool sets. A Pal's tool set
+  picks from the families that exist (chat tools and the
+  six connectors); the editor shows them as checkboxes,
+  and a Pal naming a family that does not exist yet says
+  so instead of pretending.
+- GitLab sign-in works now. The AlphaAide app is
+  registered at GitLab and its public client ID ships in
+  the app, so the sign-in sheet shows its code like
+  GitHub's does. One fix rode along: the address the app
+  asks GitLab for a code was wrong in 0.17.0 (GitLab's
+  real door is shaped differently), and GitLab answered
+  the old one with a plain not-found. The corrected flow
+  is proven live against gitlab.com: a real code came
+  back and was left to expire unused. The GitLab screen
+  also stops explaining its two read scopes twice.
+- New logo: the app icon is now David's own artwork, the
+  triangular armored A, on the launcher and everywhere
+  the app shows its own icon.
+- The chat screen loses its top title bar (the system bar
+  that repeated the app name). The toolbar under it, with
+  the model name, Thinking, workspace, GitHub, and the
+  menu, is unchanged.
+- Still owed, in plain words: the supervised on-phone
+  proof with David present (ask for a drafted email, an
+  alarm, and a web search in one conversation and watch
+  the cards) has not happened yet. It is step 7 of the
+  tools stage and it needs his phone and his eyes.
+
+## 0.17.0 (build 25) - 2026-12-20
+- Connect to all the other forges (David's order on the
+  GitHub alternatives list he shared). Settings, under
+  Integrations, gains a connector screen for each of GitLab,
+  Forgejo, Bitbucket, Azure DevOps, and SourceHut, all in
+  the same shape as the GitHub screen: what connecting does,
+  the sign-in door, the connected account, a health check,
+  and disconnect. Every token lives only in the Android
+  Keystore vault. There are no write tools in any family;
+  writing stays locked until the approvals stage.
+- GitLab signs in with the device code flow, like GitHub:
+  the app shows a code, you approve it on GitLab's page, and
+  the app picks the sign-in up. Scopes are read_api and
+  read_user, both read-only at GitLab's side. The base
+  address is editable, so a self-hosted GitLab works by
+  changing one value. One honest limit: this build ships
+  without a GitLab client ID because the AlphaAide app
+  registration at GitLab is still being finished, so the
+  sign-in sheet says exactly that instead of showing a
+  code. The flow is built and tested; the ID lands as a
+  setting when the registration completes.
+- Forgejo is one connector for Forgejo, Gitea, and Codeberg
+  (the instance address is a setting, Codeberg by default).
+  It has two doors: browser sign-in by authorization code
+  with PKCE (no client secret; it needs an OAuth app ID for
+  the instance, which the screen explains), and a
+  paste-a-token door that works on every instance today.
+  The screen states plainly that this family has no OAuth
+  scopes, so a token carries everything the account can do,
+  and that this app builds no writing tools.
+- Bitbucket is a token door only, on purpose: its OAuth
+  needs a secret inside the app, and this app will not ship
+  a service secret. The screen walks you to the Atlassian
+  API token page in plain words; you paste the token with
+  your account email.
+- Azure DevOps is a personal access token door (the
+  organization name is a setting). Microsoft's device flow
+  exists but tenant policies often block it, so it is named
+  in the connector's case page and not built. Azure calls
+  issues work items, and the app says so.
+- SourceHut is a token door with a deliberately small
+  family: it reads your profile and your git repositories,
+  and nothing else is claimed.
+- Radicle is not here, on purpose: it has no accounts and
+  no sign-in (identity is a key on a peer-to-peer network),
+  so there is nothing for a connect button to connect to.
+  The exception is recorded in docs/connectors/radicle.md.
+- Read tools: 34 new ones join the agent loop beside the
+  GitHub family (eight each for GitLab, Forgejo, Bitbucket,
+  and Azure DevOps; two for SourceHut), loaded only when a
+  run mentions that forge. Signed out, they answer with the
+  plain not-connected fact.
+- Proof, stated plainly: the token forges are proven from
+  recorded API shapes (fixture tests) and from the
+  emulator's signed-out screens; their first signed-in
+  proof is you pasting a token on your phone. GitLab's live
+  device-code proof waits on the client ID above. Nothing
+  in this build is device-verified yet.
+
+## 0.16.0 (build 24) - 2026-12-20
+- GitHub sign-in, pulled to the front of the line by David's
+  order ("login with GitHub, that's the whole point"). The
+  GitHub button (chat header, home header, quick menu, and
+  Settings under Integrations) now opens a real connector
+  screen instead of a labeled slot.
+- Sign-in is GitHub's device code flow, the same one the
+  GitHub CLI uses: the app shows a short code, you enter it
+  at github.com/login/device and approve, and the app picks
+  up the sign-in on its own. No secret lives in the app,
+  only the public client ID of the registered AlphaAide
+  OAuth app (owned by the AlphaFlux-llc org, Device Flow
+  enabled), carried as the named editable setting
+  github_client_id. The token is stored only in the Android
+  Keystore vault.
+- Scopes are repo and read:user. The sign-in screen says
+  plainly that GitHub grants one repo scope covering reading
+  and writing, that this app builds no writing tools, and
+  that writing stays locked until the approvals stage. The
+  fence is our code, never a claim about the token.
+- The connector screen shows the connected account, the
+  scopes granted, and a health check (GitHub's /user) with
+  its time. Disconnect deletes the copy on the phone and
+  says plainly that the authorization itself is removed at
+  github.com/settings/applications.
+- Eight read tools are registered in the agent loop as the
+  GitHub family (list repos, list and read files, list and
+  read issues, list and read pull requests, workflow runs).
+  Their schemas load only when a job mentions GitHub; when
+  GitHub is not connected they answer with that plain fact,
+  fed back to the model. There are no write tools of any
+  kind in this build.
+- Not yet device-verified: the first full sign-in on
+  David's phone, completed with his own GitHub approval, is
+  the remaining proof. The code request and the polling
+  states are proven live (from this build machine and from
+  the emulator running this build); the approval step needs
+  a human and was not attempted by the build.
+
+## 0.15.0 (build 23) - 2026-12-20
+- Phase 5: the agent loop. A Code chat is now an agent run:
+  the model can take several steps in one turn, and the run
+  has real states (running, waiting on approval, paused,
+  done, failed, stopped) with Pause, Resume, and Stop that
+  work mid-run from the bar above the composer; the composer
+  send button becomes the red Stop button while a run is
+  active.
+- The loop ships with the tool registry honestly empty: a
+  model that asks for a tool gets the plain "no tools are
+  connected yet" result fed back and must answer without it,
+  and the run renders that truthfully. Tool calls render as
+  grouped rows (consecutive calls of the same tool fold into
+  one box, the CHAT_TOOL_CALL_GROUPING setting), with the
+  work summary and verification cards in the chat flow.
+- Plan mode and dual planning are real: the quick menu's
+  Plan mode switch makes Code runs present a plan for
+  approval first (approval rides the stored approvals rung),
+  and dual planning lets the planning steps and the
+  execution steps run on different models, picked on the
+  Models & providers screen.
+- Context assembly follows the plan's budget law per brain
+  class (local, free, cloud caps in the core settings), and
+  the Context tab shows the real breakdown from the same
+  numbers the assembly used. The Recovery tab is the real
+  compaction surface.
+- Compaction follows David's standing order: the summary
+  call gets its own token budget, never shared with the
+  answer; an incomplete summary is retried once, then the
+  run says plainly that compaction failed and continues with
+  the oldest messages dropped, never silently and never the
+  newest work.
+- The Code side of the home is the run's home: Code chats
+  are their own list, run state shows on the rows, and an
+  interrupted run (app closed mid-run) is marked as such
+  instead of pretending to still run.
+- Layout fault fixed at the shared root: a bare spacer view
+  in three sheet and page rows (model picker, Add provider,
+  onboarding) claimed the whole row height under Android's
+  measure rules and starved the list beside it to zero
+  height, so those lists rendered blank. One shared spacer
+  in SheetUi replaces all three; the picker, preset list,
+  and onboarding pages render in full again (proof captures
+  60 to 62 in the app-captures set).
+- The launch update prompt now uses the app's dark sheet
+  family instead of the stock light-grey alert dialog.
+- Proven live from the build machine against the Kilo free
+  door: a two-step run whose first step called a tool, got
+  the honest no-tools answer, and finished with a plain
+  reply (run trail in docs/DRIFT-0.15.0.md). Not yet
+  device-verified: runs on the phone itself are David's
+  first tap.
+
+## 0.14.0 (build 22) - 2026-12-20
+- Phase 4 close-out: the chat home's working depth.
+- Per-chat models: the picker opened from a chat gains a
+  real All chats / This chat scope. A pick for this chat is
+  stored on the thread (providerId / modelId in the Rust
+  thread store), the header names the chat's own model, the
+  chat row shows it, and the router treats a per-chat pick
+  as that chat's pinned pick, never silently switched. A
+  "Use the global model" row clears the override. One
+  resolver (ModelScope) serves the picker, the header, and
+  the engine.
+- Chat row actions: Pin (pinned chats group at the top
+  under a Pinned label, the reference's shape), Rename
+  (empty titles refused in plain words), Chat details
+  (created, message count, model scope, pinned, archived),
+  and multi-select with Archive and Delete acting on the
+  selection after one confirmation naming the count.
+- Saved answers: the meta row's Save toggle files an answer
+  into the new Rust saved-answers store; the drawer's Saved
+  chip (visible while anything is saved) opens the Saved
+  surface with search, open-in-chat, and remove. Saved
+  answers carry a title snapshot and survive the chat's
+  deletion.
+- Pals (Phase 4 step 6): a Pal is a brain choice, a system
+  prompt, a tool set, and an approval strictness, saved as
+  named config in the new pa-pals crate; built-ins (Aide,
+  Coder, Researcher) ship as data. Switching the active Pal
+  lands its brain and prompt on new chats, and the prompt
+  reaches the model on every path (remote system message,
+  routed turns, and the local session's system slot through
+  a per-thread override in the bridge). Strictness is a
+  floor: the effective rung is computed in the core and
+  shown; a Pal's Full access takes effect only when the
+  ladder itself is at Full access. Tool sets are stored
+  data only until Phase 6; every Pal carries "none" and
+  the editor says so. The pals_enabled switch (default on)
+  gates the feature.
+- Icons: the drawn set gains ic_compose, ic_widgets, and
+  ic_phone; the New chat button, the Tools tile, and the
+  workspace tile drop their stand-in glyphs.
+
+## 0.13.0 (build 21) - 2026-12-20
+- Phase 3: the models.dev live catalog is wired. A Rust
+  catalog client in core/16-cloud-brain parses the feed
+  (windows, max reply, reasoning / tool / vision flags,
+  list prices) with the plan's sanity rule: a window above
+  the named ceiling is refused to unknown, never handed to
+  the router. Named settings: catalog_url,
+  catalog_refresh_interval_hours (24),
+  catalog_fetch_timeout_ms (15000),
+  catalog_window_sanity_max (10000000),
+  catalog_snapshot_date (2026-12-20).
+- The catalog is cached on the device and refreshed in the
+  background when stale; a bundled snapshot (843 models,
+  the kilo and openrouter providers) ships in the app so a
+  first run offline still has real windows for the free
+  shelf. Surfaces show the catalog's age; stale never
+  serves silently. Pollinations is not in models.dev, so
+  openai-fast stays window-unknown.
+- Windows everywhere they are owed: router candidates
+  resolve preset default first, then the catalog, then
+  unknown; Context & limits shows the serving model's real
+  window for provider turns; the picker subtitle, the
+  per-reply details, and the plus sheet's summary line use
+  the same resolved window.
+- The picker shows catalog facts on provider rows (window,
+  max reply, Thinking / Tools / Images chips only where
+  the catalog asserts them), the Thinking-only filter is
+  honest now and persists, and search gains a "From the
+  catalog" section across all providers with prices or
+  Free labels; a tap selects the model when its provider
+  is configured and says so plainly when it is not.
+- Cost honesty: a provider answer's meta row can carry
+  "est. $X.XXXX" from list prices when the service
+  reported usage. Free, unpriced, local, and routed turns
+  show nothing. The Explore tab gains a read-only Free
+  shelf section from the catalog.
+- Proof: the router's window skip is tested against a
+  catalog window Phase 2 could not have known
+  (liquid/lfm-3-1.7b:free at 262144) in
+  core/18-provider-router/tests/catalog_window_skip.rs.
+  Not yet device-verified; the first on-phone check is
+  David's.
+
+## 0.12.0 (build 20) - 2026-12-20
+- Phase 2: the provider router (core/18-provider-router).
+  Free-shelf turns switch seamlessly on quota, failure, or
+  a slow first token, with bounded retries on ordinary
+  rate limits, partial replies never resent, window fit
+  checked before handover, and the fallback ladder shelf,
+  then the on-device model, then a plain-words message.
+  Pinned models are never silently switched. Every switch
+  is logged in diagnostics; the Fallbacks card in Models
+  & providers is the router's real surface. (Entry written
+  in the 0.13.0 cycle from docs/DRIFT-0.12.0.md; the
+  release itself shipped without one.)
+
+## 0.11.0 (build 19) - 2026-12-20
+- Phase 1: the provider system is real. Chat runs over any
+  configured provider with streaming, the full conversation
+  history, think filtering, and the provider name in the
+  meta row. The wire work lives in a new Rust crate,
+  core/16-cloud-brain (preset catalog, chat-completions
+  request builder, incremental SSE parser, stream session,
+  HTTP error classifier, secret redactor, plaintext URL
+  rule, /models parser; 47 unit tests plus 4 fixture tests
+  against real captured Kilo door output).
+- Presets shipped: the AlphaFlux server door (public door
+  https://ai.itak.live/v1, tailnet alternate, key
+  required), Custom endpoint, Ollama, LM Studio, Kilo free
+  and Pollinations free (both keyless), plus OpenRouter,
+  OpenAI, Groq, DeepSeek, Together and Mistral as
+  custom-style presets with required keys. OpenAI
+  (Responses) stays a slot; A2Agent stays unbuilt.
+- Add provider sheet works end to end: picker, form (name,
+  base URL, masked key field, model field, plaintext
+  warning before save, URL refusal with its reason, Test
+  connection), confirmation. Test connection asks /models
+  first and falls back to a one-word completion; models it
+  finds are tappable into the Model field. Edit and Delete
+  are real. Keys are Keystore-wrapped in app-private
+  storage and masked everywhere.
+- The model picker lists live-fetched models per provider
+  with favourites and recents across sources. Providers
+  screen and Current configuration read the real active
+  provider and model. A failed remote turn is stated
+  plainly in the chat and a pop-up offers the on-device
+  model; there is no silent swap (the router is Phase 2).
+- Onboarding gained the external-provider step (skippable;
+  a saved provider alone finishes it, and the home gate
+  counts a saved provider), and its privacy step now says
+  plainly that a connected provider receives what you
+  send it.
+- Plaintext doors are reachable at the socket level
+  (manifest cleartext flag) while the Rust URL rule keeps
+  enforcement: https required, http only for localhost or
+  tailnet 100.64/10, with a warning in the form.
+- Known caveat: Pollinations answers /models, but its
+  completion alias is currently refused upstream with a
+  400 (their alias fault). Nothing in this release is
+  device-verified yet; the first on-device check is
+  David's phone. Full record: docs/DRIFT-0.11.0.md.
+
+## 0.6.0 (build 9) - 2026-12-15
+- The model menu reads the phone first (David's ask): the
+  chooser names the device and its memory, marks the biggest
+  model that fits well as Recommended for THIS phone, labels
+  tight fits as "may run slow", and disables models the phone
+  cannot run. Fit rules are named settings in AppConfig
+  (FIT_COMFORT 0.55, FIT_TIGHT 0.75 of total memory).
+
+## 0.5.0 (build 8) - 2026-12-15
+- Thinking is an animation now, not text: while the model is in
+  its think block the status line cycles "Thinking." dots, the
+  think content never reaches the transcript, and the answer
+  streams in live when it starts. (ThinkFilter)
+- Emoji-safe text path: model pieces and user text cross the JNI
+  bridge as raw UTF-8 bytes. NewStringUTF speaks modified UTF-8
+  and mangles emoji; the Qwen chat template was never the issue.
+  System prompt now invites expressive replies.
+- Automatic debug pulses (Telemetry): app start, load, generate,
+  and a 60 second heartbeat send a thin JSON pulse (event, app
+  version, device, step marker, diag tail; never chat content)
+  to our own collector, https://pulse.itak.live/pulse, a small Go
+  service in a container on ubuntu-server. Store-and-forward
+  queue on the phone when the collector is unreachable. In-app
+  "Auto pulse" switch, default on. Settings live in AppConfig.
+- Answer budget 512 -> 1024 tokens (the 512 cap cut a reply off
+  mid-think on the first live test).
+
+## 0.4.0 (build 7) - 2026-12-15
+- First-run flow in the AnythingLLM shape David sent over:
+  three plain tier cards (Lightweight 0.8B 0.53 GB, Balanced
+  2B 1.28 GB, Powerful 4B SOMPOA 2.71 GB, marked Recommended),
+  a confirm box that states the size before anything downloads,
+  and a skip door at the bottom ("use the app without one").
+- Model catalog (ModelCatalog) with per-model download targets;
+  the downloader now takes the chosen model as intent extras.
+  A model already on the phone is found and loaded directly,
+  so existing installs never see the chooser.
+
+## 0.3.2 (build 6) - 2026-12-15
+- Fix: model load moved one step further on the phone and died
+  on libc++_shared.so, needed by the JNI bridge (not the engine
+  this time). The bridge now links the C++ runtime statically
+  (-static-libstdc++ in build.sh).
+- Verification lesson applied: readelf sweep of EVERY library
+  inside the published APK. All NEEDED entries are now sibling
+  libraries or Android system libraries (libc, libm, libdl).
+
+## 0.3.1 (build 5) - 2026-12-15
+- Fix: model load died on David's phone with "libomp.so not
+  found". ggml was built with OpenMP and Android carries no
+  libomp. Rebuilt llama.cpp with GGML_OPENMP=OFF and verified
+  with readelf: every shipped library now needs only sibling
+  libraries and Android system libraries.
+- Published through the new feed (release.sh), first live use of
+  self-update. David's log also proved the background resumable
+  download: the full 2.7 GB model completed across standby and
+  three app restarts.
+
+## 0.3.0 (build 4) - 2026-12-15
+- Self-update: the app checks the public feed in
+  David2024patton/phone-agent-releases (version.json), downloads
+  newer builds in the background with resume, and offers a one-tap
+  install (Android still asks the user to confirm). No credential
+  inside the app; the source repo stays private.
+- Real version numbers now: versionCode 4, versionName 0.3.0,
+  stamped by build.sh from app-android/VERSION.
+- app-android/release.sh publishes a build to the feed in one run.
+
+## 0.2.1 (build 3) - 2026-12-15
+- Download moved to a foreground service with a wake lock: it
+  keeps downloading with the screen off (David's first run died on
+  standby).
+- Resumable downloads: HTTP Range requests against the .part file,
+  automatic retries, resume on next launch. Bytes already on the
+  phone are never fetched twice.
+
+## 0.2.0 (build 2) - 2026-12-15
+- Phase 1 quick build: Android chat APK in app-android (Java shell,
+  JNI bridge to llama.cpp, in-app GGUF download, streaming chat).
+- Diagnostics: step log, native crash last-words marker, Share
+  debug log button.
+- Host smoke test proved the bridge call sequence against the real
+  SOMPOA Q4_K_M model file.
+- Galaxy S23 Ultra page: Chris's unit confirmed as the 8 GB model.
+
 ## 0.1.0 (build 1) - 2026-12-15
 - Phase 0 scaffold: Cargo workspace, 17 core modules and 2 shared
   modules named and placed in flow order.
