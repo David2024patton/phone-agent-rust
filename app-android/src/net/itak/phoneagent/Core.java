@@ -442,6 +442,17 @@ public final class Core {
     public static native String nativeRouterReport(long handle,
         String outcomeJson);
     public static native void nativeRouterEnd(long handle);
+    /** Configurable fallback chains (KG11): the user's own
+     *  chain from the live settings as one JSON object
+     *  (switch, targets in order, bounds, card labels), and
+     *  the save seam. The save validates the chain in Rust
+     *  first: an invalid chain is refused, nothing is
+     *  written, and the answer is false. All chain logic
+     *  lives in Rust; the Java side only moves strings
+     *  across this seam. */
+    public static native String nativeRouterChainJson();
+    public static native boolean nativeSetRouterFallbackChain(
+        String chainJson);
     /** Agent loop (see the Phase 5 run path): session begin
      *  returning a handle plus the first action, outcome and
      *  compaction reports and commands that each return the

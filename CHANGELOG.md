@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.72 (build 115) - 2026-12-27
+- Your own fallback chain (parity KG11). The Fallbacks
+  screen gains a Your fallback chain card: turn it on,
+  add doors in the order you want them tried, and a
+  failure walks your chain in your order. Any saved
+  provider door can join the chain, paid and keyed
+  doors included, because you named them yourself.
+- Off by default, and nothing changes while it is off:
+  the free model router keeps walking the free shelf
+  only, in shelf order, exactly as before. While the
+  chain is on, the router never tries a door outside
+  your chain, every hop is written down in the
+  diagnostics with its reason, and the reply still
+  names the model that actually answered.
+- The chain follows the original's rules: at most 4
+  targets, no repeats, 3 same-door retries on an
+  ordinary rate limit before moving on (0 to 5 allowed),
+  and an optional same-provider-only rule. A chain that
+  breaks the rules is refused at save time, and the
+  router says so in the diagnostics and stays on the
+  free shelf road.
+- Every chain value is a named setting: the switch,
+  the targets, the retry count, the caps, and the card
+  wording all live in the settings as router_fallback_chain
+  values.
+
 ## 0.36.71 (build 114) - 2026-12-27
 - Model visibility (parity KG10). You can now hide
   models from the model picker, per provider: the
