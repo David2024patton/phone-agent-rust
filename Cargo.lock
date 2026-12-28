@@ -1746,6 +1746,7 @@ dependencies = [
  "pa-global-proxy",
  "pa-inference",
  "pa-key-pool",
+ "pa-mcp-client",
  "pa-memory",
  "pa-model-store",
  "pa-output-rules",
@@ -1949,6 +1950,15 @@ dependencies = [
 [[package]]
 name = "pa-local-api"
 version = "0.1.0"
+
+[[package]]
+name = "pa-mcp-client"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
+]
 
 [[package]]
 name = "pa-memory"

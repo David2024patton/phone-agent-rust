@@ -3625,6 +3625,92 @@ pub struct Settings {
     /// points, spelled
     /// `documents_write_base_font_points`.
     pub documents_write_base_font_points: f64,
+    /// MCP client: the master switch for the whole MCP
+    /// tools family (core/30-mcp-client), the servers
+    /// the user configures under Settings, Connected
+    /// tools, with `tools_mcp_enabled = false` in the
+    /// settings file as its named opt-out. When off, no
+    /// MCP server is connected for any run and no MCP
+    /// tool is offered to any brain. Core: wired by
+    /// app-core's mcp_jni and run through pa-mcp-client.
+    pub tools_mcp_enabled: bool,
+    /// MCP client: the context-budget estimate charged
+    /// when the MCP tool family is loaded, in tokens.
+    /// The family's size is dynamic (it is whatever the
+    /// configured servers' discovery returned), so this
+    /// is a standing estimate in the other families'
+    /// shape: ten tools with schemas at roughly 150
+    /// tokens per tool is 10 * 150 = 1500 tokens. Core:
+    /// read by the Phase 5 context assembly in app-core.
+    pub mcp_family_token_estimate: u64,
+    /// MCP client: the file, under the app files dir,
+    /// the configured server list persists to, spelled
+    /// `mcp_servers_file`. The original's file name is
+    /// mcp-servers.json. Core: read by app-core's
+    /// mcp_jni into pa-mcp-client's McpConfig.
+    pub mcp_servers_file: String,
+    /// MCP client: the file, under the app files dir,
+    /// the connected-once markers persist to, spelled
+    /// `mcp_status_file`. The original's file name is
+    /// mcp-status.json.
+    pub mcp_status_file: String,
+    /// MCP client: how long the initialize handshake
+    /// and the tool discovery may take, in
+    /// milliseconds, spelled `mcp_handshake_timeout_ms`.
+    /// The original's handshake timeout is 15,000.
+    pub mcp_handshake_timeout_ms: u64,
+    /// MCP client: how long one tool call may take, in
+    /// milliseconds, spelled `mcp_call_timeout_ms`. The
+    /// original's call timeout is 60,000.
+    pub mcp_call_timeout_ms: u64,
+    /// MCP client: how long connecting to a remote
+    /// endpoint may take, in milliseconds, spelled
+    /// `mcp_http_connect_timeout_ms`. The original's
+    /// connect timeout is 15,000.
+    pub mcp_http_connect_timeout_ms: u64,
+    /// MCP client: how long reading one remote reply
+    /// may take, in milliseconds, spelled
+    /// `mcp_http_read_timeout_ms`. The original's read
+    /// timeout is five minutes, because MCP tools can
+    /// be slow.
+    pub mcp_http_read_timeout_ms: u64,
+    /// MCP client: the client name sent in the
+    /// initialize handshake, spelled `mcp_client_name`.
+    pub mcp_client_name: String,
+    /// MCP client: the client version sent in the
+    /// initialize handshake, spelled
+    /// `mcp_client_version`. Stamped per release.
+    pub mcp_client_version: String,
+    /// MCP client: the protocol version negotiated
+    /// with remote servers and sent as the
+    /// MCP-Protocol-Version header, spelled
+    /// `mcp_remote_protocol_version`. The original's
+    /// remote version is 2025-06-18.
+    pub mcp_remote_protocol_version: String,
+    /// MCP client: the protocol version negotiated
+    /// with stdio servers, spelled
+    /// `mcp_stdio_protocol_version`. The original
+    /// keeps the proven 2024-11-05 on stdio.
+    pub mcp_stdio_protocol_version: String,
+    /// MCP client: cap on the server part of an
+    /// exposed tool name (mcp__<server>__<tool>), in
+    /// chars, spelled `mcp_server_name_max_chars`. The
+    /// original takes 32.
+    pub mcp_server_name_max_chars: u32,
+    /// MCP client: cap on the tool part of an exposed
+    /// tool name, in chars, spelled
+    /// `mcp_tool_name_max_chars`. The original takes
+    /// 64.
+    pub mcp_tool_name_max_chars: u32,
+    /// MCP client: the most servers the store may
+    /// hold, spelled `mcp_max_servers`. Adds past the
+    /// cap are refused in plain words.
+    pub mcp_max_servers: u32,
+    /// MCP client: cap on the chars of result text one
+    /// tool call hands back to the model, spelled
+    /// `mcp_result_max_chars`. Longer results are cut
+    /// with a plain note saying so.
+    pub mcp_result_max_chars: u32,
     /// Standing jobs (Phase 21 step 3): the master switch
     /// for the standing jobs module (core/29-standing-jobs),
     /// spelled `standing_jobs_enabled`. When off, no job
@@ -4452,6 +4538,22 @@ impl Default for Settings {
             documents_write_page_size: "A4".to_owned(),
             documents_write_margin_points: 50.0,
             documents_write_base_font_points: 11.0,
+            tools_mcp_enabled: true,
+            mcp_family_token_estimate: 1500,
+            mcp_servers_file: "mcp-servers.json".to_owned(),
+            mcp_status_file: "mcp-status.json".to_owned(),
+            mcp_handshake_timeout_ms: 15_000,
+            mcp_call_timeout_ms: 60_000,
+            mcp_http_connect_timeout_ms: 15_000,
+            mcp_http_read_timeout_ms: 300_000,
+            mcp_client_name: "Alpha83".to_owned(),
+            mcp_client_version: "0.36.81".to_owned(),
+            mcp_remote_protocol_version: "2025-06-18".to_owned(),
+            mcp_stdio_protocol_version: "2024-11-05".to_owned(),
+            mcp_server_name_max_chars: 32,
+            mcp_tool_name_max_chars: 64,
+            mcp_max_servers: 32,
+            mcp_result_max_chars: 65_536,
             standing_jobs_enabled: true,
             standing_jobs_check_interval_ms: 60_000,
             standing_jobs_max_jobs: 50,
@@ -5691,6 +5793,23 @@ mod tests {
         assert_eq!(s.browser_eval_timeout_ms, 10_000);
         assert_eq!(s.browser_logs_max, 200);
         assert_eq!(s.browser_workspace_host, "alpha83.workspace");
+        // The MCP family ships on; its numbers are the
+        // original's (15s handshake, 60s call, 15s
+        // connect, 5 minute read, name caps 32 and 64).
+        assert!(s.tools_mcp_enabled);
+        assert_eq!(s.mcp_family_token_estimate, 1500);
+        assert_eq!(s.mcp_servers_file, "mcp-servers.json");
+        assert_eq!(s.mcp_status_file, "mcp-status.json");
+        assert_eq!(s.mcp_handshake_timeout_ms, 15_000);
+        assert_eq!(s.mcp_call_timeout_ms, 60_000);
+        assert_eq!(s.mcp_http_connect_timeout_ms, 15_000);
+        assert_eq!(s.mcp_http_read_timeout_ms, 300_000);
+        assert_eq!(s.mcp_remote_protocol_version, "2025-06-18");
+        assert_eq!(s.mcp_stdio_protocol_version, "2024-11-05");
+        assert_eq!(s.mcp_server_name_max_chars, 32);
+        assert_eq!(s.mcp_tool_name_max_chars, 64);
+        assert_eq!(s.mcp_max_servers, 32);
+        assert_eq!(s.mcp_result_max_chars, 65_536);
     }
 
     #[test]

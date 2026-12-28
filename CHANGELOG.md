@@ -1,5 +1,38 @@
 # CHANGELOG
 
+## 0.36.81 (build 124 placeholder) - 2026-12-27
+- MCP client support (parity KG21). Settings,
+  Connected tools is now a live MCP servers screen:
+  add a server by pasting the standard mcpServers
+  JSON, one server object, or a claude mcp add line;
+  each server shows the state its last connection
+  reached and how many tools it offers.
+- Servers connect over stdio (a command on the
+  device), Streamable HTTP, or the legacy HTTP+SSE
+  transport. A run connects the enabled servers and
+  discovers their tools first (initialize, then
+  tools/list); only the tools a server actually
+  answered with are offered to the model, under
+  mcp__<server>__<tool> names, and every MCP tool
+  call asks first, like every other tool that acts
+  on the world.
+- A server that does not answer, is turned off, or
+  dies claims no tools and never blocks a run. A
+  server that answers 401 shows a Needs
+  authorization state and offers no tools; the
+  sign-in flow itself is not built yet.
+- New settings: tools_mcp_enabled (on),
+  mcp_family_token_estimate (1500),
+  mcp_handshake_timeout_ms (15000),
+  mcp_call_timeout_ms (60000),
+  mcp_http_connect_timeout_ms (15000),
+  mcp_http_read_timeout_ms (300000),
+  mcp_remote_protocol_version (2025-06-18),
+  mcp_stdio_protocol_version (2024-11-05),
+  mcp_server_name_max_chars (32),
+  mcp_tool_name_max_chars (64), mcp_max_servers
+  (32), and mcp_result_max_chars (65536), plus the
+  store file and client identity settings.
 ## 0.36.80 (build 123) - 2026-12-27
 - The browser tool family (parity KG20). Fifteen
   tools over an offscreen WebView host: navigate,

@@ -38,6 +38,7 @@ use crate::forgejo_jni::ForgejoToolRegistry;
 use crate::github_jni::GithubToolRegistry;
 use crate::gitlab_jni::GitlabToolRegistry;
 use crate::json_help::{jstring_to_string, string_to_jstring};
+use crate::mcp_jni::McpRegistry;
 use crate::memory_jni::MemoryRegistry;
 use crate::perception_jni::PerceptionRegistry;
 use crate::settings_jni::SettingsToolsRegistry;
@@ -85,6 +86,7 @@ struct MultiRegistry {
     workspace: Option<WorkspaceRegistry>,
     settings_tools: Option<SettingsToolsRegistry>,
     browser: Option<BrowserRegistry>,
+    mcp: Option<McpRegistry>,
 }
 
 impl MultiRegistry {
@@ -106,6 +108,7 @@ impl MultiRegistry {
             || self.workspace.is_some()
             || self.settings_tools.is_some()
             || self.browser.is_some()
+            || self.mcp.is_some()
     }
 }
 
@@ -132,7 +135,8 @@ impl ToolRegistry for MultiRegistry {
             || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some())
             || (pa_tools_workspace::is_workspace_tool(name) && self.workspace.is_some())
             || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some())
-            || (pa_tools_browser::is_browser_tool(name) && self.browser.is_some());
+            || (pa_tools_browser::is_browser_tool(name) && self.browser.is_some())
+            || (pa_mcp_client::is_mcp_tool_name(name) && self.mcp.is_some());
         if matches_installed_family && self.tool_info(name).is_none() {
             return ToolOutcome::error(format!(
                 "The tool {name} did not run: the registry lists it for an installed family but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it."
@@ -195,6 +199,10 @@ impl ToolRegistry for MultiRegistry {
             if let Some(registry) = &self.browser {
                 return registry.lookup(name, arguments);
             }
+        } else if pa_mcp_client::is_mcp_tool_name(name) {
+            if let Some(registry) = &self.mcp {
+                return registry.lookup(name, arguments);
+            }
         }
         EmptyRegistry.lookup(name, arguments)
     }
@@ -246,6 +254,9 @@ impl ToolRegistry for MultiRegistry {
             extend(registry.tool_schemas());
         }
         if let Some(registry) = &self.browser {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.mcp {
             extend(registry.tool_schemas());
         }
         serde_json::Value::Array(merged)
@@ -318,6 +329,11 @@ impl ToolRegistry for MultiRegistry {
             }
         }
         if let Some(registry) = &self.browser {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.mcp {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
             }
@@ -629,6 +645,8 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
             "browser",
             settings.browser_family_token_estimate,
         )
+    } else if pa_mcp_client::is_mcp_tool_name(name) {
+        ("mcp_tools", "mcp", settings.mcp_family_token_estimate)
     } else {
         return None;
     };
@@ -743,6 +761,12 @@ const FAMILY_BEGIN_SHAPES: &[FamilyBeginShape] = &[
         flag: "browser_tools",
         charge_name: "browser",
         family_id: "browser",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "mcp_tools",
+        charge_name: "mcp",
+        family_id: "mcp",
         extra_keys: &[],
     },
 ];
@@ -1352,6 +1376,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let workspace_tools = begin_flag(&begin_value, "workspace_tools");
     let settings_tools = begin_flag(&begin_value, "settings_tools");
     let browser_tools = begin_flag(&begin_value, "browser_tools");
+    let mcp_tools = begin_flag(&begin_value, "mcp_tools");
     // A new run starts from a clear workspace stop latch
     // (KG17): a stop pressed against an earlier run can
     // never cut this run's first tool step.
@@ -1372,6 +1397,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         workspace: None,
         settings_tools: None,
         browser: None,
+        mcp: None,
     };
     if skills_tools && settings.skills_enabled {
         registry.skills = Some(SkillsRegistry);
@@ -1537,6 +1563,35 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     } else if browser_tools {
         state::diag_log(
             "agent: browser_tools flag was requested but the tools_browser_enabled setting is off, so no browser tools were installed",
+        );
+    }
+    if mcp_tools && settings.tools_mcp_enabled {
+        // The MCP family's discovery pass runs here, at
+        // install time: every enabled server is connected
+        // and asked for its tools, and only the servers
+        // that answer contribute tools to this run. A
+        // server that fails is skipped with its status
+        // recorded in the manager; it never blocks the
+        // run and never claims a tool.
+        let config = crate::mcp_jni::mcp_config(&settings);
+        let mut manager = pa_mcp_client::Manager::open(config.clone());
+        let connected = manager.connect_enabled();
+        let mut manager = manager;
+        let notices = manager.take_notices();
+        for notice in &notices {
+            state::diag_log(notice);
+        }
+        registry.mcp = Some(McpRegistry::new(
+            manager,
+            config,
+            crate::approvals_jni::tier_book(),
+        ));
+        state::diag_log(&format!(
+            "agent: mcp tool family installed for this run with {connected} server(s) connected"
+        ));
+    } else if mcp_tools {
+        state::diag_log(
+            "agent: mcp_tools flag was requested but the tools_mcp_enabled setting is off, so no mcp registry was installed",
         );
     }
     if registry.any_installed() {
@@ -1822,6 +1877,7 @@ mod tests {
             "workspace_tools": true,
             "settings_tools": true,
             "browser_tools": true,
+            "mcp_tools": true,
             "tool_families": [
                 { "name": "skills", "tokens": 1 },
                 { "name": "memory", "tokens": 1 },
@@ -1837,6 +1893,7 @@ mod tests {
                 { "name": "workspace", "tokens": 1 },
                 { "name": "settings_tools", "tokens": 1 },
                 { "name": "browser", "tokens": 1 },
+                { "name": "mcp", "tokens": 1 },
             ],
         });
         if let Some(stored) = pal_tool_set {
@@ -2061,6 +2118,7 @@ mod tests {
             workspace: None,
             settings_tools: None,
             browser: None,
+            mcp: None,
         };
         if begin_flag(&begin_value, "workspace_tools") && settings.tools_workspace_enabled {
             registry.workspace = Some(WorkspaceRegistry::new(

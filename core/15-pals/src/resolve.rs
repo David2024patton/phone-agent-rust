@@ -66,6 +66,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Browser (web pages in the in-app browser)",
         },
         KnownFamily {
+            id: "mcp",
+            display: "MCP servers (connected tools)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -193,6 +197,7 @@ mod tests {
                 "workspace",
                 "settings_tools",
                 "browser",
+                "mcp",
                 "memory",
                 "skills",
                 "github_read",

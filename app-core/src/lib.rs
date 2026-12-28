@@ -187,6 +187,7 @@ mod jobs_jni;
 mod json_help;
 mod key_pool_jni;
 mod library;
+mod mcp_jni;
 mod memory_jni;
 mod message_edit;
 mod model_visibility_jni;
