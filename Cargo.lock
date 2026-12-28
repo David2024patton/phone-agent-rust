@@ -1779,6 +1779,7 @@ dependencies = [
  "pa-tools-shell",
  "pa-tools-transfer",
  "pa-tools-workspace",
+ "pa-usage-stats",
  "pa-virtual-display",
  "pa-voice-in",
  "pa-voice-out",
@@ -2251,6 +2252,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "pa-usage-stats"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

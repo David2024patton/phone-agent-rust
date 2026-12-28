@@ -291,6 +291,17 @@ public final class Core {
      *  snippet rows for the slash word being typed. */
     public static native String nativeSnippetsSlashJson(
         String text, int cursor);
+    /** The Usage and stats screen's figures (KG44) for
+     *  one period: the shell passes one input JSON
+     *  document (nowMs, tzOffsetMinutes, period, the
+     *  thread records reduced to identity fields plus
+     *  message roles and timestamps, and the run
+     *  records) and gets back the aggregated report
+     *  (sessions, turns, messages, runs, steps, run
+     *  time, task budget tokens and estimated cost with
+     *  known flags, by-model rows, and the named gaps
+     *  for figures our records do not carry). */
+    public static native String nativeUsageStatsJson(String inputJson);
     public static native String nativeBriefJson(String inputJson);
     /** The named reassembly action for the morning
      *  brief: assemble a fresh brief from the current

@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.36.99 (build 113) - 2026-12-27
+- Usage and stats screen (KG44): the Settings Usage row
+  now opens a real usage screen instead of a slot page,
+  in the original's shape: a period picker (Today,
+  1 week, 1 month, Lifetime) over local-calendar
+  windows, a hero card, an activity breakdown, a
+  by-model list, and a how-usage-is-counted card.
+- Every figure is counted from records the app already
+  keeps, through one read path in the new
+  core/30-usage-stats crate: sessions, turns, and
+  messages from chat records; agent runs, steps, run
+  time, tokens, and estimated cost from run records
+  (the task budget's spent totals). No second tracking
+  store was added. The period lengths and the by-model
+  cap are named settings in core/01-config
+  (usage_stats_today_days, usage_stats_week_days,
+  usage_stats_month_days, usage_stats_max_model_rows).
+- Figures our records do not carry are shown as
+  unavailable, never as zeroes dressed as data: the
+  input and output token split, cached tokens and the
+  cache hit rate, provider request counts for plain
+  chats, and AI code change line counts. The counting
+  card names each gap. An empty period shows an honest
+  empty state. DRIFT-0.36.99 carries the per-figure
+  source map.
 ## 0.36.98 (build 141) - 2026-12-27
 - First-run flow shape (parity KG42). The flow gains
   the three steps the original has and ours did not,

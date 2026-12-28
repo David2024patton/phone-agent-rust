@@ -1603,6 +1603,31 @@ pub struct Settings {
     /// the original's shape (the badge turns into a check
     /// first, then the page moves).
     pub first_run_storage_advance_delay_ms: u64,
+    /// Usage and stats screen (KG44): days in the Today
+    /// period of the Usage screen. The original's Today
+    /// is 1. A value under 1 falls back to 1 in
+    /// core/30-usage-stats, never to an empty window.
+    /// Core: read by the usage aggregation in
+    /// core/30-usage-stats through app-core.
+    pub usage_stats_today_days: i64,
+    /// Usage and stats screen (KG44): days in the 1 week
+    /// period. The original's 1 week is 7. A value under
+    /// 1 falls back to 7 in core/30-usage-stats.
+    /// Core: read by the usage aggregation in
+    /// core/30-usage-stats through app-core.
+    pub usage_stats_week_days: i64,
+    /// Usage and stats screen (KG44): days in the 1 month
+    /// period. The original's 1 month is 30. A value
+    /// under 1 falls back to 30 in core/30-usage-stats.
+    /// Core: read by the usage aggregation in
+    /// core/30-usage-stats through app-core.
+    pub usage_stats_month_days: i64,
+    /// Usage and stats screen (KG44): cap on by-model
+    /// rows on the Usage screen. Rows past the cap fold
+    /// into a counted remainder line, never dropped
+    /// silently. Core: read by the usage aggregation in
+    /// core/30-usage-stats through app-core.
+    pub usage_stats_max_model_rows: u32,
     /// GitHub connector: the master switch for the whole
     /// GitHub connector, with `github_enabled = false` in the
     /// settings file as its named opt-out. When off, no GitHub
@@ -5175,6 +5200,10 @@ impl Default for Settings {
             first_run_powerups_step_enabled: true,
             first_run_restore_name_max_chars: 48,
             first_run_storage_advance_delay_ms: 750,
+            usage_stats_today_days: 1,
+            usage_stats_week_days: 7,
+            usage_stats_month_days: 30,
+            usage_stats_max_model_rows: 20,
             github_enabled: true,
             github_client_id: "Ov23li6UbplK4q3TxVWx".to_owned(),
             github_device_code_url: "https://github.com/login/device/code".to_owned(),
@@ -6297,6 +6326,19 @@ mod tests {
         assert!(s.first_run_powerups_step_enabled);
         assert_eq!(s.first_run_restore_name_max_chars, 48);
         assert_eq!(s.first_run_storage_advance_delay_ms, 750);
+    }
+
+    #[test]
+    fn usage_stats_defaults_match_kg44() {
+        let s = Settings::default();
+        // The Usage screen's periods are the original's:
+        // Today 1 day, 1 week 7 days, 1 month 30 days,
+        // and the by-model list caps at 20 rows with the
+        // remainder counted, never dropped silently.
+        assert_eq!(s.usage_stats_today_days, 1);
+        assert_eq!(s.usage_stats_week_days, 7);
+        assert_eq!(s.usage_stats_month_days, 30);
+        assert_eq!(s.usage_stats_max_model_rows, 20);
     }
 
     #[test]
