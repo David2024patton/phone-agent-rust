@@ -1760,6 +1760,7 @@ dependencies = [
  "pa-skills",
  "pa-standing-jobs",
  "pa-telemetry",
+ "pa-tools-browser",
  "pa-tools-chat",
  "pa-tools-settings",
  "pa-tools-workspace",
@@ -2072,6 +2073,14 @@ dependencies = [
  "serde",
  "serde_json",
  "uuid",
+]
+
+[[package]]
+name = "pa-tools-browser"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -164,6 +164,7 @@ mod azuredevops_jni;
 mod bitbucket_jni;
 mod bridge_jni;
 mod brief_jni;
+mod browser_jni;
 mod catalog_jni;
 mod chatgpt_jni;
 mod chooser;

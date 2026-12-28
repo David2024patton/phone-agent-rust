@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 0.36.80 (build 123) - 2026-12-27
+- The browser tool family (parity KG20). Fifteen
+  tools over an offscreen WebView host: navigate,
+  click, type, scroll, get_dom, read, eval,
+  screenshot, get_logs, wait_for, back, forward,
+  refresh, get_url, and open_external. Pages render
+  in a browser window nobody has to watch, workspace
+  files are served from the app workspace folder, and
+  every navigation or action result is checked
+  against the real page state before it is reported.
+- The read-only browser tools are on by default; the
+  nine world-acting tools are off until you turn them
+  on. The Tools screen gains a Browser tools section
+  with the family switch and one row per tool.
+- New settings: the browser family switches and
+  limits (timeouts, log and DOM caps, read sizes,
+  screenshots folder, workspace host, viewport).
+
 ## 0.36.79 (build 122) - 2026-12-27
 - Loop extras (parity KG19), the whole bundle in one
   release, one module per extra in core/07-agent-loop,

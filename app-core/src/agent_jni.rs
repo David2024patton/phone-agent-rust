@@ -33,6 +33,7 @@ use pa_config::Settings;
 use crate::actions_jni::ActionsRegistry;
 use crate::azuredevops_jni::AzureToolRegistry;
 use crate::bitbucket_jni::BitbucketToolRegistry;
+use crate::browser_jni::BrowserRegistry;
 use crate::forgejo_jni::ForgejoToolRegistry;
 use crate::github_jni::GithubToolRegistry;
 use crate::gitlab_jni::GitlabToolRegistry;
@@ -83,6 +84,7 @@ struct MultiRegistry {
     sourcehut: Option<SourcehutToolRegistry>,
     workspace: Option<WorkspaceRegistry>,
     settings_tools: Option<SettingsToolsRegistry>,
+    browser: Option<BrowserRegistry>,
 }
 
 impl MultiRegistry {
@@ -103,6 +105,7 @@ impl MultiRegistry {
             || self.sourcehut.is_some()
             || self.workspace.is_some()
             || self.settings_tools.is_some()
+            || self.browser.is_some()
     }
 }
 
@@ -128,7 +131,8 @@ impl ToolRegistry for MultiRegistry {
             || (pa_connector_azuredevops::is_azure_tool(name) && self.azure.is_some())
             || (pa_connector_sourcehut::is_sourcehut_tool(name) && self.sourcehut.is_some())
             || (pa_tools_workspace::is_workspace_tool(name) && self.workspace.is_some())
-            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some());
+            || (pa_tools_settings::is_settings_tool(name) && self.settings_tools.is_some())
+            || (pa_tools_browser::is_browser_tool(name) && self.browser.is_some());
         if matches_installed_family && self.tool_info(name).is_none() {
             return ToolOutcome::error(format!(
                 "The tool {name} did not run: the registry lists it for an installed family but gives it no classification, which is a registry contract violation. Every tool a registry can run must have a class, so the approvals fence can decide it."
@@ -187,6 +191,10 @@ impl ToolRegistry for MultiRegistry {
             if let Some(registry) = &self.settings_tools {
                 return registry.lookup(name, arguments);
             }
+        } else if pa_tools_browser::is_browser_tool(name) {
+            if let Some(registry) = &self.browser {
+                return registry.lookup(name, arguments);
+            }
         }
         EmptyRegistry.lookup(name, arguments)
     }
@@ -235,6 +243,9 @@ impl ToolRegistry for MultiRegistry {
             extend(registry.tool_schemas());
         }
         if let Some(registry) = &self.settings_tools {
+            extend(registry.tool_schemas());
+        }
+        if let Some(registry) = &self.browser {
             extend(registry.tool_schemas());
         }
         serde_json::Value::Array(merged)
@@ -302,6 +313,11 @@ impl ToolRegistry for MultiRegistry {
             }
         }
         if let Some(registry) = &self.settings_tools {
+            if let Some(info) = registry.tool_info(name) {
+                return Some(info);
+            }
+        }
+        if let Some(registry) = &self.browser {
             if let Some(info) = registry.tool_info(name) {
                 return Some(info);
             }
@@ -607,6 +623,12 @@ fn resume_family_for_tool(name: &str, settings: &Settings) -> Option<ResumeFamil
             "workspace",
             settings.workspace_family_token_estimate,
         )
+    } else if pa_tools_browser::is_browser_tool(name) {
+        (
+            "browser_tools",
+            "browser",
+            settings.browser_family_token_estimate,
+        )
     } else {
         return None;
     };
@@ -715,6 +737,12 @@ const FAMILY_BEGIN_SHAPES: &[FamilyBeginShape] = &[
         flag: "settings_tools",
         charge_name: "settings_tools",
         family_id: "settings_tools",
+        extra_keys: &[],
+    },
+    FamilyBeginShape {
+        flag: "browser_tools",
+        charge_name: "browser",
+        family_id: "browser",
         extra_keys: &[],
     },
 ];
@@ -1323,6 +1351,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     let sourcehut_tools = begin_flag(&begin_value, "sourcehut_tools");
     let workspace_tools = begin_flag(&begin_value, "workspace_tools");
     let settings_tools = begin_flag(&begin_value, "settings_tools");
+    let browser_tools = begin_flag(&begin_value, "browser_tools");
     // A new run starts from a clear workspace stop latch
     // (KG17): a stop pressed against an earlier run can
     // never cut this run's first tool step.
@@ -1342,6 +1371,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
         sourcehut: None,
         workspace: None,
         settings_tools: None,
+        browser: None,
     };
     if skills_tools && settings.skills_enabled {
         registry.skills = Some(SkillsRegistry);
@@ -1499,6 +1529,14 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     } else if settings_tools {
         state::diag_log(
             "agent: settings tools were asked for but tools_settings_enabled is false, so no settings registry was installed",
+        );
+    }
+    if browser_tools && settings.tools_browser_enabled {
+        registry.browser = Some(BrowserRegistry::new(&settings));
+        state::diag_log("agent: browser tool family installed for this run");
+    } else if browser_tools {
+        state::diag_log(
+            "agent: browser_tools flag was requested but the tools_browser_enabled setting is off, so no browser tools were installed",
         );
     }
     if registry.any_installed() {
@@ -1783,6 +1821,7 @@ mod tests {
             "sourcehut_token": "tok",
             "workspace_tools": true,
             "settings_tools": true,
+            "browser_tools": true,
             "tool_families": [
                 { "name": "skills", "tokens": 1 },
                 { "name": "memory", "tokens": 1 },
@@ -1797,6 +1836,7 @@ mod tests {
                 { "name": "sourcehut", "tokens": 1 },
                 { "name": "workspace", "tokens": 1 },
                 { "name": "settings_tools", "tokens": 1 },
+                { "name": "browser", "tokens": 1 },
             ],
         });
         if let Some(stored) = pal_tool_set {
@@ -2020,6 +2060,7 @@ mod tests {
             sourcehut: None,
             workspace: None,
             settings_tools: None,
+            browser: None,
         };
         if begin_flag(&begin_value, "workspace_tools") && settings.tools_workspace_enabled {
             registry.workspace = Some(WorkspaceRegistry::new(

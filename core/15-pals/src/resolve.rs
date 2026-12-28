@@ -62,6 +62,10 @@ pub fn known_families() -> Vec<KnownFamily> {
             display: "Settings tools (find and change settings)",
         },
         KnownFamily {
+            id: "browser",
+            display: "Browser (web pages in the in-app browser)",
+        },
+        KnownFamily {
             id: "memory",
             display: "Memory",
         },
@@ -188,6 +192,7 @@ mod tests {
                 "actions",
                 "workspace",
                 "settings_tools",
+                "browser",
                 "memory",
                 "skills",
                 "github_read",
