@@ -130,3 +130,76 @@
   is a pre-gate pickup, and 0.36.117 had not landed when
   this release built. No emulator proof is claimed for
   the handoff itself.
+
+## PRE-GATE ADDENDUM (2026-12-27): wiring gap and placement join, recorded
+
+Rebased onto main b3faa25 (0.36.68 live, versionCode 112) at
+the pre-gate. The ServerPresence mapping was verified against
+0.36.117's parked head 7e206fd, core/16-cloud-brain
+server_provider.rs, as the note requires:
+
+- ServerConfig::from_settings reads server_provider_enabled
+  plus the two door settings. shape() returns preset None
+  when the switch is off, and a preset whose doors the URL
+  rule dropped (doors_kept 0, both door strings empty) when
+  no door survives. Both map to ServerPresence::Absent.
+- A shaped preset with at least one kept door maps to
+  ServerPresence::Configured.
+- ServerPresence::Refused has no shape()-level source: it is
+  a runtime refusal from the configured door at move time,
+  which the caller supplies. The mapping is otherwise exactly
+  as the park note describes.
+
+WIRING GAP (finisher obligation, NOT done in this release):
+the caller wiring in pickup step 3 is larger than the park
+note describes, so per the pre-gate brief it was stopped, not
+expanded. The exact gaps, verified on main at b3faa25:
+
+1. No boundary hook exists to call decide() from.
+   AgentSession (core/07-agent-loop session.rs) is a
+   begin/report/command JSON state machine; report() is
+   where tool outcomes land, but the session exposes no
+   callback, no handoff input assembly, and no place where
+   a Move verdict could take effect. app-core agent_jni.rs
+   drives the session and likewise has no boundary call
+   site for pa-handoff.
+2. No persisted read-back adapter exists. The handoff
+   builder needs a SavedThreadState the caller marks
+   persisted only when read back from the thread store and
+   run record. app-core threads.rs load() returns the
+   stored thread as a JSON string for the shell; no
+   Rust-side adapter produces SavedThreadState (thread id,
+   run id, stored messages in ContextMessage shape, and a
+   RunSnapshot with steps/tool-results counts) from it.
+3. No Move executor exists. Nothing in the tree accepts a
+   ContextPackage on the server side or switches a run's
+   executing arm mid-run; 0.36.117 only shapes a catalog
+   preset. The server continuation transport belongs to
+   the later Phase 14 steps (0.36.119 return path,
+   0.36.121 connection release). Likewise ApprovalRelay
+   has no server-side ask source to relay from until a
+   server executor exists.
+
+Finisher obligation at this release's landing (after
+0.36.117 has landed and its shape is on the landing base):
+build the boundary call site in the agent loop's report
+path, the threads/run-record read-back adapter that marks
+persisted honestly, and the Move hand-off to the server
+provider; route server-side asks through ApprovalRelay with
+phone_answer as the only answer path. Until that wiring
+lands, the rule is proven at crate level only and no run
+moves. This is unchanged from the park record's honest
+remainder; the pre-gate only sized it.
+
+PLACEMENT JOIN (recorded, not built): at the later Phase 14
+landing the finisher confirms the composition: placement
+for a handoff runs through 0.36.120's PolicyGate over
+PlacementPolicy::from_settings (core/16-cloud-brain
+placement.rs), reached through ONE adapter implementing
+pa-handoff's PlacementPolicy trait over that gate (mapping
+RequestMeta to PlacementRequest and the gate's decision
+back to PlacementVerdict). pa-cloud-brain defines its own
+PlacementGate trait and does not depend on pa-handoff, so
+the adapter is required; there must be no second placement
+check beside it, and NamedDefaultPlacement retires as the
+decision's policy once the adapter lands.
