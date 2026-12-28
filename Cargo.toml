@@ -63,6 +63,7 @@ members = [
   "core/33-backup",
   "core/30-first-run",
   "core/29-update-download",
+  "core/30-server-return",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

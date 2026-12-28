@@ -784,6 +784,44 @@ pub struct Settings {
     /// small by the router.
     /// Java: read through `Core.nativeProviderPresetsJson`.
     pub server_provider_default_window: u32,
+    /// Server return (Phase 14 step 3): the return path is
+    /// on. The named opt-out: set false and a return package
+    /// from the user's own computer is refused at the door
+    /// with its reason in diagnostics, never appended.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_enabled: bool,
+    /// Server return: the largest return package, in bytes
+    /// of its JSON form, the phone accepts. A bigger package
+    /// fails verification with its reason in plain words; it
+    /// is never truncated into a partial append.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_max_package_bytes: u64,
+    /// Server return: the largest artifact whose bytes may
+    /// ride inside the package itself. A bigger artifact
+    /// travels as a reference only (name, size, hash), and
+    /// the phone fetches it through the server door or
+    /// reports it missing, per the return module's rules.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_max_inline_artifact_bytes: u64,
+    /// Server return: the most artifacts one return package
+    /// may carry. Past the cap the package fails
+    /// verification; a run that made more files says so in
+    /// its reply text instead.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_max_artifacts: u32,
+    /// Server return: the longest reply text, in chars, one
+    /// return package may carry. Past the cap the package
+    /// fails verification rather than appending a cut reply.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_max_reply_chars: u32,
+    /// Server return: the returned turn shows its placement
+    /// in the thread (the producing model name on the
+    /// message, the tree's truthfulness pattern). Off hides
+    /// the visible mark; diagnostics keep the placement
+    /// marker either way, because the debugging law outranks
+    /// invisibility in the log layer.
+    /// Java: read through `Core.nativeServerReturnSettleJson`.
+    pub server_return_show_placement: bool,
     /// Thinking ladder (NG10): the stored level name a fresh
     /// install starts with, one of the ladder words (off,
     /// minimal, low, medium, high, xhigh, max, ultra). Ours
@@ -5302,6 +5340,12 @@ impl Default for Settings {
             server_provider_key_policy: "optional".to_owned(),
             server_provider_default_model: String::new(),
             server_provider_default_window: 0,
+            server_return_enabled: true,
+            server_return_max_package_bytes: 8_388_608,
+            server_return_max_inline_artifact_bytes: 1_048_576,
+            server_return_max_artifacts: 64,
+            server_return_max_reply_chars: 200_000,
+            server_return_show_placement: true,
             thinking_default_level: "high".to_owned(),
             thinking_answer_reserve_tokens: 4_096,
             thinking_default_output_tokens: 32_768,
@@ -6342,6 +6386,17 @@ mod tests {
         assert_eq!(s.handoff_context_max_bytes, 262_144);
         assert_eq!(s.handoff_context_max_messages, 512);
         assert_eq!(s.handoff_min_tool_results, 1);
+    }
+
+    #[test]
+    fn server_return_defaults_match_phase14_step3() {
+        let s = Settings::default();
+        assert!(s.server_return_enabled);
+        assert_eq!(s.server_return_max_package_bytes, 8_388_608);
+        assert_eq!(s.server_return_max_inline_artifact_bytes, 1_048_576);
+        assert_eq!(s.server_return_max_artifacts, 64);
+        assert_eq!(s.server_return_max_reply_chars, 200_000);
+        assert!(s.server_return_show_placement);
     }
 
     #[test]

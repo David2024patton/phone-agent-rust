@@ -1764,6 +1764,7 @@ dependencies = [
  "pa-provider-chatgpt",
  "pa-provider-router",
  "pa-reasoning-cel",
+ "pa-server-return",
  "pa-skill-attach",
  "pa-skills",
  "pa-snippets",
@@ -2131,6 +2132,16 @@ name = "pa-reasoning-cel"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "pa-server-return"
+version = "0.1.0"
+dependencies = [
+ "pa-config",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

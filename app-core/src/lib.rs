@@ -244,6 +244,7 @@ mod projects_jni;
 mod provider_jni;
 mod reopen;
 mod reopen_jni;
+mod return_jni;
 mod router_jni;
 mod safetensors_jni;
 mod saved;

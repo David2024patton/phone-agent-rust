@@ -1,5 +1,49 @@
 # CHANGELOG
 
+## 0.36.119 (build 162, placeholder code) - 2026-12-27
+- Phase 14 step 3: the return path. Results and artifacts
+  produced by a run executing on the user's own computer
+  come back to the phone chat that started the job, and
+  server turns are marked in diagnostics. Everything
+  stays on the user's own machines; no vendor cloud in
+  the middle.
+- The return package is a new named, versioned structure
+  in the new crate core/30-server-return
+  (pa-server-return), the companion to step 2's handoff
+  context package: run id, originating thread id, the
+  server placement marker, the producing model's name,
+  the reply text, the run's tool outcomes, and artifact
+  references (name, size, SHA-256, and the bytes only
+  under the named inline cap). Fixture tests prove the
+  round trip field for field.
+- Verification refuses a package whole, never truncated:
+  unknown version, wrong placement, any cap passed, or
+  an inline artifact whose bytes fail their size or hash
+  check. Every limit is a named setting in 01-config
+  (server_return_enabled, server_return_max_package_bytes,
+  server_return_max_inline_artifact_bytes,
+  server_return_max_artifacts, server_return_max_reply_chars,
+  server_return_show_placement).
+- Settlement lands the returned turn in the ORIGINATING
+  thread through the same thread store path local turns
+  use (app-core return_jni over crate::threads), stamped
+  with the producing model and, while the placement
+  setting shows it, the server placement mark. A return
+  for a thread that no longer exists settles as a
+  recorded outcome, appended nowhere. A failed or
+  partial return settles with the reason in plain words
+  in the thread, and settlement is idempotent per run: a
+  re-delivered package is recognized and never appended
+  twice, proven by tests at the crate and store levels.
+- Diagnostics and the Beacon event (server_return_settled)
+  carry the placement marker with counts, sizes, and
+  reason names only, never content.
+- What this release does not do: no live transport
+  carries a package yet (the handoff of step 2,
+  0.36.118, and the connection release 0.36.121 own the
+  road), and the live round trip on the real tailnet is
+  the Phase 14 phase gate at the final Phase 14 landing.
+
 ## 0.36.118 (build 161) - 2026-12-27
 - Phase 14 step 2: the handoff rule. New module
   core/29-handoff decides, as one pure function over the
