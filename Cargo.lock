@@ -1739,6 +1739,7 @@ dependencies = [
  "pa-connector-sourcehut",
  "pa-crew-roster",
  "pa-crews",
+ "pa-device-link",
  "pa-diagnostics",
  "pa-documents",
  "pa-downloader",
@@ -1907,6 +1908,14 @@ dependencies = [
 name = "pa-crews"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "pa-device-link"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 

@@ -64,6 +64,7 @@ members = [
   "core/30-first-run",
   "core/29-update-download",
   "core/30-server-return",
+  "core/30-device-link",
   "shared/telemetry",
   "shared/diagnostics",
   "app-core",

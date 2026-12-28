@@ -69,6 +69,7 @@ pa-usage-stats = { path = "../core/30-usage-stats" }
 pa-server-return = { path = "../core/30-server-return" }
 pa-standing-jobs = { path = "../core/29-standing-jobs" }
 pa-drafts = { path = "../core/29-drafts" }
+pa-device-link = { path = "../core/30-device-link" }
 pa-pro-creation = { path = "../core/29-pro-creation" }
 pa-privilege-bridge = { path = "../core/29-privilege-bridge" }
 pa-projects = { path = "../core/30-projects" }

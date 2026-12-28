@@ -2908,6 +2908,87 @@ pub struct Settings {
     /// rule instead of padding. Core: read by the
     /// shell through app-core.
     pub drafts_empty_text: String,
+    /// Device link (Phase 14, the connection release):
+    /// the master switch for pairing with and running
+    /// work on the user's own computers, with
+    /// `device_link_enabled = false` in the settings
+    /// file as its named opt-out. When off, pairing is
+    /// refused, the Devices sheet is not offered, and
+    /// no run frames against a paired computer. Core:
+    /// read by core/30-device-link through app-core.
+    pub device_link_enabled: bool,
+    /// Device link (Phase 14): the label the Devices
+    /// sheet carries. The default is "Devices". Core:
+    /// read by the shell through app-core.
+    pub device_link_sheet_label: String,
+    /// Device link (Phase 14): the label of the sheet's
+    /// all-devices filter row, from the Antigravity
+    /// study shape. The default is "All devices".
+    /// Core: read by core/30-device-link.
+    pub device_link_all_label: String,
+    /// Device link (Phase 14): the label of the sheet's
+    /// remote filter row. The default is "Remote".
+    /// Core: read by core/30-device-link.
+    pub device_link_remote_label: String,
+    /// Device link (Phase 14): the plain words shown
+    /// when no computer is paired, from the study
+    /// shape. The default is "No devices connected".
+    /// Core: read by core/30-device-link.
+    pub device_link_empty_text: String,
+    /// Device link (Phase 14): the label of the one
+    /// connect row on the Devices sheet. The default
+    /// is "Connect a Computer...". Core: read by
+    /// core/30-device-link.
+    pub device_link_connect_label: String,
+    /// Device link (Phase 14): the plain words the
+    /// pairing surface shows before a scan: pairing
+    /// only works while the computer side's own named
+    /// Remote Control setting is on, because that
+    /// setting is what makes the computer show its
+    /// pairing code at all. The default names the
+    /// computer-side steps from the study notes.
+    /// Core: read by the shell through app-core.
+    pub device_link_pairing_hint: String,
+    /// Device link (Phase 14): cap on one pairing
+    /// payload, in characters. A longer payload is
+    /// refused whole, never truncated into a partial
+    /// pairing. The default is 2,048. Core: read by
+    /// core/30-device-link.
+    pub device_link_pairing_payload_max_chars: u32,
+    /// Device link (Phase 14): cap on a paired
+    /// computer's display name, in characters. The
+    /// default is 60. Core: read by core/30-device-link.
+    pub device_link_device_name_max_chars: u32,
+    /// Device link (Phase 14): cap on paired computers
+    /// held in the registry at once. The default is
+    /// 16. Core: read by core/30-device-link.
+    pub device_link_max_devices: u32,
+    /// Device link (Phase 14): the first wait before a
+    /// dropped line tries to reconnect, in
+    /// milliseconds. Later waits double up to
+    /// `device_link_reconnect_max_delay_ms`. The
+    /// default is 2,000. Core: read by
+    /// core/30-device-link.
+    pub device_link_reconnect_base_delay_ms: u64,
+    /// Device link (Phase 14): the longest wait
+    /// between reconnect tries, in milliseconds. The
+    /// default is 30,000. Core: read by
+    /// core/30-device-link.
+    pub device_link_reconnect_max_delay_ms: u64,
+    /// Device link (Phase 14): how many reconnect tries
+    /// a dropped line makes before it settles as
+    /// unreachable. There is no silent endless retry:
+    /// at the cap the device reads unreachable on the
+    /// sheet and stays there until the user or a new
+    /// open retries. The default is 3. Core: read by
+    /// core/30-device-link.
+    pub device_link_reconnect_max_attempts: u32,
+    /// Device link (Phase 14): the words a run record
+    /// carries when a run was started against a paired
+    /// computer, so the record says where the work ran.
+    /// The default is "Started on". Core: read by
+    /// core/30-device-link.
+    pub device_link_run_frame_label: String,
     /// Multimodal (0.20.0): the master switch for
     /// multimodal models, the ones that take a companion
     /// mmproj file and gain senses (seeing photos, hearing
@@ -5805,6 +5886,20 @@ impl Default for Settings {
             drafts_preview_chars: 80,
             drafts_list_label: "Drafts".to_owned(),
             drafts_empty_text: "No drafts are waiting. When the Assistant prepares a message, an email, or a write and the approval ask is refused, expires, or is put off, the finished work is held here for your tap.".to_owned(),
+            device_link_enabled: true,
+            device_link_sheet_label: "Devices".to_owned(),
+            device_link_all_label: "All devices".to_owned(),
+            device_link_remote_label: "Remote".to_owned(),
+            device_link_empty_text: "No devices connected".to_owned(),
+            device_link_connect_label: "Connect a Computer...".to_owned(),
+            device_link_pairing_hint: "Scan QR code. Enable Remote Control first. On your computer, open Settings, then Application, then Remote Control, and turn on Remote Control to show the QR code.".to_owned(),
+            device_link_pairing_payload_max_chars: 2_048,
+            device_link_device_name_max_chars: 60,
+            device_link_max_devices: 16,
+            device_link_reconnect_base_delay_ms: 2_000,
+            device_link_reconnect_max_delay_ms: 30_000,
+            device_link_reconnect_max_attempts: 3,
+            device_link_run_frame_label: "Started on".to_owned(),
             multimodal_enabled: true,
             media_max_image_bytes: 12_000_000,
             media_max_audio_seconds: 300,
