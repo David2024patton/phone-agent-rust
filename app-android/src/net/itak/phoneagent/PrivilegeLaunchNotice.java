@@ -39,6 +39,13 @@ import org.json.JSONObject;
  * to the next activity that comes forward, so the
  * notice is never lost because the check finished
  * while no screen was up.
+ *
+ * Since 0.36.127 the offer itself is gated by
+ * PrivilegeNoticePolicy: this notice is a failure
+ * notice only. A never-set-up bridge (NEVER_STARTED)
+ * never reaches it: no popup at launch, no
+ * tap-to-begin gate, and the raise is attempted
+ * automatically whenever the bridge is needed.
  */
 public final class PrivilegeLaunchNotice {
 

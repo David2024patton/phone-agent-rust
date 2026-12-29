@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 0.36.127 - 2026-12-29
+- The privilege bridge no longer interrupts a launch
+  before setup exists (David's phone test and his
+  correction, 2026-12-29: "No I don't want a user to
+  have to tap anything"). The launch failure popup is
+  gated by the new PrivilegeNoticePolicy, mirroring
+  LaunchCheck::launch_notice_warranted in the core:
+  NEVER_STARTED (no pairing has ever existed on the
+  phone) shows no popup at launch, while NO_BINDER on
+  an install that has started before, BINDER_DEAD,
+  APP_LEVEL_ONLY, and PERMISSION_DENIED keep the
+  plain failure box.
+- The raise is attempted automatically whenever the
+  bridge is needed, with no tap anywhere: a new
+  PrivilegeBootReceiver attempts it at boot from the
+  saved pairing, PrivilegedControl's readiness check
+  fires it when a hands action finds the bridge down,
+  and retries ride a backoff (30 s base, doubling,
+  5 min cap) instead of a button.
+- On the bridge screen, a successful pairing now
+  chains straight into the wireless start on its own
+  (no second tap to begin), and a button deep-links
+  to the Developer options settings page, the deepest
+  page Android lets an app open.
+
 ## 0.36.126 - 2026-12-29
 - The built-in run checks gain eight packs, 76 new rules,
   one per language David named after 0.36.125: HTML (9),

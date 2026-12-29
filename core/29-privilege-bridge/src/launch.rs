@@ -130,6 +130,25 @@ impl LaunchCheck {
             user_line: reason.user_line().to_owned(),
         }
     }
+
+    /// Whether this down check warrants the launch
+    /// failure notice (David's correction, 2026-12-29:
+    /// "No I don't want a user to have to tap
+    /// anything"). The notice is a failure notice: it
+    /// belongs to a setup that worked before and now
+    /// fails (NO_BINDER on an install that has started
+    /// before, BINDER_DEAD, APP_LEVEL_ONLY,
+    /// PERMISSION_DENIED). NEVER_STARTED is a
+    /// never-set-up state, not a failure: no notice at
+    /// launch, and no tap-to-begin gate anywhere; the
+    /// bridge is raised automatically when it is
+    /// needed, and setup is the walk-through on the
+    /// bridge screen, whose only taps are Android's
+    /// own consent steps. The shell mirrors this rule
+    /// by the down reason word in PrivilegeNoticePolicy.
+    pub fn launch_notice_warranted(&self) -> bool {
+        !self.up && self.down_reason != DownReason::NeverStarted.word()
+    }
 }
 
 /// Pulse event: a launch auto start check ran.
@@ -149,6 +168,33 @@ mod tests {
         assert!(check.up);
         assert_eq!(check.level, PrivilegeLevel::AdbShell);
         assert!(check.down_reason.is_empty());
+    }
+
+    #[test]
+    fn never_started_warrants_no_launch_notice() {
+        // The never-set-up state: no popup at launch.
+        let never = LaunchCheck::from_facts(&LevelReport::not_running(), false, false, false);
+        assert!(!never.launch_notice_warranted());
+        // An up check never warrants a notice either.
+        let up = LaunchCheck::from_facts(&LevelReport::measured(2000, true), true, true, true);
+        assert!(!up.launch_notice_warranted());
+    }
+
+    #[test]
+    fn previously_working_failures_warrant_the_launch_notice() {
+        // A setup that worked before and now fails
+        // keeps the plain failure box: the server ran
+        // and stopped (NO_BINDER with ever_started),
+        // a dead binder, an app-level server, and a
+        // refused permission.
+        let gone = LaunchCheck::from_facts(&LevelReport::not_running(), false, false, true);
+        assert!(gone.launch_notice_warranted());
+        let dead = LaunchCheck::from_facts(&LevelReport::not_running(), true, false, true);
+        assert!(dead.launch_notice_warranted());
+        let app = LaunchCheck::from_facts(&LevelReport::measured(10300, true), true, true, true);
+        assert!(app.launch_notice_warranted());
+        let denied = LaunchCheck::from_facts(&LevelReport::measured(2000, false), true, true, true);
+        assert!(denied.launch_notice_warranted());
     }
 
     #[test]

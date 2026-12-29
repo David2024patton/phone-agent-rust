@@ -55,18 +55,34 @@ public final class PrivilegedControl {
         } catch (Throwable ignored) {}
     }
 
-    /** True when any privileged transport can run now. */
+    /** True when any privileged transport can run now.
+     *  A not-ready answer is also the at-need moment
+     *  (0.36.127): it fires the silent auto raise, so
+     *  the first hands action that finds the bridge
+     *  down raises it from the saved pairing instead
+     *  of only failing. The raise is fire-and-forget
+     *  and backoff-gated inside Alpha83Privilege-
+     *  AutoStart, so consulting readiness stays cheap
+     *  and no caller waits on it. */
     public static boolean isReady() {
         Context c = ctx();
+        boolean ready;
         if (c != null) {
-            return PrivilegeTransport.chooseLive(c)
+            ready = PrivilegeTransport.chooseLive(c)
                 != PrivilegeTransport.NONE;
+        } else {
+            try {
+                ready = ShizukuShim.isReady();
+            } catch (Throwable t) {
+                ready = false;
+            }
         }
-        try {
-            return ShizukuShim.isReady();
-        } catch (Throwable t) {
-            return false;
+        if (!ready && c != null) {
+            try {
+                Alpha83PrivilegeAutoStart.requestAutoRaise(c);
+            } catch (Throwable ignored) {}
         }
+        return ready;
     }
 
     /** Taps one point on the given display through the

@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- All-files access (KG42): the first-run storage
          step offers this grant through the system's own
          settings door, so the file and shell tools can
@@ -168,6 +169,21 @@
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
+        <!-- The privilege bridge boot road (0.36.127):
+             after a reboot the privileged server is
+             stopped and the pairing persists, so the
+             raise is attempted at boot, silently, with
+             no tap. BOOT_COMPLETED is a protected
+             broadcast (only the system can send it),
+             which is why this receiver is exported. -->
+        <receiver
+            android:name=".PrivilegeBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".OnboardingActivity"
             android:screenOrientation="portrait"

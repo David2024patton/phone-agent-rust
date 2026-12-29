@@ -32,13 +32,17 @@ import org.json.JSONObject;
  *     (0.36.60's road: discover the wireless debugging
  *     connect port, run the starter, verify again)
  *     runs on its own thread, once per process, so a
- *     slow raise never blocks the app starting. When
- *     no pairing is stored, or the raise ends down,
- *     the failure notice is offered with the check's
- *     plain user line; the manual flow on the
- *     Privilege bridge screen is the recovery path,
- *     and pairing is needed only when the pairing
- *     itself is gone or refused.
+ *     slow raise never blocks the app starting. The
+ *     same raise is attempted again whenever the
+ *     bridge is needed (requestAutoRaise, with
+ *     backoff) and at boot (onBoot, from
+ *     PrivilegeBootReceiver). The failure notice is
+ *     offered only for a setup that worked before and
+ *     now fails (PrivilegeNoticePolicy, 0.36.127):
+ *     NEVER_STARTED gets no popup and no tap-to-begin
+ *     gate; setup is the walk-through on the
+ *     Privilege bridge screen, and pairing is needed
+ *     only when the pairing itself is gone or refused.
  *
  * The persisted state rides the prefs file
  * "privilege-bridge": the start token and the started
@@ -83,6 +87,16 @@ public final class Alpha83PrivilegeAutoStart {
     public static final String REASON_NEVER_STARTED = "NEVER_STARTED";
 
     private static volatile boolean raiseAttempted;
+
+    /** Automatic raise bookkeeping for the backoff
+     *  road (0.36.127): when the last attempt ran and
+     *  how many in a row have failed. In-process on
+     *  purpose: a fresh process (app start after a
+     *  reboot) is itself a new first attempt, which is
+     *  exactly what the boot receiver and the launch
+     *  entry are for. */
+    private static volatile long lastRaiseAttemptMs;
+    private static volatile int raiseFailures;
 
     private static void diag(String msg) {
         try {
@@ -242,50 +256,155 @@ public final class Alpha83PrivilegeAutoStart {
     /**
      * The shell-identity raise from the persisted
      * pairing, on its own thread, at most once per
-     * process: discover the wireless debugging connect
-     * port, run the starter, verify again. Guarded so
-     * a failure never blocks the app starting: a failed
-     * raise is a recorded state and an offered failure
-     * notice, not a crash.
+     * process from the launch entry: discover the
+     * wireless debugging connect port, run the starter,
+     * verify again. Guarded so a failure never blocks
+     * the app starting: a failed raise is a recorded
+     * state and, only where the policy warrants it, an
+     * offered failure notice, not a crash.
      */
     private static void raiseFromPairing(final Context ctx,
                                          final JSONObject check) {
         if (raiseAttempted) return;
         raiseAttempted = true;
         final Context app = ctx.getApplicationContext();
+        new Thread(() -> runRaiseAttempt(app, check)).start();
+    }
+
+    /**
+     * One raise attempt, shared by the launch entry,
+     * the boot entry, and the at-need entry: with a
+     * stored pairing, discover the connect port, run
+     * the starter, verify again, and record the
+     * outcome in the backoff bookkeeping. With no
+     * pairing stored there is nothing the app can
+     * raise silently (setup is Android's consent steps
+     * on the bridge screen), so the attempt is a
+     * recorded no-op. The failure notice is offered
+     * only through offerLaunchFailure, which holds it
+     * back for the never-set-up state.
+     */
+    private static void runRaiseAttempt(final Context app,
+                                        final JSONObject check) {
+        try {
+            lastRaiseAttemptMs = System.currentTimeMillis();
+            if (!PrivilegeFlow.pairingStored(app)) {
+                PrivilegeFlow.step(app, "verified_down");
+                offerLaunchFailure(check, true);
+                return;
+            }
+            PrivilegeFlow.step(app, "auto_start_requested");
+            pulse("privilege_launch_raise");
+            int port = PrivilegeDiscovery.discoverPort(app,
+                PrivilegeDiscovery.TYPE_CONNECT, 4000);
+            if (port <= 0) {
+                port = fallbackPort(app);
+            }
+            JSONObject step = PrivilegeFlow.startWireless(app, port);
+            JSONObject after = checkJson(app);
+            pulse("privilege_launch_check");
+            if (after.optBoolean("up", false)) {
+                raiseFailures = 0;
+                PrivilegeFlow.step(app, "verified_up");
+            } else {
+                raiseFailures++;
+                PrivilegeFlow.step(app, "verified_down");
+                offerLaunchFailure(after, false);
+                diag("privilege bridge: launch raise ended in "
+                    + "state "
+                    + step.optString("state", "unknown"));
+            }
+        } catch (Throwable t) {
+            raiseFailures++;
+            diag("privilege bridge: launch auto-start failed ("
+                + t.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /**
+     * Offers the launch failure notice for a down
+     * check, gated by PrivilegeNoticePolicy (0.36.127):
+     * the popup is a failure notice for a setup that
+     * worked before and now fails. NEVER_STARTED is a
+     * never-set-up state, not a failure: no popup, no
+     * tap-to-begin gate; the state stays on the diag
+     * channel and setup waits on the bridge screen's
+     * walk-through, whose only taps are Android's own.
+     */
+    private static void offerLaunchFailure(JSONObject check,
+                                           boolean needsPairing) {
+        String reason = check.optString("down_reason", "");
+        if (!PrivilegeNoticePolicy.showLaunchNotice(reason)) {
+            diag("privilege bridge: launch notice held back"
+                + " for reason " + reason + " (not a failure;"
+                + " the bridge is raised automatically when"
+                + " it is needed)");
+            return;
+        }
+        PrivilegeLaunchNotice.offerFailure(
+            check.optString("user_line", ""), needsPairing);
+    }
+
+    /**
+     * The at-need raise entry (0.36.127): called when
+     * something finds the bridge down (the boot
+     * receiver, and PrivilegedControl when a hands
+     * action consults readiness). Silent, no UI: when
+     * the check is already up, when no pairing is
+     * stored, or when the backoff for the failures so
+     * far has not elapsed, it does nothing; otherwise
+     * it runs one raise attempt on its own thread.
+     * Retries ride this road with backoff, never a
+     * button the user has to tap.
+     */
+    public static void requestAutoRaise(Context ctx) {
+        if (ctx == null) return;
+        final Context app = ctx.getApplicationContext();
         new Thread(() -> {
             try {
-                if (!PrivilegeFlow.pairingStored(app)) {
-                    PrivilegeFlow.step(app, "verified_down");
-                    PrivilegeLaunchNotice.offerFailure(
-                        check.optString("user_line", ""), true);
-                    return;
-                }
-                PrivilegeFlow.step(app, "auto_start_requested");
-                pulse("privilege_launch_raise");
-                int port = PrivilegeDiscovery.discoverPort(app,
-                    PrivilegeDiscovery.TYPE_CONNECT, 4000);
-                if (port <= 0) {
-                    port = fallbackPort(app);
-                }
-                JSONObject step = PrivilegeFlow.startWireless(app, port);
-                JSONObject after = checkJson(app);
-                pulse("privilege_launch_check");
-                if (after.optBoolean("up", false)) {
-                    PrivilegeFlow.step(app, "verified_up");
-                } else {
-                    PrivilegeFlow.step(app, "verified_down");
-                    PrivilegeLaunchNotice.offerFailure(
-                        after.optString("user_line", ""), false);
-                    diag("privilege bridge: launch raise ended in "
-                        + "state "
-                        + step.optString("state", "unknown"));
-                }
+                JSONObject check = checkJson(app);
+                boolean due = PrivilegeNoticePolicy.raiseDue(
+                    check.optBoolean("up", false),
+                    PrivilegeFlow.pairingStored(app),
+                    System.currentTimeMillis(),
+                    lastRaiseAttemptMs, raiseFailures);
+                if (due) runRaiseAttempt(app, check);
             } catch (Throwable t) {
-                diag("privilege bridge: launch auto-start failed ("
+                diag("privilege bridge: at-need raise failed ("
                     + t.getClass().getSimpleName() + ")");
             }
         }).start();
+    }
+
+    /**
+     * The boot entry (0.36.127), called by
+     * PrivilegeBootReceiver: after a reboot the server
+     * is stopped and the pairing persists, so the same
+     * automatic raise the launch entry runs is
+     * attempted here, silently, with no app start and
+     * no tap. The local carriage service is not
+     * started from the boot road (Android restricts
+     * background service starts); the wireless raise
+     * is the road, and the next app start runs the
+     * full launch entry as before.
+     */
+    public static void onBoot(Context ctx) {
+        if (ctx == null) return;
+        try {
+            JSONObject check = checkJson(ctx);
+            if (check.optBoolean("up", false)) return;
+            if (!PrivilegeFlow.pairingStored(ctx)) {
+                diag("privilege bridge: boot raise skipped,"
+                    + " no pairing stored");
+                return;
+            }
+            diag("privilege bridge: boot raise from the"
+                + " saved pairing");
+            requestAutoRaise(ctx);
+        } catch (Throwable t) {
+            diag("privilege bridge: boot entry failed ("
+                + t.getClass().getSimpleName() + ")");
+        }
     }
 
     private static int fallbackPort(Context ctx) {

@@ -1,7 +1,9 @@
 package net.itak.phoneagent;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
@@ -174,17 +176,27 @@ public class PrivilegeActivity extends Activity {
         box.addView(text(RECOVERY_TEXT, UiTheme.COLOR_MUTED, 14));
         box.addView(text(PAIR_INTRO, UiTheme.COLOR_MUTED, 14));
         String[] steps = {
-            "1. Open system Settings, then Developer options, "
-                + "then Wireless debugging, and turn it on.",
+            "1. Open Developer options with the button below, "
+                + "then Wireless debugging, and turn it on. "
+                + "(Developer options itself is turned on in "
+                + "system Settings, About phone, by tapping "
+                + "Build number seven times; that switch is "
+                + "Android's, and no app can flip it for you.)",
             "2. On that screen, tap Pair device with pairing "
                 + "code. The phone shows a code and a pairing port.",
-            "3. Type the port and the code here and tap Pair.",
+            "3. Type the port and the code here and tap Pair. "
+                + "The start follows on its own; there is no "
+                + "second tap.",
             "4. Pairing is stored on the phone. It survives a "
                 + "reboot, so a restart never asks for a new code.",
         };
         for (String stepText : steps) {
             box.addView(text(stepText, UiTheme.COLOR_MUTED, 14));
         }
+        Button devOptions = UiTheme.secondaryButton(this,
+            "Open Developer options");
+        devOptions.setOnClickListener(v -> openDeveloperOptions());
+        box.addView(devOptions);
         pairingPortField = numberField("Pairing port");
         box.addView(pairingPortField);
         pairingCodeField = new EditText(this);
@@ -320,12 +332,61 @@ public class PrivilegeActivity extends Activity {
         render("Pairing with wireless debugging on this phone.");
         new Thread(() -> {
             JSONObject step = PrivilegeFlow.pair(this, port, code);
-            final String line = step.optString("user_line", "");
+            String line = step.optString("user_line", "");
+            // The start follows the pairing on its own
+            // (0.36.127: no second tap to begin). With
+            // the pairing stored and the server still
+            // down, run the same wireless start road
+            // the auto-start raises on, at the port
+            // discovery finds.
+            if (PrivilegeFlow.pairingStored(this)
+                    && !PrivilegeProbe.serverAlive(this)) {
+                int connect = PrivilegeDiscovery.discoverPort(
+                    this, PrivilegeDiscovery.TYPE_CONNECT, 4000);
+                if (connect <= 0) connect = fallbackConnectPort();
+                JSONObject started =
+                    PrivilegeFlow.startWireless(this, connect);
+                String startLine = started.optString("user_line", "");
+                if (!startLine.isEmpty()) line = startLine;
+            }
+            final String out = line;
             runOnUiThread(() -> {
                 working = false;
-                render(line);
+                render(out);
             });
         }).start();
+    }
+
+    /** The connect port of last resort for the
+     *  pair-then-start chain: the configured default
+     *  from the core, or 5555. */
+    private int fallbackConnectPort() {
+        try {
+            String text = Core.nativePrivilegeConfigJson();
+            if (text != null) {
+                return new JSONObject(text)
+                    .optInt("adb_default_port", 5555);
+            }
+        } catch (Throwable ignored) {}
+        return 5555;
+    }
+
+    /** Deep-link to the Developer options settings
+     *  page, the deepest page Android lets an app open
+     *  (wireless debugging lives on it). Falls back to
+     *  the top Settings page when a device does not
+     *  answer the specific action. This link is a
+     *  convenience inside the walk-through, never a
+     *  gate: the steps above work without it. */
+    private void openDeveloperOptions() {
+        try {
+            startActivity(new Intent(
+                Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+            return;
+        } catch (Throwable ignored) {}
+        try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        } catch (Throwable ignored) {}
     }
 
     private void onStartTapped() {
