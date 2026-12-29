@@ -256,6 +256,73 @@ fn loop_tool_calls_feed_back_and_finish_with_groups() {
     );
 }
 
+#[test]
+fn changed_files_collect_executed_writes_once_in_first_seen_order() {
+    // Run checks (0.36.125): a driven run that Writes a
+    // file carries its path in the finished action's
+    // "changed_files" once, even when the same file is
+    // written twice; an Edit of a second file (named by
+    // its "file_path" argument) follows it in first seen
+    // order. The session's own verification stays the
+    // plain not-run line: stamping the real line is the
+    // app-core driver's job.
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "write the files" }]),
+    );
+    s.set_registry(Box::new(EchoRegistry));
+    let mut script = Script::new(vec![
+        tool_outcome(vec![call(
+            "c1",
+            "Write",
+            "{\"path\":\"src/a.txt\",\"content\":\"one\"}",
+        )]),
+        tool_outcome(vec![
+            call(
+                "c2",
+                "Write",
+                "{\"path\":\"src/a.txt\",\"content\":\"two\"}",
+            ),
+            call(
+                "c3",
+                "Edit",
+                "{\"file_path\":\"src/b.txt\",\"old_string\":\"x\",\"new_string\":\"y\"}",
+            ),
+            call("c4", "Read", "{\"path\":\"src/a.txt\"}"),
+        ]),
+        text_outcome("all done"),
+    ]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "call_model");
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(
+        d["changed_files"],
+        serde_json::json!(["src/a.txt", "src/b.txt"])
+    );
+    assert_eq!(d["verification"], "Checks not run");
+}
+
+#[test]
+fn changed_files_is_an_empty_array_when_nothing_was_written() {
+    let settings = settings();
+    let (mut s, _) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "just answer" }]),
+    );
+    s.set_registry(Box::new(EchoRegistry));
+    let mut script = Script::new(vec![text_outcome("all done")]);
+    let d = script.report(&mut s);
+    assert_eq!(d["action"], "finished");
+    assert_eq!(d["changed_files"], serde_json::json!([]));
+    assert_eq!(d["verification"], "Checks not run");
+}
+
 /// A fake real registry: one test tool that echoes the
 /// name and arguments it was called with.
 struct EchoRegistry;

@@ -1,0 +1,157 @@
+{
+  "id": "rust",
+  "name": "Rust",
+  "blurb": "Rust specific pattern checks: unsafe shortcuts, swallowed errors, and debug output left behind.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-RUST-UNFINISHED-MACRO",
+      "title": "Unfinished code macro left in Rust source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.rs"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\b(?:todo|unimplemented)!\\s*\\(",
+        "message": "A todo! or unimplemented! macro is still in the code. It compiles, but it panics the moment that path runs. Finish the implementation or remove the dead path before this ships."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-RUST-TODO-MARKER",
+      "title": "TODO or FIXME marker left in Rust source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.rs"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-RUST-HARDCODED-SECRET",
+      "title": "Secret-shaped value assigned to a literal in Rust source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.rs"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "(?i)(?:api[_-]?key|client[_-]?secret|password|access[_-]?token|private[_-]?key)[^\\n=]{0,40}=\\s*\\\"[^\\\"\\n]{8,}\\\"",
+        "message": "A variable or field named like a credential is assigned a string literal. Secrets in source end up in git history and in every copy of the code. Read the value from the environment or a secret store at runtime, and rotate any real credential this literal holds. The value also survives in every compiled binary built from this source."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-RUST-TLS-VERIFICATION-DISABLED",
+      "title": "TLS certificate verification disabled in Rust HTTP client code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.rs"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "danger_accept_invalid_(?:certs|hostnames)\\s*\\(\\s*true\\s*\\)",
+        "message": "The HTTP client is told to accept invalid certificates or hostnames, which removes TLS authentication entirely and lets any network path impersonate the server. Remove the danger flag; for a local test server, pin its certificate instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-RUST-SHELL-COMMAND-STRING",
+      "title": "Shell invoked with a command string in Rust code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.rs"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "Command::new\\s*\\(\\s*\\\"(?:sh|bash|cmd)\\\"\\s*\\)[\\s\\S]{0,160}?\\.arg\\s*\\(\\s*\\\"-[cC]\\\"",
+        "message": "A shell is started with a command string, so the whole string is reparsed by the shell and any interpolated value becomes shell syntax. Spawn the program directly with one argument per parameter instead of routing through a shell."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-RUST-RESULT-DISCARDED-OK",
+      "title": "Result discarded by a statement ending in .ok()",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.rs"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "(?m)^[^\\n]*\\.ok\\(\\);\\s*$",
+        "message": "A statement ends in .ok(); and throws the converted value away, so a failure anywhere in the call chain is silently dropped. Handle the error, log it through the diagnostic channel, or bind the value and check it."
+      }
+    }
+  ]
+}

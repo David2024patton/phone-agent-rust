@@ -1263,6 +1263,21 @@ Unlocks: a harness whose runs are graded against their own
 records first and a small independent read second, for any
 user on any model, with no second system to install.
 
+Status (2026-12-28, 0.36.125): the deterministic layer is
+built, in the form David ordered when he took the build
+over from a stalled outside attempt: the Critic Workbench's
+deterministic rule engine, ported into the harness as
+core/37-run-checks, runs on-device at zero model tokens
+over a Code run's changed files, with toggleable check
+packs per language, and its verdict becomes the run's
+verification text. The settings are named checks_enabled,
+checks_auto_run, checks_fail_severity, and
+checks_disabled_packs. Not built: this phase's model pass
+(layer 2 above) and the claims-against-the-ledger checks
+(layer 1 as specced above); the file checks are the layer
+that shipped. The boundary holds: nothing here calls or
+restarts the Critic Workbench.
+
 ---
 
 ## Phase 17: output rules, enforced by the harness

@@ -1,0 +1,83 @@
+{
+  "id": "ci",
+  "name": "CI workflows",
+  "blurb": "Checks for GitHub Actions workflow files: expression injection, action pinning, unsafe pull request targets, and token permissions.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CI-EXPR-INJECTION",
+      "title": "GitHub event data interpolated into a run step",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "ci_workflow",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "check": "expr_injection",
+        "message": "A run step interpolates github.event data directly into the shell, so attacker-controlled text (an issue title, a comment body) becomes shell syntax. Pass event values through env and reference the environment variable instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CI-UNPINNED-ACTION-SHA",
+      "title": "GitHub Action referenced by a mutable tag instead of a commit SHA",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "ci_workflow",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "check": "unpinned_action",
+        "message": "A GitHub Actions step references an action by a mutable tag or branch instead of a full 40-character commit SHA, so the action's code can change under the workflow without any edit here. Pin every action to a commit SHA."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CI-UNSAFE-PR-TARGET",
+      "title": "pull_request_target workflow checks out the PR head",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "ci_workflow",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "check": "unsafe_pr_target",
+        "message": "A pull_request_target workflow checks out the pull request's head code, which then runs with the base repository's token and secrets. Check out the base ref instead, or run untrusted code in a workflow that holds no secrets."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CI-WRITE-ALL-PERMS",
+      "title": "Workflow grants permissions: write-all",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "ci_workflow",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "check": "write_all_perms",
+        "message": "A workflow grants permissions: write-all, handing write access on every scope to the job token. Declare least-privilege permissions per job. This rule flags the write-all grant; the spec's missing-permissions-block half is not separately encoded, because the primitive has no such check."
+      }
+    }
+  ]
+}

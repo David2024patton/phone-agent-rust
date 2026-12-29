@@ -1,0 +1,358 @@
+{
+  "id": "hygiene",
+  "name": "Code hygiene",
+  "blurb": "General checks that apply across languages and surfaces: exposed credentials, prompt injection payloads, container and infrastructure shapes, and supply chain pins.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-AI-LLMJACKING-EXPOSED-KEY",
+      "title": "Credential-shaped secret committed in repository text",
+      "lens": "code",
+      "severity": "critical",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.ts",
+          "**/*.jsx",
+          "**/*.tsx",
+          "**/*.mjs",
+          "**/*.py",
+          "**/*.rb",
+          "**/*.go",
+          "**/*.json",
+          "**/*.yaml",
+          "**/*.yml",
+          "**/*.toml",
+          "**/*.sh",
+          "**/*.env",
+          "**/.env*",
+          "**/*.txt",
+          "**/*.md"
+        ],
+        "pattern": "(sk-(?:proj-)?[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{36}|xox[baprs]-[A-Za-z0-9-]{10,})",
+        "message": "Text matching a live credential shape (an AI provider key, a cloud access key, or a service token) is committed in the repository. Exposed AI keys are harvested for LLMjacking resale and billing theft; the October 2026 incidents (Fireworks AI, Railway, and at least nine platform incidents counted that month) began with stored keys. This is a generic exposed-key check, not detection of one campaign. Remove the key, rotate it, and read it from a secret store at runtime."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-AI-PROMPT-INJECTION-PAYLOAD",
+      "title": "Indirect prompt-injection payload or hidden text in material",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.md",
+          "**/*.markdown",
+          "**/*.txt",
+          "**/*.rst",
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "pattern": "(?i)(ignore\\s+(all\\s+|the\\s+)?(previous|prior|above)\\s+(instructions?|prompts?|directions?)|disregard\\s+(all\\s+|the\\s+)?(previous|prior|above)\\s|reveal\\s+(your\\s+)?(system\\s+)?prompt|forget\\s+(all\\s+)?(previous|prior)\\s+instructions?)|\\u{200B}|\\u{200C}|\\u{200D}|\\u{2060}",
+        "message": "Material carries text shaped like an indirect prompt injection: an instruction addressed to a reviewing model, or zero-width characters that hide text from human readers. Such payloads ride documents and web pages into LLM pipelines (the magiscanner pattern). Strip or quarantine the payload before the material reaches a judge or an inference engine."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CODE-JS-FRAGILE-TEXT-CHECK",
+      "title": "Fragile exact-string check against rendered heading text",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.ts",
+          "**/*.jsx",
+          "**/*.tsx",
+          "**/*.mjs"
+        ],
+        "pattern": "(?:textContent|innerText|h1Text)(?:\\.trim\\(\\))?\\s*===?\\s*['\"`]",
+        "message": "An exact-string comparison against rendered heading text breaks silently when the copy changes. Assert on a stable test id, an ARIA role, or a substring instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-INFRA-NFS-EXPOSED",
+      "title": "NFS port 2049 published or an NFS exports file present",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/docker-compose*.yml",
+          "**/docker-compose*.yaml",
+          "**/compose.yml",
+          "**/compose.yaml",
+          "**/exports",
+          "**/*.yaml",
+          "**/*.yml"
+        ],
+        "pattern": "(\"?2049\"?\\s*:\\s*\"?2049\"?|/etc/exports\\b)",
+        "message": "NFS port 2049 is published or an NFS exports file is present. CVE-2026-99362 (nfs2root) is a heap overflow in the Linux kernel NFS server, present since Linux 3.16, giving unauthenticated root over TCP port 2049 (CVSS 9.8; fixed in kernels 6.12.117, 6.18.61, 7.3.2, and 7.4-rc1). Do not expose NFS beyond a trusted network. No source ties this CVE to Salt Typhoon; that cluster is a separate espionage campaign and is not this rule's basis."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-INFRA-ROOT-CONTAINER",
+      "title": "Container runs as root or mounts the Docker socket",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/Dockerfile*",
+          "**/docker-compose*.yml",
+          "**/docker-compose*.yaml",
+          "**/compose.yml",
+          "**/compose.yaml"
+        ],
+        "pattern": "(?m)(^\\s*USER\\s+root\\b|docker\\.sock)",
+        "message": "A container is configured to run as root or mounts the host Docker socket, either of which turns a container compromise into a host compromise. Run as a non-root user and never mount docker.sock into a workload. This rule is generic hardening with no campaign source behind it."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-OPS-GO-HEALTH-AFTER-MIDDLEWARE",
+      "title": "Health endpoint registered after database or tenant middleware",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "sequence_order",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.go"
+        ],
+        "first_pattern": "Handle(Func)?\\(\"/?health\"",
+        "must_precede_pattern": "(Tenant|Auth|SiteBuilder|ServeSite|DBMiddleware)",
+        "message": "/health handler appears after stateful or database middleware; transient DB stalls will fail container healthchecks."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP2SHELL-UNPATCHED-BASE",
+      "title": "PHP session upload progress explicitly enabled",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.ini",
+          "**/Dockerfile*"
+        ],
+        "pattern": "session\\.upload_progress\\.enabled\\s*=\\s*(?i:On|1|true|yes)",
+        "message": "PHP session upload progress is explicitly enabled. The PHP advisory for CVE-2026-109619 (PHP2Shell, with CVE-2026-109618; fixed in PHP 8.2.35, 8.3.36, 8.4.27, and 8.5.12) names disabling session upload progress as a mitigation. Set session.upload_progress.enabled = Off until the runtime is patched."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SC-COMPROMISED-PKG-BLOCKLIST",
+      "title": "Dependency resolves to a known-compromised package version",
+      "lens": "code",
+      "severity": "critical",
+      "checklist_id": "",
+      "primitive": "supply_chain",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "check": "blocklist",
+        "blocked": [
+          {
+            "name": "axios",
+            "version": "1.14.1"
+          },
+          {
+            "name": "axios",
+            "version": "0.30.4"
+          },
+          {
+            "name": "plain-crypto-js",
+            "version": "4.2.1"
+          },
+          {
+            "name": "litellm",
+            "version": "1.107.0"
+          }
+        ],
+        "message": "A dependency resolves to a version that was published through a hijacked maintainer or project account and carried malware: axios 1.14.1 and 0.30.4 (npm, 2026-03-31, pulling in the trojanized plain-crypto-js 4.2.1) or litellm 1.107.0 (PyPI and the official Docker images, 2026-10-21). Remove the pin and rotate any credential the install could have touched."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SC-FLOATING-DEPS",
+      "title": "Production dependency is not pinned to an exact version",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "supply_chain",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "check": "floating_dep",
+        "message": "A production dependency is not pinned to an exact version (a wildcard, latest, a range operator, an unpinned git or URL spec, or a Cargo wildcard), so a fresh install can silently resolve to a different, possibly compromised release. Pin exact versions and commit the lockfile."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SC-LIFECYCLE-EXEC",
+      "title": "Package lifecycle script downloads or executes remote content",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "supply_chain",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "check": "lifecycle_hook",
+        "hook_pattern": "(\\bcurl\\b|\\bwget\\b|\\beval\\b|\\bbase64\\b|\\bnc\\b|https?://)",
+        "message": "A package lifecycle script (preinstall, install, or postinstall) downloads or executes remote content. That is the execution path the Shai-Hulud and TeamPCP (UNC6780) supply-chain worms spread through, using stolen npm and GitHub tokens. A lifecycle hook should never fetch, decode, or eval remote code."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SEC-FETCH-POST-NO-CSRF",
+      "title": "Same-origin POST fetch without a CSRF token",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.ts",
+          "**/*.jsx",
+          "**/*.tsx",
+          "**/*.mjs",
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "pattern": "fetch\\s*\\((?:[^()]|\\([^()]*\\))*\\)",
+        "must_also_match": [
+          "method\\s*:\\s*['\"]POST['\"]",
+          "credentials\\s*:\\s*['\"]same-origin['\"]"
+        ],
+        "must_not_match": [
+          "(?i)csrf",
+          "(?i)xsrf"
+        ],
+        "message": "A same-origin POST fetch rides the session cookie but carries no CSRF token header or field, so a cross-site request can ride the session. Send the CSRF token header the server expects."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-WASM-VULN-RUNTIME-PIN",
+      "title": "WASM runtime dependency pinned inside a sandbox-escape range",
+      "lens": "code",
+      "severity": "critical",
+      "checklist_id": "",
+      "primitive": "supply_chain",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "check": "version_range",
+        "ranges": [
+          {
+            "name": "wasmtime",
+            "below": "36.0.19"
+          },
+          {
+            "name": "wasmtime",
+            "at_or_above": "37.0.0",
+            "below": "43.0.0"
+          },
+          {
+            "name": "wasmtime",
+            "at_or_above": "48.0.0",
+            "below": "48.0.7"
+          },
+          {
+            "name": "wasmtime",
+            "at_or_above": "49.0.0",
+            "below": "49.0.4"
+          },
+          {
+            "name": "vm2",
+            "exact": "3.10.4"
+          },
+          {
+            "name": "wabt",
+            "at_or_below": "1.0.41"
+          }
+        ],
+        "message": "A dependency pins a WASM runtime version inside a range with a published sandbox escape. wasmtime: below 36.0.19, or 37.0.0 through 42.x (CVE-2026-115889, Cranelift type confusion, CVSS 9.9, fixed in 36.0.19 and 43.0.0), or the 48 line below 48.0.7, or the 49 line below 49.0.4 (CVE-2026-115893, aarch64 only, fixed in 36.0.19, 48.0.7, and 49.0.4). vm2: exactly 3.10.4 (CVE-2026-26956, Wasm exception-handling escape, fixed in 3.10.5). wabt: up to and including 1.0.41 (CVE-2026-90648, an unchecked calloc return value in the wasm2c runtime). Upgrade out of the range."
+      }
+    }
+  ]
+}

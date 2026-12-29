@@ -1666,6 +1666,39 @@ pub struct Settings {
     /// rules filter in core/26-output-rules through
     /// app-core.
     pub output_rule_no_em_dash: bool,
+    /// Run checks (Phase 16, 0.36.125): the master switch
+    /// for the built-in deterministic run checks, with
+    /// `checks_enabled = false` in the settings file as
+    /// its named opt-out. When off, a finished Code run
+    /// keeps the pre-phase behavior exactly: the run
+    /// record carries "Checks not run" and no checks
+    /// field. Core: read by the run checks driver in
+    /// app-core over core/37-run-checks.
+    pub checks_enabled: bool,
+    /// Run checks: run the checks automatically at the
+    /// end of a Code run, with
+    /// `checks_auto_run = false` in the settings file as
+    /// its named opt-out. When off (and the master switch
+    /// is on), no automatic check runs at run end.
+    pub checks_auto_run: bool,
+    /// Run checks: the severity at or above which a
+    /// finding fails the run, one of "low", "medium",
+    /// "high", "critical". An unrecognized stored value
+    /// reads as "high" at the check seam, and the setter
+    /// refuses it. Java: read and written through
+    /// `Core.nativeChecksFailSeverity` and
+    /// `Core.nativeSetChecksFailSeverity`.
+    pub checks_fail_severity: String,
+    /// Run checks: the pack ids the user has turned off.
+    /// This is the one pack enablement list: a pack runs
+    /// when its id is not in this list. The default holds
+    /// "headers" only, which is what keeps the headers
+    /// pack off on a fresh install (its rules read an
+    /// HTTP capture a phone run never carries). Java:
+    /// read and written through
+    /// `Core.nativeCheckPacksJson` and
+    /// `Core.nativeSetCheckPackEnabled`.
+    pub checks_disabled_packs: Vec<String>,
     /// Morning brief (Phase 21 step 2): the master switch
     /// for the once a day brief card on the Assistant home,
     /// with `assistant_brief_enabled = false` in the
@@ -5642,6 +5675,10 @@ impl Default for Settings {
                     .to_owned(),
             output_rules_enabled: true,
             output_rule_no_em_dash: true,
+            checks_enabled: true,
+            checks_auto_run: true,
+            checks_fail_severity: "high".to_owned(),
+            checks_disabled_packs: vec!["headers".to_owned()],
             assistant_brief_enabled: true,
             assistant_brief_time: "07:30".to_owned(),
             assistant_brief_max_runs: 8,
@@ -6841,6 +6878,56 @@ mod tests {
         // the settings file.
         assert!(s.output_rules_enabled);
         assert!(s.output_rule_no_em_dash);
+    }
+
+    #[test]
+    fn checks_defaults_match_phase16() {
+        let s = Settings::default();
+        // The run checks ship on and auto-run on; the
+        // fail threshold is high; the one disabled pack
+        // on a fresh install is headers.
+        assert!(s.checks_enabled);
+        assert!(s.checks_auto_run);
+        assert_eq!(s.checks_fail_severity, "high");
+        assert_eq!(s.checks_disabled_packs, vec!["headers".to_string()]);
+        // An override file written before the run checks
+        // landed carries none of these keys; the
+        // container default fills them from the defaults.
+        let older: Settings = serde_json::from_str("{}").expect("empty override parses");
+        assert!(older.checks_enabled);
+        assert!(older.checks_auto_run);
+        assert_eq!(older.checks_fail_severity, "high");
+        assert_eq!(older.checks_disabled_packs, vec!["headers".to_string()]);
+    }
+
+    #[test]
+    fn checks_changed_values_round_trip_through_the_store() {
+        // The store roundtrip lives in store.rs for the
+        // output rules switches; the same save and load
+        // path is exercised here from the settings tests
+        // so this lane stays inside its own files.
+        let path = std::env::temp_dir().join(format!(
+            "pa-config-checks-roundtrip-{}.json",
+            std::process::id()
+        ));
+        let s = Settings {
+            checks_enabled: false,
+            checks_auto_run: false,
+            checks_fail_severity: "critical".to_owned(),
+            checks_disabled_packs: vec!["headers".to_owned(), "rust".to_owned()],
+            ..Settings::default()
+        };
+        s.save(&path).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert!(!loaded.checks_enabled);
+        assert!(!loaded.checks_auto_run);
+        assert_eq!(loaded.checks_fail_severity, "critical");
+        assert_eq!(
+            loaded.checks_disabled_packs,
+            vec!["headers".to_string(), "rust".to_string()]
+        );
+        assert_eq!(loaded, s);
     }
 
     #[test]

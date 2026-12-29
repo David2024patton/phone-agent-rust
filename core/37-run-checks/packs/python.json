@@ -1,0 +1,231 @@
+{
+  "id": "python",
+  "name": "Python",
+  "blurb": "Python specific pattern checks: unsafe deserialization, shell injection shapes, and debug output left behind.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PY-TODO-MARKER",
+      "title": "TODO or FIXME marker left in Python source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.py"
+        ],
+        "exclude_globs": [
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/tests/**",
+          "**/conftest.py"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PY-DEBUGGER-LEFT",
+      "title": "Debugger call left in Python source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.py"
+        ],
+        "exclude_globs": [
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/tests/**",
+          "**/conftest.py"
+        ],
+        "pattern": "\\b(?:pdb\\.set_trace\\s*\\(|breakpoint\\s*\\(|import\\s+pdb\\b)",
+        "message": "A debugger entry point (pdb.set_trace, breakpoint, or an import of pdb) is still in the code. In production it either stops the process waiting for a console or fails where no console exists. Remove it and use logging through the diagnostic channel instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PY-HARDCODED-SECRET",
+      "title": "Secret-shaped value assigned to a literal in Python source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.py"
+        ],
+        "exclude_globs": [
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/tests/**",
+          "**/conftest.py"
+        ],
+        "pattern": "(?i)\\b(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\\b\\s*=\\s*[\\\"'][^\\\"'\\n]{8,}[\\\"']",
+        "message": "A variable or field named like a credential is assigned a string literal. Secrets in source end up in git history and in every copy of the code. Read the value from the environment or a secret store at runtime, and rotate any real credential this literal holds."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PY-TLS-VERIFY-DISABLED",
+      "title": "TLS certificate verification disabled in a Python request call",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.py"
+        ],
+        "exclude_globs": [
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/tests/**",
+          "**/conftest.py"
+        ],
+        "pattern": "\\bverify\\s*=\\s*False\\b",
+        "message": "A request call passes verify=False, which removes TLS certificate authentication entirely and lets any network path impersonate the server. Remove the flag; for a local test server, pass the path to its certificate bundle in verify instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PY-BARE-EXCEPT-PASS",
+      "title": "Exception swallowed by an except block that only passes",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.py"
+        ],
+        "exclude_globs": [
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/tests/**",
+          "**/conftest.py"
+        ],
+        "pattern": "except\\s*(?::|Exception\\s*:|BaseException\\s*:)\\s*\\n\\s*pass\\b",
+        "message": "An except block catches an exception and does nothing but pass, so the failure vanishes with no log and no handling. Log the exception through the diagnostic channel, handle the case, or let it propagate."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PY-OS-SYSTEM-CALL",
+      "title": "Shell command run through os.system in Python code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.py"
+        ],
+        "exclude_globs": [
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/tests/**",
+          "**/conftest.py"
+        ],
+        "pattern": "\\bos\\.system\\s*\\(",
+        "message": "os.system hands its argument to a shell, so any interpolated value becomes shell syntax, and the call also loses exit status detail. Use subprocess with an argument list and no shell instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PY-SUBPROCESS-SHELL-TRUE",
+      "title": "subprocess called with shell=True in Python code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.py"
+        ],
+        "exclude_globs": [
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/tests/**",
+          "**/conftest.py"
+        ],
+        "pattern": "\\bshell\\s*=\\s*True\\b",
+        "message": "subprocess is called with shell=True, so the command is reparsed by a shell and any interpolated value becomes shell syntax. Pass the command as an argument list and drop the shell flag."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PY-PICKLE-LOAD",
+      "title": "pickle used to load serialized data in Python code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.py"
+        ],
+        "exclude_globs": [
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/tests/**",
+          "**/conftest.py"
+        ],
+        "pattern": "\\bpickle\\.loads?\\s*\\(",
+        "message": "pickle.load and pickle.loads execute arbitrary code embedded in the data while deserializing, so any pickle stream that came from outside this process is a code execution path. Use a data format such as JSON for anything that crosses a trust boundary."
+      }
+    }
+  ]
+}

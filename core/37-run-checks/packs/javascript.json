@@ -1,0 +1,224 @@
+{
+  "id": "javascript",
+  "name": "JavaScript",
+  "blurb": "JavaScript specific pattern checks: dynamic code evaluation, disabled TLS verification, and debug output left behind.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JS-TODO-MARKER",
+      "title": "TODO or FIXME marker left in JavaScript source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.mjs",
+          "**/*.cjs",
+          "**/*.jsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JS-DEBUG-OUTPUT-LEFT",
+      "title": "Debug output or debugger statement left in JavaScript source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.mjs",
+          "**/*.cjs",
+          "**/*.jsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "\\bconsole\\.(?:log|debug)\\s*\\(|\\bdebugger\\s*;",
+        "message": "A console.log or console.debug call, or a debugger statement, is still in the code. Debug output leaks internal state to every console that runs it, and a debugger statement stalls any session with devtools open. Remove it or route the information through the project's logging channel."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JS-HARDCODED-SECRET",
+      "title": "Secret-shaped value assigned to a literal in JavaScript source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.mjs",
+          "**/*.cjs",
+          "**/*.jsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "(?i)\\b(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\\b\\s*[:=]\\s*[\\\"'][^\\\"'\\n]{8,}[\\\"']",
+        "message": "A variable or field named like a credential is assigned a string literal. Secrets in source end up in git history and in every copy of the code. Read the value from the environment or a secret store at runtime, and rotate any real credential this literal holds. In browser code the value also ships to every visitor."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JS-TLS-REJECT-UNAUTHORIZED-OFF",
+      "title": "TLS certificate verification disabled in JavaScript code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.mjs",
+          "**/*.cjs",
+          "**/*.jsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "rejectUnauthorized\\s*:\\s*false",
+        "message": "A TLS option sets rejectUnauthorized to false, which removes certificate authentication entirely and lets any network path impersonate the server. Remove the option; for a local test server, pass its certificate through the ca option instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JS-EMPTY-CATCH",
+      "title": "Empty catch block swallows an error in JavaScript code",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.mjs",
+          "**/*.cjs",
+          "**/*.jsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "catch\\s*(?:\\([^)]*\\)\\s*)?\\{\\s*\\}",
+        "message": "A catch block is empty, so the error is swallowed with no log and no handling. Log the error through the diagnostic channel, handle the case, or rethrow."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JS-EXEC-TEMPLATE-STRING",
+      "title": "child_process exec called with a template string",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.mjs",
+          "**/*.cjs",
+          "**/*.jsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "\\bexec(?:Sync)?\\s*\\(\\s*`",
+        "message": "A child_process exec call builds its command from a template string, so every interpolated value is reparsed by a shell and becomes shell syntax. Use execFile or spawn with an argument array, which never starts a shell."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JS-EVAL-CALL",
+      "title": "eval used to execute a string as code in JavaScript source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.mjs",
+          "**/*.cjs",
+          "**/*.jsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "\\beval\\s*\\(",
+        "message": "eval executes a string as code in the current scope, so any value that reaches it from outside this function is a code execution path, and it also blocks engine optimization of the surrounding function. Replace it with a lookup table, a parser, or JSON.parse as the data requires."
+      }
+    }
+  ]
+}

@@ -58,6 +58,7 @@ members = [
   "core/35-skill-attach",
   "core/36-snippets",
   "core/36-marketplace",
+  "core/37-run-checks",
   "core/29-automations",
   "core/33-backup",
   "core/30-first-run",
