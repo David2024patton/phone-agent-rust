@@ -1,0 +1,90 @@
+{
+  "id": "headers",
+  "name": "HTTP headers",
+  "blurb": "Checks over a captured HTTP response header set. A phone run carries no header capture today, so this pack evaluates to nothing on device and ships for parity with the engine.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-GROWTH-AI-DISCOVERABILITY",
+      "title": "No AI discoverability advertisement in the Link header",
+      "lens": "growth",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "http_header",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "header": "Link",
+        "check": "value_matches",
+        "pattern": "llms\\.txt|/\\.well-known/search",
+        "message": "No AI discoverability advertisement: the response's Link header names neither an llms.txt file nor an agent search endpoint, so AI agents indexing the site get no low-token map of it. Citation, corrected: RFC 10008 defines only the HTTP QUERY method. The /.well-known/search endpoint is Cloudflare's Search for Agents product (announced 2026-11-25), a vendor convention, not an RFC and not an IANA-registered well-known URI, and llms.txt discovery is an Internet-Draft, not RFC 10008. This check reads one signal, the Link header; a site can expose llms.txt without advertising it here."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HDR-CHECKOUT-CONN-ALLOWLIST",
+      "title": "Content-Security-Policy allows connect-src to any origin",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "http_header",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "header": "Content-Security-Policy",
+        "check": "value_not_matches",
+        "pattern": "connect-src[^;]*(\\*|https:[\\s'\";]|https:$)",
+        "message": "The Content-Security-Policy lets connect-src reach any origin (a wildcard or the bare https: scheme), so a script on this page can send data anywhere. On payment and checkout pages, restrict connect-src to the named endpoints the page actually uses. This rule's CSP half stands on its own; the Connection-Allowlist observation is a separate informational rule, because that header is a Chromium-only draft and nothing requires it."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HDR-CONN-ALLOWLIST-INFO",
+      "title": "Informational: no Connection-Allowlist header (Chromium-only draft)",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "http_header",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "header": "Connection-Allowlist",
+        "check": "present",
+        "message": "Informational only, not a failure: this response carries no Connection-Allowlist header. The header is a Chromium-only WICG draft introduced in Chrome 152; no platform requires it, and checkout pages are not obliged to send it. It is recorded so the option stays visible, nothing more."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP2SHELL-HEADER-VER",
+      "title": "X-Powered-By discloses PHP on an end-of-life or pre-fix branch",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "http_header",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "header": "X-Powered-By",
+        "check": "value_not_matches",
+        "pattern": "PHP/(?:[0-7]\\.|8\\.[01]\\.)|PHP/8\\.2\\.(?:[0-9]|[12][0-9]|3[0-4])(?:[^0-9]|$)|PHP/8\\.3\\.(?:[0-9]|[12][0-9]|3[0-5])(?:[^0-9]|$)|PHP/8\\.4\\.(?:[0-9]|1[0-9]|2[0-6])(?:[^0-9]|$)|PHP/8\\.5\\.(?:[0-9]|1[01])(?:[^0-9]|$)|PHP/8\\.[2-5](?:[^0-9.]|$)",
+        "message": "The X-Powered-By header discloses a PHP version on an end-of-life branch or below the versions that fix PHP2Shell (CVE-2026-109618 and CVE-2026-109619, fixed in PHP 8.2.35, 8.3.36, 8.4.27, and 8.5.12; the PHP team scores both 9.2 under CVSS 4.0, and NVD scores CVE-2026-109618 at 9.8 under CVSS 3.1). A disclosed version cannot prove patch state, because distributions backport fixes without changing the version string. The finding is the exposure of an old branch: patch the runtime and stop advertising its version."
+      }
+    }
+  ]
+}

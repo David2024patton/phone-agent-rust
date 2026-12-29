@@ -141,6 +141,11 @@
 //!   JNI exports (Phase 17): the completed assistant text
 //!   filter wire over pa-output-rules, plus the two
 //!   output rule switch saves and their state reads.
+//! - `checks_jni` holds the run checks `Core` JNI
+//!   exports (Phase 16, 0.36.125): the check settings
+//!   reads and saves (master switch, auto-run switch,
+//!   fail severity, pack toggles) over pa-config, with
+//!   the pack list read over pa-run-checks.
 //! - `custom_sections_jni` holds the custom settings
 //!   sections `Core` JNI exports (NG31): the list read,
 //!   the validated bulk apply, and the keyed get, set,
@@ -198,6 +203,7 @@ mod brief_jni;
 mod browser_jni;
 mod catalog_jni;
 mod chatgpt_jni;
+mod checks_jni;
 mod chooser;
 mod core_jni;
 mod crew_link;

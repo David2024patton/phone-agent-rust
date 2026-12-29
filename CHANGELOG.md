@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 0.36.125 - 2026-12-28
+- The built-in run checks (Phase 16, deterministic layer):
+  a rule engine ported from the Critic Workbench now runs
+  inside the harness at zero model tokens. New crate
+  core/37-run-checks (pa-run-checks) carries the engine,
+  its eight primitives, and nine toggleable check packs
+  (60 rules: the workbench seed rules converted into
+  hygiene, CI, web, and headers packs, plus new pattern
+  packs for Rust, Go, Python, JavaScript, and TypeScript).
+- When a Code run finishes, the checks run over the files
+  the run changed and the result becomes the run's real
+  verification text on the summary line, replacing the
+  model-supplied string for those runs. The full report
+  rides the run record; tapping the verification text
+  opens the new Checks screen with the findings (rule,
+  severity, file, evidence line) and the check settings.
+- New named settings: checks_enabled (on), checks_auto_run
+  (on), checks_fail_severity ("high"), and
+  checks_disabled_packs (["headers"]). Switches off return
+  the old behavior exactly ("Checks not run", no checks
+  field on the record). No server, no panel, no network:
+  the workbench's critic panel is not wired in.
+
 ## 0.36.124 follow-up - 2026-12-28
 - Removed the unused KG13 global proxy surface (crate,
   JNI, activity, settings keys). The KG9 per-provider proxy

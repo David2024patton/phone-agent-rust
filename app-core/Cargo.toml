@@ -54,6 +54,7 @@ pa-connector-sourcehut = { path = "../core/24-connector-sourcehut" }
 pa-tools-workspace = { path = "../core/25-tools-workspace" }
 pa-tools-envdiag = { path = "../core/30-tools-envdiag" }
 pa-output-rules = { path = "../core/26-output-rules" }
+pa-run-checks = { path = "../core/37-run-checks" }
 pa-documents = { path = "../core/27-documents" }
 pa-reasoning-cel = { path = "../core/28-reasoning-cel" }
 pa-github-workspace = { path = "../core/29-github-workspace" }

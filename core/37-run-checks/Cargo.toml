@@ -1,0 +1,23 @@
+[package]
+name = "pa-run-checks"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Tree-sitter grammars, pinned as one set (core 0.24,
+# grammars 0.23) because every grammar in a build must
+# agree on the tree-sitter language ABI; mixing
+# generations does not compile. Same pins as the Critic
+# Workbench engine this crate was ported from.
+tree-sitter = "=0.24.3"
+tree-sitter-go = "=0.23.1"
+tree-sitter-javascript = "=0.23.1"
+tree-sitter-python = "=0.23.6"
+tree-sitter-rust = "=0.23.2"
+tree-sitter-typescript = "=0.23.2"
+
+[lints]
+workspace = true

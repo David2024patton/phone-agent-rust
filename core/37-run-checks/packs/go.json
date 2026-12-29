@@ -1,0 +1,157 @@
+{
+  "id": "go",
+  "name": "Go",
+  "blurb": "Go specific pattern checks: swallowed errors, disabled TLS verification, and debug output left behind.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-GO-TODO-MARKER",
+      "title": "TODO or FIXME marker left in Go source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.go"
+        ],
+        "exclude_globs": [
+          "**/*_test.go"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-GO-HARDCODED-SECRET",
+      "title": "Secret-shaped value assigned to a literal in Go source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.go"
+        ],
+        "exclude_globs": [
+          "**/*_test.go"
+        ],
+        "pattern": "(?i)\\b(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\\b[^\\n]{0,40}?(?::=|=|:)\\s*\\\"[^\\\"\\n]{8,}\\\"",
+        "message": "A variable or field named like a credential is assigned a string literal. Secrets in source end up in git history and in every copy of the code. Read the value from the environment or a secret store at runtime, and rotate any real credential this literal holds. The value also survives in every compiled binary built from this source."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-GO-TLS-SKIP-VERIFY",
+      "title": "TLS certificate verification disabled in Go code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.go"
+        ],
+        "exclude_globs": [
+          "**/*_test.go"
+        ],
+        "pattern": "InsecureSkipVerify\\s*:\\s*true",
+        "message": "The TLS configuration sets InsecureSkipVerify, which removes certificate authentication entirely and lets any network path impersonate the server. Remove the flag; for a local test server, pin its certificate in a RootCAs pool instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-GO-ERROR-DISCARDED",
+      "title": "Error value assigned to the blank identifier in Go code",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.go"
+        ],
+        "exclude_globs": [
+          "**/*_test.go"
+        ],
+        "pattern": "\\b_\\s*=\\s*err\\b",
+        "message": "An error is explicitly assigned to the blank identifier, so the failure is dropped with no log and no handling. Check the error and either return it, wrap it, or log it through the diagnostic channel."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-GO-SHELL-COMMAND-STRING",
+      "title": "Shell invoked with a command string in Go code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.go"
+        ],
+        "exclude_globs": [
+          "**/*_test.go"
+        ],
+        "pattern": "exec\\.Command\\s*\\(\\s*\\\"(?:sh|bash|cmd)\\\"\\s*,\\s*\\\"-[cC]\\\"",
+        "message": "A shell is started with a command string, so the whole string is reparsed by the shell and any interpolated value becomes shell syntax. Spawn the program directly with one argument per parameter instead of routing through a shell."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-GO-SQL-STRING-BUILD",
+      "title": "SQL statement built with fmt.Sprintf in Go code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.go"
+        ],
+        "exclude_globs": [
+          "**/*_test.go"
+        ],
+        "pattern": "(?i)fmt\\.Sprintf\\s*\\(\\s*\\\"[^\\\"\\n]*(?:select\\s|insert\\s+into|update\\s|delete\\s+from)",
+        "message": "A SQL statement is being formatted with fmt.Sprintf, which splices values straight into the query text and opens SQL injection. Use a parameterized query with placeholders and pass the values as query arguments."
+      }
+    }
+  ]
+}

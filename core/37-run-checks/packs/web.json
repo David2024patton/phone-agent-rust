@@ -1,0 +1,150 @@
+{
+  "id": "web",
+  "name": "Web pages",
+  "blurb": "Checks for HTML pages and the scripts they carry: image alt text, fragment routes, inline handlers, payment page scripts, and WebRTC exfiltration surfaces.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-A11Y-IMG-EMPTY-ALT",
+      "title": "Content image with empty or missing alt text",
+      "lens": "ux",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "html_dom",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 10,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "element": "img",
+        "require_attr_nonempty": "alt",
+        "require_attr_present": "src",
+        "exclude_if_attr": {
+          "aria-hidden": [
+            "true"
+          ],
+          "role": [
+            "presentation",
+            "none"
+          ]
+        },
+        "src_exclude_substrings": [
+          "spacer",
+          "pixel"
+        ],
+        "message": "Content image has an empty or missing alt attribute, so screen readers cannot describe it. Add a short description of the image, or mark the image decorative when it carries no content."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-DOM-CARD-FORM-3P-SCRIPT",
+      "title": "Card-number input shares a page with a third-party script",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "pattern": "(?:<script[^>]+src\\s*=\\s*[\"']https?://[^\"']*(?:optimizely|googletagmanager|google-analytics|segment|hotjar|fullstory|onetrust|trustarc|cookielaw)[^\"']*[\"'][\\s\\S]*?autocomplete\\s*=\\s*[\"']cc-number[\"'])|(?:autocomplete\\s*=\\s*[\"']cc-number[\"'][\\s\\S]*?<script[^>]+src\\s*=\\s*[\"']https?://[^\"']*(?:optimizely|googletagmanager|google-analytics|segment|hotjar|fullstory|onetrust|trustarc|cookielaw)[^\"']*[\"'])",
+        "message": "A card-number input shares a page with a third-party marketing, analytics, or consent script. PCI DSS v4 requirement 6.4.3 requires that payment page scripts be authorized, assured for integrity, and inventoried with written justification for each. This rule goes further than the standard's text, as its own stricter policy: card fields belong in an isolated payment iframe where page scripts cannot read them."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-DOM-INLINE-ONERROR-INJECT",
+      "title": "Image tag carries an inline onerror handler",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "html_dom",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 10,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "element": "img",
+        "attr_pattern": {
+          "attr": "onerror",
+          "pattern": ".+"
+        },
+        "message": "An img tag carries an inline onerror handler, a classic loader for injected scripts in consent banners and footers: when the image fails to load, the handler runs whatever it names. Remove inline event handlers and load scripts from reviewed files."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SEC-WEBRTC-EXFIL-SURFACE",
+      "title": "WebRTC data channel combined with a TURN relay or card-form access",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.js",
+          "**/*.ts",
+          "**/*.jsx",
+          "**/*.tsx",
+          "**/*.mjs",
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "pattern": "(?:RTCPeerConnection|createDataChannel)[\\s\\S]*?(?:turn\\.cloudflare\\.com|turns?:[a-z0-9.-]+|cc-number|cardNumber|card_number)|(?:turn\\.cloudflare\\.com|cc-number|cardNumber|card_number)[\\s\\S]*?(?:RTCPeerConnection|createDataChannel)",
+        "message": "WebRTC data-channel code appears together with an external TURN endpoint or with card-form access: the combination a Magecart skimmer used in November 2026 to carry card data out over an RTCDataChannel relayed through turn.cloudflare.com. WebRTC alone is normal for calling features; WebRTC next to payment data or a third-party TURN relay is an exfiltration surface. Verify the data channel's destination and what it sends."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-UX-NONSTANDARD-HASH-ROUTE",
+      "title": "Non-standard fragment link carries application state",
+      "lens": "ux",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "html_dom",
+      "origin": "seed",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 10,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "element": "a",
+        "attr_pattern": {
+          "attr": "href",
+          "pattern": "^/?#.*="
+        },
+        "message": "The link carries application state in a fragment key=value pair instead of a clean path route or a plain anchor id, so deep links and refreshes land in the wrong state. Use a path route for state."
+      }
+    }
+  ]
+}

@@ -19,6 +19,8 @@
 //! crate.
 
 use std::collections::HashMap;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -578,6 +580,35 @@ fn handle_thread_map() -> std::sync::MutexGuard<'static, HashMap<jlong, String>>
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
         .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Workspace roots by agent handle (run checks, Phase
+/// 16, 0.36.125): the root of the WorkspaceConfig
+/// `nativeAgentBegin` built for the run's workspace
+/// registry, retained beside the handle times and thread
+/// ids so the finish time run checks stamp reads each
+/// changed file from the same root the run's tools used.
+static HANDLE_WORKSPACE_ROOT: OnceLock<Mutex<HashMap<jlong, PathBuf>>> = OnceLock::new();
+
+/// Lock the handle workspace root map, building it on
+/// first use.
+fn handle_workspace_root_map() -> std::sync::MutexGuard<'static, HashMap<jlong, PathBuf>> {
+    HANDLE_WORKSPACE_ROOT
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// The workspace root retained for one handle, or the
+/// current workspace root when the handle retained none
+/// (a run whose workspace family never installed: its
+/// changed list is empty in practice, so the stamp is a
+/// pass through either way).
+fn handle_workspace_root(handle: jlong) -> PathBuf {
+    handle_workspace_root_map()
+        .get(&handle)
+        .cloned()
+        .unwrap_or_else(crate::workspace_jni::workspace_root)
 }
 
 /// The best known time for one handle: its begin time,
@@ -1495,6 +1526,198 @@ fn log_trail(action_json: &str) -> bool {
     true
 }
 
+/// The language word for one changed file, from its
+/// extension, in the canonical ids the run checks
+/// engine names (its ast_taint file_language table).
+/// An extension the engine does not name rides as the
+/// extension itself; no extension rides empty.
+fn checks_language_for(path: &str) -> String {
+    let ext = path
+        .rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.').map(|(_, ext)| ext))
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "rs" => "rust".to_owned(),
+        "py" => "python".to_owned(),
+        "js" | "jsx" | "mjs" | "cjs" => "javascript".to_owned(),
+        "ts" | "tsx" => "typescript".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+/// Stamp the real run checks verification onto a
+/// finished action (Phase 16, 0.36.125): when the checks
+/// master switch and the auto run switch are both on and
+/// the action carries changed files, read each file's
+/// current content from the workspace `root`, run the
+/// enabled packs through pa-run-checks, replace the
+/// action's "verification" with the report's line, and
+/// add the full report under "checks". Nothing else on
+/// the action changes, and "changed_files" stays: it is
+/// honest record data.
+///
+/// The record path this serves: the Java driver's
+/// settleFinished copies "verification" (and "plan" and
+/// "groups") out of this action into the stored run
+/// record RunRender renders, so stamping here, inside
+/// `next_action` before the action returns, is at or
+/// before the record write.
+///
+/// A file that cannot be read, or whose path escapes
+/// the root, is a diag line and a refusal entry in the
+/// checks report, never a silent skip. The read side is
+/// bounded by the crate's named caps: at most
+/// `max_files_per_run` files, and at most
+/// `max_file_bytes` bytes read from one file (content
+/// past the cap is skipped with a diag line; the engine
+/// truncates what it is handed to the same cap).
+///
+/// When the switches are off, the action is not a
+/// finished action, or there are no changed files, the
+/// input string passes through byte identical.
+fn stamp_run_checks(action_json: &str, settings: &Settings, root: &Path) -> String {
+    if !settings.checks_enabled || !settings.checks_auto_run {
+        return action_json.to_owned();
+    }
+    let Ok(mut action) = serde_json::from_str::<serde_json::Value>(action_json) else {
+        return action_json.to_owned();
+    };
+    if action.get("action").and_then(|v| v.as_str()) != Some("finished") {
+        return action_json.to_owned();
+    }
+    let changed: Vec<String> = action
+        .get("changed_files")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    if changed.is_empty() {
+        return action_json.to_owned();
+    }
+    let config = pa_run_checks::CheckConfig::default();
+    if changed.len() > config.max_files_per_run {
+        state::diag_log(&format!(
+            "run checks: {} changed files exceed the cap of {}, so only the first {} are checked",
+            changed.len(),
+            config.max_files_per_run,
+            config.max_files_per_run
+        ));
+    }
+    let mut files: Vec<pa_run_checks::types::SnapFile> = Vec::new();
+    let mut read_refusals: Vec<serde_json::Value> = Vec::new();
+    for rel in changed.iter().take(config.max_files_per_run) {
+        let resolved = match pa_tools_workspace::resolve_in_workspace(root, rel) {
+            Ok(path) => path,
+            Err(why) => {
+                state::diag_log(&format!(
+                    "run checks: changed file {rel} was not read: {why}"
+                ));
+                read_refusals.push(serde_json::json!({
+                    "rule_id": "RUN-CHECKS-READ",
+                    "primitive": "file_read",
+                    "reason": format!("the changed file could not be read: {why}"),
+                }));
+                continue;
+            }
+        };
+        let read = std::fs::File::open(&resolved).and_then(|file| {
+            let mut buf = Vec::new();
+            file.take(config.max_file_bytes as u64 + 1)
+                .read_to_end(&mut buf)
+                .map(|_| buf)
+        });
+        let mut buf = match read {
+            Ok(buf) => buf,
+            Err(error) => {
+                state::diag_log(&format!(
+                    "run checks: changed file {rel} was not read: {error}"
+                ));
+                read_refusals.push(serde_json::json!({
+                    "rule_id": "RUN-CHECKS-READ",
+                    "primitive": "file_read",
+                    "reason": format!("the changed file could not be read: {error}"),
+                }));
+                continue;
+            }
+        };
+        if buf.len() > config.max_file_bytes {
+            state::diag_log(&format!(
+                "run checks: changed file {rel} is larger than the {} byte cap, so only its first {} bytes are checked",
+                config.max_file_bytes, config.max_file_bytes
+            ));
+            buf.truncate(config.max_file_bytes);
+        }
+        let content = String::from_utf8_lossy(&buf).into_owned();
+        files.push(pa_run_checks::types::SnapFile {
+            path: rel.clone(),
+            language: checks_language_for(rel),
+            size_bytes: content.len(),
+            content,
+        });
+    }
+    let pack_ids = pa_run_checks::packs::enabled_pack_ids(&settings.checks_disabled_packs);
+    let report = pa_run_checks::check_files(
+        files,
+        &pack_ids,
+        &settings.checks_fail_severity,
+        &config,
+        &|line| state::diag_log(line),
+    );
+    let counts = report.counts;
+    state::diag_log(&format!(
+        "run checks done: {} ({} findings: {} low, {} medium, {} high, {} critical, {} other; {} read refusals)",
+        report.verification_line,
+        counts.total(),
+        counts.low,
+        counts.medium,
+        counts.high,
+        counts.critical,
+        counts.other,
+        read_refusals.len()
+    ));
+    let mut checks = match serde_json::to_value(&report) {
+        Ok(value) => value,
+        Err(_) => {
+            state::diag_log(
+                "run checks: the check report could not be serialized, so the finished action keeps its plain verification line",
+            );
+            return action_json.to_owned();
+        }
+    };
+    if !read_refusals.is_empty() {
+        if let Some(rows) = checks.get_mut("refusals").and_then(|v| v.as_array_mut()) {
+            let extra = read_refusals.len();
+            rows.extend(read_refusals);
+            if let Some(stats) = checks.get_mut("stats") {
+                if let Some(n) = stats.get_mut("rules_refused").and_then(|v| v.as_u64()) {
+                    stats["rules_refused"] = serde_json::json!(n + extra as u64);
+                }
+            }
+        }
+    }
+    if let Some(obj) = action.as_object_mut() {
+        obj.insert(
+            "verification".to_owned(),
+            serde_json::json!(report.verification_line),
+        );
+        obj.insert("checks".to_owned(), checks);
+        // The pulse path the driver has outside a session
+        // is the action's own "pulses" array: the stamp
+        // appends the counts free pulse name to it (the
+        // counts themselves ride the diag line above,
+        // never file contents).
+        if let Some(pulses) = obj.get_mut("pulses").and_then(|v| v.as_array_mut()) {
+            pulses.push(serde_json::json!("run_checks_done"));
+        }
+    }
+    action.to_string()
+}
+
 /// Run one step call (`report`, `report_compaction`, or
 /// `command`) against the session under `handle` and
 /// return its next action JSON, trail drained to the diag
@@ -1508,6 +1731,16 @@ fn next_action(handle: jlong, input: &str, call: fn(&mut AgentSession, &str) -> 
             None => return GONE_ACTION.to_string(),
         }
     };
+    // Run checks stamp (Phase 16, 0.36.125): a finished
+    // action is stamped here, the one funnel every step
+    // call passes through, before the checkpoint persist
+    // and before the action returns to the Java driver
+    // that copies it into the stored run record.
+    let action_json = stamp_run_checks(
+        &action_json,
+        &state::settings_or_default(),
+        &handle_workspace_root(handle),
+    );
     log_trail(&action_json);
     persist_checkpoint(handle, &action_json);
     persist_learned_context_limit(&action_json);
@@ -1813,9 +2046,15 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
             "agent: sourcehut tools were asked for but sourcehut_enabled is false, so no sourcehut registry was installed",
         );
     }
+    // Run checks (0.36.125): the workspace root this
+    // run's registry is built with, retained per handle
+    // below so the finish time checks stamp reads the
+    // same root.
+    let mut run_workspace_root: Option<PathBuf> = None;
     if workspace_tools && settings.tools_workspace_enabled {
         let config = crate::workspace_jni::workspace_config(&settings);
         let root = config.root.clone();
+        run_workspace_root = Some(root.clone());
         if let Err(error) = std::fs::create_dir_all(&root) {
             state::diag_log(&format!(
                 "agent: workspace root could not be created at {}: {error}",
@@ -1997,6 +2236,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentBegin<'local>(
     sessions().insert(id, session);
     handle_now_map().insert(id, now_unix);
     handle_thread_map().insert(id, thread_id);
+    if let Some(root) = run_workspace_root {
+        handle_workspace_root_map().insert(id, root);
+    }
     // A run killed before its first report still leaves
     // its checkpoint: the begin action is persisted too.
     persist_checkpoint(id, &action_json);
@@ -2213,6 +2455,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeAgentEnd(
     sessions().remove(&handle);
     handle_now_map().remove(&handle);
     handle_thread_map().remove(&handle);
+    handle_workspace_root_map().remove(&handle);
 }
 
 #[cfg(test)]
@@ -2634,6 +2877,206 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(root.join("resumed-step2.txt")).unwrap(),
             "step2 done\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// One finished action JSON in the shape session
+    /// finish() emits, carrying one changed file.
+    fn finished_action(changed: &[&str]) -> String {
+        serde_json::json!({
+            "action": "finished",
+            "text": "done",
+            "report": "",
+            "plan": [],
+            "groups": [],
+            "verification": "Checks not run",
+            "changed_files": changed,
+            "steps_used": 2,
+            "pulses": ["agent_run_done"],
+            "trail": [],
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn run_checks_stamp_fails_a_run_that_wrote_an_exposed_key() {
+        // The full drive shape: a workspace run whose
+        // model stub Writes a file carrying the hygiene
+        // pack's exposed key fixture (the sk-proj- filler
+        // shape the pa-run-checks crate tests use, not a
+        // real credential), finishes, and the stamp turns
+        // its plain verification into the checks verdict.
+        let settings = pa_config::Settings::default();
+        assert!(settings.checks_enabled && settings.checks_auto_run);
+        let root = std::env::temp_dir().join(format!("alpha83-run-checks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let begin_value = serde_json::json!({
+            "mode": "act",
+            "brain_class": "local",
+            "window_tokens": 8192,
+            "messages": [{ "role": "user", "content": "write the runner" }],
+            "thread_id": "t-run-checks",
+            "approval_rung": 2,
+            "tool_families": [],
+        });
+        let (mut session, first) = AgentSession::begin(&begin_value.to_string(), &settings);
+        let first: serde_json::Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(first["action"], "call_model");
+
+        let mut config = pa_tools_workspace::WorkspaceConfig {
+            root: root.clone(),
+            ..Default::default()
+        };
+        for spec in pa_tools_workspace::TOOL_SPECS {
+            config.enabled.insert(spec.name.to_owned(), true);
+        }
+        let registry = MultiRegistry {
+            skills: None,
+            memory: None,
+            chat: None,
+            perception: None,
+            actions: None,
+            github: None,
+            gitlab: None,
+            forgejo: None,
+            bitbucket: None,
+            azure: None,
+            sourcehut: None,
+            workspace: Some(WorkspaceRegistry::new(
+                config,
+                pa_approvals::TierBook::new(),
+            )),
+            settings_tools: None,
+            browser: None,
+            mcp: None,
+            git: None,
+            shell_tools: None,
+            transfer: None,
+            envdiag: None,
+        };
+        session.set_registry(Box::new(registry));
+
+        let key = format!("sk-proj-{}", "B".repeat(24));
+        let content = format!("KEY = \u{22}{key}\u{22}\n");
+        let outcome = serde_json::json!({
+            "ok": true,
+            "text": "",
+            "thought": false,
+            "tool_calls": [{
+                "id": "c1",
+                "name": "Write",
+                "arguments": serde_json::json!({
+                    "path": "tools/run.py",
+                    "content": content,
+                }).to_string(),
+            }],
+            "finish_reason": "tool_calls",
+            "error_code": "",
+            "error_message": "",
+            "usage": { "prompt": 10, "completion": 5, "total": 15 },
+            "duration_ms": 5,
+        });
+        let action = session.report(&outcome.to_string());
+        let action: serde_json::Value = serde_json::from_str(&action).unwrap();
+        assert_eq!(action["tool_events"][0]["proof"], "executed", "{action}");
+
+        let outcome = serde_json::json!({
+            "ok": true,
+            "text": "all done",
+            "thought": false,
+            "tool_calls": [],
+            "finish_reason": "stop",
+            "error_code": "",
+            "error_message": "",
+            "usage": { "prompt": 10, "completion": 5, "total": 15 },
+            "duration_ms": 5,
+        });
+        let finished = session.report(&outcome.to_string());
+        let finished_value: serde_json::Value = serde_json::from_str(&finished).unwrap();
+        assert_eq!(finished_value["action"], "finished");
+        assert_eq!(
+            finished_value["changed_files"],
+            serde_json::json!(["tools/run.py"])
+        );
+        assert_eq!(finished_value["verification"], "Checks not run");
+        assert!(finished_value.get("checks").is_none());
+
+        // The stamp the next_action funnel applies.
+        let stamped = stamp_run_checks(&finished, &settings, &root);
+        let stamped: serde_json::Value = serde_json::from_str(&stamped).unwrap();
+        let verification = stamped["verification"].as_str().unwrap();
+        assert!(verification.starts_with("Checks failed"), "{verification}");
+        let findings = stamped["checks"]["findings"].as_array().unwrap();
+        assert!(
+            findings
+                .iter()
+                .any(|f| f["rule_id"] == "ENG-AI-LLMJACKING-EXPOSED-KEY"),
+            "{findings:?}"
+        );
+        assert_eq!(
+            stamped["changed_files"],
+            serde_json::json!(["tools/run.py"])
+        );
+        assert!(
+            stamped["pulses"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p == "run_checks_done"),
+            "{}",
+            stamped["pulses"]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn run_checks_stamp_passes_through_byte_identical_when_switched_off() {
+        let root =
+            std::env::temp_dir().join(format!("alpha83-run-checks-off-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.py"), "x = 1\n").unwrap();
+        let action = finished_action(&["a.py"]);
+
+        let mut settings = pa_config::Settings::default();
+        settings.checks_enabled = false;
+        let stamped = stamp_run_checks(&action, &settings, &root);
+        assert_eq!(stamped, action);
+        let stamped: serde_json::Value = serde_json::from_str(&stamped).unwrap();
+        assert_eq!(stamped["verification"], "Checks not run");
+        assert!(stamped.get("checks").is_none());
+
+        // Auto run off passes through the same way, and
+        // so does a finished action with no changed files
+        // under fully on settings.
+        let mut settings = pa_config::Settings::default();
+        settings.checks_auto_run = false;
+        assert_eq!(stamp_run_checks(&action, &settings, &root), action);
+        let settings = pa_config::Settings::default();
+        let empty = finished_action(&[]);
+        assert_eq!(stamp_run_checks(&empty, &settings, &root), empty);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn run_checks_stamp_records_a_refusal_for_an_unreadable_changed_file() {
+        // A changed file that is gone by finish time is a
+        // refusal entry in the checks report, never a
+        // silent skip.
+        let settings = pa_config::Settings::default();
+        let root =
+            std::env::temp_dir().join(format!("alpha83-run-checks-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let action = finished_action(&["gone.py", "../escape.py"]);
+        let stamped = stamp_run_checks(&action, &settings, &root);
+        let stamped: serde_json::Value = serde_json::from_str(&stamped).unwrap();
+        let refusals = stamped["checks"]["refusals"].as_array().unwrap();
+        assert!(
+            refusals.iter().any(|r| r["rule_id"] == "RUN-CHECKS-READ"),
+            "{refusals:?}"
         );
         let _ = std::fs::remove_dir_all(&root);
     }

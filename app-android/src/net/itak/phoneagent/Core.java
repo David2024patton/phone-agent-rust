@@ -213,6 +213,40 @@ public final class Core {
     /** The current no em dash rule switch, from the live
      *  settings, for the settings screen. */
     public static native boolean nativeOutputRuleNoEmDash();
+    /** The current run checks master switch (Phase 16),
+     *  from the live settings, for the Checks screen. */
+    public static native boolean nativeChecksEnabled();
+    /** Set the run checks master switch and persist the
+     *  settings; false when the save failed. */
+    public static native boolean nativeSetChecksEnabled(
+        boolean enabled);
+    /** The current run checks auto-run switch, from the
+     *  live settings, for the Checks screen. */
+    public static native boolean nativeChecksAutoRun();
+    /** Set the run checks auto-run switch and persist
+     *  the settings; false when the save failed. */
+    public static native boolean nativeSetChecksAutoRun(
+        boolean enabled);
+    /** The stored run checks fail severity word ("low",
+     *  "medium", "high", or "critical"), from the live
+     *  settings, for the Checks screen. */
+    public static native String nativeChecksFailSeverity();
+    /** Set the run checks fail severity and persist the
+     *  settings; only "low", "medium", "high", and
+     *  "critical" are accepted (case-insensitive, stored
+     *  lowercase); false when the value is refused or
+     *  the save failed. */
+    public static native boolean nativeSetChecksFailSeverity(
+        String severity);
+    /** The check pack list as one JSON array, each entry
+     *  {id, name, blurb, enabled}, for the Checks
+     *  screen's pack toggles. */
+    public static native String nativeCheckPacksJson();
+    /** Set one check pack's toggle and persist the
+     *  settings; false when the pack id is unknown or
+     *  the save failed. */
+    public static native boolean nativeSetCheckPackEnabled(
+        String id, boolean enabled);
     /** Today's morning brief (Phase 21 step 2) for the
      *  Assistant home: the shell passes one input JSON
      *  document (now, local date and minutes of day, the

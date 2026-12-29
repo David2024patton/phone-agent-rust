@@ -1,6 +1,7 @@
 package net.itak.phoneagent;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.View;
@@ -261,6 +262,28 @@ public final class RunRender {
                 TextView vt = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
                     UiTheme.COLOR_MUTED, false);
                 vt.setText("Verification: " + ver.trim());
+                // When the record carries a checks report
+                // (Phase 16, 0.36.125), the verification row
+                // opens the Checks screen with that report;
+                // the trailing words are the affordance.
+                // Without a checks object the row is plain
+                // text, exactly as before.
+                JSONObject checks = record.optJSONObject("checks");
+                if (checks != null) {
+                    vt.setText("Verification: " + ver.trim()
+                        + " · See findings");
+                    final String checksJson = checks.toString();
+                    vt.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            Intent intent = new Intent(ctx,
+                                ChecksActivity.class);
+                            intent.putExtra(
+                                ChecksActivity.EXTRA_CHECKS_JSON,
+                                checksJson);
+                            ctx.startActivity(intent);
+                        }
+                    });
+                }
                 details.addView(vt);
             }
             col.addView(details);

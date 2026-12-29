@@ -385,6 +385,14 @@ pub struct AgentSession {
     subagents: SubagentBook,
     /// KG19 loop extras: the goal this session carries.
     goal_state: Option<GoalState>,
+    /// Run checks (Phase 16, 0.36.125): the workspace
+    /// relative paths this run changed, collected from
+    /// executed file writing tool calls in call order,
+    /// de-duplicated on first sight. The session never
+    /// reads the files; `finish` emits the list as
+    /// "changed_files" and the app-core driver reads the
+    /// files and runs the checks over them.
+    changed_files: Vec<String>,
 }
 
 impl AgentSession {
@@ -468,6 +476,7 @@ impl AgentSession {
             side_thread: SideThread::new(),
             subagents: SubagentBook::new(),
             goal_state: None,
+            changed_files: Vec::new(),
         };
         session.pulse("agent_run_started");
 
@@ -3032,6 +3041,46 @@ impl AgentSession {
                 _ => {}
             }
         }
+        // Run checks changed files (Phase 16, 0.36.125):
+        // an executed file writing call in the workspace
+        // family adds its target path to this run's
+        // changed list, first sight only, in call order.
+        // The family tools that change one file at a
+        // named path are Write, Edit, MultiEdit,
+        // FileRestore, and MakePdf (core/25-tools-workspace
+        // TOOL_SPECS); ApplyPatch names no single path in
+        // its arguments and NoteWrite writes the notes
+        // files, not a workspace file at a path argument,
+        // so neither is collected here. The path argument
+        // is "file_path" first, then its accepted alias
+        // "path", the workspace family's own convention.
+        if result.proof == "executed"
+            && matches!(
+                call.name.as_str(),
+                "Write" | "Edit" | "MultiEdit" | "FileRestore" | "MakePdf"
+            )
+        {
+            // The arguments arrive as a parsed object on
+            // the schemas road and as raw JSON text on the
+            // no-schemas road; read the path from either.
+            let parsed;
+            let arguments = match arguments {
+                Value::String(text) => {
+                    parsed = serde_json::from_str(text).unwrap_or(Value::Null);
+                    &parsed
+                }
+                other => other,
+            };
+            let path = arguments
+                .get("file_path")
+                .and_then(|v| v.as_str())
+                .or_else(|| arguments.get("path").and_then(|v| v.as_str()));
+            if let Some(path) = path {
+                if !path.is_empty() && !self.changed_files.iter().any(|p| p == path) {
+                    self.changed_files.push(path.to_owned());
+                }
+            }
+        }
         // Circle detection: the same name plus arguments
         // pair, over and over, consecutively.
         let key = format!("{}:{}", call.name, arguments);
@@ -3639,6 +3688,7 @@ impl AgentSession {
             "plan": self.plan.as_ref().map(|p| p.steps_json()).unwrap_or(serde_json::json!([])),
             "groups": groups_json(&groups),
             "verification": "Checks not run",
+            "changed_files": self.changed_files,
             "steps_used": self.steps_used,
         }))
     }
