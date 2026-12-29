@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 0.36.126 - 2026-12-29
+- The built-in run checks gain eight packs, 76 new rules,
+  one per language David named after 0.36.125: HTML (9),
+  PHP (13), C (8), Java (12), C++ (10), C# (11), SQL (7),
+  and React (6, JSX and TSX idioms riding alongside the
+  JavaScript and TypeScript packs). The registry now
+  carries seventeen packs and 136 rules. Each pack is
+  modeled on the standard checker for its language (the
+  Super-Linter picks: HTMLHint, PHP CodeSniffer,
+  checkstyle, sqlfluff, cpplint and flawfinder, the .NET
+  analyzers, ESLint with the React plugins); PACKS.md
+  records the mapping and what stayed left out.
+- The new packs are pattern based (plus the html_dom
+  primitive for three HTML rules). The Critic Workbench
+  engine pins tree-sitter grammars only for the five
+  languages 0.36.125 already covers, so no grammar was
+  added and the native library grows by zero bytes from
+  grammars. PACKS.md records which languages are pattern
+  only and which expected checks the engine's primitives
+  cannot express honestly; those are listed, not faked.
+- No plumbing changes: the packs flow through the
+  existing checks settings and the Checks screen, each
+  individually toggleable like the packs before them.
+
 ## 0.36.125 - 2026-12-28
 - The built-in run checks (Phase 16, deterministic layer):
   a rule engine ported from the Critic Workbench now runs

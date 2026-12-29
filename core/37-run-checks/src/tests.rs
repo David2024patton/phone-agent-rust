@@ -55,7 +55,7 @@ fn request(files: Vec<SnapFile>, rules: Vec<Rule>) -> EvalRequest {
 }
 
 #[test]
-fn all_nine_packs_parse_and_match_metadata() {
+fn all_seventeen_packs_parse_and_match_metadata() {
     let metas = packs::all_packs();
     let ids: Vec<&str> = metas.iter().map(|m| m.id).collect();
     assert_eq!(
@@ -67,6 +67,14 @@ fn all_nine_packs_parse_and_match_metadata() {
             "python",
             "javascript",
             "typescript",
+            "react",
+            "html",
+            "php",
+            "c",
+            "java",
+            "cpp",
+            "csharp",
+            "sql",
             "web",
             "ci",
             "headers",
@@ -78,9 +86,12 @@ fn all_nine_packs_parse_and_match_metadata() {
         assert_eq!(id, meta.id);
         assert_eq!(name, meta.name);
         assert_eq!(blurb, meta.blurb);
-        // The rule list parses (stub packs carry none yet;
-        // the packs lane fills them in step 5).
-        let _ = packs::pack_rules(meta.id);
+        // Every bundled pack carries at least one rule.
+        assert!(
+            !packs::pack_rules(meta.id).is_empty(),
+            "pack {} carries rules",
+            meta.id
+        );
     }
     assert!(packs::pack_rules("no-such-pack").is_empty());
     assert!(packs::pack_meta("no-such-pack").is_none());
@@ -110,20 +121,28 @@ fn headers_defaults_off_and_disabled_list_is_honored() {
             "python",
             "javascript",
             "typescript",
+            "react",
+            "html",
+            "php",
+            "c",
+            "java",
+            "cpp",
+            "csharp",
+            "sql",
             "web",
             "ci",
             "headers",
         ]
     );
     let enabled = packs::enabled_pack_ids(&["headers".to_string()]);
-    assert_eq!(enabled.len(), 8);
+    assert_eq!(enabled.len(), 16);
     assert!(!enabled.iter().any(|id| id == "headers"));
     let enabled = packs::enabled_pack_ids(&["rust".to_string(), "go".to_string()]);
-    assert_eq!(enabled.len(), 7);
+    assert_eq!(enabled.len(), 15);
     assert!(!enabled.iter().any(|id| id == "rust" || id == "go"));
     // Unknown ids in the disabled list change nothing.
     let enabled = packs::enabled_pack_ids(&["nope".to_string()]);
-    assert_eq!(enabled.len(), 9);
+    assert_eq!(enabled.len(), 17);
 }
 
 #[test]
@@ -263,6 +282,148 @@ fn check_files_logs_a_summary_line() {
             report.stats.rules_evaluated
         )
     );
+}
+
+/// Run one pack over one fixture file and return the
+/// report, for the per pack fixture tests below.
+fn run_pack(pack_id: &str, path: &str, content: &str) -> crate::check::CheckReport {
+    check_files_plain(
+        vec![snap_file(path, content)],
+        &[pack_id.to_string()],
+        "high",
+        &CheckConfig::default(),
+    )
+}
+
+/// True when the report carries a finding for `rule_id`.
+fn fired(report: &crate::check::CheckReport, rule_id: &str) -> bool {
+    report.findings.iter().any(|f| f.rule_id == rule_id)
+}
+
+#[test]
+fn html_pack_trips_on_document_write_and_passes_a_clean_page() {
+    let dirty = run_pack(
+        "html",
+        "web/page.html",
+        "<html>\n<body>\n<script>document.write(\"hi\");</script>\n</body>\n</html>\n",
+    );
+    assert!(fired(&dirty, "ENG-HTML-DOCUMENT-WRITE"));
+    assert!(fired(&dirty, "ENG-HTML-MISSING-LANG"));
+    let clean = run_pack(
+        "html",
+        "web/page.html",
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head><title>t</title></head>\n<body>\n<img src=\"a.png\" alt=\"A\">\n<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener\">x</a>\n<iframe src=\"https://example.com\" title=\"frame\"></iframe>\n</body>\n</html>\n",
+    );
+    assert_eq!(clean.counts.total(), 0, "clean page: {:?}", clean.findings);
+}
+
+#[test]
+fn php_pack_trips_on_include_of_request_input_and_passes_clean_code() {
+    let dirty = run_pack("php", "web/index.php", "<?php\nrequire $_GET['page'];\n");
+    assert!(fired(&dirty, "ENG-PHP-INCLUDE-USER-INPUT"));
+    let clean = run_pack(
+        "php",
+        "web/greet.php",
+        "<?php\ndeclare(strict_types=1);\nfunction greet(string $name): string {\n    return \"Hello, \" . $name;\n}\n",
+    );
+    assert_eq!(clean.counts.total(), 0, "clean php: {:?}", clean.findings);
+}
+
+#[test]
+fn c_pack_trips_on_strcpy_and_passes_bounded_code() {
+    let dirty = run_pack(
+        "c",
+        "src/copy.c",
+        "#include <string.h>\nvoid copy(char *dst, const char *src) { strcpy(dst, src); }\n",
+    );
+    assert!(fired(&dirty, "ENG-C-UNSAFE-STRING-FUNCTION"));
+    let clean = run_pack(
+        "c",
+        "src/main.c",
+        "#include <stdio.h>\nint main(void) {\n    char buf[8];\n    snprintf(buf, sizeof buf, \"%s\", \"x\");\n    return 0;\n}\n",
+    );
+    assert_eq!(clean.counts.total(), 0, "clean c: {:?}", clean.findings);
+}
+
+#[test]
+fn java_pack_trips_on_an_empty_catch_and_passes_a_logged_one() {
+    let dirty = run_pack(
+        "java",
+        "src/Main.java",
+        "class Main {\n    void run() {\n        try { work(); } catch (Exception e) {}\n    }\n}\n",
+    );
+    assert!(fired(&dirty, "ENG-JAVA-EMPTY-CATCH"));
+    let clean = run_pack(
+        "java",
+        "src/Main.java",
+        "class Main {\n    void run() {\n        try { work(); } catch (Exception e) { logger.warn(\"failed\", e); }\n    }\n}\n",
+    );
+    assert_eq!(clean.counts.total(), 0, "clean java: {:?}", clean.findings);
+}
+
+#[test]
+fn cpp_pack_trips_on_an_empty_catch_and_passes_a_handled_one() {
+    let dirty = run_pack(
+        "cpp",
+        "src/main.cpp",
+        "void run() {\n    try { work(); } catch (...) {}\n}\n",
+    );
+    assert!(fired(&dirty, "ENG-CPP-EMPTY-CATCH"));
+    let clean = run_pack(
+        "cpp",
+        "src/main.cpp",
+        "#include <cstdio>\n#include <exception>\nint main() {\n    char buf[8];\n    std::snprintf(buf, sizeof buf, \"%d\", 1);\n    try { run(); } catch (const std::exception& e) { report(e.what()); }\n    return 0;\n}\n",
+    );
+    assert_eq!(clean.counts.total(), 0, "clean cpp: {:?}", clean.findings);
+}
+
+#[test]
+fn csharp_pack_trips_on_binary_formatter_and_passes_clean_code() {
+    let dirty = run_pack(
+        "csharp",
+        "src/Store.cs",
+        "using System.Runtime.Serialization.Formatters.Binary;\nclass Store {\n    object Load() { return new BinaryFormatter(); }\n}\n",
+    );
+    assert!(fired(&dirty, "ENG-CS-UNSAFE-BINARY-FORMATTER"));
+    let clean = run_pack(
+        "csharp",
+        "src/Store.cs",
+        "class Store {\n    string Name { get; set; } = \"\";\n    void Run() {\n        try { Work(); } catch (Exception ex) { Logger.Warn(ex); }\n    }\n}\n",
+    );
+    assert_eq!(
+        clean.counts.total(),
+        0,
+        "clean csharp: {:?}",
+        clean.findings
+    );
+}
+
+#[test]
+fn sql_pack_trips_on_a_delete_without_where_and_passes_a_scoped_one() {
+    let dirty = run_pack("sql", "db/cleanup.sql", "DELETE FROM sessions;\n");
+    assert!(fired(&dirty, "ENG-SQL-DELETE-NO-WHERE"));
+    let clean = run_pack(
+        "sql",
+        "db/cleanup.sql",
+        "DELETE FROM sessions WHERE expires_at < 1700000000;\nSELECT id, name FROM users;\n",
+    );
+    assert_eq!(clean.counts.total(), 0, "clean sql: {:?}", clean.findings);
+}
+
+#[test]
+fn react_pack_trips_on_dangerously_set_inner_html_and_passes_clean_jsx() {
+    let dirty = run_pack(
+        "react",
+        "web/Row.tsx",
+        "export function Row({ raw }: { raw: string }) {\n    return <div dangerouslySetInnerHTML={{ __html: raw }} />;\n}\n",
+    );
+    assert!(fired(&dirty, "ENG-REACT-DANGEROUSLY-SET-INNERHTML"));
+    let clean = run_pack(
+        "react",
+        "web/Row.tsx",
+        "export function Row({ item }: { item: Item }) {\n    return (\n        <li key={item.id}>\n            <a href={item.url} target=\"_blank\" rel=\"noopener\">{item.name}</a>\n        </li>\n    );\n}\n",
+    );
+    assert_eq!(clean.counts.total(), 0, "clean react: {:?}", clean.findings);
 }
 
 #[test]

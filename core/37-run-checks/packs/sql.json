@@ -1,0 +1,170 @@
+{
+  "id": "sql",
+  "name": "SQL",
+  "blurb": "SQL script checks: writes without a WHERE clause, destructive statements, wildcard grants, and literal passwords.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SQL-TODO-MARKER",
+      "title": "TODO or FIXME marker left in a SQL script",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.sql"
+        ],
+        "exclude_globs": [],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SQL-SELECT-STAR",
+      "title": "SELECT * used in a SQL script",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.sql"
+        ],
+        "exclude_globs": [],
+        "pattern": "(?i)\\bSELECT\\s+\\*",
+        "message": "SELECT * couples the query to the table's current column order and count, and pulls columns the caller may not need. Name the columns the query actually reads."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SQL-DELETE-NO-WHERE",
+      "title": "DELETE statement with no WHERE clause",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.sql"
+        ],
+        "exclude_globs": [],
+        "pattern": "(?is)\\bDELETE\\s+FROM\\s+[^;]*;",
+        "must_not_match": "(?i)\\bWHERE\\b",
+        "message": "A DELETE statement carries no WHERE clause, so it removes every row in the table. Add the WHERE clause that names the rows, or write the statement as an explicit, reviewed full-table clear."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SQL-UPDATE-NO-WHERE",
+      "title": "UPDATE statement with no WHERE clause",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.sql"
+        ],
+        "exclude_globs": [],
+        "pattern": "(?is)\\bUPDATE\\s+[^;]*?\\bSET\\b[^;]*;",
+        "must_not_match": "(?i)\\bWHERE\\b",
+        "message": "An UPDATE statement carries no WHERE clause, so it rewrites every row in the table. Add the WHERE clause that names the rows, or write the statement as an explicit, reviewed full-table update."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SQL-DESTRUCTIVE-STATEMENT",
+      "title": "DROP or TRUNCATE statement in a SQL script",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.sql"
+        ],
+        "exclude_globs": [],
+        "pattern": "(?i)(?:\\bDROP\\s+(?:TABLE|DATABASE|SCHEMA)\\b|\\bTRUNCATE\\s+TABLE\\b)",
+        "message": "A DROP or TRUNCATE destroys a table or database outright, with no transaction rollback on most engines. Confirm this file is a reviewed migration that is meant to run once, and that a backup or a recreate script exists."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SQL-GRANT-ALL-ON-ALL",
+      "title": "GRANT ALL on every database and table",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.sql"
+        ],
+        "exclude_globs": [],
+        "pattern": "(?i)\\bGRANT\\s+ALL\\s+(?:PRIVILEGES\\s+)?ON\\s+\\*\\.\\*",
+        "message": "GRANT ALL ON *.* hands one account full rights over every database on the server, so a single leaked credential owns the whole server. Grant only the privileges the account needs, on the databases it needs."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-SQL-LITERAL-PASSWORD",
+      "title": "Account password written as a literal in a SQL script",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.sql"
+        ],
+        "exclude_globs": [],
+        "pattern": "(?i)(?:\\bIDENTIFIED\\s+BY\\s+'[^'\\n]+'|\\bPASSWORD\\s*=\\s*'[^'\\n]+')",
+        "message": "An account password is written into the script as a literal, so it lands in git history and in every copy of the file. Create the account with a placeholder and set the real password through a secret channel, then rotate any password this literal holds."
+      }
+    }
+  ]
+}

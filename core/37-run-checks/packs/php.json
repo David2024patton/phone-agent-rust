@@ -1,0 +1,371 @@
+{
+  "id": "php",
+  "name": "PHP",
+  "blurb": "PHP specific pattern checks: request input reaching includes, shells, and unserialize, string built SQL, and debug output left behind.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-TODO-MARKER",
+      "title": "TODO or FIXME marker left in PHP source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-HARDCODED-SECRET",
+      "title": "Secret-shaped value assigned to a literal in PHP source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "(?i)\\b(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\\b['\"]?\\s*(?:=>|=)\\s*['\"][^'\"\\n]{8,}['\"]",
+        "message": "A variable or array key named like a credential is assigned a string literal. Secrets in source end up in git history and in every copy of the code. Read the value from the environment or a secret store at runtime, and rotate any real credential this literal holds."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-EVAL-CALL",
+      "title": "eval used to execute a string as code in PHP source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\beval\\s*\\(",
+        "message": "eval executes a string as PHP code in the current scope, so any value that reaches it from outside this function is a code execution path. Replace it with a lookup table or a real parser."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-INCLUDE-USER-INPUT",
+      "title": "Include or require path taken straight from request input",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\b(?:include|include_once|require|require_once)\\s*\\(?\\s*\\$_(?:GET|POST|REQUEST|COOKIE|FILES)\\b",
+        "message": "An include or require builds its path directly from request input, so a caller can name a local file to execute or a remote URL when allow_url_include is on. Map the input through a fixed allowlist of page names instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-SQL-STRING-INTERPOLATION",
+      "title": "SQL statement built by variable interpolation in a double-quoted string",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\"[^\"\\n]*\\b(?:SELECT|INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\b[^\"\\n]*\\$[A-Za-z_{]",
+        "message": "A SQL statement is built inside a double-quoted string with a variable interpolated into it, so the value becomes SQL syntax. Use a prepared statement with bound parameters, which keeps values out of the grammar entirely."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-SQL-STRING-CONCAT",
+      "title": "SQL statement built by string concatenation",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "[\"'][^\"'\\n]*\\b(?:SELECT|INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\b[^\"'\\n]*[\"']\\s*\\.",
+        "message": "A SQL statement string is concatenated with another value, so the joined value becomes SQL syntax. Use a prepared statement with bound parameters instead of building the statement as text."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-MYSQL-QUERY",
+      "title": "Removed mysql_query API used for a database query",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\bmysql_query\\s*\\(",
+        "message": "mysql_query belongs to the old mysql extension, removed in PHP 7, and it has no parameter binding, so every query through it is built as a string. Move the query to PDO or mysqli with prepared statements."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-SHELL-EXEC-USER-INPUT",
+      "title": "Shell command built from request input",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\b(?:exec|shell_exec|passthru|popen|proc_open)\\s*\\([^)]*\\$_(?:GET|POST|REQUEST|COOKIE)\\b",
+        "message": "A shell function receives request input inside its command argument, so shell metacharacters in the input become command syntax. Avoid the shell where possible; where it is required, pass arguments as an array or escape every value with escapeshellarg."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-UNSAFE-UNSERIALIZE",
+      "title": "unserialize called on request input",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\bunserialize\\s*\\([^)]*\\$_(?:GET|POST|REQUEST|COOKIE)\\b",
+        "message": "unserialize on request input lets a caller craft the serialized graph, including magic-method payloads in the classes the app loads. Use JSON for data that crosses the request boundary, and only unserialize values the server itself wrote and signed."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-EXTRACT-USER-INPUT",
+      "title": "extract called on request input",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\bextract\\s*\\(\\s*\\$_(?:GET|POST|REQUEST|COOKIE)\\b",
+        "message": "extract turns request keys into local variables, so a caller can overwrite variables the code already set, including ones used for paths and flags. Read the fields the code needs by name instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-ERROR-REPORTING-OFF",
+      "title": "Error reporting switched off with error_reporting(0)",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\berror_reporting\\s*\\(\\s*0\\s*\\)",
+        "message": "error_reporting(0) silences every error and warning in the process, so failures ship invisibly. Leave reporting on, log through the project's diagnostic channel, and control only what the page displays."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-DEBUG-OUTPUT",
+      "title": "Debug dump call left in PHP source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "\\b(?:var_dump|print_r)\\s*\\(",
+        "message": "A var_dump or print_r call is still in the code. Debug dumps leak internal values, including credentials and session data, to anyone who can trigger the path. Remove it or route the information through the project's logging channel."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-PHP-WEAK-PASSWORD-HASH",
+      "title": "Password-shaped variable hashed with md5 or sha1",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "exclude_globs": [
+          "**/*Test.php",
+          "**/tests/**",
+          "**/vendor/**"
+        ],
+        "pattern": "(?i)\\b(?:md5|sha1)\\s*\\(\\s*\\$[A-Za-z0-9_]*(?:pass|pwd)",
+        "message": "A variable named like a password is hashed with md5 or sha1, which are fast hashes: a leaked database of them falls to brute force quickly. Hash passwords with password_hash, which is slow and salted by design."
+      }
+    }
+  ]
+}
