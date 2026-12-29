@@ -145,6 +145,94 @@ public final class PrivilegeStarter {
         }
     }
 
+    /** How long the fixed-port switch verification
+     *  polls for the target port to accept, and its
+     *  step (the adb-auto-enable verify shape). */
+    private static final long FIXED_PORT_VERIFY_MS = 5_000L;
+    private static final long FIXED_PORT_POLL_MS = 500L;
+
+    /**
+     * The fixed-port switch (0.36.127, the
+     * adb-auto-enable take; runs only when the named
+     * setting privilege_fixed_port_enabled is on):
+     * ask adbd, over the same authenticated session
+     * the starter rides, to restart on the fixed TCP
+     * port ("tcpip:NNNN"), then verify the fixed port
+     * accepts a connection. The switch restarts adbd;
+     * the detached server process survives it, as it
+     * survives the starter's own disconnect. Returns
+     * a plain word: "switched", "not_accepting", or
+     * the connect road's reason word.
+     */
+    public static String switchToTcpip(PrivilegeAdbKey key,
+                                       int connectPort,
+                                       int fixedPort) {
+        PrivilegeConnect.Result run = PrivilegeConnect.runService(
+            key, connectPort, "tcpip:" + fixedPort, 10_000);
+        if (!run.ok && !"ran".equals(run.reasonWord)) {
+            // The restart commonly closes the stream
+            // without a clean finish; the verify below
+            // is the real test either way.
+            try {
+                Core.nativeDiag("privilege bridge: tcpip"
+                    + " request ended " + run.reasonWord);
+            } catch (Throwable ignored) {}
+        }
+        long deadline = System.currentTimeMillis()
+            + FIXED_PORT_VERIFY_MS;
+        while (System.currentTimeMillis() < deadline) {
+            if (portAccepts(fixedPort)) return "switched";
+            try { Thread.sleep(FIXED_PORT_POLL_MS); }
+            catch (Throwable ignored) {}
+        }
+        return portAccepts(fixedPort)
+            ? "switched" : "not_accepting";
+    }
+
+    /** One bare TCP connect test against 127.0.0.1. */
+    public static boolean portAccepts(int port) {
+        java.net.Socket socket = new java.net.Socket();
+        try {
+            socket.connect(
+                new java.net.InetSocketAddress("127.0.0.1", port),
+                500);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            try { socket.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /**
+     * The TCL AUTO_START app-op (0.36.127, from
+     * adb-auto-enable's ensureTclAutoStart): on TCL
+     * builds, an app the boot policy protects can
+     * still be denied the AUTO_START op, which the
+     * boot road needs. Through the same ADB shell
+     * channel the starter rides, set the op for
+     * Alpha83 and read it back. Returns a plain word:
+     * "allowed", "not_allowed", or the connect road's
+     * reason word. Runs only where the TCL policy
+     * provider exists; the caller gates on that.
+     */
+    public static String ensureTclAutoStart(PrivilegeAdbKey key,
+                                            int connectPort,
+                                            String packageName) {
+        PrivilegeConnect.Result set = PrivilegeConnect.runShell(
+            key, connectPort,
+            "appops set --uid " + packageName + " AUTO_START allow",
+            10_000);
+        if (!set.ok) return set.reasonWord;
+        PrivilegeConnect.Result get = PrivilegeConnect.runShell(
+            key, connectPort,
+            "appops get --uid " + packageName + " AUTO_START",
+            10_000);
+        if (!get.ok) return get.reasonWord;
+        return get.outputTail.contains("allow")
+            ? "allowed" : "not_allowed";
+    }
+
     /** True when a su binary exists on this phone,
      *  the root road's gate. */
     public static boolean rootAvailable() {

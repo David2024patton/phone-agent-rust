@@ -60,6 +60,15 @@ public final class PrivilegeAdbKey {
         this.publicKey = pub;
     }
 
+    /** Delete the stored key pair (0.36.127: the
+     *  forget-pairing control). The next loadOrCreate
+     *  makes a fresh key, which the phone has never
+     *  paired with. */
+    public static void deleteStored(Context ctx) {
+        try { ctx.deleteFile(PRIV_FILE); } catch (Throwable ignored) {}
+        try { ctx.deleteFile(PUB_FILE); } catch (Throwable ignored) {}
+    }
+
     /** Load the stored key, or generate and store a
      *  fresh pair on first use. Null on any failure;
      *  callers treat null as "the key road is

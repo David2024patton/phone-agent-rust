@@ -57,6 +57,15 @@ public final class PrivilegeNoticePolicy {
     public static final long RAISE_BACKOFF_BASE_MS = 30_000L;
     public static final long RAISE_BACKOFF_CAP_MS = 300_000L;
 
+    /** Boot and recovery decisions for the wireless
+     *  debugging switch (the adb-auto-enable road):
+     *  what one raise attempt does about the setting
+     *  before it discovers a port. */
+    public static final int BOOT_RAISE = 1;
+    public static final int BOOT_ENABLE_THEN_RAISE = 2;
+    public static final int BOOT_STOP_NO_PERMISSION = 3;
+    public static final int BOOT_STOP_REVERTED = 4;
+
     private PrivilegeNoticePolicy() {}
 
     /** True only for the never-set-up state. */
@@ -90,6 +99,40 @@ public final class PrivilegeNoticePolicy {
             wait = Math.min(wait * 2, RAISE_BACKOFF_CAP_MS);
         }
         return wait;
+    }
+
+    /** The boot sequence decision for the wireless
+     *  debugging switch, pinned by the standalone
+     *  test:
+     *  - Debugging already on: raise (discovery, then
+     *    the starter), whatever else is true.
+     *  - Debugging off, permission held, and Android
+     *    has not reverted a self-enable: write the
+     *    setting on, then raise.
+     *  - Debugging off and the permission missing:
+     *    stop at once, no retries; the state is
+     *    reported, and the raise works again whenever
+     *    debugging is on.
+     *  - Debugging off and Android already turned a
+     *    self-enable back off in this boot (the
+     *    new-network approval state): stop; never
+     *    loop against Android. */
+    public static int bootAction(boolean permissionHeld,
+                                 boolean debuggingOn,
+                                 boolean enableReverted) {
+        if (debuggingOn) return BOOT_RAISE;
+        if (!permissionHeld) return BOOT_STOP_NO_PERMISSION;
+        if (enableReverted) return BOOT_STOP_REVERTED;
+        return BOOT_ENABLE_THEN_RAISE;
+    }
+
+    /** Whether the WRITE_SECURE_SETTINGS self-grant
+     *  is due: the privilege server is up (the grant
+     *  rides the bridge) and the permission is not
+     *  held yet. */
+    public static boolean selfGrantDue(boolean serverUp,
+                                       boolean permissionHeld) {
+        return serverUp && !permissionHeld;
     }
 
     /** Whether an automatic raise attempt is due.

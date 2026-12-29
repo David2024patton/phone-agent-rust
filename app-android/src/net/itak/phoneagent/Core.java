@@ -1209,6 +1209,9 @@ public final class Core {
     public static native String nativePrivilegeStep(
         String state, String event, String factsJson);
     public static native String nativePrivilegeConfigJson();
+    public static native boolean nativeSetPrivilegeFixedPortEnabled(
+        boolean enabled);
+    public static native boolean nativeSetPrivilegeFixedPort(int port);
     public static native String nativePrivilegeStarterJson(
         String roadWord, String apkPath, String token);
     /** Memory (Phase 9, see MemoryActivity and MemoryKey):

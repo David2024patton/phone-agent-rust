@@ -110,6 +110,16 @@ public final class Alpha83PrivilegeAutoStart {
         } catch (Throwable ignored) {}
     }
 
+    /** Forget that the server ever started here
+     *  (0.36.127: part of forget-pairing, so the
+     *  launch notice treats the phone as never set
+     *  up again and stays silent). */
+    public static void forgetStarted(Context ctx) {
+        try {
+            prefs(ctx).edit().putBoolean(KEY_STARTED, false).apply();
+        } catch (Throwable ignored) {}
+    }
+
     /** Marks that a privileged server start succeeded
      *  once, so later launches can tell NEVER_STARTED
      *  from a server that ran and stopped, and records
@@ -231,6 +241,7 @@ public final class Alpha83PrivilegeAutoStart {
      * down.
      */
     public static JSONObject onAppLaunch(Context ctx) {
+        ensureBootReceiverEnabled(ctx);
         JSONObject check = checkJson(ctx);
         if (check.optBoolean("up", false)) return check;
         try {
@@ -289,14 +300,80 @@ public final class Alpha83PrivilegeAutoStart {
         try {
             lastRaiseAttemptMs = System.currentTimeMillis();
             if (!PrivilegeFlow.pairingStored(app)) {
+                recordRaise(app, "no_pairing",
+                    "No pairing is stored yet. The one-time"
+                    + " setup on the bridge screen is the step"
+                    + " that makes automatic start possible.");
                 PrivilegeFlow.step(app, "verified_down");
                 offerLaunchFailure(check, true);
                 return;
             }
+            // The boot decision (0.36.127, from
+            // adb-auto-enable): with the secure-settings
+            // permission held and wireless debugging off,
+            // turn it on ourselves first; without the
+            // permission and debugging off, stop at once
+            // with the state reported and no retry loop;
+            // if Android turned our enable back off,
+            // stop and wait for the next trigger instead
+            // of fighting it.
+            int action = PrivilegeNoticePolicy.bootAction(
+                PrivilegeSelfGrant.holdsPermission(app),
+                PrivilegeFlow.wirelessDebuggingOn(app),
+                PrivilegeSelfGrant.enableReverted(app));
+            if (action
+                    == PrivilegeNoticePolicy.BOOT_STOP_NO_PERMISSION) {
+                recordRaise(app, "no_permission_debugging_off",
+                    "Wireless debugging is off and Alpha83"
+                    + " does not hold the secure settings"
+                    + " permission, so it cannot turn it on."
+                    + " The bridge raises by itself whenever"
+                    + " wireless debugging is on.");
+                diag("privilege bridge: raise stopped;"
+                    + " secure settings permission unavailable"
+                    + " and wireless debugging is off");
+                PrivilegeFlow.step(app, "verified_down");
+                return;
+            }
+            if (action
+                    == PrivilegeNoticePolicy.BOOT_STOP_REVERTED) {
+                recordRaise(app, "enable_reverted",
+                    "Android turned wireless debugging off"
+                    + " again after Alpha83 turned it on. A"
+                    + " new network may need the one-time"
+                    + " Always allow approval on the phone.");
+                diag("privilege bridge: raise stopped;"
+                    + " Android reverted the wireless"
+                    + " debugging enable; waiting for the"
+                    + " next trigger, no retry loop");
+                PrivilegeFlow.step(app, "verified_down");
+                return;
+            }
+            boolean enabledNow = action
+                == PrivilegeNoticePolicy.BOOT_ENABLE_THEN_RAISE;
+            if (enabledNow) {
+                String outcome =
+                    PrivilegeSelfGrant.tryEnableWirelessDebugging(
+                        app);
+                diag("privilege bridge: boot enable of"
+                    + " wireless debugging answered " + outcome);
+            }
             PrivilegeFlow.step(app, "auto_start_requested");
             pulse("privilege_launch_raise");
-            int port = PrivilegeDiscovery.discoverPort(app,
-                PrivilegeDiscovery.TYPE_CONNECT, 4000);
+            int port = PrivilegeDiscovery.discoverConnectPort(
+                app, 4000);
+            if (port <= 0 && enabledNow) {
+                // A fresh enable needs the service a
+                // moment to advertise; a few passes,
+                // then stop (the reference's bounded
+                // wait, not a loop).
+                for (int i = 0; i < 3 && port <= 0; i++) {
+                    try { Thread.sleep(2000); }
+                    catch (Throwable ignored) {}
+                    port = PrivilegeDiscovery.discoverConnectPort(
+                        app, 4000);
+                }
+            }
             if (port <= 0) {
                 port = fallbackPort(app);
             }
@@ -305,9 +382,15 @@ public final class Alpha83PrivilegeAutoStart {
             pulse("privilege_launch_check");
             if (after.optBoolean("up", false)) {
                 raiseFailures = 0;
+                PrivilegeSelfGrant.clearEnableLatch(app);
+                PrivilegeSelfGrant.ensureGranted(app);
+                recordRaise(app, "up",
+                    "The privilege server is up.");
                 PrivilegeFlow.step(app, "verified_up");
             } else {
                 raiseFailures++;
+                recordRaise(app, "down",
+                    after.optString("user_line", ""));
                 PrivilegeFlow.step(app, "verified_down");
                 offerLaunchFailure(after, false);
                 diag("privilege bridge: launch raise ended in "
@@ -405,6 +488,185 @@ public final class Alpha83PrivilegeAutoStart {
             diag("privilege bridge: boot entry failed ("
                 + t.getClass().getSimpleName() + ")");
         }
+    }
+
+    /** The last raise outcome, persisted for the
+     *  bridge screen's status card (0.36.127: the
+     *  port of the reference's status reporting; ours
+     *  lands on the diag channel and here, in the
+     *  shapes our surfaces already use). */
+    static final String KEY_LAST_RAISE_WORD = "last_raise_word";
+    static final String KEY_LAST_RAISE_LINE = "last_raise_line";
+    static final String KEY_LAST_RAISE_AT = "last_raise_at_ms";
+
+    /** The recheck intent action the slow timer
+     *  fires; PrivilegeBootReceiver routes it here. */
+    public static final String ACTION_RECHECK =
+        "net.itak.phoneagent.PRIVILEGE_RECHECK";
+
+    private static void recordRaise(Context ctx, String word,
+                                    String line) {
+        try {
+            prefs(ctx).edit()
+                .putString(KEY_LAST_RAISE_WORD, word)
+                .putString(KEY_LAST_RAISE_LINE, line)
+                .putLong(KEY_LAST_RAISE_AT,
+                    System.currentTimeMillis())
+                .apply();
+        } catch (Throwable ignored) {}
+        diag("privilege bridge: raise outcome " + word
+            + (line.isEmpty() ? "" : ": " + line));
+    }
+
+    /** The persisted last raise word, or "". */
+    public static String lastRaiseWord(Context ctx) {
+        try {
+            return prefs(ctx).getString(KEY_LAST_RAISE_WORD, "");
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** The persisted last raise plain line, or "". */
+    public static String lastRaiseLine(Context ctx) {
+        try {
+            return prefs(ctx).getString(KEY_LAST_RAISE_LINE, "");
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** When the last raise outcome was recorded, ms
+     *  since epoch, or 0. */
+    public static long lastRaiseAtMs(Context ctx) {
+        try {
+            return prefs(ctx).getLong(KEY_LAST_RAISE_AT, 0L);
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    private static volatile boolean networkWatchArmed;
+
+    /**
+     * The network-change recovery watch (0.36.127,
+     * from adb-auto-enable's reconcile triggers):
+     * when the default network changes (a new Wi-Fi
+     * can carry a new wireless debugging port, and a
+     * network Android has not approved yet is the
+     * common reason a boot enable reverts), one
+     * automatic raise is requested. Registered once
+     * per process; the raise itself is gated by the
+     * usual due check and boot decision, so a flappy
+     * network cannot spin a loop.
+     */
+    public static void watchNetwork(final Context ctx) {
+        if (ctx == null || networkWatchArmed) return;
+        networkWatchArmed = true;
+        try {
+            final Context app = ctx.getApplicationContext();
+            android.net.ConnectivityManager cm =
+                (android.net.ConnectivityManager)
+                    app.getSystemService(
+                        Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            cm.registerDefaultNetworkCallback(
+                new android.net.ConnectivityManager
+                    .NetworkCallback() {
+                    @Override
+                    public void onAvailable(
+                            android.net.Network network) {
+                        diag("privilege bridge: network"
+                            + " changed; a raise is requested");
+                        requestAutoRaise(app);
+                    }
+                });
+        } catch (Throwable t) {
+            diag("privilege bridge: network watch could not"
+                + " start (" + t.getClass().getSimpleName()
+                + ")");
+        }
+    }
+
+    /**
+     * The slow recovery re-check (0.36.127): an
+     * inexact repeating alarm at the named interval
+     * (privilege_recheck_interval_ms) re-runs the
+     * raise decision, so a bridge that went down
+     * while the phone sat idle is raised again
+     * without any tap. Inexact on purpose: Android
+     * may batch it, and the decision it runs is the
+     * same gated one (the reference's 4-minute check
+     * rides a foreground service; ours does not
+     * stand one up for this).
+     */
+    public static void armSlowRecheck(Context ctx) {
+        if (ctx == null) return;
+        try {
+            Context app = ctx.getApplicationContext();
+            long interval = 900_000L;
+            try {
+                String text = Core.nativePrivilegeConfigJson();
+                if (text != null) {
+                    interval = new JSONObject(text).optLong(
+                        "recheck_interval_ms", interval);
+                }
+            } catch (Throwable ignored) {}
+            if (interval < 60_000L) interval = 60_000L;
+            Intent intent = new Intent(app,
+                PrivilegeBootReceiver.class);
+            intent.setAction(ACTION_RECHECK);
+            android.app.PendingIntent pending =
+                android.app.PendingIntent.getBroadcast(app, 0,
+                    intent,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                        | android.app.PendingIntent
+                            .FLAG_IMMUTABLE);
+            android.app.AlarmManager alarms =
+                (android.app.AlarmManager) app.getSystemService(
+                    Context.ALARM_SERVICE);
+            if (alarms == null) return;
+            alarms.setInexactRepeating(
+                android.app.AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + interval, interval,
+                pending);
+        } catch (Throwable t) {
+            diag("privilege bridge: slow recheck could not"
+                + " arm (" + t.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /**
+     * The boot receiver self-repair (0.36.127, from
+     * adb-auto-enable): some builds disable an app's
+     * boot receiver behind its back, which silently
+     * kills the boot road. On every app start, make
+     * sure ours is enabled.
+     */
+    public static void ensureBootReceiverEnabled(Context ctx) {
+        if (ctx == null) return;
+        try {
+            android.content.ComponentName name =
+                new android.content.ComponentName(ctx,
+                    PrivilegeBootReceiver.class);
+            android.content.pm.PackageManager pm =
+                ctx.getPackageManager();
+            int state = pm.getComponentEnabledSetting(name);
+            if (state
+                    != android.content.pm.PackageManager
+                        .COMPONENT_ENABLED_STATE_ENABLED
+                    && state
+                    != android.content.pm.PackageManager
+                        .COMPONENT_ENABLED_STATE_DEFAULT) {
+                pm.setComponentEnabledSetting(name,
+                    android.content.pm.PackageManager
+                        .COMPONENT_ENABLED_STATE_ENABLED,
+                    android.content.pm.PackageManager
+                        .DONT_KILL_APP);
+                diag("privilege bridge: boot receiver"
+                    + " re-enabled");
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static int fallbackPort(Context ctx) {

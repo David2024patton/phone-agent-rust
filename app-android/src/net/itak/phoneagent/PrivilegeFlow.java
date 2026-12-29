@@ -182,6 +182,7 @@ public final class PrivilegeFlow {
         PrivilegeStarter.Result result =
             PrivilegeStarter.startWireless(ctx, key, connectPort);
         if (result.started) {
+            afterStart(ctx, key, connectPort);
             step(ctx, "connect_succeeded");
             return step(ctx, "starter_succeeded");
         }
@@ -197,6 +198,73 @@ public final class PrivilegeFlow {
         }
         step(ctx, "connect_succeeded");
         return step(ctx, "starter_failed");
+    }
+
+    /**
+     * The post-start chain (0.36.127, the
+     * adb-auto-enable take): once the server is up,
+     * everything the boot road needs is prepared
+     * while the bridge is known to work, so no later
+     * step needs a tap:
+     * - Alpha83 grants itself
+     *   android.permission.WRITE_SECURE_SETTINGS
+     *   through the bridge (the self-grant; the boot
+     *   receiver can then turn wireless debugging
+     *   back on by itself after a reboot).
+     * - On a TCL build, the boot policy protection
+     *   and the AUTO_START app-op, so TCL's boot
+     *   rules cannot silently kill the boot road.
+     * - When the named fixed-port setting is on, the
+     *   tcpip switch onto the fixed port.
+     * Each piece reports on the diag channel and none
+     * of them can fail the start; the server is up.
+     */
+    private static void afterStart(Context ctx, PrivilegeAdbKey key,
+                                   int connectPort) {
+        PrivilegeSelfGrant.ensureGranted(ctx);
+        if (PrivilegeTclAutostart.providerPresent(ctx)) {
+            PrivilegeTclAutostart.apply(ctx);
+            String op = PrivilegeStarter.ensureTclAutoStart(
+                key, connectPort, ctx.getPackageName());
+            try {
+                Core.nativeDiag("privilege bridge: TCL AUTO_START"
+                    + " app-op " + op);
+            } catch (Throwable ignored) {}
+        }
+        try {
+            String text = Core.nativePrivilegeConfigJson();
+            JSONObject cfg = text != null
+                ? new JSONObject(text) : null;
+            if (cfg != null
+                    && cfg.optBoolean("fixed_port_enabled", false)) {
+                int fixed = cfg.optInt("fixed_port", 5555);
+                String switched = PrivilegeStarter.switchToTcpip(
+                    key, connectPort, fixed);
+                Core.nativeDiag("privilege bridge: fixed port"
+                    + " switch " + switched + " for port " + fixed);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Forget the pairing (0.36.127, the port of the
+     * reference's reset control): delete the stored
+     * ADB keys and every pairing fact, so the bridge
+     * is back to never paired. The next raise then
+     * needs the one-time Android consent pairing
+     * again, which is exactly what forgetting means.
+     */
+    public static void forgetPairing(Context ctx) {
+        PrivilegeAdbKey.deleteStored(ctx);
+        SharedPreferences.Editor edit = prefs(ctx).edit();
+        edit.putBoolean(KEY_PAIRED, false);
+        edit.remove(KEY_PAIRED_BOOT);
+        edit.putString(KEY_STATE, "not_paired");
+        edit.apply();
+        Alpha83PrivilegeAutoStart.forgetStarted(ctx);
+        try {
+            Core.nativeDiag("privilege bridge: pairing forgotten");
+        } catch (Throwable ignored) {}
     }
 
     /** The root road, where root exists. */

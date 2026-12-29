@@ -109,6 +109,48 @@ public final class PrivilegeNoticePolicyTest {
             PrivilegeNoticePolicy.backoffMs(20)
                 == PrivilegeNoticePolicy.RAISE_BACKOFF_CAP_MS);
 
+        // The boot sequence decisions (0.36.127, from
+        // adb-auto-enable), one per row of the matrix
+        // the boot entry consults:
+        // - permission held, debugging off: the setting
+        //   is written, then discovery, then the raise.
+        check("boot: held and off enables then raises",
+            PrivilegeNoticePolicy.bootAction(true, false, false)
+                == PrivilegeNoticePolicy.BOOT_ENABLE_THEN_RAISE);
+        // - permission missing, debugging off: stop at
+        //   once, no retry loop, state reported.
+        check("boot: missing and off stops",
+            PrivilegeNoticePolicy.bootAction(false, false, false)
+                == PrivilegeNoticePolicy.BOOT_STOP_NO_PERMISSION);
+        // - permission missing, debugging on: discovery
+        //   and the raise proceed without the permission.
+        check("boot: missing and on raises",
+            PrivilegeNoticePolicy.bootAction(false, true, false)
+                == PrivilegeNoticePolicy.BOOT_RAISE);
+        // - permission held, debugging on: plain raise.
+        check("boot: held and on raises",
+            PrivilegeNoticePolicy.bootAction(true, true, false)
+                == PrivilegeNoticePolicy.BOOT_RAISE);
+        // - Android reverted our enable: stop and wait
+        //   for the next trigger, whichever permission
+        //   state, as long as debugging is off. (With
+        //   debugging on there is nothing to revert.)
+        check("boot: reverted enable stops",
+            PrivilegeNoticePolicy.bootAction(true, false, true)
+                == PrivilegeNoticePolicy.BOOT_STOP_REVERTED);
+        check("boot: reverted with debugging on still raises",
+            PrivilegeNoticePolicy.bootAction(true, true, true)
+                == PrivilegeNoticePolicy.BOOT_RAISE);
+
+        // The self-grant decision: due exactly when the
+        // server is up and the permission is missing.
+        check("self-grant due when up and unheld",
+            PrivilegeNoticePolicy.selfGrantDue(true, false));
+        check("self-grant not due when already held",
+            !PrivilegeNoticePolicy.selfGrantDue(true, true));
+        check("self-grant not due when the server is down",
+            !PrivilegeNoticePolicy.selfGrantDue(false, false));
+
         System.out.println("PrivilegeNoticePolicyTest: "
             + passed + " passed");
     }

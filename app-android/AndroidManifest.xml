@@ -7,6 +7,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The bridge's self-grant target (0.36.127): the
+         app grants itself this signature-level
+         permission through its own ADB connection after
+         the one-time pairing, so the boot receiver can
+         turn wireless debugging back on by itself. It
+         is never granted by the system at install. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <!-- All-files access (KG42): the first-run storage
          step offers this grant through the system's own
          settings door, so the file and shell tools can
@@ -181,7 +188,9 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="net.itak.phoneagent.PRIVILEGE_RECHECK" />
             </intent-filter>
         </receiver>
         <activity
