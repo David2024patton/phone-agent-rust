@@ -1,0 +1,315 @@
+{
+  "id": "csharp",
+  "name": "C#",
+  "blurb": "C# specific pattern checks: string built SQL, disabled certificate validation, BinaryFormatter, weak crypto, and debug output left behind.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-TODO-MARKER",
+      "title": "TODO or FIXME marker left in C# source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-HARDCODED-SECRET",
+      "title": "Secret-shaped value assigned to a literal in C# source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "(?i)\\b(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\\b\\s*[:=]\\s*[\"'][^\"'\\n]{8,}[\"']",
+        "message": "A variable or field named like a credential is assigned a string literal. Secrets in source end up in git history and in every copy of the code. Read the value from the environment or a secret store at runtime, and rotate any real credential this literal holds."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-EMPTY-CATCH",
+      "title": "Empty catch block swallows an exception in C# code",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "catch\\s*(?:\\([^)]*\\)\\s*)?\\{\\s*\\}",
+        "message": "A catch block is empty, so the exception is swallowed with no log and no handling. Log the exception through the diagnostic channel, handle the case, or rethrow."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-SQL-STRING-BUILD",
+      "title": "SQL statement built by concatenation or interpolation in C# code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "(?:new\\s+SqlCommand\\s*\\([^)]*\\+|new\\s+SqlCommand\\s*\\(\\s*\\$\"|CommandText\\s*=\\s*[^;\\n]*\\+|FromSqlRaw\\s*\\(\\s*\\$\")",
+        "message": "A SQL command is built by concatenating or interpolating values into the statement text, so the values become SQL syntax. Use command parameters, or FromSqlInterpolated for Entity Framework, which binds the values instead of joining them."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-TLS-VALIDATION-DISABLED",
+      "title": "TLS certificate validation disabled in C# code",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "(?:DangerousAcceptAnyServerCertificateValidator|ServerCertificateCustomValidationCallback\\s*=[^;]{0,120}?=>\\s*true)",
+        "message": "Certificate validation is switched off or answered with an unconditional true, so any network path can impersonate the server. Remove the override and let the platform verify; for a local test server, trust its certificate explicitly."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-PROCESS-SHELL-START",
+      "title": "Process.Start launches a shell by name",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "\\bProcess\\.Start\\s*\\(\\s*\"(?:cmd|powershell|bash|sh)\\b",
+        "message": "Process.Start launches a shell, so arguments passed to it are reparsed as shell syntax. Start the target program directly with an argument list, which never starts a shell."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-DEBUG-OUTPUT",
+      "title": "Console.WriteLine left in C# code",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "Console\\.WriteLine\\s*\\(",
+        "message": "A Console.WriteLine call is still in the code. Console output bypasses the project's logging levels and is lost entirely in services without a console. Route the output through the project's logger."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-WEAK-CRYPTO",
+      "title": "Weak hash or cipher algorithm used in C# code",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "(?:\\b(?:MD5|SHA1)(?:\\.Create\\s*\\(\\s*\\)|CryptoServiceProvider\\b)|\\bDESCryptoServiceProvider\\b)",
+        "message": "MD5 and SHA-1 are collision broken and DES has a 56 bit key, so none of them protect data anymore. Use SHA256 or stronger for digests and Aes in an authenticated mode for encryption."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-UNSAFE-BINARY-FORMATTER",
+      "title": "BinaryFormatter used for serialization",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "\\bBinaryFormatter\\b",
+        "message": "BinaryFormatter deserializes whatever type graph the bytes describe, and a crafted payload can drive it to arbitrary code; Microsoft marks it unsafe and removed it from modern runtimes. Move the data to a plain format such as JSON or protobuf."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-NONCRYPTO-RANDOM",
+      "title": "System.Random used in C# code",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "\\bnew\\s+Random\\s*\\(\\s*\\)",
+        "message": "System.Random is predictable: its sequence can be reconstructed from a few outputs. It is fine for shuffling and games, but never let it produce tokens, ids, reset codes, or anything security related; use RandomNumberGenerator for those."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CS-ASYNC-VOID",
+      "title": "async void method in C# code",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cs"
+        ],
+        "exclude_globs": [
+          "**/*Tests.cs",
+          "**/*Test.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "\\basync\\s+void\\s+[A-Za-z_][A-Za-z0-9_]*\\s*\\(",
+        "message": "An async void method cannot be awaited, so its exceptions escape the caller's error handling and its completion cannot be observed. Event handlers are the one accepted exception; every other async method should return Task."
+      }
+    }
+  ]
+}

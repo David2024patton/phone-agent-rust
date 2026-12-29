@@ -1,0 +1,314 @@
+{
+  "id": "cpp",
+  "name": "C++",
+  "blurb": "C++ specific pattern checks: unbounded string functions, empty catch blocks, scanf without a field width, and format string shapes.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-TODO-MARKER",
+      "title": "TODO or FIXME marker left in C++ source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-HARDCODED-SECRET",
+      "title": "Secret-shaped value assigned to a literal in C++ source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "(?i)\\b(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\\b\\s*(?:\\[\\s*\\]\\s*)?=\\s*\"[^\"\\n]{8,}\"",
+        "message": "A variable or field named like a credential is assigned a string literal. Secrets in source end up in git history and in every copy of the code. Read the value from the environment or a secret store at runtime, and rotate any real credential this literal holds."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-UNSAFE-STRING-FUNCTION",
+      "title": "Unbounded string function used in C++ source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\b(?:gets|strcpy|strcat|sprintf|vsprintf)\\s*\\(",
+        "message": "gets, strcpy, strcat, sprintf, and vsprintf write without knowing the destination's size, so a long input overwrites whatever follows the buffer. Use the bounded forms (strncpy with care, snprintf, strlcpy where available) and pass the destination size."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-SCANF-UNBOUNDED-WIDTH",
+      "title": "scanf family called with %s and no field width",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\b(?:scanf|fscanf|sscanf)\\s*\\([^)]*%s\\b",
+        "message": "A scanf call reads a string with %s and no field width, so the input length is unbounded and can overrun the destination buffer. Give the conversion a width one less than the buffer size, for example %31s for a 32 byte buffer."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-SYSTEM-CALL",
+      "title": "system call runs a command string through a shell",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\bsystem\\s*\\(",
+        "message": "system hands its string to a shell, so any value joined into the string becomes shell syntax, and the call also depends on the caller's environment. Use exec with an argument array, which never starts a shell."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-FORMAT-STRING-VARIABLE",
+      "title": "printf called with a variable as its format string",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\bprintf\\s*\\(\\s*[A-Za-z_][A-Za-z0-9_]*\\s*\\)",
+        "message": "printf is called with a variable as the whole format argument, so any % conversion in the value is interpreted as a format directive, which reads or writes memory it should not. Call printf(\"%s\", value) so the value stays data."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-UNSAFE-TEMP-NAME",
+      "title": "tmpnam or mktemp used to name a temporary file",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\b(?:tmpnam|mktemp)\\s*\\(",
+        "message": "tmpnam and mktemp hand back a name that another process can claim before this one opens it, which turns the file into a race. Create the file with mkstemp or tmpfile, which open it atomically."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-EMPTY-CATCH",
+      "title": "Empty catch block swallows an exception in C++ code",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "catch\\s*(?:\\([^)]*\\)\\s*)?\\{\\s*\\}",
+        "message": "A catch block is empty, so the exception is swallowed with no log and no handling. Log the exception through the diagnostic channel, handle the case, or rethrow."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-LONG-LINE",
+      "title": "Line longer than 80 characters in C++ source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.cpp",
+          "**/*.cc",
+          "**/*.cxx",
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "(?m)^.{81,}",
+        "message": "A line runs past 80 characters. The cpplint line length check (whitespace/line_length) caps lines at 80 so code stays readable side by side and in narrow reviews. Break the line at a natural seam."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-CPP-USING-NAMESPACE-HEADER",
+      "title": "Using directive in a C++ header",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.hpp",
+          "**/*.hh",
+          "**/*.hxx",
+          "**/*.inl"
+        ],
+        "exclude_globs": [
+          "**/tests/**"
+        ],
+        "pattern": "\\busing\\s+namespace\\s+[A-Za-z_][A-Za-z0-9_:]*",
+        "message": "A header carries a using directive, so every file that includes it silently imports the whole namespace and name collisions surface far from the cause. This is cpplint's build/namespaces check. Use using declarations for the specific names, inside the implementation files."
+      }
+    }
+  ]
+}

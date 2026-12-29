@@ -1278,6 +1278,17 @@ checks_disabled_packs. Not built: this phase's model pass
 that shipped. The boundary holds: nothing here calls or
 restarts the Critic Workbench.
 
+Status (2026-12-29, 0.36.126): the pack set grows to
+seventeen packs and 136 rules. Eight packs were added for
+the languages named after 0.36.125 (HTML, PHP, C, Java,
+C++, C#, SQL, and React idioms for JSX and TSX). The
+workbench engine pins no tree-sitter grammar for those
+languages, so the new packs are pattern based (plus the
+html_dom primitive for HTML) and no grammar was added;
+PACKS.md in core/37-run-checks records the per-pack rules
+and the checks left out as not honestly expressible with
+the ported primitives.
+
 ---
 
 ## Phase 17: output rules, enforced by the harness

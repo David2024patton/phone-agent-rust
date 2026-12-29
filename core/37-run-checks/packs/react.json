@@ -1,0 +1,182 @@
+{
+  "id": "react",
+  "name": "React",
+  "blurb": "React specific pattern checks for JSX and TSX files: raw HTML injection points, javascript: URLs, index keys, and deprecated lifecycle methods.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-REACT-DANGEROUSLY-SET-INNERHTML",
+      "title": "dangerouslySetInnerHTML renders a raw HTML string",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.jsx",
+          "**/*.tsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "\\bdangerouslySetInnerHTML\\b",
+        "message": "dangerouslySetInnerHTML injects a string as raw HTML, bypassing React's escaping, so any markup in the value becomes an injection point. Render the content as elements and text instead; if the HTML is unavoidable, sanitize it with a reviewed sanitizer first."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-REACT-JAVASCRIPT-URL",
+      "title": "JSX href uses a javascript: URL",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.jsx",
+          "**/*.tsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "(?i)\\bhref\\s*=\\s*(?:\\{\\s*)?[\"'`]\\s*javascript:",
+        "message": "A JSX href is a javascript: URL, so the code in it runs in the page's origin when the link is clicked, and React passes the value through. Use a button with an onClick handler instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-REACT-BLANK-TARGET-NO-NOOPENER",
+      "title": "JSX link opens a new tab without rel=noopener",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.jsx",
+          "**/*.tsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "<a\\b[^>]*\\btarget\\s*=\\s*(?:\\{\\s*)?[\"']_blank[\"'][^>]*>",
+        "must_not_match": "(?i)\\brel\\s*=\\s*[\"'][^\"']*\\bnoopener\\b",
+        "message": "A link with target=\"_blank\" has no rel=\"noopener\", so the opened page receives a window.opener handle back to this page and can navigate it away. Add rel=\"noopener\" (or rel=\"noreferrer\") to the link."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-REACT-INDEX-AS-KEY",
+      "title": "Array index used as a React key",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.jsx",
+          "**/*.tsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "\\bkey\\s*=\\s*\\{\\s*(?:index|idx|i)\\s*\\}",
+        "message": "A list item's key is the array index, so when the list is reordered, filtered, or prepended to, React matches the wrong component state to the wrong item. Key items by a stable id from the data."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-REACT-UNSAFE-LIFECYCLE",
+      "title": "Deprecated componentWill lifecycle method used",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.jsx",
+          "**/*.tsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "\\bcomponentWill(?:Mount|ReceiveProps|Update)\\s*\\(",
+        "message": "The componentWill family of lifecycle methods is deprecated and unsafe under async rendering; React renamed them with the UNSAFE_ prefix for that reason. Move the work to componentDidMount, componentDidUpdate, or a derived state pattern."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-REACT-LEGACY-ROOT-RENDER",
+      "title": "Legacy ReactDOM.render root API used",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.jsx",
+          "**/*.tsx"
+        ],
+        "exclude_globs": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ],
+        "pattern": "\\bReactDOM\\.render\\s*\\(",
+        "message": "ReactDOM.render is the legacy root API: React 18 only supports it with warnings and React 19 removed it. Create the root with createRoot from react-dom/client and call render on that."
+      }
+    }
+  ]
+}

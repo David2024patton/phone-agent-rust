@@ -1,0 +1,249 @@
+{
+  "id": "html",
+  "name": "HTML",
+  "blurb": "HTML document checks: accessibility basics, cleartext form and resource URLs, and unsafe inline script shapes.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-TODO-MARKER",
+      "title": "TODO or FIXME marker left in an HTML file",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the page. Either finish the work it names or move it to the project tracker so the shipped page does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-MISSING-LANG",
+      "title": "HTML element carries no lang attribute",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "html_dom",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 10,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "element": "html",
+        "require_attr_nonempty": "lang",
+        "message": "The html element has no lang attribute, so screen readers cannot pick the right speech voice and translation tools cannot tell what language the page is in. Add the page's language, for example lang=\"en\"."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-IFRAME-NO-TITLE",
+      "title": "Iframe carries no title attribute",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "html_dom",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 10,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "element": "iframe",
+        "require_attr_present": "src",
+        "require_attr_nonempty": "title",
+        "message": "An iframe has no title attribute, so a screen reader announces only an unnamed frame and the user cannot tell what it holds. Add a short title naming the embedded content."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-JAVASCRIPT-URL",
+      "title": "Anchor href uses a javascript: URL",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "html_dom",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 10,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "element": "a",
+        "attr_pattern": {
+          "attr": "href",
+          "pattern": "(?i)^\\s*javascript:"
+        },
+        "message": "An anchor's href is a javascript: URL, so the code in it runs in the page's origin when the link is clicked, and any value that reaches the attribute becomes script execution. Use a button with an event listener attached from a reviewed script file instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-BLANK-TARGET-NO-NOOPENER",
+      "title": "Link opens a new tab without rel=noopener",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "pattern": "<a\\b[^>]*\\btarget\\s*=\\s*[\"']_blank[\"'][^>]*>",
+        "must_not_match": "(?i)\\brel\\s*=\\s*[\"'][^\"']*\\bnoopener\\b",
+        "message": "A link with target=\"_blank\" has no rel=\"noopener\", so the opened page receives a window.opener handle back to this page and can navigate it away. Add rel=\"noopener\" (or rel=\"noreferrer\") to the link."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-MIXED-CONTENT",
+      "title": "Page loads a resource over cleartext HTTP",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "pattern": "(?i)\\b(?:src|href)\\s*=\\s*[\"']http://",
+        "message": "A src or href attribute points at an http:// URL. On an HTTPS page the browser blocks or downgrades the request, and on an HTTP page the resource can be replaced in transit. Load the resource over https:// or serve it from the same origin."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-FORM-CLEARTEXT-ACTION",
+      "title": "Form submits to a cleartext HTTP address",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "pattern": "(?i)<form\\b[^>]*\\baction\\s*=\\s*[\"']http://",
+        "message": "A form's action is an http:// URL, so everything the user types into the form crosses the network unencrypted. Point the form at an https:// address."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-DOCUMENT-WRITE",
+      "title": "Inline script calls document.write",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "pattern": "\\bdocument\\.write(?:ln)?\\s*\\(",
+        "message": "An inline script calls document.write, which rewrites the page as it parses, blocks rendering, and fails outright when the script runs after parsing. Build the content with DOM methods or a template instead."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-HTML-INNERHTML-SINK",
+      "title": "Inline script assigns to innerHTML",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.html",
+          "**/*.htm"
+        ],
+        "exclude_globs": [
+          "**/node_modules/**"
+        ],
+        "pattern": "\\.innerHTML\\s*\\+?=[^=]",
+        "message": "An inline script assigns a value to innerHTML, so any markup in the value is parsed as HTML and becomes an injection point. Assign through textContent, or build nodes with DOM methods, unless the value is markup this page produced and reviewed."
+      }
+    }
+  ]
+}

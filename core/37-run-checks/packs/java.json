@@ -1,0 +1,331 @@
+{
+  "id": "java",
+  "name": "Java",
+  "blurb": "Java specific pattern checks: swallowed errors, string built SQL, trust-all certificate managers, weak crypto, and debug output left behind.",
+  "rules": [
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-TODO-MARKER",
+      "title": "TODO or FIXME marker left in Java source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "\\b(?:TODO|FIXME)\\b",
+        "message": "A TODO or FIXME marker is still in the code. Either finish the work it names or move it to the project tracker so the shipped code does not carry silent debt."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-HARDCODED-SECRET",
+      "title": "Secret-shaped value assigned to a literal in Java source",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "(?i)\\b(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\\b\\s*[:=]\\s*[\"'][^\"'\\n]{8,}[\"']",
+        "message": "A variable or field named like a credential is assigned a string literal. Secrets in source end up in git history and in every copy of the code. Read the value from the environment or a secret store at runtime, and rotate any real credential this literal holds."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-EMPTY-CATCH",
+      "title": "Empty catch block swallows an exception in Java code",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "catch\\s*\\([^)]*\\)\\s*\\{\\s*\\}",
+        "message": "A catch block is empty, so the exception is swallowed with no log and no handling. Log the exception through the diagnostic channel, handle the case, or rethrow."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-DEBUG-OUTPUT",
+      "title": "System.out or System.err print left in Java code",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "System\\.(?:out|err)\\.print",
+        "message": "A System.out or System.err print call is still in the code. Console prints bypass the project's logging levels and rotation, and error stream prints are invisible in most deployments. Route the output through the project's logger."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-PRINT-STACK-TRACE",
+      "title": "printStackTrace used as the error handling in Java code",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "\\.printStackTrace\\s*\\(\\s*\\)",
+        "message": "printStackTrace writes the exception to the error stream and lets the code continue as if it handled the failure, and in a service the output is usually lost. Log the exception through the project's logger with its context, or rethrow."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-RUNTIME-EXEC-STRING",
+      "title": "Runtime.exec called with a single command string",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "Runtime\\.getRuntime\\(\\)\\s*\\.exec\\s*\\(\\s*\"",
+        "message": "Runtime.exec with one string splits the command on whitespace itself, so quoting and arguments behave differently per platform and a value inside the string can change the argument shape. Pass an argument array to exec or ProcessBuilder, which keeps arguments separate."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-SQL-STRING-BUILD",
+      "title": "SQL statement built by concatenation at the execute call",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "\\bexecute\\w*\\s*\\([^)]*\\+",
+        "message": "An execute call receives a statement built with string concatenation, so the joined values become SQL syntax. Use a PreparedStatement with bound parameters, which keeps values out of the grammar entirely."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-TRUST-ALL-CERTS",
+      "title": "Certificate trust manager method has an empty body",
+      "lens": "code",
+      "severity": "high",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "check(?:Client|Server)Trusted\\s*\\([^)]*\\)\\s*\\{\\s*\\}",
+        "message": "A checkClientTrusted or checkServerTrusted method is empty, so the trust manager accepts every certificate and TLS authentication is gone. Remove the custom trust manager and let the platform verify, or pin the expected certificate properly."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-WEAK-CRYPTO",
+      "title": "Weak hash or cipher algorithm requested in Java code",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "(?:MessageDigest\\.getInstance\\s*\\(\\s*\"(?:MD5|SHA-?1)\"|Cipher\\.getInstance\\s*\\(\\s*\"DES)",
+        "message": "MD5 and SHA-1 are collision broken and DES has a 56 bit key, so none of them protect data anymore. Use SHA-256 or stronger for digests and AES in an authenticated mode for encryption."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-UNSAFE-DESERIALIZE",
+      "title": "Java native deserialization entry point used",
+      "lens": "code",
+      "severity": "medium",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "\\breadObject\\s*\\(\\s*\\)",
+        "message": "readObject runs the deserialization machinery on whatever bytes it is fed, and a crafted stream can drive gadget chains in the classes on the classpath. Only deserialize data this process wrote and protected, or move the data to a plain format such as JSON."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-TAB-CHARACTER",
+      "title": "Tab character in Java source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "\\t",
+        "message": "A tab character appears in the source. Checkstyle's FileTabCharacterCheck bans tabs because their width differs per editor, so aligned code drifts apart between readers. Indent with spaces."
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "id": "ENG-JAVA-LONG-LINE",
+      "title": "Line longer than 120 characters in Java source",
+      "lens": "code",
+      "severity": "low",
+      "checklist_id": "",
+      "primitive": "pattern",
+      "origin": "builtin",
+      "status": "active",
+      "limits": {
+        "max_matches_per_file": 5,
+        "max_total_matches": 20
+      },
+      "spec": {
+        "file_globs": [
+          "**/*.java"
+        ],
+        "exclude_globs": [
+          "**/src/test/**",
+          "**/*Test.java",
+          "**/*Tests.java"
+        ],
+        "pattern": "(?m)^.{121,}",
+        "message": "A line runs past 120 characters. This is checkstyle's LineLengthCheck with the limit set at 120 rather than checkstyle's default 80, so only lines that crowd out side-by-side review are flagged. Break the line at a natural seam."
+      }
+    }
+  ]
+}
