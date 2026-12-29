@@ -14,6 +14,8 @@ import android.view.Surface;
 import android.view.TextureView;
 import android.widget.FrameLayout;
 
+import org.json.JSONObject;
+
 /**
  * The opening logo (0.36.19): on a true cold start into the
  * launcher, David's animated emblem plays once on black,
@@ -32,12 +34,15 @@ import android.widget.FrameLayout;
  * the window and proves frame by frame. The full story is in
  * docs/DRIFT-0.36.19.md.
  *
- * The user is never trapped here: a tap skips straight to the
- * handoff, a decode or playback error hands off at once, and
- * a named fallback delay hands off even if playback stalls
- * with no error. The clip itself is res/raw/opening_emblem.mp4,
- * trimmed from David's supplied video (the source of record is
- * in icon-source/); it carries no sound.
+ * The user is never trapped here: a tap ends the emblem
+ * pass, a decode or playback error ends it too, and a
+ * named fallback delay ends it even if playback stalls
+ * with no error; since 0.36.128 each of those completes
+ * the emblem side of the gate, and the handoff runs when
+ * the loading side has also landed. The clip itself is
+ * res/raw/opening_emblem.mp4, trimmed from David's
+ * supplied video (the source of record is in
+ * icon-source/); it carries no sound.
  *
  * One logo only (0.36.39): this activity's theme is
  * OpeningTheme, whose starting window is plain black and
@@ -46,8 +51,28 @@ import android.widget.FrameLayout;
  * The first emblem on screen is the clip fading in from its
  * own black first frame. The clip was also re-trimmed to
  * OPENING_CLIP_DURATION_MS and the emblem display scaled up
- * by OPENING_EMBLEM_SCALE_PERCENT in the same release; the
- * full story is in docs/DRIFT-0.36.39.md.
+ * in the same release; the full story is in
+ * docs/DRIFT-0.36.39.md.
+ *
+ * Loading behind the splash (0.36.128, David's order of
+ * 2026-12-29): the handoff now waits for startup loading
+ * as well as the clip. The splash dismisses at the LATER
+ * of the emblem finishing its pass and the privilege
+ * bridge's launch raise landing (the one async startup
+ * step that used to spill past the home screen's
+ * appearance; its landed signal is
+ * Alpha83PrivilegeAutoStart.awaitLaunchRaise). The
+ * decision is the pure OpeningGate state machine. A
+ * raise that lands down is still a landing: the failure
+ * surfaces inside the app exactly as before, never as a
+ * splash that never ends. The gate carries no timeout of
+ * its own; the raise's steps carry theirs (the discovery
+ * wait, the starter's named timeout) and its latch lands
+ * on every exit. The emblem shows at the named
+ * opening_emblem_scale_percent setting, which ships at
+ * twice the size 0.36.39 shipped. The full inventory of
+ * startup steps and which ones gate is in
+ * docs/DRIFT-0.36.128.md.
  */
 public class OpeningActivity extends Activity
         implements TextureView.SurfaceTextureListener {
@@ -60,16 +85,21 @@ public class OpeningActivity extends Activity
     // near 4.0 seconds, plus a short settle beat.
     private static final long OPENING_CLIP_DURATION_MS = 4500;
 
-    // How much larger than the clip's natural size the
-    // emblem shows on the opening (0.36.39): 120 percent,
-    // a fifth larger than 0.36.19's natural size. A screen
-    // too small for the scaled size still shrinks the clip
-    // to fit, keeping the aspect.
-    private static final int OPENING_EMBLEM_SCALE_PERCENT = 120;
+    // Mirror of the opening_emblem_scale_percent config
+    // default (240), used only when the config cannot be
+    // read. The setting is the value's home; this is the
+    // same fallback shape HomeSurface keeps for
+    // hero_emblem_size_dp. A screen too small for the
+    // scaled size still shrinks the clip to fit, keeping
+    // the aspect.
+    private static final int FALLBACK_EMBLEM_SCALE_PERCENT =
+        240;
 
-    // Longest the opening may hold the screen when playback
-    // neither finishes nor errors: the clip length plus
-    // room, and still a guaranteed handoff.
+    // Longest the opening may hold the emblem side when
+    // playback neither finishes nor errors: the clip
+    // length plus room. The fallback marks the emblem
+    // side done; the handoff itself still waits for the
+    // loading side of the gate.
     private static final long FALLBACK_HANDOFF_MS =
         OPENING_CLIP_DURATION_MS + 2500;
 
@@ -79,7 +109,11 @@ public class OpeningActivity extends Activity
     private TextureView texture;
     private MediaPlayer player;
     private boolean handedOff = false;
-    private final Runnable fallback = this::handoff;
+    private volatile boolean destroyed = false;
+    private int emblemScalePercent =
+        FALLBACK_EMBLEM_SCALE_PERCENT;
+    private final OpeningGate gate = new OpeningGate();
+    private final Runnable fallback = this::emblemFallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -88,16 +122,54 @@ public class OpeningActivity extends Activity
         // setup sits in a guard: any failure while building the
         // opening hands off instead of stranding the user.
         handler.postDelayed(fallback, FALLBACK_HANDOFF_MS);
+        // The loading waiter starts before the UI build, so
+        // a raise that lands during setup is still the
+        // signal the gate consumes.
+        startLoadingWaiter();
         try {
             buildOpening();
         } catch (Throwable t) {
             diag("opening: setup failed: "
                 + t.getClass().getSimpleName());
-            handoff();
+            forceHandoff();
         }
     }
 
+    // Waits, off the main thread, for the privilege
+    // bridge's launch raise to land, then reports the
+    // loading side ready to the gate on the main thread.
+    // The raise was started in App.onCreate, before this
+    // activity existed; awaitLaunchRaise returns at once
+    // when it already landed or none is in flight. A
+    // landed raise counts ready whether it came up or
+    // down: the down state's surfaces live inside the
+    // app, as they did before the splash gated on it.
+    private void startLoadingWaiter() {
+        new Thread(() -> {
+            Alpha83PrivilegeAutoStart.awaitLaunchRaise();
+            handler.post(() -> {
+                diag("opening: startup loading ready");
+                if (gate.loadingReady()) handoff();
+            });
+        }).start();
+    }
+
+    // The emblem side finished, by whichever road brought
+    // it here. The handoff runs only when the loading
+    // side has also landed; until then the emblem's last
+    // frame stays on screen, which is the point of the
+    // gate: loading shows the logo while it works.
+    private void emblemFinished(String why) {
+        diag("opening: emblem pass done (" + why + ")");
+        if (gate.emblemDone()) handoff();
+    }
+
+    private void emblemFallback() {
+        emblemFinished("playback fallback");
+    }
+
     private void buildOpening() {
+        emblemScalePercent = openingEmblemScalePercent();
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         // No background on the TextureView itself: TextureView
@@ -110,9 +182,13 @@ public class OpeningActivity extends Activity
             Gravity.CENTER));
         setContentView(root);
 
-        // A tap anywhere skips the rest of the opening.
-        root.setOnClickListener(v -> handoff());
-        texture.setOnClickListener(v -> handoff());
+        // A tap anywhere ends the emblem pass. The
+        // handoff still waits for the loading side of
+        // the gate; the emblem's frame stays up while
+        // loading finishes.
+        root.setOnClickListener(v -> emblemFinished("tap"));
+        texture.setOnClickListener(v ->
+            emblemFinished("tap"));
 
         texture.setSurfaceTextureListener(this);
     }
@@ -136,32 +212,58 @@ public class OpeningActivity extends Activity
                     + texture.getLayoutParams().height);
                 mp.start();
             });
-            player.setOnCompletionListener(mp -> handoff());
+            player.setOnCompletionListener(mp ->
+                emblemFinished("clip completed"));
             player.setOnErrorListener((mp, what, extra) -> {
                 diag("opening: playback failed (what=" + what
-                    + ", extra=" + extra + "), handing off");
-                handoff();
+                    + ", extra=" + extra + ")");
+                emblemFinished("playback error");
                 return true;
             });
             player.prepareAsync();
         } catch (Throwable t) {
             diag("opening: the emblem clip could not be opened: "
                 + t.getClass().getSimpleName());
-            handoff();
+            emblemFinished("clip open failed");
         }
     }
 
-    // The clip shows centered at its natural size scaled by
-    // OPENING_EMBLEM_SCALE_PERCENT; a screen too small for
-    // the scaled size shrinks it to fit, keeping the aspect.
+    // Reads the opening_emblem_scale_percent setting, in
+    // the same shape HomeSurface reads heroEmblemSizeDp
+    // from the same JSON. A missing or unreadable config,
+    // or a value that is not positive, falls back to
+    // FALLBACK_EMBLEM_SCALE_PERCENT, which mirrors the
+    // setting's shipped default.
+    private static int openingEmblemScalePercent() {
+        int percent = FALLBACK_EMBLEM_SCALE_PERCENT;
+        try {
+            String json = Core.nativeMultimodalConfigJson();
+            if (json != null && !json.isEmpty()) {
+                int configured = new JSONObject(json).optInt(
+                    "openingEmblemScalePercent",
+                    FALLBACK_EMBLEM_SCALE_PERCENT);
+                if (configured > 0) {
+                    percent = configured;
+                }
+            }
+        } catch (Throwable t) {
+            percent = FALLBACK_EMBLEM_SCALE_PERCENT;
+        }
+        return percent;
+    }
+
+    // The clip shows centered at its natural size scaled
+    // by the opening_emblem_scale_percent setting; a
+    // screen too small for the scaled size shrinks it to
+    // fit, keeping the aspect.
     private void fitDisplaySize(int videoW, int videoH) {
         if (videoW <= 0 || videoH <= 0) return;
         int availW = root.getWidth();
         int availH = root.getHeight();
         int w = Math.round(videoW
-            * OPENING_EMBLEM_SCALE_PERCENT / 100f);
+            * emblemScalePercent / 100f);
         int h = Math.round(videoH
-            * OPENING_EMBLEM_SCALE_PERCENT / 100f);
+            * emblemScalePercent / 100f);
         if (availW > 0 && availH > 0
                 && (w > availW || h > availH)) {
             float scale = Math.min((float) availW / w,
@@ -201,7 +303,7 @@ public class OpeningActivity extends Activity
     }
 
     private void handoff() {
-        if (handedOff) return;
+        if (handedOff || destroyed) return;
         handedOff = true;
         handler.removeCallbacks(fallback);
         releasePlayer();
@@ -209,9 +311,20 @@ public class OpeningActivity extends Activity
         finish();
     }
 
+    // The broken-splash escape: the opening itself failed
+    // to build, so there is no emblem to hold and nothing
+    // for the gate to protect. Hands off at once, as the
+    // opening did before the gate existed. Only the setup
+    // guard calls this; playback and loading outcomes go
+    // through the gate.
+    private void forceHandoff() {
+        handoff();
+    }
+
     @Override
     protected void onDestroy() {
-        handler.removeCallbacks(fallback);
+        destroyed = true;
+        handler.removeCallbacksAndMessages(null);
         releasePlayer();
         super.onDestroy();
     }

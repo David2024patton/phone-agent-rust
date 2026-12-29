@@ -3045,6 +3045,16 @@ pub struct Settings {
     /// `heroEmblemSizeDp` by the shell, which sizes the
     /// badge from it. It ships at 192.
     pub hero_emblem_size_dp: u32,
+    /// Opening emblem (0.36.128): how large the animated
+    /// emblem shows on the cold-start splash, as a percent
+    /// of the clip's natural size. David's sizing call of
+    /// 2026-12-29: twice the 120 percent the splash shipped
+    /// at in 0.36.39, so it ships at 240. A screen too
+    /// small for the scaled size still shrinks the clip to
+    /// fit, keeping the aspect. Java: read through
+    /// `Core.nativeMultimodalConfigJson` key
+    /// `openingEmblemScalePercent` by OpeningActivity.
+    pub opening_emblem_scale_percent: u32,
     /// Speech out (0.20.0, wired in Phase 13 part one):
     /// switch for spoken replies. This phase wires it as
     /// the speak-replies switch: when on, replies are
@@ -5953,6 +5963,7 @@ impl Default for Settings {
             media_max_image_edge_px: 2048,
             hero_motion_enabled: true,
             hero_emblem_size_dp: 192,
+            opening_emblem_scale_percent: 240,
             speech_out_enabled: false,
             voice_enabled: true,
             transcription_road: "server".to_owned(),
@@ -7431,6 +7442,11 @@ mod tests {
         assert!(s.hero_motion_enabled);
         // The hero emblem badge ships at 192 dp.
         assert_eq!(s.hero_emblem_size_dp, 192);
+        // The opening emblem ships at 240 percent of the
+        // clip's natural size (0.36.128): twice the 120
+        // percent 0.36.39 shipped, David's call of
+        // 2026-12-29.
+        assert_eq!(s.opening_emblem_scale_percent, 240);
         // Speech out is the speak-replies switch wired in
         // Phase 13 part one and ships off; the named opt-in
         // is speech_out_enabled = true in the settings file.
