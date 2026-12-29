@@ -1,0 +1,158 @@
+# The merge gate (Lane 5 item 1, Critic 7, 2026-12-07):
+# every push and every pull request runs the repo's own
+# gate script, scripts/check.sh, and the job's red or
+# green is the gate's. The repo had NO CI workflow at
+# all before this file: the gate existed only as a local
+# habit, so a red suite could reach main whenever a push
+# skipped it. Branch protection on main should require
+# the "gate" status check; that setting lives in the
+# repo's GitHub settings, not in this file.
+name: gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    name: gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      # Companion branch (Companion Branch Adoption,
+      # Group 0): the repo's tests live on the standing
+      # companion branch (lab), not on main, so the job
+      # checks the companion branch out beside the main
+      # checkout and names it through CRITIC_COMPANION_DIR.
+      # scripts/check.sh assembles main plus the companion
+      # overlay (scripts/assemble-gate-tree.sh) and runs
+      # the gate inside the assembled tree; the gate log
+      # prints the pairing, both heads beside the gate
+      # run ID, so a verdict names the exact pair it ran.
+      - name: Check out the companion branch (lab)
+        uses: actions/checkout@v4
+        with:
+          ref: lab
+          path: .companion
+
+      - name: Install Go (the version go.mod declares)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+
+      # The gate runs the engine's cargo tests and the
+      # app's flutter analyze and test (items 6 and 10),
+      # and fails loudly when a tree exists but its
+      # toolchain does not, so both toolchains are part
+      # of the job, not optional extras.
+      - name: Install Rust (engine tests)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Flutter (app analyze and test, the pinned version)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: "stable"
+          cache: true
+
+      # The app declares the two Roboto TTFs as font assets
+      # (flutter-app/pubspec.yaml). They are tracked in git
+      # since Lane 11 closed T-B.21 (vendored with their
+      # Apache 2.0 license beside them), so a fresh checkout
+      # builds and tests with no fetch step. This step keeps
+      # the hash pin Lane 5 set: it verifies the tracked
+      # bytes are exactly the Roboto v51 files the gate has
+      # always used, so a silent font swap in a future
+      # commit fails the gate instead of shipping.
+      - name: Verify the tracked Roboto fonts match the pinned hashes
+        run: |
+          set -eu
+          cd flutter-app/assets/fonts
+          echo "35757eaa996b3359022f47f164a67ee9eac04971af24c5b8fbd4b89e844ff190  Roboto-Regular.ttf" | sha256sum -c -
+          echo "dece7c71bbe61710787f0839c722c65e87355dd2eb4a823e6b5488121ff81e4b  Roboto-Bold.ttf" | sha256sum -c -
+
+      # The gate's Go suite contains the runner's self proof
+      # (TestRunWorkbenchRepoItself), which asserts a fully
+      # green evidence pack, and the tool catalog
+      # (internal/toolcat) marks eight scanners Required: an
+      # absent required scanner records a not-pass skip, so
+      # a machine without them can never go green (Lane 5
+      # fix round 1, gate critic finding 1d). This step
+      # installs exactly those eight, at the pins
+      # deploy/tools/Dockerfile already carries: the
+      # versions are read out of that file as the step runs,
+      # so the tools image stays the one pin source. The
+      # layout mirrors the image: release binaries in
+      # /usr/local/bin, and the two pip tools (semgrep,
+      # checkov) in a venv at /opt/tools-venv linked into
+      # /usr/local/bin.
+      # The route is explicit installs, not running the
+      # gate inside the tools image, for two reasons: the
+      # image is Debian 12 (Python 3.11) and its venv's
+      # compiled wheels do not import under the runner's
+      # newer Python, while a venv built here uses the
+      # runner's own interpreter; and the gate job needs
+      # Go, Rust, and Flutter installed on the host anyway,
+      # so the scanners are one more host install, not a
+      # second world to keep in sync.
+      - name: Install the eight required scanners (pins read from deploy/tools/Dockerfile)
+        run: |
+          set -eu
+          pin() { grep -E "^ARG $1=" deploy/tools/Dockerfile | head -n 1 | cut -d= -f2-; }
+          pip_pin() { grep -oE "$1==[0-9.]+" deploy/tools/Dockerfile | head -n 1 | cut -d= -f3; }
+          OPENGREP_VERSION=$(pin OPENGREP_VERSION)
+          AST_GREP_VERSION=$(pin AST_GREP_VERSION)
+          OSV_SCANNER_VERSION=$(pin OSV_SCANNER_VERSION)
+          BETTERLEAKS_VERSION=$(pin BETTERLEAKS_VERSION)
+          TRUFFLEHOG_VERSION=$(pin TRUFFLEHOG_VERSION)
+          TRIVY_VERSION=$(pin TRIVY_VERSION)
+          SEMGREP_VERSION=$(pip_pin semgrep)
+          CHECKOV_VERSION=$(pip_pin checkov)
+          work=$(mktemp -d)
+          cd "$work"
+          curl -fsSL -o opengrep "https://github.com/opengrep/opengrep/releases/download/v${OPENGREP_VERSION}/opengrep_manylinux_x86"
+          sudo install -m 0755 opengrep /usr/local/bin/opengrep
+          curl -fsSL -o ast-grep.zip "https://github.com/ast-grep/ast-grep/releases/download/${AST_GREP_VERSION}/app-x86_64-unknown-linux-gnu.zip"
+          unzip -o ast-grep.zip -d ast-grep-bin
+          sudo install -m 0755 ast-grep-bin/ast-grep /usr/local/bin/ast-grep
+          curl -fsSL -o osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          sudo install -m 0755 osv-scanner /usr/local/bin/osv-scanner
+          curl -fsSL -o betterleaks.tar.gz "https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz"
+          mkdir betterleaks-bin && tar -xzf betterleaks.tar.gz -C betterleaks-bin
+          sudo install -m 0755 betterleaks-bin/betterleaks /usr/local/bin/betterleaks
+          curl -fsSL -o trufflehog.tar.gz "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz"
+          mkdir trufflehog-bin && tar -xzf trufflehog.tar.gz -C trufflehog-bin
+          sudo install -m 0755 trufflehog-bin/trufflehog /usr/local/bin/trufflehog
+          curl -fsSL -o trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          mkdir trivy-bin && tar -xzf trivy.tar.gz -C trivy-bin
+          sudo install -m 0755 trivy-bin/trivy /usr/local/bin/trivy
+          sudo python3 -m venv /opt/tools-venv
+          # setuptools rides along, pinned under 81: semgrep's
+          # opentelemetry imports pkg_resources, which a
+          # Python 3.12+ venv no longer seeds (the tools
+          # image's Python 3.11 venv still does, which is why
+          # the image never needed it). The Lane 5 fix round 1
+          # CI simulation caught this on a 3.12 venv: semgrep
+          # resolved on PATH but died at import. The pin
+          # follows setuptools' own guidance for pkg_resources
+          # consumers (pin Setuptools<81).
+          sudo /opt/tools-venv/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "checkov==${CHECKOV_VERSION}" "setuptools==80.9.0"
+          sudo ln -sf /opt/tools-venv/bin/semgrep /usr/local/bin/semgrep
+          sudo ln -sf /opt/tools-venv/bin/checkov /usr/local/bin/checkov
+          for tool in semgrep opengrep ast-grep betterleaks trufflehog osv-scanner checkov trivy; do
+            command -v "$tool" >/dev/null 2>&1 || { echo "scanner install incomplete: $tool not on PATH" >&2; exit 1; }
+          done
+          # Resolving on PATH is not starting: the two venv
+          # tools must also run, which is the failure the
+          # simulation caught. The six release binaries are
+          # static and start or do not exist; the pip pair
+          # can exist and still die at import.
+          semgrep --version >/dev/null
+          checkov --version >/dev/null
+
+      - name: Run the gate
+        env:
+          CRITIC_COMPANION_DIR: ${{ github.workspace }}/.companion
+        run: sh scripts/check.sh

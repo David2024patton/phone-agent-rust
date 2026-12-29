@@ -1,0 +1,17 @@
+# Runs the GPU VRAM guard every two minutes (Lane 5
+# item 9, Critic 7, 2026-12-07). The 2026-12-04 overflow
+# built up over hours of duplicate starts; a two-minute
+# cadence catches a duplicate or an over-budget card
+# while the seated judge is still fast. Install with the
+# service unit; see gpu-vram-guard.service for the steps.
+[Unit]
+Description=Run the GPU VRAM guard every two minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Unit=gpu-vram-guard.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,74 @@
+# Skip allowlist for the gate (Lane 5 item 10, Critic 7,
+# 2026-12-07). One line per allowed skip:
+#   package  test-name  reason
+# scripts/check_skip_report.py fails the gate on any skip
+# this file does not name. Every entry below was observed
+# in a real full-suite run at the lane's head; the reason
+# names the gate that keeps the test from running, so an
+# allowed skip is an auditable decision, not a habit. When
+# a gate's condition is built away (the engine wasm lands
+# in the tree, a live job takes over), delete its lines:
+# the report then shows the tests running again.
+#
+# Family: engine wasm not built into the tree. These
+# bridge, parity, precheck, learn, and torchd tests skip
+# until engine/dist/critic_engine.wasm exists (build it
+# with engine/build-wasm.sh). They are the known family
+# the item names.
+criticworkbench/cmd/critic-engine TestBundleVerifyMatchesServerConstruction engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/critic-engine TestPrecommitHookProof engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/critic-engine TestThreeHostParity engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestEnginePrecheckStoreFailureFoldsIntoRunCount engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestHeaderCaptureCleanResponseCatchesNothing engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestHeaderCaptureReachesEnginePrecheck engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestIdenticalPresentationsCatchNothingEndToEnd engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestLearnFromCompletedRunWiring engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestMobileCloakedSkimmerCaughtEndToEnd engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestRunEnginePrecheckPromotesAndSuppresses engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestRunEnginePrecheckSuccessorDoesNotDuplicate engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestRunEnginePrecheckSuccessorStoresMissingTwin engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/cmd/workbench TestRunEnginePrecheckSupersededStoresNothing engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestBridgeAstTaintCatch engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestBridgeCatchesAllFivePackARules engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestBridgeConcurrentPrechecks engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestBridgeNewPrimitivesCatch engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestFeedRuleCatchesMaliciousDependency engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestLearnPromotesAndPrecheckCatches engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestLearnRejectsFloodCandidate engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestLearnRejectsUnlocatableQuote engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestLoadEngineRefusesHashMismatch engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestNativeWazeroParity engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestNativeWazeroParityAllPrimitives engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/ruleengine TestNativeWazeroParityAstTaint engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/torchd TestBadEditKeepsTheLastGoodRuleSet engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/torchd TestBundleSwapIsLiveAndOutputHookBlocks engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/torchd TestNewRefusesAnUnverifiableBundle engine wasm not built into the tree (engine/build-wasm.sh)
+criticworkbench/internal/torchd TestPrefillBlocksInjectionAndPassesClean engine wasm not built into the tree (engine/build-wasm.sh)
+#
+# Family: env-gated live proofs. These run in the
+# scheduled live-proof job (scripts/live-proof.sh,
+# item 8), which fails loudly when they skip there; in
+# the ordinary gate they skip for want of the live env.
+criticworkbench/cmd/workbench TestLiveBareDomainPanelRun env-gated live proof (CRITIC_LIVE_PANEL and MIMO_API_KEY); runs in the scheduled live-proof job
+criticworkbench/cmd/workbench TestRealDBAuthRestartKeepsKeyAndSession env-gated real-database proof (CCW_REALDB_URL); runs in the scheduled live-proof job
+criticworkbench/cmd/workbench TestRealDBLegacyShapeHydratesCleanIDs env-gated real-database proof (CCW_REALDB_URL); runs in the scheduled live-proof job
+criticworkbench/cmd/workbench TestRealDBPromotedChunkIdentity env-gated real-database proof (CCW_REALDB_URL); runs in the scheduled live-proof job
+criticworkbench/cmd/workbench TestRealDBStagedUploadSurvivesRestart env-gated real-database proof (CCW_REALDB_URL); runs in the scheduled live-proof job
+criticworkbench/cmd/workbench TestRealDBUploadRoundTripOverLimits env-gated real-database proof (CCW_REALDB_URL); runs in the scheduled live-proof job
+criticworkbench/internal/cortexclient TestPromoteLiveDoor env-gated live door proof (CORTEXCLIENT_LIVE_PROMOTE)
+#
+# Family: the runner's own stand-down (Lane 5 fix round 1,
+# gate critic finding 1b). Every runner child carries
+# CCW_RUNNER_CHILD=1, and inside a runner clone the self
+# proof's nested copy stands down: the outer run is the
+# proof, and the nested copy must never clone the clone
+# and run the gate again forever. The inner gate's suite
+# therefore records exactly this one skip for it, and the
+# inner skip report (the gates step inside the self proof)
+# needs it named here, or the inner gate can never go
+# green even when everything it ran passed.
+criticworkbench/internal/runner TestRunWorkbenchRepoItself stands down inside a runner child (CCW_RUNNER_CHILD=1): the outer run is the self proof; the nested copy never clones the clone
+#
+# Family: corpus and environment fixtures.
+criticworkbench/internal/parse TestParseCorpusPDFWhenProvided env-gated corpus proof (PARSE_TEST_CORPUS names an external corpus)
+criticworkbench/internal/runner TestPacksGoVetPassAndFail go is not on the scrubbed runner PATH in this environment (the pack fixture's own env gate)

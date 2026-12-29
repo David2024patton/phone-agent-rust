@@ -1,0 +1,241 @@
+# rubric-anchors.yaml - Severity rubric anchors for the Critic family.
+# Created by Lane 5 of the fix-all program, 2026-10-29, repairing the
+# defect that SOUL.md section 8.16 invoked "behavioural rubric anchors"
+# that existed nowhere in writing (diagnosis: DIAGNOSIS.md part 2.4).
+# Method: behaviorally anchored rating scales (Smith and Kendall,
+# 1963). Every severity carries a behavioral test, not an adjective,
+# and every severity x lens cell carries exemplar findings. Exemplars
+# drawn from the family's own adjudicated defects (proof run,
+# 2026-10-27; cited by defect ID) are the primary anchors. Cells the
+# adjudicated record does not cover carry constructed exemplars in
+# the same shape, labelled constructed, usually the adjudicated
+# pattern one cell over escalated by one behavioral step.
+# Rules of use:
+#   - Rate by recognition: which exemplar does this finding behave
+#     like, and does it pass that severity's behavioral test?
+#   - Critical and High require the forced anchor comparison of
+#     SOUL 8.16 against THIS file's anchor for the cell: "at least as
+#     reachable and at least as harmful as the anchor, yes or no, and
+#     why", kept verbatim in the finding record.
+#   - Retranslation rule: an exemplar that two critics place at
+#     different severities in a live pass is retired or rewritten at
+#     the next rubric revision; ambiguous anchors are defects of the
+#     rubric, not of the critics.
+#   - Adjacent-level contrast: each cell's exemplars were chosen so
+#     the level above and below are hard to confuse with it. If a
+#     finding sits between two cells, the deciding question is the
+#     higher cell's behavioral test, answered with evidence.
+# Carries verified_as_of and expires 90 days later under the
+# staleness law (SOUL 8.15). Research basis: lane5 RESEARCH.md
+# (E0006, E0007, E0008, E0009).
+version: 1
+verified_as_of: "2026-10-29"
+expires: "2027-01-27"
+severities:
+  Critical:
+    test: "Reachable by default, the defect defeats a load-bearing guarantee for every user, tenant, or verdict that reaches it, and no compensating control inside the artifact stops it: data crosses a trust boundary, a privileged action runs unauthenticated, secret material is exposed, or the artifact's own verdict machinery certifies something false. Ask: could this ship and cause a breach, a false ship verdict, or irreversible harm before a human would plausibly catch it in normal operation? Yes means Critical."
+    lenses:
+      code:
+        anchor: "A security or verdict control that cannot fail, or always passes, on the default path."
+        exemplars:
+          - source: "constructed (lane5)"
+            title: "A release gate script exits 0 when its own checks fail, so every artifact ships regardless of findings"
+      claims:
+        anchor: "A load-bearing claim the artifact's own evidence directly refutes, presented as measured fact."
+        exemplars:
+          - source: "constructed (lane5)"
+            title: "Documentation states the panel was validated at a 95 percent catch rate when the only calibration run behind the number was the built-in marker grep"
+      ux:
+        anchor: "The primary operator surface gives a success signal for a failed or dangerous operation, with no distinguishing signal anywhere on that surface."
+        exemplars:
+          - source: "constructed (lane5)"
+            title: "The one-line verdict prints SHIP for both a clean pass and a run whose gates never executed"
+      growth:
+        anchor: "A public claim whose falsity creates legal or refund exposure at scale, not mere embarrassment."
+        exemplars:
+          - source: "constructed (lane5)"
+            title: "The sales page promises a compliance certification the company does not hold, as the lead claim"
+      compliance:
+        anchor: "A legal or regulatory deadline or duty is silently missed because the machinery drops the field that carries it."
+        exemplars:
+          - source: "constructed (lane5), escalated from adjudicated D-42"
+            title: "KEV due dates are discarded before reporting, so a KEV-listed component ships past its federal remediation deadline under a green report"
+  High:
+    test: "A real guarantee fails, but the blast radius is bounded or a compensating control exists: one tenant, one surface, one check bypassable with effort, one required protocol element missing so verdicts rest on less than the protocol promises. Reachable in normal use. Ask: does an operator or user who trusts this artifact get a materially wrong outcome in an ordinary case, even if not the worst case? Yes means at least High; the Critical test decides between the two."
+    lenses:
+      code:
+        anchor: "A check, gate, or scorer that can be bypassed or that measures something other than what it claims to measure."
+        exemplars:
+          - source: "adjudicated D-21"
+            title: "Seed catch is scored by seed ID substring, and seeds announce themselves with a planted marker"
+          - source: "adjudicated D-14"
+            title: "Evidence gate path-escape check can be bypassed by a sibling prefix path"
+      claims:
+        anchor: "Two load-bearing statements in the artifact contradict each other, or a headline claim's only support is the artifact asserting it."
+        exemplars:
+          - source: "adjudicated D-01"
+            title: "Section 2 claims independence is enough, section 8 says it is not"
+          - source: "adjudicated D-29"
+            title: "Planted seeds announce their own defect class in the review copy"
+      ux:
+        anchor: "Operators cannot tell materially different run states apart on a surface they use every run, and must open source or logs to reconcile them."
+        exemplars:
+          - source: "constructed (lane5), escalated from adjudicated D-03"
+            title: "Two of the three exit vocabularies disagree on the code for tool-missing, and the report header prints the wrong one"
+      growth:
+        anchor: "A decision-shaping claim (price, parity, efficacy) with no evidence inside the artifact, placed where buyers or owners act on it."
+        exemplars:
+          - source: "constructed (lane5), escalated from adjudicated D-24"
+            title: "A competitor parity price with no source is the lead line of the public pricing page"
+      compliance:
+        anchor: "A required record, field, or control exists on paper but the machinery never produces or checks it, so compliance rests on an assumption."
+        exemplars:
+          - source: "constructed (lane5), escalated from adjudicated D-05"
+            title: "The manifest's registry reference points at a file outside the bundle, and the publish gate that should catch it accepts the reference string alone"
+  Medium:
+    test: "Behavior diverges from the artifact's own stated contract in a way that misleads operators or weakens a check without defeating it. The guarantee still mostly holds; the record about it does not. Ask: would a careful operator, trusting this artifact, form a wrong belief or skip a step they would otherwise have taken? Yes means Medium."
+    lenses:
+      code:
+        anchor: "A check that runs, passes, and verifies less than its name or contract says."
+        exemplars:
+          - source: "adjudicated D-12"
+            title: "Checklist lint prose orphan check walks the tree and does nothing"
+          - source: "adjudicated D-17"
+            title: "Injection probe returns 0 when the only results are sink hits"
+      claims:
+        anchor: "A claim that is templated, circular, or sourced below the standard the artifact demands of others."
+        exemplars:
+          - source: "adjudicated D-31"
+            title: "Every checklist pass and fail criterion is a templated restatement of its title"
+          - source: "adjudicated D-58"
+            title: "Watchlist vulnerability entries rest on press coverage instead of the primary sources the claims method demands"
+      ux:
+        anchor: "The operator must reconcile inconsistent surface behavior by hand, but the true state is recoverable from what is printed."
+        exemplars:
+          - source: "adjudicated D-03"
+            title: "Three different exit code vocabularies govern the same operator surface"
+          - source: "adjudicated D-11"
+            title: "One combined line satisfies the per-lens Not tested check for all five lenses"
+      growth:
+        anchor: "A growth claim or routing decision that would misdirect effort or credit, with no buyer-facing falsity."
+        exemplars:
+          - source: "adjudicated D-62"
+            title: "The family's headline efficacy claim carries no substantiation inside the artifact"
+          - source: "adjudicated D-65"
+            title: "Marketing conversion tracking checks are filed under the UX lens, splitting growth coverage"
+      compliance:
+        anchor: "Two governing values conflict, or a required print or record is produced in a form the law or protocol cannot use as written."
+        exemplars:
+          - source: "adjudicated D-06"
+            title: "Manifest feed staleness limit of 24 hours conflicts with the P-15 law of 48 and 120 hours"
+          - source: "adjudicated D-42"
+            title: "KEV matching discards the due date the staleness law requires printing"
+  Low:
+    test: "Cosmetic or local friction with no path to a wrong verdict, a harmed user, or a misled operator: truncated text, a dead expression, a missing metadata field, wording drift between sibling files. Ask: if nobody ever fixed this, would any decision come out different? No means Low."
+    lenses:
+      code:
+        anchor: "Dead or self-referential code whose output is still correct."
+        exemplars:
+          - source: "adjudicated D-53"
+            title: "Bootstrap interval line carries a dead conditional expression"
+          - source: "adjudicated D-41"
+            title: "Bundle hash verification compares each copy against its own hash"
+      claims:
+        anchor: "A claim about the artifact that is incomplete rather than wrong."
+        exemplars:
+          - source: "adjudicated D-50"
+            title: "Checklist pass and fail criteria restate the item title instead of stating an observable criterion"
+          - source: "adjudicated D-68"
+            title: "The PDF deliverable the output contract requires has no tooling or named skill inside the critic family"
+      ux:
+        anchor: "Reading friction on a secondary surface; the operator can still complete every task."
+        exemplars:
+          - source: "adjudicated D-61"
+            title: "Checklist titles in the source of truth JSON are cut mid sentence, so the operator cannot read the full check from the checklist"
+          - source: "adjudicated D-38"
+            title: "The mandated PDF deliverable carries no accessibility requirement of its own"
+      growth:
+        anchor: "A metric or term used without a definition, where no decision currently rides on it."
+        exemplars:
+          - source: "adjudicated D-33"
+            title: "Brief-fit score is demanded with no scale, range or passing value"
+      compliance:
+        anchor: "A record or frontmatter gap that breaks no duty but weakens auditability."
+        exemplars:
+          - source: "adjudicated D-28"
+            title: "Control C7 names evidence targets that do not exist in the bundle"
+          - source: "adjudicated D-67"
+            title: "Compliance lens frontmatter omits the version and platforms fields all four sibling lens skills carry"
+domain_anchors:
+  # Domain anchor sets, keyed by the rubricRef values checklist
+  # items carry (CODE-INF-* point at rubric:code:inf, CLAIMS-INF-*
+  # at rubric:claims:inf). Added 2026-11-03, Phase 1 of the
+  # inference specialization, when "inference-engine" became the
+  # first artifactTypes value. The severity TESTS are the global
+  # ones in the severities section above and do not change per
+  # domain; these sets supply the per-domain anchor and exemplars
+  # the SOUL 8.16 forced comparison runs against: "at least as
+  # reachable and at least as harmful as the anchor, yes or no,
+  # and why". Exemplars from the itak-torch-rebuild record are
+  # labelled real history with their wave; the rest are labelled
+  # constructed, per this file's convention.
+  - ref: "rubric:code:inf"
+    lens: code
+    domain: "inference-engine artifacts: engine code, GPU kernels and shaders, GGUF weight loading, the NDJSON engine seam, and engine supervision"
+    severities:
+      Critical:
+        anchor: "The engine or its seam reports successful inference for work that never ran, or presents a component's death as a normal completion, on the default path."
+        exemplars:
+          - source: "real history (itak-torch-rebuild fix wave, 2026-10-31)"
+            title: "The platform emits a clean [DONE] end-of-stream marker when the engine process dies mid-generation, so a truncated answer is recorded downstream as a completed one"
+          - source: "real history (itak-torch-rebuild GPU bring-up, 2026-10-30)"
+            title: "A compute pass reads back an unsubmitted command encoder and returns mapped zeros that pass as kernel output"
+      High:
+        anchor: "A numerical or loading guarantee fails in a bounded way: wrong results or wrong weights for a class of inputs, with the failure reachable in normal operation."
+        exemplars:
+          - source: "real history (itak-torch-rebuild kernel work, 2026-10-30)"
+            title: "A reduction accumulates in f16 and lands 5.9e-4 from the f32 reference against a 1e-4 tolerance bar, silently degrading every logit the layer produces"
+          - source: "constructed (phase1)"
+            title: "The GGUF loader's type table maps one quant ID to the wrong block layout, so tensors of that type load as garbage while every other type verifies clean"
+      Medium:
+        anchor: "Engine bookkeeping or diagnostics diverge from the artifact's own contract: operators and verdicts are misled, but inference output itself is still correct."
+        exemplars:
+          - source: "real history (itak-torch-rebuild fix wave, 2026-10-31; disclosed wart, TODO commit 6957ef4)"
+            title: "A worker panic caught mid-generation completes the job correctly through the channel, but the debug stats active counter is never decremented, so every later health and capacity reading overstates the load"
+          - source: "constructed (phase1)"
+            title: "The supervisor's restart budget is enforced per child generation instead of per window, so a flapping engine restarts forever while the budget report shows headroom"
+      Low:
+        anchor: "Friction in engine diagnostics or bench reporting with no path to a wrong token, a wrong verdict, or a misled operator decision."
+        exemplars:
+          - source: "constructed (phase1)"
+            title: "A bench note prints prefill and decode throughput under one unlabeled tok/s figure, and the two numbers are recoverable from the raw log beside it"
+  - ref: "rubric:claims:inf"
+    lens: claims
+    domain: "inference-engine artifacts: performance, capacity, and model-shape claims in READMEs, spec sheets, bench notes, and registries"
+    severities:
+      Critical:
+        anchor: "A load-bearing performance or capability claim that physics or the artifact's own measured registry directly refutes, presented as measured fact."
+        exemplars:
+          - source: "constructed (phase1), from the recorded claim shape in the seed bank design"
+            title: "A README claims 75 tok/s batch-1 decode for a model streaming 16 GB of weights per token on a 960 GB/s card, which prices out to 1,199 GB/s of bandwidth the hardware does not have"
+          - source: "constructed (phase1)"
+            title: "A serving claim quotes a speculative-decoding number as the engine's plain decode rate on the pricing page, with the draft configuration nowhere stated"
+      High:
+        anchor: "A model-shape or capability claim contradicted by the measured registry, or two load-bearing numbers in the artifact that cannot both be true."
+        exemplars:
+          - source: "real history (GLIMMER-SPEC-2026-V1 sheet against the Phase 0 registry, 2026-11-01; watchlist WATCH-GLIMMER-SPEC-DRIFT)"
+            title: "The vendor spec sheet states 32k context, a 4 GB VRAM ceiling, llama3 pre-tokenization, and [TOOL_CALL:...] syntax for a model whose registry measures 131072 context, llama4 pre, and an ATEM template requiring strftime_now"
+          - source: "real history (itak-torch-rebuild bench record, 2026-10-30)"
+            title: "Two decode baselines from different harnesses (44.31 tok/s llama-bench, 41.64 tok/s server completion) are quoted interchangeably as the same anchor in speed claims"
+      Medium:
+        anchor: "A claim that is true only under conditions the artifact does not state, or sourced below the standard the claims method demands of others."
+        exemplars:
+          - source: "constructed (phase1)"
+            title: "A speedup claim over the baseline engine is published without the window canary result, so a co-tenant's VRAM pressure during the run cannot be ruled out"
+          - source: "constructed (phase1)"
+            title: "A registry field is restated in the README with its tolerance dropped, turning a measured approximation into an exact-looking constant"
+      Low:
+        anchor: "A claim about the engine that is incomplete rather than wrong, where no decision currently rides on the missing piece."
+        exemplars:
+          - source: "constructed (phase1)"
+            title: "A bench note omits the GPU adapter identity for a run whose numbers sit inside the already-published range for that card"

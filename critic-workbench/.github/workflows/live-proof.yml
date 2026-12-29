@@ -1,0 +1,69 @@
+# Scheduled live proofs (Lane 5 item 8, Critic 7,
+# 2026-12-07): the env-gated end-to-end panel proof and
+# the real-database proofs, run weekly and on demand.
+# The job is red whenever the proofs fail, skip, or
+# cannot run at all: scripts/live-proof.sh exits 2 when
+# its env is incomplete and its checker fails the run
+# unless every named proof passed. A green run here
+# means the proofs actually ran.
+#
+# Secrets the job needs (repo settings, never in the
+# file): MIMO_API_KEY. The database is the same
+# SurrealDB v2 image the deploy compose runs, started
+# in-memory with throwaway credentials minted for the
+# job.
+name: live-proof
+
+on:
+  schedule:
+    # Weekly, Mondays 06:17 UTC (off the hour, per the
+    # platform's scheduling guidance).
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  live-proof:
+    name: live-proof
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      # Companion branch (Companion Branch Adoption,
+      # Group 0): the proof tests live on the standing
+      # companion branch (lab) like every other test, so
+      # the job checks it out beside the main checkout
+      # and names it through CRITIC_COMPANION_DIR;
+      # scripts/live-proof.sh assembles main plus the
+      # companion overlay (scripts/assemble-gate-tree.sh)
+      # and runs the proofs inside the assembled tree.
+      - name: Check out the companion branch (lab)
+        uses: actions/checkout@v4
+        with:
+          ref: lab
+          path: .companion
+
+      - name: Install Go (the version go.mod declares)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+
+      - name: Start the proof database
+        run: |
+          docker run -d --name proof-db -p 8001:8000 \
+            -e SURREAL_USER=proof -e SURREAL_PASS=proof-only-throwaway \
+            surrealdb/surrealdb:v2 start memory
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8001/health && break || sleep 2
+          done
+          curl -sf http://127.0.0.1:8001/health
+
+      - name: Run the live proofs
+        env:
+          CRITIC_COMPANION_DIR: ${{ github.workspace }}/.companion
+          CRITIC_LIVE_PANEL: "1"
+          MIMO_API_KEY: ${{ secrets.MIMO_API_KEY }}
+          CCW_REALDB_URL: "http://127.0.0.1:8001"
+          CCW_REALDB_USER: proof
+          CCW_REALDB_PASS: proof-only-throwaway
+        run: sh scripts/live-proof.sh

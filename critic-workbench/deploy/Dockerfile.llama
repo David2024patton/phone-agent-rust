@@ -1,0 +1,11 @@
+# Critics local model image (T-H.19): the host's llama-server
+# binary is glibc-linked, so the critics-llama service needs a
+# glibc 2.43 userland (matching the host, Ubuntu 26.04) plus the Vulkan loader and the Mesa RADV driver
+# for the host's Radeon card. The binary and its libraries are
+# bind-mounted from the host at runtime; this image carries only
+# the system libraries it links against.
+FROM ubuntu:26.04
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers libgomp1 \
+ && rm -rf /var/lib/apt/lists/*
+ENTRYPOINT ["/llama/build-vulkan2/bin/llama-server"]

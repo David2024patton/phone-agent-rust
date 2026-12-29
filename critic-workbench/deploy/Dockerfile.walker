@@ -1,0 +1,52 @@
+# Walker sidecar image (PLAN S13, TODO T-E.4): the Go walker
+# service (cmd/walker) layered on Debian bookworm-slim with the
+# distro Chromium.
+#
+# Browser choice: Debian's chromium package, NOT the chromedp
+# headless shell this image used before. The headless-shell
+# build 141.0.7390.55 deadlocks at capture time in Docker on
+# the production host (proven 2026-10-30): a complete browser
+# tree starts, idles at zero CPU, and never writes a
+# screenshot, for about:blank, data: URLs, and real pages, in
+# this walker image and in a stock plain docker run of the
+# shell image, under every flag combination tried. Debian's
+# full Chromium on this same base (bookworm-slim, apt
+# chromium) captured about:blank and https://example.com/ in
+# seconds with the walker's exact flag set, so the distro
+# browser is what ships. The walker drives Chromium through
+# its one-shot command line capture modes (--screenshot,
+# --dump-dom); the service is the entrypoint and spawns the
+# browser per capture.
+#
+# Pinning trade-off, stated plainly: the base image tag stays
+# pinned (debian:bookworm-slim), but the Chromium version now
+# tracks whatever the Debian bookworm package carries,
+# including security updates on rebuild, rather than an exact
+# upstream version pin. That is the price of leaving the
+# deadlocked shell build; capture behavior is flag-level and
+# the walk budgets tolerate version drift.
+#
+# CA bundle: the distro ca-certificates package installs
+# /etc/ssl/certs/ca-certificates.crt natively, the path Go's
+# crypto/x509 reads on Linux and the store Chromium consults;
+# SSL_CERT_FILE below points at it explicitly. (The headless
+# shell image shipped no bundle at all, so the earlier build
+# copied one out of the build stage; the distro package makes
+# that unnecessary.)
+FROM golang:1.25-alpine AS build
+WORKDIR /src
+COPY go.mod ./
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 go build -trimpath -o /out/walker ./cmd/walker
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y chromium ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/walker /usr/local/bin/walker
+ENV WALKER_ADDR=0.0.0.0:8099 \
+    WALKER_CHROMIUM=/usr/bin/chromium \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+EXPOSE 8099
+ENTRYPOINT ["/usr/local/bin/walker"]

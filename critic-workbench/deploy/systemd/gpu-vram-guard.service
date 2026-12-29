@@ -1,0 +1,22 @@
+# GPU VRAM guard (Lane 5 item 9, Critic 7, 2026-12-07):
+# one run of deploy/scripts/gpu-vram-guard.sh, driven by
+# gpu-vram-guard.timer. The script lived in the deploy
+# tree unwired before this unit existed: nothing ran it,
+# so the 2026-12-04 overflow (five llama-servers sharing
+# one 24 GB card until the seated judge crawled at
+# 1 tok/s) had no automated backstop.
+#
+# Install on the server (deploy checkout at
+# /home/server/critic-workbench):
+#   sudo cp deploy/systemd/gpu-vram-guard.service \
+#           deploy/systemd/gpu-vram-guard.timer \
+#           /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now gpu-vram-guard.timer
+[Unit]
+Description=GPU VRAM guard: dedup and total-budget pass over llama-server processes
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/server/critic-workbench/deploy/scripts/gpu-vram-guard.sh

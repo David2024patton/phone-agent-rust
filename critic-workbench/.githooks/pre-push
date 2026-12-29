@@ -1,0 +1,14 @@
+#!/bin/sh
+# Pre-push gate hook (Lane 5 item 3, Critic 7, 2026-12-07):
+# a push that has not passed the repo's own gate does not
+# leave the machine. The hook runs the same scripts/check.sh
+# CI runs (item 1), so local and CI verdicts cannot drift.
+#
+# Enable (once per clone): sh scripts/setup-hooks.sh
+# Bypass for a genuine emergency: git push --no-verify
+# (the bypass is a decision, never a habit; CI still gates
+# the merge).
+set -e
+cd "$(git rev-parse --show-toplevel)"
+echo "pre-push: running the gate (scripts/check.sh)"
+sh scripts/check.sh

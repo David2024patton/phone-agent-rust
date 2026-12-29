@@ -1,0 +1,10 @@
+# Analysis options for the workbench Flutter app.
+# Kept dependency-free on purpose: no flutter_lints include, the
+# build stays reproducible from the SDK alone.
+analyzer:
+  errors:
+    unused_import: warning
+linter:
+  rules:
+    prefer_const_constructors: false
+    avoid_print: true

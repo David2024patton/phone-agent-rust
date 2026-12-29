@@ -1,0 +1,39 @@
+# golangci-lint configuration (Lane 6 item 8, Critic 9,
+# 2026-12-07). Until this lane the repo had no lint config
+# and no lint step in the build path: go vet ran, nothing
+# else did. This set is what the tree actually passes, with
+# teeth where teeth found real defects on its first run
+# (dead production code, an ineffectual assignment in the
+# pair title, a never-true comparison in a test):
+#
+#   govet, staticcheck, ineffassign, unused
+#
+# Three staticcheck families are excluded by rule below,
+# by name and with their reasons: the QF quick-fix
+# suggestions, the S simplification suggestions, and the
+# ST style checks are style advice, not defects; gofmt and
+# review carry style in this repo, and a gate that cries
+# style wolf gets its real findings ignored. Deliberate
+# single sites (a memory-measuring tool's reference drops,
+# a test's empty critical section used as a
+# synchronization proof) carry in-code nolint comments
+# with their reasons instead of config carve-outs.
+version: "2"
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+  exclusions:
+    rules:
+      - linters:
+          - staticcheck
+        text: "^QF[0-9]+"
+      - linters:
+          - staticcheck
+        text: "^S[0-9]+"
+      - linters:
+          - staticcheck
+        text: "^ST[0-9]+"

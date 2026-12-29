@@ -1,0 +1,82 @@
+# rust.yaml - Critic language file: Rust.
+# Loaded into every critic brief when stack detection reports the rust stack
+# (critic.manifest.json stacks[].languageFile; SOUL section 2 brief assembly).
+# Source of truth for per-language review knowledge: toolchain, gates,
+# sanitizer, dangerous patterns, honest gaps. Carries verified_as_of and
+# expires 90 days later under the staleness law (SOUL 8.15).
+version: 1
+stack: rust
+display_name: "Rust"
+verified_as_of: "2026-11-03"
+expires: "2027-02-01"
+detection:
+  markers: ["Cargo.toml"]
+  notes: "Workspace roots and member crates both carry Cargo.toml; treat the workspace root as the review unit and members as modules of it."
+toolchain:
+  build: "cargo build (workspace where present)"
+  test: "cargo test; cargo-nextest where installed (see untested)"
+  lint: "clippy with warnings denied, rustfmt check; family policy in scripts/rust/deny.toml and rustfmt.toml"
+  format: "rustfmt; a file rustfmt would rewrite is a finding"
+  debug: "tracing or log based diagnostic seam; debug-check.sh greps for the seam"
+gates:
+  manifest_gates: ["rust-lint", "rust-debug-check", "rust-test"]
+  script_dir: "scripts/rust"
+  extra_scripts: ["coverage.sh", "advanced.sh", "policy.sh", "debug-add.sh"]
+sanitizer:
+  status: canonical
+  canonical: "ammonia"
+  package: "ammonia (crates.io)"
+  license: "MIT or Apache-2.0 (crate dual license)"
+  latest_known: {version: "4.2.4", as_of: "2026-10-25"}
+  minimum_safe: "Namespace mutation-XSS fix floors by release line: at least 3.3.1 on the 3.x line, 4.0.1 on 4.0, 4.1.2 on 4.1; prefer the latest 4.2.x. A pin below its line's floor is a security finding, not a currency nit."
+  currency_rule: "Verify the pinned version against crates.io and the RustSec database at intel-refresh; RUSTSEC-2026-0373 touches this crate family, so pull live RustSec data rather than trusting this file's snapshot."
+  config_checks:
+    - "Allowing SVG or MathML content raises the namespace confusion stakes; a config that allows them needs the fixed version above and a stated reason."
+    - "Allowing rawtext elements (title, textarea, xmp, style, script class elements) alongside SVG or MathML is the exact shape of the recorded mutation-XSS issue; flag it."
+    - "Default ammonia configuration is the baseline; every relaxation (tags, attributes, url schemes) is reviewed as a deliberate widening."
+  dangerous_sinks:
+    - "Building HTML by string formatting (format!, write!) and returning it as a web framework Html response without a sanitizer pass"
+    - "Template autoescaping disabled: Tera or Askama safe filters, or equivalent, applied to user data"
+    - "Markup types that bypass escaping by construction are safe (maud); hand-rolled escaping functions are a finding until proven equivalent to ammonia"
+  verdict_rules:
+    - "User HTML rendered with no ammonia (or equivalent allowlist) pass: finding, high."
+    - "ammonia pinned below its release line's mutation-XSS floor: finding, high."
+security_tooling:
+  - "cargo audit against the RustSec database (family policy.sh and deny.toml path)"
+  - "cargo deny for licenses, bans, and sources"
+  - "osv-scanner over Cargo.lock"
+inference_and_gpu:
+  scope: "Authority block for the inference-engine artifact type (Phase 1, 2026-11-03), layered on this stack file: wgpu compute and WGSL shaders, GGUF weight loading, and GPU numerics. Ground truth for a model's shape is the registry under references/models/; this block states the rules a review holds the code to."
+  wgpu_wgsl:
+    - "WGSL is validated with naga before it ships; a shader naga rejects is a build failure, never a runtime surprise. Validation covers the exact WGSL text that ships, not a copy or a sample."
+    - "A compute pass is proven by readback against a CPU reference on real data. A pass that submits no work, binds the wrong buffer, or reads back an unsubmitted encoder returns mapped zeros and looks like success; that silent-zero shape is a recorded defect class, and a clean submit is not evidence."
+    - "Software and fallback adapters (the llvmpipe class) are never accepted silently: a fallback adapter caps the run's performance and parity claims, and the adapter identity is recorded beside every benchmark and parity number."
+  gguf:
+    - "GGUF type IDs follow mainline ggml. BF16 is type ID 30. A table, loader, or registry that maps 30 to any legacy name (the I2_S confusion) is a finding, and so is a type table missing any ID the file under review actually uses."
+    - "Quant block layouts are exact, and byte counts are computed from them: Q4_K 144 bytes per 256 elements, Q5_K 176 per 256, Q6_K 210 per 256. A loader whose stride arithmetic disagrees with the block layout reads garbage weights; verify computed tensor bytes against the physical file, never against prose about the file."
+    - "scripts/inference/gguf-audit.py is the registry checker: it audits a physical .gguf against its references/models/ YAML. Registry fields and auditor checks move together; a declared registry field that no check consumes is a coverage gap and is named as one, not silently trusted."
+    - "An audit that cannot run (model file not mounted) is UNTESTED with the reason recorded. It is never a pass and never skipped silently."
+  numerics:
+    - "Reductions (dot products, norms, softmax denominators) accumulate in f32 and downcast once at the end. Accumulating in f16 is a hard fail unless a measured error budget proves the result inside the run's stated tolerance; recorded history puts naive f16 accumulation error at 5.9e-4 against a 1e-4 bar."
+    - "Parity claims name their oracle and tolerance: temp-0 token identity first, then top-K logits agreement against the reference engine. A speed number without the parity result beside it is an unproven claim."
+  unsafe_ffi:
+    - "The workspace rule stands: unsafe is forbidden in library crates. The binary crate's FFI and syscall surface (peer credentials, driver and DMA handles) carries one SAFETY comment per block naming the invariant it upholds, and clippy undocumented_unsafe_blocks stays denied in the lint gate."
+    - "Buffers handed to the GPU are 4096-aligned, or the code proves the alignment from its allocator; DMA and mapped-buffer code states its alignment source in the SAFETY comment."
+  gates:
+    - "gguf-audit.py runs against every registry YAML whose .gguf is mounted; registry staleness follows the same 90-day law as this file, and a model registry past its expires_on caps the verdict for any claim that cites it."
+dangerous_patterns:
+  - "unsafe blocks outside a justified, reviewed hotspot; each one names its invariant or it is a finding"
+  - "Archive extraction from untrusted input (the tokio-tar class, RUSTSEC-2025-0111; also on the watchlist)"
+  - "Unmaintained or abandoned crates anywhere in the dependency tree (watchlist class)"
+  - "Command execution built by string concatenation"
+review_can:
+  - "Run the gate triple plus coverage and policy scripts"
+  - "Verify sanitizer presence, version floor, and config widenings from source and Cargo.toml or Cargo.lock"
+  - "Match crate versions against RustSec and OSV data"
+review_cannot:
+  - "Miri, cargo-fuzz, and mutation verdicts in the current sandbox (see untested); absence of these runs caps the verdict per the capability contract"
+untested:
+  - "cargo-nextest ran for real on 2026-10-29 (lane 6): family rust/test.sh took its nextest branch, 2 of 2 passed, doctest lane passed. cargo-mutants ran for real the same day: 10 mutants, 10 caught on the rs-tiny fixture. cargo-fuzz and cargo-semver-checks real runs UNTESTED; no nightly toolchain for Miri or fuzz. Carried in part from laneA L1-09 and L1-11."
+sources:
+  - "ammonia crate records and vulnerability reporting, read 2026-10-28 (latest version and mutation-XSS fix floors)"
+  - "Critic inventory 2026-10-28 (gate and UNTESTED records)"

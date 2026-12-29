@@ -1,0 +1,67 @@
+#!/bin/sh
+# Pre-commit fast gate (Lane 5 item 3, Critic 7, 2026-12-07;
+# staged-blob reads added in fix round 1, gate critic
+# finding 3): the cheap half of the gate, run on the STAGED
+# copies only: gofmt over the staged Go files and the house
+# em dash scan over the staged text files. Every file is
+# read from the index (git show :<path>), never from the
+# working tree, so the hook judges exactly what the commit
+# will carry: a working copy edited after staging neither
+# blocks a clean staged set nor launders a dirty one. The
+# full gate (vet, the whole suite, the race step, cargo,
+# flutter) runs at pre-push time and in CI; this hook
+# exists so the two most common red causes are caught at
+# commit time, in seconds.
+#
+# Enable (once per clone): sh scripts/setup-hooks.sh
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+staged_list=$(mktemp)
+fmt_out=$(mktemp)
+trap 'rm -f "$staged_list" "$fmt_out"' EXIT
+git diff --cached --name-only --diff-filter=ACM > "$staged_list"
+
+if grep -q '\.go$' "$staged_list"; then
+  # Resolve the toolchain the way check.sh does (item 4).
+  if [ -n "${CRITIC_GO_BIN:-}" ]; then
+    :
+  elif command -v go >/dev/null 2>&1; then
+    CRITIC_GO_BIN=$(dirname "$(command -v go)")
+  elif [ -x "$HOME/goroot/go/bin/go" ]; then
+    CRITIC_GO_BIN="$HOME/goroot/go/bin"
+  elif [ -x /usr/local/go/bin/go ]; then
+    CRITIC_GO_BIN=/usr/local/go/bin
+  else
+    echo "pre-commit: no Go toolchain found; set CRITIC_GO_BIN to its bin directory" >&2
+    exit 1
+  fi
+  export PATH="$CRITIC_GO_BIN:$PATH"
+  while IFS= read -r f; do
+    case $f in
+      *.go) ;;
+      *) continue ;;
+    esac
+    # A gofmt parse error on the staged copy is a block
+    # too: gofmt exits non-zero, its error rides stderr,
+    # and set -e stops the hook there.
+    git show ":$f" | gofmt -l > "$fmt_out"
+    if [ -s "$fmt_out" ]; then
+      echo "pre-commit: gofmt needs a run on the staged copy of: $f" >&2
+      exit 1
+    fi
+  done < "$staged_list"
+fi
+
+em_dash=$(printf '\342\200\224')
+while IFS= read -r f; do
+  case $f in
+    *.go|*.html|*.md) ;;
+    *) continue ;;
+  esac
+  if git show ":$f" | grep -q "$em_dash"; then
+    echo "pre-commit: em dash found in the staged copy of: $f" >&2
+    exit 1
+  fi
+done < "$staged_list"
+echo "pre-commit: fast gate green"

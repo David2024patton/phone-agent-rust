@@ -1,0 +1,76 @@
+schema_version: 1
+model_id: muse-glimmer-30b-q4_k_m
+verified_as_of: "2026-11-01"
+expires_on: "2027-01-30"
+primary_source: "GGUF v3 binary header + tensor directory dissection (T-9.17)"
+
+artifact:
+  filename: "Muse-Glimmer-30B-KQuant-17GB-Q4_K_M.gguf"
+  file_size_bytes: 16756683904
+  gguf_version: 3
+  tensor_count: 731
+  metadata_kv_count: 32
+  streamed_weight_bytes_per_token: 15988015104 # 14.89 GiB (excludes token_embd lookup)
+
+metadata_exact:
+  general.architecture: "muse-glimmer"
+  muse-glimmer.block_count: 52
+  muse-glimmer.embedding_length: 6656
+  muse-glimmer.feed_forward_length: 19968
+  muse-glimmer.context_length: 131072
+  muse-glimmer.attention.head_count: 32
+  muse-glimmer.attention.head_count_kv: 2
+  muse-glimmer.attention.key_length: 128
+  muse-glimmer.attention.value_length: 128
+  muse-glimmer.attention.sliding_window: 2048
+  muse-glimmer.rope.freq_base: 500000.0
+  muse-glimmer.final_logit_softcapping: 20.0
+  tokenizer.ggml.model: "gpt2"
+  tokenizer.ggml.pre: "llama4"
+  tokenizer.ggml.bos_token_id: 200000
+  tokenizer.ggml.add_bos_token: true
+
+metadata_float_bits:
+  muse-glimmer.attention.layer_norm_rms_epsilon:
+    approx: 1.0e-5
+    ieee754_f32_hex: "0x3727c5ac"
+  muse-glimmer.logit_scale:
+    approx: 0.19611613
+    ieee754_f32_hex: "0x3e48d2ab"
+  muse-glimmer.final_logit_softcapping:
+    approx: 20.0
+    ieee754_f32_hex: "0x41a00000"
+
+topology:
+  sliding_window_layers_count: 39
+  global_attention_layers_count: 13
+  global_attention_layer_indices: [3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51]
+  gqa_ratio: 16
+  hybrid_kv_cache_f16_bytes_at_max_context: 1826619392 # ~1.71 GiB (39*2048 + 13*131072)*2*2*128*2
+
+critical_tensors:
+  output.weight:
+    dimensions: [6656, 202048]
+    ggml_type: "Q5_K"
+    ggml_type_id: 13
+    exact_bytes: 924571648
+  token_embd.weight:
+    dimensions: [6656, 202048]
+    tied_to_output: false
+
+tokenizer_and_template:
+  vocab_size: 202048
+  bpe_merges: 439802
+  template_family: "glimmer-atem"
+  required_jinja_builtins: ["strftime_now"]
+  control_tokens:
+    begin_of_text: 200000
+    start: 200022
+    message: 200023
+    eot: 200008
+
+roofline_anchors:
+  rx_7900_xtx_peak_gbps: 960.0
+  batch1_non_speculative_max_tok_s: 60.04
+  stream_probe_reference_gbps: 707.0
+  stream_probe_canary_floor_gbps: 637.0

@@ -1,0 +1,51 @@
+# Critic deterministic rule engine (spec docs/RULE-ENGINE-SPEC.md,
+# TODO T-I.1). One Rust core, three build targets: native
+# (rlib + engine-cli), wasm32-unknown-unknown (cdylib) for the
+# wazero host bridge, and the native C-ABI cdylib/staticlib
+# (libcritic_engine.so / .a, the 2-fn critic_eval_rules +
+# critic_free_output surface of spec 2.5) for the snap-on
+# SDK, added in T-I.20 behind the same pure eval core.
+[package]
+name = "critic-engine"
+version = "1.0.0"
+edition = "2021"
+description = "Deterministic declarative rule engine for the Cortex Critic Workbench"
+license = "MIT"
+
+[lib]
+name = "critic_engine"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[[bin]]
+name = "engine-cli"
+path = "src/bin/engine-cli.rs"
+
+[build-dependencies]
+cc = "1"
+
+[dependencies]
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Engine v2 (T-I.14): tree-sitter grammars. The generation is
+# pinned as one set (core 0.24, grammars 0.23) because every
+# grammar in a build must agree on the tree-sitter language
+# ABI; mixing generations does not compile. The grammars are
+# C, compiled by the cc crate: native builds use the system
+# C compiler, the wasm build uses clang with the freestanding
+# shim headers in engine/csys (see engine/build-wasm.sh).
+tree-sitter = "=0.24.3"
+tree-sitter-go = "=0.23.1"
+tree-sitter-javascript = "=0.23.1"
+tree-sitter-python = "=0.23.6"
+tree-sitter-rust = "=0.23.2"
+tree-sitter-typescript = "=0.23.2"
+
+# Release tuning per spec 2.3: fat LTO, one codegen unit,
+# panic abort (a trap in wasm, a hard stop natively; the eval
+# core is written to return errors, never to panic on input).
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+opt-level = "z"

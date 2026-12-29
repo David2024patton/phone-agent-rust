@@ -1,0 +1,8 @@
+{
+  "format_version": 1,
+  "source_repo": "David2024patton/custom-skills",
+  "source_head": "ffe7540fb5523fcade2c2ec4080c9140358e3520",
+  "registry_hash": "b1eae26bce74f4cc27dbb8ef823e8794e7f31e7451092d6a98ac444f1cbb06f0",
+  "extracted_from": "internal/rulebook/bundle in David2024patton/cortex-critic-workbench at 79d304e7a67e02d4515c5e2211bc5f35e4b2ed6f, refreshed 2026-12-09",
+  "file_count": 34
+}

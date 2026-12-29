@@ -1,0 +1,5 @@
+name: "github_push_from_vm"
+title: "GitHub Push From This VM"
+description: "Publish a local repo to David's GitHub or the AlphaFlux-llc org and run git pushes from this VM: SSH key path, org repo creation through the browser, pre-publication secret scan, mirror push, and two-way verification. Use whenever a repo needs to go to GitHub or a git push/pull fails from this machine."
+category: "Work and knowledge"
+include_in_prompt: true

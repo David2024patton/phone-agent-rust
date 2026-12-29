@@ -1,0 +1,4024 @@
+[
+ {
+  "from": "data-ccw-run",
+  "to": "out-results-filer",
+  "label": "Finished run to results filing to the owner bound results repo on GitHub (one Git Data commit per run, INDEX.md newest first, report.md and findings.md per target folder, filing before the results email so the email links at the filed copy, idempotent via the filed stamp on the run record)",
+  "state": "PLANNED",
+  "source": "TODO.md, T-H.14; internal/ghdoors/results.go; internal/ghwrite/ghwrite.go; docs/RUNBOOK.md, section GitHub Apps"
+ },
+ {
+  "from": "ops-tools-image",
+  "to": "intake-runner-pack",
+  "label": "Tools image /usr/local/bin and /opt to the runner environment (mount or copy in a later compose wave, putting the pinned tools in front of the runner scrubbed PATH)",
+  "state": "PLANNED",
+  "source": "deploy/tools/README.md"
+ },
+ {
+  "from": "acct-grant-shadow-check",
+  "to": "acct-signup-door",
+  "label": "AlphaFlux user database product_grant table (namespace alphaflux, database main, product critic) to workbench signup and access, replacing the hardcoded privileged email rule (steps 2 and 3 of plan-one-people-source-steps-2-3)",
+  "state": "PLANNED",
+  "source": "TODO.md, T-B.26 (step 1 shadow seam built, steps 2 and 3 wait on David)"
+ },
+ {
+  "from": "intake-gate-promote",
+  "to": "sys-cortex",
+  "label": "Gate promoter to the live Cortex brain through cortexclient.Promote and, when it exists, cortexclient.Ingest, instead of the local ccw_cortex_chunk table",
+  "state": "PLANNED",
+  "source": "TODO.md, T-D.10 and T-B.16"
+ },
+ {
+  "from": "plan-context7-grounding-tg4",
+  "to": "run-execute-pipeline",
+  "label": "Material manifests to Context7 resolution to version matched doc snippets to the panel prompt REFERENCE section (evidence gate stays material only)",
+  "state": "PLANNED",
+  "source": "TODO.md, T-G.4"
+ },
+ {
+  "from": "sys-cortex",
+  "to": "plan-trace-nodes-owner-model-tb9",
+  "label": "Cortex trace and nodes proxy doors re-exposed to the workbench surface, only with per entry owner filtering",
+  "state": "PLANNED",
+  "source": "TODO.md, T-B.9"
+ },
+ {
+  "from": "intake-text-source",
+  "to": "intake-profile-repo",
+  "label": "Pasted text containing code to the code (repo) judging profile instead of the document profile",
+  "state": "PLANNED",
+  "source": ""
+ },
+ {
+  "from": "acct-code-login-door",
+  "to": "acct-code-store",
+  "label": "Approved account check passes, then IssueLinkCode mints a code plus a link token for purpose login",
+  "state": "LIVE",
+  "source": "internal/acctdoors/codelogin.go"
+ },
+ {
+  "from": "acct-code-store",
+  "to": "infra-mailer",
+  "label": "Raw code and, for login only, the sign in link are handed to the mailer for delivery, raw values are never stored or logged by the auth package",
+  "state": "LIVE",
+  "source": "internal/acctdoors/codelogin.go"
+ },
+ {
+  "from": "acct-login-door",
+  "to": "acct-code-store",
+  "label": "Presented code is verified for purpose login, single use, then deleted",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-login-door",
+  "to": "acct-session",
+  "label": "Verified and approved account triggers CreateSession and the shared session JSON response",
+  "state": "LIVE",
+  "source": "internal/acctdoors/codelogin.go"
+ },
+ {
+  "from": "acct-link-login",
+  "to": "acct-code-store",
+  "label": "Link token is consumed, which also retires the paired code, wrong purpose including test is refused",
+  "state": "LIVE",
+  "source": "internal/acctdoors/linklogin.go"
+ },
+ {
+  "from": "acct-link-login",
+  "to": "acct-session",
+  "label": "Redeemed and approved account triggers CreateSession",
+  "state": "LIVE",
+  "source": "internal/acctdoors/linklogin.go"
+ },
+ {
+  "from": "acct-link-login",
+  "to": "acct-flutter-token-store",
+  "label": "Bridge page writes token, user id, owner, email, role, and expiry into the exact local storage keys the token store reads, then redirects into the app",
+  "state": "LIVE",
+  "source": "internal/acctdoors/linklogin.go"
+ },
+ {
+  "from": "acct-signup-code-door",
+  "to": "acct-code-store",
+  "label": "New address only, IssueCode mints a code for purpose signup",
+  "state": "LIVE",
+  "source": "internal/acctdoors/codelogin.go"
+ },
+ {
+  "from": "acct-signup-door",
+  "to": "acct-code-store",
+  "label": "Presented code is verified for purpose signup before any account work",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go"
+ },
+ {
+  "from": "acct-signup-door",
+  "to": "acct-user-account",
+  "label": "CreateUser with a random unclaimed password, then SetApproved true so signup is open, not gated, after creation",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go"
+ },
+ {
+  "from": "acct-signup-door",
+  "to": "acct-session",
+  "label": "New account, and also an already existing approved account with a valid signup code, both receive a session",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go"
+ },
+ {
+  "from": "acct-signup-door",
+  "to": "acct-profile",
+  "label": "Profile minted atomically under the mint lock (assignAndSaveProfile), the slug base taken from the account's uniquified owner; a mint failure saves nothing, not even an unchecked slug, and the signup response omits the profile block, and the same profile is synthesised on first /api/me read",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go"
+ },
+ {
+  "from": "acct-signup-door",
+  "to": "acct-grant-shadow-check",
+  "label": "Email is shadow checked against the AlphaFlux grant source, the result never changes the local decision in this code",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go"
+ },
+ {
+  "from": "acct-signup-door",
+  "to": "data-ccw-activity",
+  "label": "Signup is recorded as an activity entry with slug and site role",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go"
+ },
+ {
+  "from": "acct-privileged-emails",
+  "to": "acct-site-role",
+  "label": "Listed addresses get site role owner, all others get member",
+  "state": "LIVE",
+  "source": "internal/acctdoors/profile.go"
+ },
+ {
+  "from": "acct-privileged-emails",
+  "to": "acct-profile-slug-owner",
+  "label": "The two default privileged addresses are pinned to the slugs david and chris regardless of slugify",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go"
+ },
+ {
+  "from": "acct-admin-email",
+  "to": "acct-role",
+  "label": "That one address gets role admin at signup, other signups get role user",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go"
+ },
+ {
+  "from": "acct-site-role",
+  "to": "acct-website-limit",
+  "label": "Owner resolves to no limit, member resolves to the configured member cap, auth admins are also uncapped in the website lane",
+  "state": "LIVE",
+  "source": "internal/acctdoors/websites.go"
+ },
+ {
+  "from": "acct-first-run-setup",
+  "to": "acct-code-store",
+  "label": "Step 1 issues a code for purpose setup, step 2 verifies it under a mutex with the zero account check",
+  "state": "LIVE",
+  "source": "internal/acctdoors/setup.go"
+ },
+ {
+  "from": "acct-first-run-setup",
+  "to": "acct-user-account",
+  "label": "Verified setup creates the david owner, admin role, approved account",
+  "state": "LIVE",
+  "source": "internal/acctdoors/setup.go"
+ },
+ {
+  "from": "acct-first-run-setup",
+  "to": "acct-session-cookie",
+  "label": "Setup mints a session and sets it as the ccw_session cookie",
+  "state": "LIVE",
+  "source": "internal/acctdoors/setup.go"
+ },
+ {
+  "from": "acct-setup-degraded-lock",
+  "to": "acct-first-run-setup",
+  "label": "Degraded persistence blocks both setup steps with 503 before any account check",
+  "state": "LIVE",
+  "source": "internal/acctdoors/setup.go"
+ },
+ {
+  "from": "acct-bootstrap-env-accounts",
+  "to": "acct-user-account",
+  "label": "Each configured env pair calls CreateUser then SetApproved true at boot",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-authenticate-user",
+  "to": "acct-apikey",
+  "label": "A token with the ccw_ prefix is resolved by AuthenticateAPIKey, which also stamps last used and persists the key",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-authenticate-user",
+  "to": "acct-session",
+  "label": "Any other token is resolved by ValidateSession",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-authenticate-user",
+  "to": "acct-approval-gate",
+  "label": "A resolved user who is not approved is refused on every authenticated path",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-authenticate-user",
+  "to": "mcp-door",
+  "label": "The same resolution supplies the MCP Principal with user id, owner, email, and role",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-apikey-doors",
+  "to": "acct-apikey",
+  "label": "Authenticated user creates, lists only own, and revokes only own keys, hash never leaves the store",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-apikey-cap",
+  "to": "acct-apikey-doors",
+  "label": "Creation and admin issue both refuse with 409 when the live key cap is reached, nothing is silently revoked to make room",
+  "state": "LIVE",
+  "source": "internal/acctdoors/admin.go"
+ },
+ {
+  "from": "acct-admin-gate",
+  "to": "acct-admin-provisioning",
+  "label": "Only an approved admin reaches the admin user and admin key handlers",
+  "state": "LIVE",
+  "source": "internal/acctdoors/admin.go"
+ },
+ {
+  "from": "acct-admin-provisioning",
+  "to": "acct-user-account",
+  "label": "Admin creates the account with a random password and approves it in the same call",
+  "state": "LIVE",
+  "source": "internal/acctdoors/admin.go"
+ },
+ {
+  "from": "acct-admin-provisioning",
+  "to": "acct-apikey",
+  "label": "Admin call also creates the new account first API key, plaintext returned exactly once in that response",
+  "state": "LIVE",
+  "source": "internal/acctdoors/admin.go"
+ },
+ {
+  "from": "acct-admin-gate",
+  "to": "acct-admin-only-doors",
+  "label": "Admin role also gates /debug, judge route writes, and result email recipient writes",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-people-directory",
+  "to": "data-ccw-user",
+  "label": "Directory reads the account registry directly from the ccw_user table because the auth store exposes no list method, with no database it falls back to the caller alone",
+  "state": "LIVE",
+  "source": "internal/acctdoors/people.go"
+ },
+ {
+  "from": "acct-people-directory",
+  "to": "data-ccw-profile",
+  "label": "Directory decorates each account from all profiles, profile slug wins as the owner field, missing profile falls back to email local part name and a hash picked color",
+  "state": "LIVE",
+  "source": "internal/acctdoors/people.go"
+ },
+ {
+  "from": "acct-me-door",
+  "to": "acct-profile",
+  "label": "Reads ensure or synthesise the profile, edits save it, avatar upload flips has photo",
+  "state": "LIVE",
+  "source": "internal/acctdoors/profile.go"
+ },
+ {
+  "from": "acct-demo-password-exception",
+  "to": "acct-password-hash",
+  "label": "Allowlisted address only, Authenticate checks the password hash and approval, every attempt is named on the diag channel",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-demo-password-exception",
+  "to": "acct-session",
+  "label": "Successful exception login mints the same session as code login",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "acct-flutter-login-screen",
+  "to": "acct-flutter-auth-gateway",
+  "label": "Screen calls requestLoginCode then login through the gateway seam",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/auth/login_screen.dart"
+ },
+ {
+  "from": "acct-flutter-signup-screen",
+  "to": "acct-flutter-auth-gateway",
+  "label": "Screen calls requestSignupCode then signup through the gateway seam",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/auth/signup_screen.dart"
+ },
+ {
+  "from": "acct-flutter-setup-screen",
+  "to": "acct-flutter-auth-gateway",
+  "label": "Screen calls setupStatus, requestSetupCode, then createAdmin through the SetupGateway seam",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/auth/setup_screen.dart"
+ },
+ {
+  "from": "acct-flutter-auth-gateway",
+  "to": "acct-flutter-api-client-auth",
+  "label": "ApiClient is the live implementation of both gateway interfaces",
+  "state": "LIVE",
+  "source": "flutter-app/lib/api/api_client.dart"
+ },
+ {
+  "from": "acct-flutter-api-client-auth",
+  "to": "acct-login-door",
+  "label": "HTTP POST /api/login/code and POST /api/login",
+  "state": "LIVE",
+  "source": "flutter-app/lib/api/api_client.dart"
+ },
+ {
+  "from": "acct-flutter-api-client-auth",
+  "to": "acct-signup-door",
+  "label": "HTTP POST /api/signup/code and POST /api/signup",
+  "state": "LIVE",
+  "source": "flutter-app/lib/api/api_client.dart"
+ },
+ {
+  "from": "acct-flutter-api-client-auth",
+  "to": "acct-apikey-doors",
+  "label": "HTTP GET, POST, and DELETE /api/keys with the session bearer token",
+  "state": "LIVE",
+  "source": "flutter-app/lib/api/api_client.dart"
+ },
+ {
+  "from": "acct-flutter-api-client-auth",
+  "to": "acct-flutter-token-store",
+  "label": "A decoded session is saved into the token store, an empty token is refused",
+  "state": "LIVE",
+  "source": "flutter-app/lib/api/api_client.dart"
+ },
+ {
+  "from": "acct-flutter-token-store",
+  "to": "acct-authenticate-user",
+  "label": "Stored token is sent as the bearer credential on later API calls, a 401 expires the local session and routes to login",
+  "state": "LIVE",
+  "source": "flutter-app/lib/api/token_store.dart"
+ },
+ {
+  "from": "acct-flutter-keys-screen",
+  "to": "acct-flutter-api-client-auth",
+  "label": "Screen lists, creates, and revokes keys through the API client",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/keys_screen.dart"
+ },
+ {
+  "from": "acct-flutter-logout",
+  "to": "acct-flutter-token-store",
+  "label": "Sign out clears the local token store after the server logout call has revoked the session",
+  "state": "LIVE",
+  "source": "flutter-app/lib/app.dart"
+ },
+ {
+  "from": "acct-auth-store",
+  "to": "data-auth-persister",
+  "label": "Every user, session, and key mutation writes through the Persister seam when one is attached, codes never write through",
+  "state": "LIVE",
+  "source": "internal/auth/persist.go"
+ },
+ {
+  "from": "acct-session-sweep",
+  "to": "data-auth-persister",
+  "label": "Each swept expired session is also deleted through the persister so it cannot resurrect at restart",
+  "state": "LIVE",
+  "source": "internal/auth/lifecycle.go"
+ },
+ {
+  "from": "data-surreal-client",
+  "to": "data-ccw-user",
+  "label": "All workbench tables are reached only through this client over /key/{table}/{id}, there is no SurrealQL anywhere in the client package",
+  "state": "LIVE",
+  "source": "internal/surrealdb/doc.go"
+ },
+ {
+  "from": "infra-config",
+  "to": "data-surreal-client",
+  "label": "Client is built from the configured Surreal URL, namespace, database, user, and password fields in internal/config, values never appear in this map",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-persister-adapter",
+  "to": "data-record-store-seam",
+  "label": "Adapter issues Put, Get, GetAll, GetAllPaged, and Delete for every table it owns",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "acct-auth-store",
+  "to": "data-auth-persister",
+  "label": "Store hydrates users, live sessions, and keys at startup and writes every mutation through, expired sessions are skipped on hydration",
+  "state": "LIVE",
+  "source": "internal/auth/persist.go"
+ },
+ {
+  "from": "data-auth-persister",
+  "to": "data-ccw-user",
+  "label": "SaveUser writes the user DTO, LoadAuth reads the whole table back",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-auth-persister",
+  "to": "data-ccw-session",
+  "label": "SaveSession writes by token, DeleteSession deletes by token, LoadAuth reads the whole table back",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-auth-persister",
+  "to": "data-ccw-apikey",
+  "label": "SaveAPIKey writes the key DTO including its hash, LoadAuth reads the whole table back",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "run-store",
+  "to": "data-run-persister",
+  "label": "Every run mutation snapshots the run plus its findings and token logs and hands the bundle to the persister after the store lock is released",
+  "state": "LIVE",
+  "source": "internal/store/persist.go"
+ },
+ {
+  "from": "data-run-persister",
+  "to": "data-ccw-run",
+  "label": "SaveRunData writes the run whole when it fits, LoadRuns reads the whole table back",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-ccw-run",
+  "to": "data-ccw-run-snapshot",
+  "label": "A run that outgrows the plain record, or ever has, switches to split form and its plain ccw_run copy is deleted",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-ccw-run-snapshot",
+  "to": "data-ccw-run-part",
+  "label": "Header counts the parts, parts are written first and the header last, load reassembles parts in sequence and fails loud on a missing part",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-run-persister",
+  "to": "data-ccw-finding",
+  "label": "SaveRunData writes one record per finding in the bundle, LoadRuns reads all findings paged and rejoins them by run id",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-run-persister",
+  "to": "data-ccw-tokenlog",
+  "label": "SaveRunData writes one record per token log, LoadRuns reads all logs paged and sorts them back into time order",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "intake-upload",
+  "to": "data-upload-persister",
+  "label": "Staging service hydrates upload bundles at startup and writes a full snapshot on every upload mutation",
+  "state": "LIVE",
+  "source": "internal/staging/persist.go"
+ },
+ {
+  "from": "data-upload-persister",
+  "to": "data-ccw-upload",
+  "label": "Header record is written last after any chunk parts, LoadUploads reads all headers first",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-upload-persister",
+  "to": "data-ccw-upload-chunk",
+  "label": "Chunks are written as sequence parts when their fingerprint changes, stale parts are deleted, load fetches parts one by one and fails loud on a missing part",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "acct-profile",
+  "to": "data-ccw-profile",
+  "label": "Profile service saves and reads profiles through the record store seam, real SurrealDB client when configured, in-memory record store otherwise",
+  "state": "LIVE",
+  "source": "internal/acctdoors/profile.go"
+ },
+ {
+  "from": "acct-me-door",
+  "to": "data-ccw-avatar-part",
+  "label": "Avatar upload splits the base64 payload into parts, parts first",
+  "state": "LIVE",
+  "source": "internal/acctdoors/profile.go"
+ },
+ {
+  "from": "data-ccw-avatar-part",
+  "to": "data-ccw-avatar",
+  "label": "Meta record is written last as the commit point, reads reassemble parts by index and fail loud when a part is missing",
+  "state": "LIVE",
+  "source": "internal/acctdoors/profile.go"
+ },
+ {
+  "from": "walk-shots",
+  "to": "data-ccw-shot-part",
+  "label": "Each screenshot PNG is base64 split into parts, parts first",
+  "state": "LIVE",
+  "source": "internal/walkdoors/walk.go"
+ },
+ {
+  "from": "data-ccw-shot-part",
+  "to": "data-ccw-shot",
+  "label": "Meta record is written last as the commit point and carries every fact the screenshots endpoints serve without touching parts",
+  "state": "LIVE",
+  "source": "internal/walkdoors/walk.go"
+ },
+ {
+  "from": "acct-signup-door",
+  "to": "data-ccw-activity",
+  "label": "Signup, and likewise login, run, upload, website, avatar, and secret events, append one activity record through the user data persister, a failed write is only a diag line",
+  "state": "LIVE",
+  "source": "internal/acctdoors/activity.go"
+ },
+ {
+  "from": "run-store",
+  "to": "data-ccw-website",
+  "label": "Run and upload creation touch the website registry for URL sources, and a new domain past a member limit is refused before anything is written",
+  "state": "LIVE",
+  "source": "internal/acctdoors/websites.go"
+ },
+ {
+  "from": "data-ccw-activity",
+  "to": "out-dashboard",
+  "label": "Dashboard serves the newest 200 activity entries for the caller",
+  "state": "LIVE",
+  "source": "internal/dashdoors/dashboard.go"
+ },
+ {
+  "from": "data-ccw-website",
+  "to": "out-dashboard",
+  "label": "Dashboard serves the caller tracked websites and usage against their limit",
+  "state": "LIVE",
+  "source": "internal/dashdoors/dashboard.go"
+ },
+ {
+  "from": "gh-installations",
+  "to": "data-ccw-ghinstall",
+  "label": "Installation registry hydrates from and writes through to this table, deletes remove the record",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "run-store",
+  "to": "data-ccw-learning",
+  "label": "Repo learnings are saved and deleted through this table and read into later panel briefs for that repo",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "gh-webhook-queue",
+  "to": "data-ccw-prpending",
+  "label": "Pending review registry hydrates from and writes through to this table",
+  "state": "LIVE",
+  "source": "internal/persist/prpending_persist.go"
+ },
+ {
+  "from": "gh-webhook-queue",
+  "to": "data-ccw-queue-seen",
+  "label": "Queue seen stamps hydrate from and write through to this table",
+  "state": "LIVE",
+  "source": "internal/persist/queue_persist.go"
+ },
+ {
+  "from": "run-detail",
+  "to": "data-ccw-survey",
+  "label": "A run survey is built once per repo commit and stored, a later run on the same commit reads it back instead of rewalking the repo, a survey failure never fails the run",
+  "state": "LIVE",
+  "source": "internal/surveysvc/survey.go"
+ },
+ {
+  "from": "data-ccw-survey",
+  "to": "data-ccw-survey-baseline",
+  "label": "When a repo run reaches the clean verdict its commit is stamped as that repo baseline, on the run record and indexed in the same table",
+  "state": "LIVE",
+  "source": "internal/surveysvc/survey.go"
+ },
+ {
+  "from": "data-setting-secret-records",
+  "to": "data-ccw-setting",
+  "label": "Secrets store encrypts each value with AES 256 GCM and writes one RecordShape per scope and key, plaintext never appears in the record or a log",
+  "state": "LIVE",
+  "source": "internal/secrets/secrets.go"
+ },
+ {
+  "from": "judge-mimo-setting",
+  "to": "data-setting-secret-records",
+  "label": "Admin door sets or clears the global MiMo key record, state reads report only whether it is set",
+  "state": "LIVE",
+  "source": "internal/settingsdoors/settings.go"
+ },
+ {
+  "from": "acct-user-account",
+  "to": "data-setting-secret-records",
+  "label": "Each user sets or clears their own GitHub token record and their own provider key record, under their user id scope",
+  "state": "LIVE",
+  "source": "internal/settingsdoors/settings.go"
+ },
+ {
+  "from": "judge-provider-profile",
+  "to": "data-setting-provider-profile",
+  "label": "Provider profile door writes the plain value record under the user scope and provider_profile key, separate from the encrypted provider key record",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_api.go"
+ },
+ {
+  "from": "judge-route-switch",
+  "to": "data-setting-judge-route",
+  "label": "Judge route store gets and puts its one global record through the same ccw_setting table and RecordShape",
+  "state": "LIVE",
+  "source": "internal/judgeroute/judgeroute.go"
+ },
+ {
+  "from": "out-result-email-recipients",
+  "to": "data-setting-result-email-recipients",
+  "label": "Admin door gets and puts its one global record through the same ccw_setting table and RecordShape",
+  "state": "LIVE",
+  "source": "internal/runexec/result_email_recipients.go"
+ },
+ {
+  "from": "intake-gate-promote",
+  "to": "data-ccw-cortex-chunk",
+  "label": "SurrealPromoter writes one record per gated chunk keyed by chunk id when the marshaled record fits the body limit, re-promotion replaces rather than duplicates, a chunk with no id is refused; an oversized chunk lands here as a header with its text split into ccw_cortex_chunk_part (Lane 11 item 4, T-B.25)",
+  "state": "LIVE",
+  "source": "internal/ingest/promote.go"
+ },
+ {
+  "from": "intake-gate-promote",
+  "to": "data-ccw-cortex-chunk-part",
+  "label": "SurrealPromoter writes an oversized chunk's text here first as rune-safe fragments, each marshal-verified against MaxPromotedRecordBodyBytes before its Put, sub-splitting any fragment that still does not fit; the ccw_cortex_chunk header is written last (Lane 11 item 4, T-B.25)",
+  "state": "LIVE",
+  "source": "internal/ingest/promote.go"
+ },
+ {
+  "from": "data-ccw-cortex-chunk",
+  "to": "out-graph",
+  "label": "Graph endpoint groups this whole table by owner and source, deliberately serving no chunk text",
+  "state": "LIVE",
+  "source": "internal/cortexdoors/graph.go"
+ },
+ {
+  "from": "data-inmemory-fallback",
+  "to": "data-persister-adapter",
+  "label": "Each attach function builds its own SurrealDB client when configured, logs persistence off when not, and leaves its store in memory with an error log when the client or hydration fails",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-dto-shadow-id",
+  "to": "data-ccw-user",
+  "label": "The shadow id discipline was born from the ccw_user hydration bug and is applied by every DTO in this family",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "intake-source-validation",
+  "label": "validates source, pair, diff, path, model, thinking, depth before any record exists",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "intake-normalize-web-source",
+  "label": "normalises url and repo sources and companion sources before limit check and record",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "intake-website-registry-limit",
+  "label": "checkWebsiteLimit on primary and companion, then trackWebsiteUse after creation",
+  "state": "LIVE",
+  "source": "internal/acctdoors/websites.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "intake-preflight",
+  "label": "preflightRun inside startRunInternalDiff before quota check and record creation",
+  "state": "LIVE",
+  "source": "internal/runexec/preflight.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "run-execute-pipeline",
+  "label": "startRunInternalDiff creates queued run then launches executeRunCritics in a goroutine",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "intake-source-validation",
+  "to": "intake-diff-pr-fetch",
+  "label": "diff shape with PR number routes to startRunDiff, cross-family note: diff runs are repo only",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "intake-source-validation",
+  "to": "intake-pair-intake",
+  "label": "companion present routes to startRunPair, companion with diff is refused",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "intake-url-fetch",
+  "to": "intake-fetchguard",
+  "label": "validateFetchTarget on initial URL and on every redirect hop",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "intake-repo-bundle",
+  "to": "intake-repo-parse",
+  "label": "fetchRunMaterial uses parseGitHubRepoRef, non GitHub or bundle failure falls back to plain fetch except NotInstalled which is terminal",
+  "state": "LIVE",
+  "source": "internal/runexec/repo_fetch.go"
+ },
+ {
+  "from": "intake-repo-bundle",
+  "to": "intake-repo-scope",
+  "label": "scope filters tree listing, inventory paths, and body candidates to the prefix on a segment boundary",
+  "state": "LIVE",
+  "source": "internal/runexec/repo_fetch.go"
+ },
+ {
+  "from": "intake-diff-pr-fetch",
+  "to": "intake-diff-material",
+  "label": "fetchDiffRunMaterial calls the PR fetch, then parses changed files with diffparse, cross-family to internal/diffparse",
+  "state": "LIVE",
+  "source": "internal/runexec/diff_material.go"
+ },
+ {
+  "from": "intake-diff-range-fetch",
+  "to": "intake-diff-material",
+  "label": "fetchDiffRunMaterial calls the range fetch when DiffPR is zero",
+  "state": "LIVE",
+  "source": "internal/runexec/diff_material.go"
+ },
+ {
+  "from": "intake-diff-material",
+  "to": "intake-survey-cache",
+  "label": "lookupDiffSurvey reads surveyForRun for the head commit, failure reads as no survey and never blocks the review",
+  "state": "LIVE",
+  "source": "internal/runexec/diff_material.go"
+ },
+ {
+  "from": "intake-upload-api",
+  "to": "intake-staging",
+  "label": "handleCreateUpload stages files via staging.Service.Stage, per file parse failure stays on the item",
+  "state": "LIVE",
+  "source": "internal/uploaddoors/uploads.go"
+ },
+ {
+  "from": "intake-staging",
+  "to": "intake-parse",
+  "label": "Stage calls parse.Parse per file and classifies errors as needs_extractor, unsupported, oversize, empty, or parse",
+  "state": "LIVE",
+  "source": "internal/staging/staging.go"
+ },
+ {
+  "from": "intake-staging",
+  "to": "intake-flatten",
+  "label": "Stage calls flatten.FlattenText on parsed text, then stamps chunks with tagging and flatten passport",
+  "state": "LIVE",
+  "source": "internal/staging/staging.go"
+ },
+ {
+  "from": "intake-upload-api",
+  "to": "run-gate-runner",
+  "label": "handleSubmitUpload calls SubmitWithOptions then launches runGate in a goroutine, proofs flag defaults false",
+  "state": "LIVE",
+  "source": "internal/uploaddoors/uploads.go"
+ },
+ {
+  "from": "intake-precheck-entry",
+  "to": "intake-runner-pack",
+  "label": "precheckGateRunner clones with GitHub App or user token in clone URL only and calls runner.Run",
+  "state": "LIVE",
+  "source": "internal/runexec/precheck.go"
+ },
+ {
+  "from": "intake-survey-build",
+  "to": "intake-survey-cache",
+  "label": "surveyForRun builder result is stored only when the caller depth allows writing the cache",
+  "state": "LIVE",
+  "source": "internal/surveysvc/survey.go"
+ },
+ {
+  "from": "intake-profile-resolution",
+  "to": "intake-profile-site",
+  "label": "url without companion resolves to site",
+  "state": "LIVE",
+  "source": "internal/panel/profile.go"
+ },
+ {
+  "from": "intake-profile-resolution",
+  "to": "intake-profile-repo",
+  "label": "repo without companion resolves to repo",
+  "state": "LIVE",
+  "source": "internal/panel/profile.go"
+ },
+ {
+  "from": "intake-profile-resolution",
+  "to": "intake-profile-pair",
+  "label": "url or repo with companion resolves to pair",
+  "state": "LIVE",
+  "source": "internal/panel/profile.go"
+ },
+ {
+  "from": "intake-profile-resolution",
+  "to": "intake-profile-document",
+  "label": "default branch, including text, resolves to document",
+  "state": "LIVE",
+  "source": "internal/panel/profile.go"
+ },
+ {
+  "from": "intake-profile-gate",
+  "to": "run-gate-runner",
+  "label": "gate runner sets ProfileGate explicitly in panel options and in the runner factory, cross-family inside this file set",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go"
+ },
+ {
+  "from": "intake-lens-set",
+  "to": "intake-pass-plan",
+  "label": "PlanPasses partitions AllLenses by the three fixed groups and intersects with the profile lens set",
+  "state": "LIVE",
+  "source": "internal/panel/passes.go"
+ },
+ {
+  "from": "intake-profile-site",
+  "to": "intake-pass-plan",
+  "label": "example derivation, site yields passes code-security with security only, ux-visual with ux and visual, claims-compliance-growth with claims, compliance, growth",
+  "state": "LIVE",
+  "source": "internal/panel/passes.go"
+ },
+ {
+  "from": "intake-profile-repo",
+  "to": "intake-pass-plan",
+  "label": "example derivation, repo yields code-security with code, security, prompt-injection, and claims-compliance-growth with claims and compliance, ux-visual skipped",
+  "state": "LIVE",
+  "source": "internal/panel/passes.go"
+ },
+ {
+  "from": "intake-profile-document",
+  "to": "intake-pass-plan",
+  "label": "example derivation, document yields code-security with prompt-injection only, and claims-compliance-growth with claims, compliance, growth, ux-visual skipped",
+  "state": "LIVE",
+  "source": "internal/panel/passes.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "intake-url-fetch",
+  "label": "fetch branch calls fetchRunMaterial for url and repo, companion fetched through the same path, cross-family to Family 3",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "intake-diff-material",
+  "label": "diff record branch calls fetchDiffRunMaterial instead of the ordinary fetch, cross-family to Family 3",
+  "state": "LIVE",
+  "source": "internal/runexec/diff_material.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "intake-precheck-entry",
+  "label": "precheckSection appended to material before the panel on first pass only, cross-family to Family 3",
+  "state": "LIVE",
+  "source": "internal/runexec/precheck.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "intake-survey-cache",
+  "label": "surveySection appended after precheck, diff runs skip it because survey context already rides in diff material, cross-family to Family 3",
+  "state": "LIVE",
+  "source": "internal/surveysvc/survey.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "intake-flatten",
+  "label": "FlattenText over assembled content with the upload size cap, failure fails the run at stage flatten, cross-family to Family 3",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-stage-board",
+  "label": "markStage writes fetch, flatten, route, scripts, survey, relation, baseline, file_email as the pipeline moves, seedStages seeds intake done and single source crosscheck skipped",
+  "state": "LIVE",
+  "source": "internal/runexec/stages.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-blocked-no-key",
+  "label": "after flatten and route, panelConfigured false lands the run blocked and returns with no panel call",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "intake-profile-resolution",
+  "label": "profile resolved from source type and companion presence and stamped on the run before dispatch, cross-family to Family 3",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-panel-chunked",
+  "label": "dispatch calls RunPanelChunked with profile, rulebook, RequireScenario true, coverage set, checkpoint and progress callbacks",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-panel-chunked",
+  "to": "intake-pass-plan",
+  "label": "chunked dispatch runs RunPass per section and pass from PlanPasses for the run profile, cross-family to Family 3",
+  "state": "LIVE",
+  "source": "internal/panel/chunked.go"
+ },
+ {
+  "from": "run-panel-chunked",
+  "to": "run-panel-core",
+  "label": "RunPass calls RunPanel per section and pass with critics restricted to the pass lenses",
+  "state": "LIVE",
+  "source": "internal/panel/passes.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "run-single-mode",
+  "label": "POST /api/runs accepts mode with the value single; single forces the seat list to critic 1 and stamps the run record at creation, any other value is refused before a record exists",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-single-mode",
+  "to": "run-panel-core",
+  "label": "a single-mode run executes exactly critic 1 through RunPanel behind every per-finding gate, including the checklist pick-list boundary",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/panel/checklist_boundary.go"
+ },
+ {
+  "from": "run-single-mode",
+  "to": "run-single-stance",
+  "label": "no consensus is computed for a single-mode run; its outcome is the surviving findings plus the stance",
+  "state": "LIVE",
+  "source": "internal/export/export.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-tracker-seated",
+  "label": "progress callbacks write tracker snapshots seated on the execution critic set; the full panel seats all five",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-panel-core",
+  "to": "run-category-gate",
+  "label": "gateFindingsDetailed runs categoryGate first per finding",
+  "state": "LIVE",
+  "source": "internal/panel/category.go"
+ },
+ {
+  "from": "run-panel-core",
+  "to": "run-evidence-gate",
+  "label": "gateFindingsDetailed then applies scenario check when armed and the full evidence gate against the material",
+  "state": "LIVE",
+  "source": "internal/panel/panel.go"
+ },
+ {
+  "from": "run-panel-core",
+  "to": "run-salvage",
+  "label": "wire replies are parsed by the strict findings parser, salvage normalises known wrappers first and the salvaged text must pass strict validation, cross-family note: parser caller lives in the workbench panel runner wiring",
+  "state": "LIVE",
+  "source": "internal/runexec/salvage.go"
+ },
+ {
+  "from": "run-panel-chunked",
+  "to": "run-checkpoint",
+  "label": "OnCheckpoint forwarded through RunPanelChunked, fires per critic section return",
+  "state": "LIVE",
+  "source": "internal/panel/panel.go"
+ },
+ {
+  "from": "run-checkpoint",
+  "to": "store-run-findings",
+  "label": "checkpoint stores each gated finding as its own record via AddFinding, cross-family to the store family",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-progress-hub",
+  "label": "progress callbacks and setRunState publish hub events, per critic percent maps the panel phase 30 to 95 onto mean critic share",
+  "state": "LIVE",
+  "source": "internal/progress/progress.go"
+ },
+ {
+  "from": "run-progress-hub",
+  "to": "run-critic-state",
+  "label": "onProgress writes CriticState rows onto the run record via UpdateRunCritics as reports arrive",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-verify-stage",
+  "label": "after a panel with any success, verifyRunFindings runs when config enables it and depth tier is verified, before crosscheck and verdict tail",
+  "state": "LIVE",
+  "source": "internal/runexec/verify_stage.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-crosscheck",
+  "label": "when face material exists, finishCrosscheck runs and the crosscheck stage is marked done with claim count or failed with no verification list",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-baseline-stamp",
+  "label": "stampBaselineIfClean runs before the run lands done so stamp and done arrive together",
+  "state": "LIVE",
+  "source": "internal/surveysvc/survey.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-file-email-tail",
+  "label": "on first pass done path, fileRunResults then emailRunResult then markFileEmailStage, resume returns before this tail",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-fail",
+  "label": "fetch, flatten, panel with no success, token budget, and panic paths all land through failRun or the panic handler",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-consensus-groups",
+  "to": "run-verdict-words",
+  "label": "export Assemble groups findings with ConsensusSort, VerdictFor reads the groups, cross-family to the export family",
+  "state": "LIVE",
+  "source": "internal/export/export.go"
+ },
+ {
+  "from": "run-consensus-groups",
+  "to": "run-ingest-gate",
+  "label": "gate consensusFor reuses ConsensusSort bands, unanimous is reject, majority with a critical is reject, zero findings is accept, otherwise mixed",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go"
+ },
+ {
+  "from": "run-gate-runner",
+  "to": "intake-staging",
+  "label": "runGate reads GateInput, and verdictSink MarkPromoted and MarkBlocked are the only RecordVerdict calls, cross-family to Family 3; since release 1.34.0 runGate also stamps the created run's id onto the upload through SetGateRunID at creation (a stamp failure logs gate_run_stamp_failed and the gate carries on), replacing the old find-the-run-by-title read (Lane 7 item 34, Critic 5 fix)",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go"
+ },
+ {
+  "from": "run-gate-runner",
+  "to": "run-panel-chunked",
+  "label": "gate panel calls RunPanelChunked over assembled staged chunk text under ProfileGate with RequireScenario true",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go"
+ },
+ {
+  "from": "run-gate-runner",
+  "to": "run-ingest-gate",
+  "label": "runGate builds ingest.Engine with staging source, static run source, proof source, promoter, and verdict sink, then calls Process",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go"
+ },
+ {
+  "from": "run-gate-runner",
+  "to": "run-gate-proof-optin",
+  "label": "newGateProofSource is built from the GatePackage, ProofsRequested on the package decides whether any chunk executes",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go"
+ },
+ {
+  "from": "run-ingest-gate",
+  "to": "run-promotion-workbench-store",
+  "label": "Process on a pass resolves trust then calls Promoter.Promote, on a block it promotes nothing and marks blocked",
+  "state": "LIVE",
+  "source": "internal/ingest/ingest.go"
+ },
+ {
+  "from": "run-ingest-gate",
+  "to": "run-promotion-cortex-live",
+  "label": "no wire in shipped code, the Cortex backed Promoter swap is named as future work in promote.go",
+  "state": "PLANNED",
+  "source": "internal/ingest/promote.go"
+ },
+ {
+  "from": "run-finish-panel",
+  "to": "run-execute-pipeline",
+  "label": "finishRunPanel launches executeRunCriticsOpts with resume true, replace set for failed critics only, and content for text runs",
+  "state": "LIVE",
+  "source": "internal/runexec/finish_panel.go"
+ },
+ {
+  "from": "run-finish-panel",
+  "to": "run-failure-kinds",
+  "label": "token budget and quota failure kinds are checked first and refuse the resume before any other check",
+  "state": "LIVE",
+  "source": "internal/runexec/finish_panel.go"
+ },
+ {
+  "from": "run-watchdog",
+  "to": "run-fail",
+  "label": "reapStaleRuns calls failRun with stage reaped and errRunReaped for every live run past budget, boot reap covers queued, ingesting, and running orphans",
+  "state": "LIVE",
+  "source": "internal/runexec/run_watchdog.go"
+ },
+ {
+  "from": "run-queue-review",
+  "to": "run-verdict-words",
+  "label": "queue DiffRun verdict words mirror export ship words SHIP, SHIP AFTER FIXES, FIX FIRST, a done run with SHIP reads clean and the others read needs_fixes, cross-family to the export family",
+  "state": "LIVE",
+  "source": "internal/queue/queue.go"
+ },
+ {
+  "from": "run-verify-stage",
+  "to": "store-run-findings",
+  "label": "verified reject deletes the stored finding, verified downgrade updates its confidence, keeps and unanswered leave it untouched, cross-family to the store family",
+  "state": "LIVE",
+  "source": "internal/runexec/verify_stage.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-bundle-stamp",
+  "label": "reads and validates stamp, format_version must be 1, no stamp field may be empty, file_count must be positive and equal the payload file count",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-manifest",
+  "label": "parses manifest, schemaVersion must be 1, manifest registryHash must equal stamp registry_hash, stacks tools and gates must all be non empty",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-checklist-claims",
+  "label": "loads checklists/claims.json, file lens must declare claims, at least one item required",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-checklist-code",
+  "label": "loads checklists/code.json, file lens must declare code, at least one item required",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-checklist-compliance",
+  "label": "loads checklists/compliance.json, file lens must declare compliance, at least one item required",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-checklist-growth",
+  "label": "loads checklists/growth.json, file lens must declare growth, at least one item required",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-checklist-ux",
+  "label": "loads checklists/ux.json, file lens must declare ux, at least one item required",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-soul",
+  "label": "requires soul.md present and non empty",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-references",
+  "label": "walks references, at least one reference file required",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-loader",
+  "to": "rule-calibration",
+  "label": "walks calibration, at least one calibration file required",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-checklist-claims",
+  "to": "rule-item",
+  "label": "contributes 35 items, each item must carry id, title and non empty pass and fail criteria, IDs unique across the whole bundle",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-checklist-code",
+  "to": "rule-item",
+  "label": "contributes 165 items under the same item validation",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-checklist-compliance",
+  "to": "rule-item",
+  "label": "contributes 53 items under the same item validation",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-checklist-growth",
+  "to": "rule-item",
+  "label": "contributes 31 items under the same item validation",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-checklist-ux",
+  "to": "rule-item",
+  "label": "contributes 44 items under the same item validation",
+  "state": "LIVE",
+  "source": "internal/rulebook/rulebook.go"
+ },
+ {
+  "from": "rule-system-prompt",
+  "to": "rule-bundle",
+  "label": "RulebookSection reads Items per category, the bundle stamp for the registry hash line, and Soul for the sections 2, 3 and 4 excerpt",
+  "state": "LIVE",
+  "source": "internal/panel/rulebook.go"
+ },
+ {
+  "from": "rule-system-prompt",
+  "to": "rule-lens-security",
+  "label": "renders the security scope note with the words no checklist, and instructs never to attach a checklist_id in this category",
+  "state": "LIVE",
+  "source": "internal/panel/rulebook.go"
+ },
+ {
+  "from": "rule-system-prompt",
+  "to": "rule-lens-prompt-injection",
+  "label": "renders the prompt-injection scope note with the words no checklist",
+  "state": "LIVE",
+  "source": "internal/panel/rulebook.go"
+ },
+ {
+  "from": "rule-system-prompt",
+  "to": "rule-lens-visual",
+  "label": "renders the visual scope note with the words no checklist",
+  "state": "LIVE",
+  "source": "internal/panel/rulebook.go"
+ },
+ {
+  "from": "rule-profile",
+  "to": "rule-pass-plan",
+  "label": "PlanPasses intersects each fixed pass group with Profile.Lenses in AllLenses order",
+  "state": "LIVE",
+  "source": "internal/panel/passes.go"
+ },
+ {
+  "from": "rule-pass",
+  "to": "rule-system-prompt",
+  "label": "Pass.SystemPrompt calls panel SystemPrompt narrowed to the pass lens set only",
+  "state": "LIVE",
+  "source": "internal/panel/passes.go"
+ },
+ {
+  "from": "rule-gate-category",
+  "to": "rule-drop-unknown-category",
+  "label": "drops when NormalizeCategory fails",
+  "state": "LIVE",
+  "source": "internal/panel/category.go"
+ },
+ {
+  "from": "rule-gate-category",
+  "to": "rule-drop-unknown-checklist-id",
+  "label": "drops when the rulebook is nil or ItemByID finds no item",
+  "state": "LIVE",
+  "source": "internal/panel/category.go"
+ },
+ {
+  "from": "rule-gate-category",
+  "to": "rule-drop-checklist-lens-mismatch",
+  "label": "drops when ItemByID finds an item whose Lens differs from the finding category",
+  "state": "LIVE",
+  "source": "internal/panel/category.go"
+ },
+ {
+  "from": "rule-gate-category",
+  "to": "rule-drop-checklist-id-not-allowed",
+  "label": "drops before any rulebook lookup when the category is in checklistlessCategories and a checklist_id is present",
+  "state": "LIVE",
+  "source": "internal/panel/category.go"
+ },
+ {
+  "from": "rule-gate-evidence",
+  "to": "rule-evidence-quote-rule",
+  "label": "CheckEvidence applies the normalized substring rule against the exact material passed by the caller",
+  "state": "LIVE",
+  "source": "internal/panel/panel.go"
+ },
+ {
+  "from": "rule-gate-evidence",
+  "to": "rule-drop-evidence-not-in-material",
+  "label": "drops when the normalized quote is empty or not contained in the normalized material",
+  "state": "LIVE",
+  "source": "internal/panel/panel.go"
+ },
+ {
+  "from": "rule-scenario-rule",
+  "to": "rule-drop-no-scenario",
+  "label": "drops in gateFindingsDetailed, after the category gate and before the evidence gate, only when requireScenario is true",
+  "state": "LIVE",
+  "source": "internal/panel/panel.go"
+ },
+ {
+  "from": "rule-profile",
+  "to": "rule-drop-outside-profile",
+  "label": "RunPanel drops kept findings whose Category the profile does not admit, after the category and evidence gates",
+  "state": "LIVE",
+  "source": "internal/panel/panel.go"
+ },
+ {
+  "from": "rule-pass",
+  "to": "rule-drop-outside-profile",
+  "label": "Pass.Narrow and NarrowDetailed drop findings outside the pass lens set under the same reason",
+  "state": "LIVE",
+  "source": "internal/panel/passes.go"
+ },
+ {
+  "from": "rule-findingverify",
+  "to": "rule-findingverify-reject-rule",
+  "label": "Outcomes and ApplyVerdicts enforce the reject bar per batch position; VerifyAll keeps a failed batch untouched and counts it unanswered",
+  "state": "LIVE",
+  "source": "internal/findingverify/findingverify.go"
+ },
+ {
+  "from": "rule-crosscheck",
+  "to": "rule-crosscheck-gate",
+  "label": "every parsed entry passes gateEntry against the face and code strings before it may be stored",
+  "state": "LIVE",
+  "source": "internal/crosscheck/crosscheck.go"
+ },
+ {
+  "from": "rule-coverage",
+  "to": "rule-pass-plan",
+  "label": "the expected coverage grid is sections times pass names times seated critic IDs; a missing cell is a CoverageGap",
+  "state": "LIVE",
+  "source": "internal/panel/coverage.go"
+ },
+ {
+  "from": "judge-route-api",
+  "to": "judge-route-service",
+  "label": "GET reads Current and States; PUT parses and validates the route, then calls Set with the admin user ID",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go"
+ },
+ {
+  "from": "judge-route-service",
+  "to": "judge-route-record",
+  "label": "reads and writes the single ccw_setting record global--judge_route through the RecordStore",
+  "state": "LIVE",
+  "source": "internal/judgeroute/judgeroute.go"
+ },
+ {
+  "from": "judge-route-attach",
+  "to": "judge-route-service",
+  "label": "main.go calls attachJudgeRoute, which builds judgeroute.New over a SurrealDB client when the database is configured",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "judge-config-mimo-paygo",
+  "to": "judge-route-resolve",
+  "label": "judgeRouteInputs maps config MiMoPayGoBaseURL and MiMoPayGoAPIKey into Inputs PayGoBaseURL and PayGoKey",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go"
+ },
+ {
+  "from": "judge-config-mimo-plan",
+  "to": "judge-route-resolve",
+  "label": "judgeRouteInputs maps config MiMoPlanBaseURL and MiMoPlanAPIKey into Inputs PlanBaseURL and PlanKey",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go"
+ },
+ {
+  "from": "judge-config-local",
+  "to": "judge-route-resolve",
+  "label": "judgeRouteInputs maps config LocalBaseURL and LocalModel into Inputs LocalBaseURL and LocalModel",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go"
+ },
+ {
+  "from": "judge-config-mimo-legacy",
+  "to": "judge-route-resolve",
+  "label": "judgeRouteInputs maps config MiMoBaseURL and the effective MiMo key (settings store key preferred over env) into Inputs LegacyBaseURL and LegacyKey",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go"
+ },
+ {
+  "from": "judge-provider-resolve",
+  "to": "judge-route-switch",
+  "label": "resolveServerRoute reads currentJudgeRoute, resolves it through judgeroute.Resolve, and carries the position on runProvider.judgeRoute; the local position also sets sequential and the local model",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go"
+ },
+ {
+  "from": "judge-provider-api",
+  "to": "judge-provider-profile-record",
+  "label": "saveProviderProfile validates the profile, re-judges the endpoint guard against the account as stored in the auth store, then writes the ccw_setting record under the user scope with key provider_profile",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_api.go"
+ },
+ {
+  "from": "judge-provider-api",
+  "to": "judge-secrets-store",
+  "label": "a key set or clear on PUT writes through the secrets store under the user scope with key name provider_api_key; providerKeyFor reads that same scope and key at dispatch only",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_api.go"
+ },
+ {
+  "from": "judge-provider-profile",
+  "to": "judge-catalog",
+  "label": "Profile.Entry, Shape and Validate all resolve through provider.Lookup against the catalog",
+  "state": "LIVE",
+  "source": "internal/provider/provider.go"
+ },
+ {
+  "from": "judge-provider-resolve",
+  "to": "judge-run-stamps",
+  "label": "executeRunCriticsOpts registers the resolved route with the run settings, then stamps Provider from route.name and JudgeRoute from route.judgeRoute when non empty, so the stamp and the dispatch cannot disagree",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-dispatch",
+  "to": "judge-client-factory",
+  "label": "a non server route builds its client with newProviderClient(route, routeModel, PanelTimeout, diag logger, guard limits from config)",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-dispatch",
+  "to": "judge-client-mimo",
+  "label": "a server route builds mimo.NewClient from the switch position endpoint, key and model, or from the legacy pair when no position was resolved",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-reasoning",
+  "to": "judge-client-mimo",
+  "label": "on a mimo.Client, a non empty Toggle sets ThinkingType and a non empty Effort sets ReasoningEffort; the JSON object response format is set only when the route name is mimo itself",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-reasoning",
+  "to": "judge-client-anthropic",
+  "label": "on an anthropic.Client, a positive BudgetTokens sets ThinkingBudget and Disabled sets ThinkingDisabled",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-reasoning",
+  "to": "judge-client-google",
+  "label": "on a google.Client the dispatch sets Temperature only; the reasoning code comments state Gemini resolves in ResolveReasoning and its client reads that shape when it grows the field, so no thinking field is applied to the google client in buildPanelRunner at this head",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-reasoning",
+  "to": "judge-client-bedrock",
+  "label": "on a bedrock.Client the dispatch sets Temperature only, under the same budget dialect comment as google",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-config-thinking",
+  "to": "judge-run-thinking",
+  "label": "Config.MiMoThinking is the default both thinking resolvers start from when a run names no thinking choice",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-run-thinking",
+  "to": "judge-run-stamps",
+  "label": "the resolved model and thinking are stamped on the run record at creation and re registered from the record on a finish panel resume, so a resume reruns under the same model and mode",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "out-result-email",
+  "to": "out-mailer-template",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-result-email",
+  "to": "out-mailer-interface",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-result-email",
+  "to": "out-extra-recipients-store",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-admin-result-recipients-api",
+  "to": "out-extra-recipients-store",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-extra-recipients-store",
+  "to": "sys-surrealdb",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-mailer-smtp",
+  "to": "sys-smtp-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-judge-route-api",
+  "to": "out-judge-route-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-judge-route-service",
+  "to": "sys-surrealdb",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-ghinstall-api",
+  "to": "out-ghapp-read-minter",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-ghinstall-api",
+  "to": "out-ghinstall-registry",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-results-installation-api",
+  "to": "out-ghapp-results-minter",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-results-installation-api",
+  "to": "out-ghinstall-registry",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-github-webhook",
+  "to": "out-webhook-signature",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-github-webhook",
+  "to": "out-webhook-installation-events",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-github-webhook",
+  "to": "out-webhook-pr-intake",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-webhook-installation-events",
+  "to": "out-ghinstall-registry",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-webhook-pr-intake",
+  "to": "out-ghinstall-registry",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-webhook-pr-intake",
+  "to": "out-ghapp-read-minter",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-webhook-pr-intake",
+  "to": "out-prpending-store",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-review-post-tail",
+  "to": "out-prpending-store",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-review-post-tail",
+  "to": "out-ghreview-post-seam",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-ghreview-post-seam",
+  "to": "out-ghinstall-registry",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-ghreview-post-seam",
+  "to": "out-ghreview-client",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-ghreview-client",
+  "to": "out-ghapp-read-minter",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-ghreview-client",
+  "to": "sys-github-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-ghreview-client",
+  "to": "out-ghreview-marker",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-results-filer",
+  "to": "out-ghapp-results-minter",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-results-filer",
+  "to": "out-ghinstall-registry",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-results-filer",
+  "to": "out-ghwrite-client",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-ghwrite-client",
+  "to": "sys-github-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-results-filer",
+  "to": "out-result-email",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-mcp-endpoint",
+  "to": "out-mcp-tool-whoami",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-mcp-clients-external",
+  "to": "out-mcp-endpoint",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-mcp-tool-export-run",
+  "to": "out-export-engine",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-mcp-tool-search-cortex",
+  "to": "out-cortex-search-client",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-mcp-tool-critic-run-panel",
+  "to": "out-mcp-tool-critic-get-verdict",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-mcp-tool-critic-run-panel",
+  "to": "run-single-mode",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "run-single-stance",
+  "to": "out-mcp-tool-critic-get-verdict",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "run-single-stance",
+  "to": "out-result-email",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-run-export-api",
+  "to": "out-export-engine",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-results-filer",
+  "to": "out-export-engine",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-cortex-search-api",
+  "to": "out-cortex-search-client",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-cortex-search-client",
+  "to": "sys-cortex-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-cortex-graph-api",
+  "to": "out-cortex-search-client",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-cortex-graph-api",
+  "to": "out-gate-promoter-surreal",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-cortex-promote-door",
+  "to": "sys-cortex-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-learnings-api",
+  "to": "out-learnings-store",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "out-learnings-store",
+  "to": "sys-go-server",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-compose-stack",
+  "to": "ops-workbench-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-compose-stack",
+  "to": "ops-surreal-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-compose-stack",
+  "to": "ops-llama-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-compose-stack",
+  "to": "ops-walker-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-workbench-service",
+  "to": "ops-surreal-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-workbench-service",
+  "to": "ops-walker-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-workbench-service",
+  "to": "ops-llama-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-surreal-service",
+  "to": "ops-surreal-volume",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-workbench-service",
+  "to": "ops-root-dockerfile",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-llama-service",
+  "to": "ops-llama-dockerfile",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-walker-service",
+  "to": "ops-walker-dockerfile",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-traefik-routing",
+  "to": "ops-workbench-service",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "ops-healthz-door",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "ops-deploy-env",
+  "to": "ops-compose-stack",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-flutter-web-app",
+  "to": "sys-go-server",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-go-server",
+  "to": "sys-surrealdb",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-go-server",
+  "to": "sys-local-judge",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-go-server",
+  "to": "sys-mimo-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-go-server",
+  "to": "sys-github-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-go-server",
+  "to": "sys-smtp-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-go-server",
+  "to": "sys-cortex-external",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-mcp-clients-external",
+  "to": "sys-go-server",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "sys-go-server",
+  "to": "sys-walker-sidecar",
+  "label": "",
+  "state": "LIVE",
+  "source": ""
+ },
+ {
+  "from": "judge-route-mimo-paygo",
+  "to": "judge-quota-failover",
+  "label": "Out-of-credits answers from the pay-as-you-go position (HTTP 402, or a 429 marked quota exhausted) hand the run's remaining critic calls to the quota failover instead of failing the run",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-route-mimo-plan",
+  "to": "judge-quota-failover",
+  "label": "Out-of-credits answers from the Token Plan position hand the run's remaining critic calls to the quota failover instead of failing the run; the plan quota renews on its own window and adding funds does not refill it",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-quota-failover",
+  "to": "ops-glimmer-service",
+  "label": "Failed-over critic calls are answered by the glimmer-llama judge service, the same endpoint and model the local position uses since release 1.13.0; the fallback client sends no MiMo wire shapes and no key, and carries the local reasoning controls",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "judge-config-fallback",
+  "to": "judge-quota-failover",
+  "label": "The CRITIC_FALLBACK_* knobs arm the failover and name its target endpoint and model",
+  "state": "LIVE",
+  "source": "internal/config/config.go"
+ },
+ {
+  "from": "judge-quota-failover",
+  "to": "judge-run-stamps",
+  "label": "A failover stamps the fallback model name on Run.FallbackModel (the split stamp since release 1.31.0) while JudgeRoute keeps the original MiMo position, so every surface can show which judge actually judged",
+  "state": "LIVE",
+  "source": "internal/store/store.go"
+ },
+ {
+  "from": "judge-route-local",
+  "to": "ops-glimmer-service",
+  "label": "In production the local position's endpoint and model resolve to the glimmer-llama service through the deploy env, so local runs judge on Muse-Glimmer-30B (release 1.13.0)",
+  "state": "LIVE",
+  "source": "deploy/docker-compose.yml"
+ },
+ {
+  "from": "run-fail",
+  "to": "run-auto-retry",
+  "state": "LIVE",
+  "label": "Every terminal failure hands off from failRun to the retry decision (handleFailedAttempt) instead of ending the run and emailing at once (release 1.10.0)",
+  "source": "internal/runexec/runs_api.go; internal/runexec/run_retry.go"
+ },
+ {
+  "from": "run-auto-retry",
+  "to": "run-execute-pipeline",
+  "state": "LIVE",
+  "label": "A fresh attempt relaunches the whole pipeline from the start through executeRunCritics, the same door creation uses, after wiping the failed attempt's findings and resetting the seated critics",
+  "source": "internal/runexec/run_retry.go"
+ },
+ {
+  "from": "run-auto-retry",
+  "to": "data-run-attempts",
+  "state": "LIVE",
+  "label": "Each failed attempt is appended to the run record attempt history (RecordRunAttempt); BeginRunAttempt stamps the next attempt's number and start",
+  "source": "internal/runexec/run_retry.go; internal/store/store.go"
+ },
+ {
+  "from": "judge-config-run-max-attempts",
+  "to": "run-auto-retry",
+  "state": "LIVE",
+  "label": "The attempt cap the retry decision reads: RunMaxAttempts from CRITIC_RUN_MAX_ATTEMPTS, default 3",
+  "source": "internal/config/config.go; internal/runexec/run_retry.go"
+ },
+ {
+  "from": "run-watchdog",
+  "to": "run-auto-retry",
+  "state": "LIVE",
+  "label": "A watchdog reap consumes one attempt and schedules the retry through the same decision; the watchdog ages a run from its latest attempt start",
+  "source": "internal/runexec/run_watchdog.go; internal/runexec/run_retry.go"
+ },
+ {
+  "from": "run-auto-retry",
+  "to": "out-failure-email",
+  "state": "LIVE",
+  "label": "At attempt exhaustion the retry module sends the one debug failure email (emailRunFailure) and forgets the launch",
+  "source": "internal/runexec/run_retry.go"
+ },
+ {
+  "from": "data-run-attempts",
+  "to": "out-failure-email",
+  "state": "LIVE",
+  "label": "The failure email payload is rendered from the attempt history, the stage board, and the token totals on the run record",
+  "source": "internal/mailer/failure_email.go; internal/store/store.go"
+ },
+ {
+  "from": "out-failure-email",
+  "to": "out-result-email-stamp",
+  "state": "LIVE",
+  "label": "The failure email stamps ResultEmailedAt once, so a run can never earn both a results email and a failure email, or two failure emails",
+  "source": "internal/runexec/run_retry.go; internal/runexec/result_email.go"
+ },
+ {
+  "from": "rule-checklist-compliance",
+  "to": "rule-framework-airmf",
+  "label": "the FRM series gains the two NIST AI RMF items in release 1.11.0 (source repo head d99a4409); the items cite the framework's real function, category, and subcategory identifiers and the profile's suggested action IDs",
+  "state": "LIVE",
+  "source": "internal/rulebook/bundle/checklists/compliance.json"
+ },
+ {
+  "from": "rule-checklist-code",
+  "to": "rule-bughunter-code",
+  "label": "the BH series gains the 65 Claude-BugHunter pattern class items in release 1.12.0 (source repo head 666a4ee4); each item carries the class defect signatures, the evidence a judge must demand, the false-positive shapes, and the bundle's disclosed-report citations",
+  "state": "LIVE",
+  "source": "internal/rulebook/bundle/checklists/code.json"
+ },
+ {
+  "from": "rule-checklist-claims",
+  "to": "rule-bughunter-claims",
+  "label": "the BH series gains the three validation discipline items in release 1.12.0 (source repo head 666a4ee4)",
+  "state": "LIVE",
+  "source": "internal/rulebook/bundle/checklists/claims.json"
+ },
+ {
+  "from": "judge-route-local",
+  "to": "ops-gpt-oss-service",
+  "label": "The fallback seat: definition intact, container stopped in production; the local position can be re-pointed here by deploy env alone if Glimmer stands down",
+  "state": "LIVE",
+  "source": "deploy/docker-compose.yml"
+ },
+ {
+  "from": "run-panel-chunked",
+  "to": "run-panel-file-sections",
+  "label": "RunPanelChunked selects the per-file splitter when Options.FileSections is set, and merges its sections through the same gates",
+  "state": "LIVE",
+  "source": "internal/panel/chunked.go"
+ },
+ {
+  "from": "judge-config-local-reasoning",
+  "to": "judge-dispatch",
+  "label": "buildPanelRunner applies the local reasoning shapes to the local position's client and to the fallback judge client before dispatch",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-gap-audit",
+  "label": "a completed full-depth run enters the gap audit loop with its material and profile",
+  "state": "LIVE",
+  "source": "internal/runexec/reverse_audit.go"
+ },
+ {
+  "from": "rule-checklist-code",
+  "to": "rule-supplychain-code",
+  "label": "the SC series gains the five supply-chain and build-integrity items in release 1.14.0 (source repo head 2c7977d0); each item carries the concrete evidence a judge must demand and the false-positive shapes that must not be flagged",
+  "state": "LIVE",
+  "source": "internal/rulebook/bundle/checklists/code.json"
+ },
+ {
+  "from": "ops-runbook-docs",
+  "to": "ops-glimmer-tests-reports-pdf",
+  "label": "The docs/ documentation set: the runbook and the gathered Glimmer tests and reports PDF sit side by side as the repo's written record",
+  "state": "LIVE",
+  "source": "docs/RUNBOOK.md; docs/Glimmer-Tests-and-Reports.pdf"
+ },
+ {
+  "from": "run-panel-chunked",
+  "to": "panel-compact-rulebook",
+  "label": "buildPanelRunner uses CompactSystemPromptForLanguages when CRITIC_COMPACT_RULEBOOK is enabled",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-panel-chunked",
+  "to": "panel-risk-routing",
+  "label": "RunPanelChunked invokes Options.SectionCritics to scale critic count per file risk",
+  "state": "LIVE",
+  "source": "internal/panel/chunked.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "relmap-diagram",
+  "label": "precheckGateRunner builds the relationship diagram once per repo clone and persists it on Run.Diagram",
+  "state": "LIVE",
+  "source": "internal/runexec/precheck.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "relmap-wiring-audit",
+  "label": "precheckGateRunner runs AuditWiring and promotes route mismatches, env drift, and orphan files at 0 tokens",
+  "state": "LIVE",
+  "source": "internal/runexec/precheck.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "runner-tool-parsers",
+  "label": "precheckGateRunner promotes deterministic ToolFindings onto the run at 0 tokens",
+  "state": "LIVE",
+  "source": "internal/runexec/precheck.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "runner-go-race",
+  "label": "precheckGateRunner enables GoRace on runner.Options",
+  "state": "LIVE",
+  "source": "internal/runexec/precheck.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "walk-telemetry",
+  "label": "doWalk promotes HTTP header, cookie, mixed-content, and DOM/SRI telemetry findings at 0 tokens",
+  "state": "LIVE",
+  "source": "internal/walkdoors/walk.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "walk-auth-probe",
+  "label": "doWalk probes discovered protected endpoints unauthenticated and promotes AUTH-UNAUTH-200 findings",
+  "state": "LIVE",
+  "source": "internal/walkdoors/walk.go"
+ },
+ {
+  "from": "ops-glimmer-service",
+  "to": "panel-multimodal-vision",
+  "label": "glimmer-llama loads mmproj so ux-visual calls can inspect desktop, tablet, and phone screenshots",
+  "state": "LIVE",
+  "source": "deploy/docker-compose.yml; internal/runexec/runs_api.go"
+ },
+ {
+  "from": "relmap-diagram",
+  "to": "ui-run-diagram-card",
+  "label": "Run Detail screen renders RunRecord.diagram in a collapsible Relationship Diagram card",
+  "state": "LIVE",
+  "source": "flutter-app/lib/runs_detail.dart"
+ },
+ {
+  "from": "sys-walker-sidecar",
+  "to": "walk-console-errors",
+  "state": "LIVE",
+  "note": "Desktop capture stderr parsed for console errors"
+ },
+ {
+  "from": "intake-walk-doors-module",
+  "to": "walk-site-crawler",
+  "state": "LIVE",
+  "note": "doWalk runs CrawlSite after screenshot capture",
+  "label": "DoWalk runs walk.CrawlSite after the screenshot capture",
+  "source": "internal/walkdoors/walk.go"
+ },
+ {
+  "from": "intake-walk-doors-module",
+  "to": "walk-netsec-audit",
+  "state": "LIVE",
+  "note": "doWalk runs AuditSiteSecurity after CrawlSite",
+  "label": "DoWalk runs walk.AuditSiteSecurity after the crawl",
+  "source": "internal/walkdoors/walk.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "store-run-diff",
+  "state": "LIVE",
+  "note": "handleGetRun attaches ComputeRunDiff for completed runs",
+  "label": "HandleGetRun attaches store.ComputeRunDiff for completed runs",
+  "source": "internal/runexec/runs_api.go; internal/store/diff.go"
+ },
+ {
+  "from": "acct-flutter-api-client-auth",
+  "to": "acct-setup-status-door",
+  "state": "LIVE",
+  "note": "setupStatus polls GET /api/setup/status"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "risk-intake-scorer",
+  "state": "LIVE",
+  "note": "executeRun scores intake material deterministically before panel",
+  "label": "The pipeline scores the intake material deterministically before dispatch (riskscore.Score, T-H.41 risk lanes)",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "risk-intake-scorer",
+  "to": "lane-router",
+  "state": "LIVE",
+  "note": "laneroute.Route maps score band and never-light overrides to lane"
+ },
+ {
+  "from": "lane-router",
+  "to": "verify-adversarial-med",
+  "state": "LIVE",
+  "note": "Medium lane runs adversarial high/critical verification pass"
+ },
+ {
+  "from": "outcomes-api-doors",
+  "to": "outcomes-store",
+  "state": "LIVE",
+  "note": "Outcome HTTP doors record and query reverts, disputes, and overrides"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "eng-wazero-bridge",
+  "label": "TargetSnapshot to wazero Bridge precheck (returns 0-token findings and LLM prompt suppression summary)",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/runexec/engine_precheck.go; TODO.md, T-I.9"
+ },
+ {
+  "from": "eng-wazero-bridge",
+  "to": "eng-rust-core",
+  "label": "Pure JSON bytes (TargetSnapshot + RuleSet) to Rust Core eval_rules inside zero-capability WASM sandbox",
+  "state": "LIVE",
+  "source": "internal/ruleengine/wazero.go; engine/src/lib.rs; TODO.md, T-I.1, T-I.5"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "eng-always-on-learner",
+  "label": "Surviving LLM gaps after panel completion to Always-On Self-Learning distiller",
+  "state": "LIVE",
+  "source": "internal/runexec/engine_learn.go; internal/runexec/runs_api.go; TODO.md, T-I.10"
+ },
+ {
+  "from": "eng-always-on-learner",
+  "to": "eng-wazero-bridge",
+  "label": "Mandatory Auto-Verify Gate re-running candidate JSON rule against exact run TargetSnapshot",
+  "state": "LIVE",
+  "source": "internal/ruleengine/learn.go; TODO.md, T-I.10"
+ },
+ {
+  "from": "eng-always-on-learner",
+  "to": "eng-surreal-rule-store",
+  "label": "Verified candidate rule auto-promoted into ccw_engine_rule; active rules hydrated by wazero Bridge",
+  "state": "LIVE",
+  "source": "internal/ruleengine/learn.go; internal/ruleengine/store.go; TODO.md, T-I.6, T-I.10"
+ },
+ {
+  "from": "eng-surreal-rule-store",
+  "to": "eng-wazero-bridge",
+  "label": "Active seed and learned JSON rules loaded into Rule Engine evaluation",
+  "state": "LIVE",
+  "source": "internal/ruleengine/store.go; internal/ruleengine/bridge.go; TODO.md, T-I.6"
+ },
+ {
+  "from": "eng-admin-doors",
+  "to": "eng-surreal-rule-store",
+  "label": "Owner rule inspection, Enable/Disable/Delete, stats, and bundle.json export",
+  "state": "LIVE",
+  "source": "internal/enginedoors/admin.go; TODO.md, T-I.12"
+ },
+ {
+  "from": "eng-flutter-rules-ui",
+  "to": "eng-admin-doors",
+  "label": "Owner Engine Rules management UI wired to /api/admin/engine/*",
+  "state": "LIVE",
+  "source": "flutter-app/lib/engine_rules.dart; flutter-app/lib/screens/workbench/dashboard_screen.dart; TODO.md, T-I.12"
+ },
+ {
+  "from": "eng-vuln-db-cache",
+  "to": "intake-runner-pack",
+  "label": "Cached CISA KEV, OSV, and Trivy DB data feeds the runner precheck offline; KEV matches escalate to critical with the badge before the pack is sealed",
+  "state": "LIVE",
+  "source": "internal/runner/kev.go; internal/runner/toolpacks.go; TODO.md, T-I.18"
+ },
+ {
+  "from": "eng-rust-core",
+  "to": "eng-snap-on-plugin-sdk",
+  "label": "The Mojo host will snap libcritic_engine.so on through the OwnedDLHandle dlopen wrapper (not built; David's own engine project)",
+  "state": "PLANNED",
+  "source": "TODO.md, T-I.20"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "eng-surreal-snapshot-store",
+  "label": "Engine precheck saves the run's TargetSnapshot into ccw_engine_snapshot before the eval",
+  "state": "LIVE",
+  "source": "internal/runexec/engine_precheck.go; internal/ruleengine/snapshot_store.go; TODO.md, T-I.10"
+ },
+ {
+  "from": "eng-always-on-learner",
+  "to": "eng-surreal-snapshot-store",
+  "label": "Learner loads the run's saved TargetSnapshot for the mandatory Auto-Verify Gate; a missing snapshot skips learning with the reason in diag",
+  "state": "LIVE",
+  "source": "internal/ruleengine/learn.go; internal/runexec/engine_learn.go; TODO.md, T-I.10"
+ },
+ {
+  "from": "outcomes-api-doors",
+  "to": "eng-surreal-rule-store",
+  "label": "A dispute outcome on an engine finding feeds Store.RecordDispute; learned rules at disputes_total >= 3 and rate above 0.25 auto-quarantine",
+  "state": "LIVE",
+  "source": "internal/learnoutdoors/outcomes.go; internal/runexec/engine_learn.go; internal/ruleengine/store.go; TODO.md, T-I.11"
+ },
+ {
+  "from": "ops-tools-image",
+  "to": "ops-vuln-db-sync",
+  "label": "The vuln-db-sync service runs the tools image (image: deploy-critic-tools:local, command sync-vuln-db)",
+  "state": "LIVE",
+  "source": "deploy/docker-compose.yml"
+ },
+ {
+  "from": "ops-vuln-db-sync",
+  "to": "eng-vuln-db-cache",
+  "label": "Nightly sync writes the threat DB cache volume; the workbench mounts the same volume read-only",
+  "state": "LIVE",
+  "source": "deploy/docker-compose.yml; deploy/tools/sync-vuln-db.sh"
+ },
+ {
+  "from": "walk-site-crawler",
+  "to": "walk-mobile-diff",
+  "state": "LIVE",
+  "note": "doWalk runs ApplyMobileDiffs over the crawl's captures after CrawlSite, under its own budget"
+ },
+ {
+  "from": "walk-mobile-diff",
+  "to": "eng-wazero-bridge",
+  "state": "LIVE",
+  "note": "WalkerDiffs ride the held PageCapture into the snapshot http block, where the walker_diff primitive reads them"
+ },
+ {
+  "from": "eng-rust-core",
+  "to": "eng-universal-wasm-hosts",
+  "label": "The one signed critic_engine.wasm (pin cd4dfb79) is evaluated by three hosts: the server wazero bridge, the critic-engine CLI, and the browser JS host; output parity across the three is byte-identical",
+  "state": "LIVE",
+  "source": "cmd/critic-engine; flutter-app/web/engine_host.js; TODO.md, T-I.15"
+ },
+ {
+  "from": "eng-admin-doors",
+  "to": "eng-universal-wasm-hosts",
+  "label": "The admin bundle.json download is the CLI and browser hosts' learned-rule source: bundle_sha256 is verified before any evaluation; the pre-scan takes learned rules only as a pasted bundle because the bundle door is admin-only",
+  "state": "LIVE",
+  "source": "internal/enginedoors/admin.go; cmd/critic-engine; flutter-app/lib/prescan_api.dart"
+ },
+ {
+  "from": "eng-rust-core",
+  "to": "eng-snap-on-artifacts",
+  "label": "The engine crate builds the standalone artifacts: the wasm32 cdylib plus the native cdylib and staticlib exporting the spec 2.5 C ABI over the same eval core",
+  "state": "LIVE",
+  "source": "engine/Cargo.toml; engine/build-dist.sh; TODO.md, T-I.20"
+ },
+ {
+  "from": "eng-wazero-bridge",
+  "to": "eng-torchd-adapter",
+  "label": "The torchd adapter wraps the bridge: ScreenPrompt and ScreenOutput evaluate prompt and generated-text snapshots through the pinned engine and return allow or block with the deciding findings",
+  "state": "LIVE",
+  "source": "internal/torchd/torchd.go; TODO.md, T-I.20"
+ },
+ {
+  "from": "eng-admin-doors",
+  "to": "eng-torchd-adapter",
+  "label": "The adapter's rule bundles are files in the admin bundle.json shape; bundle_sha256 is verified before any rule takes force and re-checked on every screen, which is what makes hot reload safe",
+  "state": "LIVE",
+  "source": "internal/torchd/bundle.go; internal/enginedoors/admin.go; TODO.md, T-I.20"
+ },
+ {
+  "from": "eng-snap-on-artifacts",
+  "to": "eng-snap-on-plugin-sdk",
+  "label": "The Mojo wrapper will dlopen libcritic_engine.so, the artifact the snap-on set now ships; the wrapper itself is the remaining planned piece",
+  "state": "PLANNED",
+  "source": "TODO.md, T-I.20"
+ },
+ {
+  "from": "eng-vuln-db-cache",
+  "to": "eng-feed-sync",
+  "label": "Cached OSV and GHSA trees feed the workbench rule sync; KEV is read, validated, and counted only, never converted",
+  "state": "LIVE",
+  "source": "internal/ruleengine/feed.go; TODO.md, T-I.16"
+ },
+ {
+  "from": "eng-feed-sync",
+  "to": "eng-surreal-rule-store",
+  "label": "FEED- rules are inserted, refreshed, and retired to disabled through the store feed operations into ccw_engine_rule; seed and learned records are never touched",
+  "state": "LIVE",
+  "source": "internal/ruleengine/store_feed.go; TODO.md, T-I.16"
+ },
+ {
+  "from": "eng-roi-door",
+  "to": "data-ccw-run",
+  "label": "ROI aggregation reads run records: engine findings, token totals, run durations, and the EnginePrecheckMS stamp",
+  "state": "LIVE",
+  "source": "internal/enginedoors/roi.go; TODO.md, T-I.16"
+ },
+ {
+  "from": "eng-flutter-roi-ui",
+  "to": "eng-roi-door",
+  "label": "Rule engine return block wired to GET /api/admin/engine/roi",
+  "state": "LIVE",
+  "source": "flutter-app/lib/engine_rules.dart; flutter-app/lib/screens/workbench/dashboard_screen.dart; TODO.md, T-I.16"
+ },
+ {
+  "from": "rule-checklist-code",
+  "to": "rule-dataprotection-code",
+  "label": "the DP series gains the six data-protection and location-proof items in release 1.27.0 (source repo head 8144225b); each item carries the concrete evidence a judge must demand and the false-positive shapes that must not be flagged",
+  "state": "LIVE",
+  "source": "internal/rulebook/bundle/checklists/code.json"
+ },
+ {
+  "from": "rule-checklist-claims",
+  "to": "rule-dataprotection-claims",
+  "label": "the DP claims item gains the location claims honesty check in release 1.27.0 (source repo head 8144225b); copy is judged against the proof grade the implementation actually records",
+  "state": "LIVE",
+  "source": "internal/rulebook/bundle/checklists/claims.json"
+ },
+ {
+  "from": "judge-provider-api",
+  "to": "judge-provider-endpoint-guard",
+  "label": "PUT save is judged by the endpoint guard for member accounts before the profile is stored; a refusal answers 400 with the plain providerEndpointMessage",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_api.go; internal/runexec/provider_endpoint_guard.go"
+ },
+ {
+  "from": "judge-provider-resolve",
+  "to": "judge-provider-endpoint-guard",
+  "label": "Dispatch re-judges the saved endpoint and stamps the route guard mode; a refusal stamps route.refusal and fails the run at the provider stage, and a bedrock profile is judged through checkBedrockRouteKey on the endpoint built from its key",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_api.go; internal/runexec/provider_endpoint_guard.go"
+ },
+ {
+  "from": "judge-provider-endpoint-guard",
+  "to": "intake-fetchguard",
+  "label": "The guard applies the fetchguard policy (ValidateTarget over literal and resolved addresses) and reads its typed UnresolvedError to tell a resolution failure from a policy refusal",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_endpoint_guard.go; internal/fetchguard/fetchguard.go"
+ },
+ {
+  "from": "judge-provider-endpoint-guard",
+  "to": "judge-client-bedrock",
+  "label": "For a bedrock route the guard judges the real host through bedrock.EndpointForKey, built from the validated region packed in the key, never the profile base_url",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_endpoint_guard.go; internal/bedrock/bedrock.go"
+ },
+ {
+  "from": "judge-client-factory",
+  "to": "judge-provider-transport-guard",
+  "label": "newProviderClient wraps every profile-route client with guardedProviderClient in the route guard mode, carrying the diag logger and the guard limits from config",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_api.go; internal/runexec/provider_transport_guard.go"
+ },
+ {
+  "from": "judge-provider-transport-guard",
+  "to": "intake-fetchguard",
+  "label": "Every redirect hop is re-validated through fetchguard ValidateTarget and every member dial resolves and validates through the fetchguard Guard before it connects",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_transport_guard.go; internal/fetchguard/fetchguard.go"
+ },
+ {
+  "from": "acct-flutter-logout",
+  "to": "acct-server-logout-door",
+  "label": "Sign out calls POST /api/logout with the live token before clearing the local store, so the server session is revoked, not only forgotten by this browser",
+  "state": "LIVE",
+  "source": "flutter-app/lib/api/api_client.dart"
+ },
+ {
+  "from": "acct-server-logout-door",
+  "to": "acct-session",
+  "label": "RevokeSession deletes the session record, so the token stops validating everywhere at once",
+  "state": "LIVE",
+  "source": "internal/acctdoors/codelogin.go; internal/auth/auth.go"
+ },
+ {
+  "from": "acct-profile-slug-owner",
+  "to": "acct-owner-scope",
+  "label": "The seam derives the scope the account is created under: memberOwnerFor for public signup, the reserved scopes only through CreateUserProvisioned for the privileged addresses after code verification",
+  "state": "LIVE",
+  "source": "internal/acctdoors/signup.go; internal/auth/auth.go"
+ },
+ {
+  "from": "out-export-engine",
+  "to": "run-completeness-predicate",
+  "label": "VerdictFor checks the report completeness before every other branch and Assemble caps the verdict for an incomplete panel; the Meta builders stamp Completeness from the record's PanelComplete",
+  "state": "LIVE",
+  "source": "internal/export/export.go; internal/runexec/report_meta.go; internal/mcp/report_meta.go"
+ },
+ {
+  "from": "out-mcp-tool-critic-get-verdict",
+  "to": "run-completeness-predicate",
+  "label": "the verdict door checks PanelComplete first and answers no verdict with the gaps named; single mode returns its stance only for a complete one-critic panel",
+  "state": "LIVE",
+  "source": "internal/mcp/critic_tools.go"
+ },
+ {
+  "from": "out-result-email",
+  "to": "run-completeness-predicate",
+  "label": "all three verdict branches of the results email check PanelComplete before any VerdictFor call",
+  "state": "LIVE",
+  "source": "internal/runexec/result_email.go"
+ },
+ {
+  "from": "out-review-post-tail",
+  "to": "run-completeness-predicate",
+  "label": "postRunReview refuses with review_post_no_verdict when the panel is incomplete",
+  "state": "LIVE",
+  "source": "internal/runexec/review_post.go"
+ },
+ {
+  "from": "out-results-filer",
+  "to": "run-completeness-predicate",
+  "label": "the filed commit message and index line take VerdictFor's word, and the single critic re-check label requires PanelComplete",
+  "state": "LIVE",
+  "source": "internal/ghdoors/results.go"
+ },
+ {
+  "from": "run-baseline-stamp",
+  "to": "run-completeness-predicate",
+  "label": "the stamp requires a SHIP verdict through reportForRun, whose Meta carries the predicate's completeness",
+  "state": "LIVE",
+  "source": "internal/surveysvc/survey.go; internal/runexec/report_meta.go"
+ },
+ {
+  "from": "run-gate-runner",
+  "to": "run-completeness-predicate",
+  "label": "promotion requires the re-read record's PanelComplete on top of a clean panel return",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go"
+ },
+ {
+  "from": "run-queue-review",
+  "to": "run-completeness-predicate",
+  "label": "the PR queue prints a verdict word only for a done run whose PanelComplete holds",
+  "state": "LIVE",
+  "source": "internal/queuedoors/queue.go"
+ },
+ {
+  "from": "run-completeness-predicate",
+  "to": "run-critic-state",
+  "label": "the predicate reads only the record's critic states and its coverage_gap and finding_store_failed drop counts; no other field can move it",
+  "state": "LIVE",
+  "source": "internal/store/completeness.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-attempt-guard",
+  "label": "the execution tail consults the attempt guard at every landing-class write; a superseded or exhausted attempt stands down and writes nothing more",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go"
+ },
+ {
+  "from": "run-auto-retry",
+  "to": "run-attempt-guard",
+  "label": "failure processing claims the attempt under the per-run stripe and refuses a second processor for the same attempt (failure_attempt_already_handled)",
+  "state": "LIVE",
+  "source": "internal/runexec/run_retry.go; cmd/workbench/main.go"
+ },
+ {
+  "from": "judge-config-panel-deadlines",
+  "to": "run-panel-chunked",
+  "label": "every RunPanelChunked call site (main dispatch, gate runner, gap audit) passes the per-call and per-unit budgets from this config; the whole-run budget bounds the execution itself",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/runexec/runs_api.go; internal/runexec/gate_runner.go; internal/runexec/reverse_audit.go"
+ },
+ {
+  "from": "run-auto-retry",
+  "to": "run-retry-probe-gate",
+  "label": "handleFailedAttempt passes the retry gate before startNextAttempt: the gate probes the endpoint the relaunch dispatches on first and parks the retry on backoff while it is down",
+  "state": "LIVE",
+  "source": "internal/runexec/run_retry.go; internal/runexec/run_retry_probe.go"
+ },
+ {
+  "from": "run-retry-probe-gate",
+  "to": "judge-provider-resolve",
+  "label": "the probe resolves the launch account's route through resolveRunProvider and calls the resolved client's Models() under the probe timeout; a resolution refusal skips the probe by name",
+  "state": "LIVE",
+  "source": "internal/runexec/run_retry_probe.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-local-judge-thrash-guard",
+  "label": "the panel runner consults the latch before each call and measures every locally served call on its own serving snapshot; a latched attempt's later calls are refused before any judge call is spent",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/runexec/local_gpu_guard.go"
+ },
+ {
+  "from": "run-verify-stage",
+  "to": "run-local-judge-thrash-guard",
+  "label": "the verify and cross-check stages consult the executing attempt's mark before their calls and stand down on the typed stop, the verify stand-down leaving its note on the recorded evidence entry",
+  "state": "LIVE",
+  "source": "internal/runexec/verify_stage.go; internal/runexec/crosscheck.go; internal/runexec/local_gpu_guard.go"
+ },
+ {
+  "from": "run-local-judge-thrash-guard",
+  "to": "run-failure-kinds",
+  "label": "a thrash stop lands as its own failure kind, local_judge_thrash, in both failure classifiers, ahead of the local unavailable and timeout kinds",
+  "state": "LIVE",
+  "source": "internal/runexec/local_gpu_guard.go; internal/store/store.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-local-panel-slot",
+  "label": "an execution that will serve locally registers WAITING on the registry before queueing on the slot lock and ACQUIRED when it takes it",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/runexec/local_panel_slot.go"
+ },
+ {
+  "from": "run-watchdog",
+  "to": "run-local-panel-slot",
+  "label": "attemptAgeBasis reads the registry: a still-waiting execution for the run's current attempt is exempt from the sweep however old its launch, and an acquired one ages from its acquisition time",
+  "state": "LIVE",
+  "source": "internal/runexec/run_watchdog.go; internal/runexec/local_panel_slot.go"
+ },
+ {
+  "from": "run-fail",
+  "to": "run-local-failure-class",
+  "label": "failRunForAttempt and the partial landing classify a locally served stop through runJudgedLocally and stamp the local kind and wording ahead of the generic timeout and quota branches",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/runexec/local_failure.go"
+ },
+ {
+  "from": "run-local-failure-class",
+  "to": "judge-client-mimo",
+  "label": "mimo.IsTransport names the transport shape the class reads (a network error or a mid-body EOF in the chain, or the status-0 shape of a call no reply arrived for), with timeouts and caller cancels excluded by name",
+  "state": "LIVE",
+  "source": "internal/mimo/mimo.go; internal/runexec/local_failure.go"
+ },
+ {
+  "from": "run-auto-retry",
+  "to": "run-retry-pending",
+  "label": "handleFailedAttempt stamps RetryPending before its probe-gated wait; the launch funnels, the exhaustion close, and the attempt_moved stand-downs settle the stamp",
+  "state": "LIVE",
+  "source": "internal/runexec/run_retry.go"
+ },
+ {
+  "from": "run-retry-pending",
+  "to": "run-retry-probe-gate",
+  "label": "the boot recovery re-runs the probe gate for the recorded attempt before relaunching a stamped run",
+  "state": "LIVE",
+  "source": "internal/runexec/run_retry_recovery.go; internal/runexec/run_retry_probe.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "run-retry-pending",
+  "label": "main launches the boot recovery as a goroutine in the persist-healthy block, right after the boot reap and before the watchdog loop, so recovery runs alongside serving",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go; internal/runexec/run_retry_recovery.go"
+ },
+ {
+  "from": "run-auto-retry",
+  "to": "run-failure-lock-registry",
+  "label": "every failure tail holds the run's own registry lock across its record, stamp, wait, revalidation, and launch sequence",
+  "state": "LIVE",
+  "source": "internal/runexec/run_retry.go"
+ },
+ {
+  "from": "run-finish-panel",
+  "to": "run-failure-lock-registry",
+  "label": "the finish door performs its whole takeover (entry read, refusal checks, attempt stamp, stamp clear, per-critic prep, the ingesting transition, and the spawn) under the same per-run lock, so it cannot interleave with a parked tail or the recovery",
+  "state": "LIVE",
+  "source": "internal/runexec/finish_panel.go; internal/runexec/run_retry.go"
+ },
+ {
+  "from": "run-retry-pending",
+  "to": "run-failure-lock-registry",
+  "label": "the boot recovery processes each stamped run under its per-run failure lock and revalidates the stamp on a fresh read under it",
+  "state": "LIVE",
+  "source": "internal/runexec/run_retry_recovery.go; internal/runexec/run_retry.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "run-creation-stamps",
+  "label": "handleCreateRun funnels into startRunInternalDiff, which stamps the new record's Provider, JudgeRoute, and Model from creationStamps",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/runexec/provider_api.go"
+ },
+ {
+  "from": "run-gate-runner",
+  "to": "run-creation-stamps",
+  "label": "the gate runner stamps its run record from the same creationStamps before CreateRun",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go; internal/runexec/provider_api.go"
+ },
+ {
+  "from": "run-creation-stamps",
+  "to": "judge-provider-resolve",
+  "label": "creationStamps resolves through resolveRunProvider, the same resolution dispatch uses, so the creation stamp and the panel start resolution cannot drift apart",
+  "state": "LIVE",
+  "source": "internal/runexec/provider_api.go"
+ },
+ {
+  "from": "run-checkpoint",
+  "to": "data-finding-provenance",
+  "label": "storeFinding's inserts land through AddFinding, which stamps each finding's provenance from the run record as it stands at insert",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/store/store.go"
+ },
+ {
+  "from": "data-finding-provenance",
+  "to": "data-ccw-finding",
+  "label": "findingToRecord carries JudgeRoute, Model, and Attempt into the ccw_finding record and toFinding restores them verbatim",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "judge-quota-failover",
+  "to": "judge-fallback-stamps",
+  "label": "the quota failover writes its model stamp through SetRunFallbackModel, first write only",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/store/store.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "judge-fallback-stamps",
+  "label": "the capacity chain writes its route stamp through SetRunFallbackRoute when it moves an opted-in account's calls mid-run, first write only",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/store/store.go"
+ },
+ {
+  "from": "judge-fallback-stamps",
+  "to": "data-ccw-run",
+  "label": "runToRecord writes the split fields and toRun heals a pre-lane record's single Fallback value into them on load",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "judge-fit-config",
+  "to": "judge-fit-shelf",
+  "label": "the doors resolve the shelf's Settings from config on each call: AuditPackScriptsDir decides whether fits can run at all (Settings.Configured) and AuditPackFitTimeout bounds each script run",
+  "state": "LIVE",
+  "source": "internal/judgefit/doors.go; internal/config/config.go"
+ },
+ {
+  "from": "judge-fit-doors",
+  "to": "judge-fit-shelf",
+  "label": "the create door fits the body's spec through Shelf.Fit with the calling admin's id, the list and read doors answer from Shelf.List and Shelf.Get, and the drift-check door runs Shelf.DriftCheck; the doors rebuild the shelf from the app's current config on each call, so an operator's config change needs no restart of the doors",
+  "state": "LIVE",
+  "source": "internal/judgefit/doors.go"
+ },
+ {
+  "from": "judge-fit-shelf",
+  "to": "data-ccw-judge-fit",
+  "label": "ShelfStore over the persistence seam's RecordStore (Put, Get, GetAll on TableJudgeFit): Save replaces the one record under the judge identity, reads hydrate the shelf back; a nil record store is the unconfigured state, which reads report and writes refuse with ErrStoreUnconfigured",
+  "state": "LIVE",
+  "source": "internal/judgefit/store.go"
+ },
+ {
+  "from": "judge-fit-shelf",
+  "to": "ops-metrics-exporter",
+  "label": "every script run, fit or drift check, reports its judge identity and outcome through the shelf's observe seam, which the app satisfies with ObserveFitMetric onto the exporter's ObserveFit and the judge_fit_runs_total counter; the seam is nil-safe at every layer, so a boot without telemetry drops the observation",
+  "state": "LIVE",
+  "source": "internal/judgefit/run.go; cmd/workbench/judgefitdoors_wiring.go; internal/metrics/metrics.go"
+ },
+ {
+  "from": "judge-fit-shelf",
+  "to": "sys-audit-pack-toolkit",
+  "label": "Fit and DriftCheck exec judge_fit.py from the configured scripts directory through the package's Runner seam: a fit passes --json-out and reads the manifest back (exit 0 a fit, exit 1 the too-small shape with its manifest and verdict, exit 2 a hard failure with no manifest), and a drift check passes --check-manifest against the stored manifest (exit 0 clean, exit 3 drift)",
+  "state": "LIVE",
+  "source": "internal/judgefit/run.go; internal/judgefit/drift.go"
+ },
+ {
+  "from": "pack-build-config",
+  "to": "pack-build",
+  "label": "the pack doors construct the Builder from the app config when the doors are first built: the shared AuditPackScriptsDir decides whether builds can run at all (Builder.Configured answers ErrUnconfigured without it), and the pack knobs set the tool commands, the bundle store root, the check and tool timeouts, the diff cap, and the mode budget ceilings the builder runs under",
+  "state": "LIVE",
+  "source": "internal/packbuild/doors.go; internal/config/config.go"
+ },
+ {
+  "from": "pack-build-doors",
+  "to": "pack-build",
+  "label": "the create door drives Builder.Build synchronously with the body's checkout, mode, parameters, and slice budget and answers with the stored manifest; the read door answers from the builder's store; the service's Builder() accessor hands Lane D the same builder",
+  "state": "LIVE",
+  "source": "internal/packbuild/doors.go"
+ },
+ {
+  "from": "pack-build-doors",
+  "to": "ops-metrics-exporter",
+  "label": "every create door build reports its mode, its outcome (success or the build's error code), and its elapsed time through the host's Metrics() onto the exporter's ObservePackBuild and the pack_build_duration histogram; a nil exporter records nothing",
+  "state": "LIVE",
+  "source": "internal/packbuild/doors.go; internal/metrics/metrics.go"
+ },
+ {
+  "from": "pack-build",
+  "to": "pack-bundle-store",
+  "label": "Build stores through the BundleStore seam exactly once, after verify_pack passes and the final secret scan clears every file: Put writes the files plus manifest.json into a staging directory inside the root and renames the bundle into place; the doors' reads come back through Get on the same seam",
+  "state": "LIVE",
+  "source": "internal/packbuild/build.go; internal/packbuild/store.go"
+ },
+ {
+  "from": "pack-build",
+  "to": "sys-audit-pack-toolkit",
+  "label": "the builder execs slice_pack.py and verify_pack.py from the configured scripts directory under the configured Python command through its CommandRunner seam: slice_pack counts the files and cuts the per-slice Repomix configs (the module runs Repomix once per slice config itself), and verify_pack judges the pack set's integrity without --calibrate, its verdicts and per-slice token counts landing on the manifest; Repomix itself runs under CRITIC_REPOMIX_CMD (module default npx -y repomix@latest) and the skill scripts are invoked, never edited or ported",
+  "state": "LIVE",
+  "source": "internal/packbuild/build.go; internal/packbuild/exec.go"
+ },
+ {
+  "from": "pack-bundle-store",
+  "to": "pack-bundle-manifest",
+  "label": "Put writes the manifest as manifest.json at the bundle's root in the same staging write as the files it records, and Get parses it back through the manifest reader, which refuses a format version it does not know",
+  "state": "LIVE",
+  "source": "internal/packbuild/store.go; internal/packbuild/manifest_parse.go"
+ },
+ {
+  "from": "data-run-persister",
+  "to": "data-persist-sequence",
+  "label": "persistRun assigns the run's next PersistSeq at entry, before the snapshot is read, and records a failed save as the run's standing PersistFailure",
+  "state": "LIVE",
+  "source": "internal/store/persist.go"
+ },
+ {
+  "from": "data-persist-sequence",
+  "to": "data-persister-adapter",
+  "label": "the adapter skips a snapshot at or below the run's stored sequence (persist_stale_save_skipped) and LoadRuns seeds its high-water from the stored PersistSeq",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-run-persister",
+  "to": "data-finding-deletion",
+  "label": "every SaveRunData snapshot is the run's complete finding set, so the adapter's deletion pass diffs it against the tracked stored IDs for the run",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go; internal/store/persist.go"
+ },
+ {
+  "from": "data-finding-deletion",
+  "to": "data-ccw-finding",
+  "label": "the pass deletes the ccw_finding records of findings the snapshot no longer carries, so cleared findings stay cleared across a restart",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "run-stored-verdict",
+  "label": "the main completion tail calls storeRunVerdict immediately before the done landing",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/runexec/report_meta.go"
+ },
+ {
+  "from": "run-gate-runner",
+  "to": "run-stored-verdict",
+  "label": "the gate runner's complete branch calls the same storeRunVerdict before its own done landing",
+  "state": "LIVE",
+  "source": "internal/runexec/gate_runner.go; internal/runexec/report_meta.go"
+ },
+ {
+  "from": "run-stored-verdict",
+  "to": "data-ccw-run",
+  "label": "SetRunVerdict writes Verdict and VerdictBasis on the record, and the runRecord DTO carries the pair in both conversions",
+  "state": "LIVE",
+  "source": "internal/store/verdict.go; internal/persist/persist.go"
+ },
+ {
+  "from": "out-export-engine",
+  "to": "run-stored-verdict",
+  "label": "VerdictFor and Assemble prefer the stored pair verbatim over re-deriving, so every verdict surface reads the completion's own verdict",
+  "state": "LIVE",
+  "source": "internal/export/export.go"
+ },
+ {
+  "from": "judge-route-service",
+  "to": "judge-route-checked-read",
+  "label": "CurrentChecked is the service's strict read beside Current, returning ErrCorruptSetting where Current silently defaults",
+  "state": "LIVE",
+  "source": "internal/judgeroute/judgeroute.go"
+ },
+ {
+  "from": "judge-route-api",
+  "to": "judge-route-checked-read",
+  "label": "resolveServerRoute refuses dispatch on a corrupt setting (judge_route_corrupt) and the GET door answers 500 naming the corruption, both through CurrentChecked",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go"
+ },
+ {
+  "from": "ops-ci-gate-workflow",
+  "to": "ops-check-script",
+  "label": "the workflow's one job runs scripts/check.sh on every push and every pull request; the job's red or green is the gate's",
+  "state": "LIVE",
+  "source": ".github/workflows/gate.yml; scripts/check.sh"
+ },
+ {
+  "from": "ops-committed-hooks",
+  "to": "ops-check-script",
+  "label": "pre-push runs the full scripts/check.sh before a push leaves the machine; pre-commit runs the fast half over the staged set, so the local and CI verdicts are the one gate at two doors",
+  "state": "LIVE",
+  "source": ".githooks/pre-push; .githooks/pre-commit; scripts/check.sh"
+ },
+ {
+  "from": "ops-tools-image",
+  "to": "ops-ci-gate-workflow",
+  "label": "the workflow's scanner install step reads the eight required scanners' version pins out of deploy/tools/Dockerfile as it runs, so the tools image stays the one pin source",
+  "state": "LIVE",
+  "source": ".github/workflows/gate.yml; deploy/tools/Dockerfile"
+ },
+ {
+  "from": "ops-check-script",
+  "to": "ops-skip-report",
+  "label": "the suite step's JSON test stream feeds check_skip_report.py, which prints every skip per package and fails the gate on any skip the allowlist does not name with its reason",
+  "state": "LIVE",
+  "source": "scripts/check.sh; scripts/check_skip_report.py"
+ },
+ {
+  "from": "intake-runner-pack",
+  "to": "ops-check-script",
+  "label": "the runner's gates step re-enters the repo's own check.sh inside the throwaway clone, under the scrubbed env carrying the pinned toolchain set (Go, cargo, flutter) and the CCW_RUNNER_CHILD marker",
+  "state": "LIVE",
+  "source": "internal/runner/runner.go; scripts/check.sh"
+ },
+ {
+  "from": "intake-runner-pack",
+  "to": "runner-redact",
+  "label": "runner.finish passes the finished pack through redact.scrubPack before it is recorded, logged on the pack_complete line, or printed into panel material, and cloneAt rewrites the clone's stored origin to the display form through the same secret set (Lane 11 item 1)",
+  "state": "LIVE",
+  "source": "internal/runner/runner.go; internal/runner/redact.go"
+ },
+ {
+  "from": "ops-live-proof-job",
+  "to": "run-execute-pipeline",
+  "label": "the job's end-to-end proof, TestLiveBareDomainPanelRun, drives a real panel run through the execution pipeline against a live judge route and the real database",
+  "state": "LIVE",
+  "source": "scripts/live-proof.sh; cmd/workbench/live_panel_regression_test.go"
+ },
+ {
+  "from": "ops-live-proof-job",
+  "to": "data-run-persister",
+  "label": "the job's five TestRealDB proofs exercise the run persister against a real SurrealDB: upload round trip over limits, staged upload across a restart, auth across a restart, legacy shape hydration, promoted chunk identity",
+  "state": "LIVE",
+  "source": "scripts/live-proof.sh; internal/persist/persist_realdb_test.go"
+ },
+ {
+  "from": "ops-vram-guard-timer",
+  "to": "ops-glimmer-service",
+  "label": "the guard pass the timer drives watches the card the seated judge serves from: duplicate host loads are terminated and the total VRAM budget is enforced over the host's llama-server processes, Docker services never killed",
+  "state": "LIVE",
+  "source": "deploy/scripts/gpu-vram-guard.sh; deploy/systemd/gpu-vram-guard.timer"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "ops-metrics-exporter",
+  "label": "buildServerApp attaches the exporter from config through attachMetrics; a build failure is a diag refusal (event telemetry_unavailable) and the server runs without it, and the boot line names the collector host only, never the full endpoint",
+  "state": "LIVE",
+  "source": "cmd/workbench/metrics_wiring.go; cmd/workbench/main.go"
+ },
+ {
+  "from": "ops-metrics-exporter",
+  "to": "ops-diag-logger",
+  "label": "the diag_events_total observable counter is fed live from the diag logger's Snapshot counters, split by event kind",
+  "state": "LIVE",
+  "source": "internal/metrics/metrics.go; internal/diag/diag.go"
+ },
+ {
+  "from": "run-panel-call-log",
+  "to": "ops-metrics-exporter",
+  "label": "each judge call's route, model, outcome, and elapsed feed the exporter's panel_critic_call_duration histogram through ObserveCall, the same observation that emits the panel_critic_call event",
+  "state": "LIVE",
+  "source": "internal/runexec/panel_call_log.go; internal/metrics/metrics.go"
+ },
+ {
+  "from": "ops-debug-door",
+  "to": "ops-diag-logger",
+  "label": "the door serves the logger's Snapshot() counters and the ring's Events() verbatim, behind the admin gate",
+  "state": "LIVE",
+  "source": "internal/debugdoors/debugdoors.go; internal/diag/diag.go; internal/diag/ring.go"
+ },
+ {
+  "from": "ops-log-level-doors",
+  "to": "ops-diag-logger",
+  "label": "PUT moves the logger's LevelVar at runtime and GET reads it back; the level filters printed output only, the ring and counters stay complete",
+  "state": "LIVE",
+  "source": "internal/debugdoors/debugdoors.go; internal/diag/diag.go"
+ },
+ {
+  "from": "ops-request-logging",
+  "to": "ops-diag-logger",
+  "label": "the middleware emits one http_request event per request on the diag channel, and app.logFor binds the request ID onto handler events through Logger.WithField",
+  "state": "LIVE",
+  "source": "cmd/workbench/request_log.go; internal/diag/diag.go"
+ },
+ {
+  "from": "run-panel-call-log",
+  "to": "ops-diag-logger",
+  "label": "exactly one panel_critic_call event per judge call lands on the diag channel, Info on completion and Warn on failure, so terminal errors are logged, not returned in silence",
+  "state": "LIVE",
+  "source": "internal/runexec/panel_call_log.go; internal/diag/diag.go"
+ },
+ {
+  "from": "run-panel-call-log",
+  "to": "run-local-judge-thrash-guard",
+  "label": "on a locally served timeout the wrapper calls observeLocalJudgeSpeed with the new timeout measure; the guard records the sample with measure timeout and takes no thrash verdict on it, because a dead endpoint times out too and has its own failure class",
+  "state": "LIVE",
+  "source": "internal/runexec/panel_call_log.go; internal/runexec/local_gpu_guard.go"
+ },
+ {
+  "from": "run-stage-board",
+  "to": "run-persisted-log",
+  "label": "markStage, after each stored stage transition, calls persistRunLogSnapshot, so the persisted log refreshes at every stage boundary instead of only at terminal states",
+  "state": "LIVE",
+  "source": "internal/runexec/stages.go; internal/runexec/run_logs_api.go"
+ },
+ {
+  "from": "run-persisted-log",
+  "to": "ops-diag-logger",
+  "label": "the persisted record is the ring's EventsForRun snapshot for the run, trimmed to the configured budget with the run_log_trimmed marker naming what was dropped",
+  "state": "LIVE",
+  "source": "internal/runexec/run_logs_api.go; internal/diag/ring.go"
+ },
+ {
+  "from": "ops-telemetry-config",
+  "to": "ops-metrics-exporter",
+  "label": "the exporter's switch, endpoint, and interval are these knobs; Validate refuses the switch on with no endpoint, a malformed endpoint, and a non-positive interval",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/metrics/metrics.go"
+ },
+ {
+  "from": "ops-telemetry-config",
+  "to": "ops-diag-logger",
+  "label": "CRITIC_LOG_LEVEL sets the diag logger's boot level, applied in main right after Validate",
+  "state": "LIVE",
+  "source": "internal/config/config.go; cmd/workbench/main.go"
+ },
+ {
+  "from": "ops-telemetry-config",
+  "to": "run-persisted-log",
+  "label": "CRITIC_RUN_LOG_BUDGET_BYTES sizes the persisted log's trim budget, default 143360, Validate refusing under 1024",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/logstore/attach.go"
+ },
+ {
+  "from": "ops-telemetry-config",
+  "to": "out-mailer-log-fallback",
+  "label": "AllowLogCodes and PublicDeployment gate the log mailer: Validate refuses code logging on a public profile (the flag, or the production domain critic.alphaflux.net)",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/mailer/mailer.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "intake-idempotency-store",
+  "label": "buildServer builds the store from config (idempotency.New over cfg.IdempotencyWindow and cfg.IdempotencyMaxEntries) and wires it into the app and the MCP tool deps; with no store wired, idempotency is simply off",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go; internal/config/config.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "intake-idempotency-store",
+  "label": "POST /api/runs looks the Idempotency-Key up before any limit check and records the created run id only on success, so a replay returns the original run and a refusal never burns the key",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/idempotency/idempotency.go"
+ },
+ {
+  "from": "out-mcp-tool-critic-run-panel",
+  "to": "intake-idempotency-store",
+  "label": "critic_run_panel looks client_request_id up and records it under the tool-named scope mcp:critic_run_panel through the same store, the panel dispatch riding one wrap in ToolDeps.startPanel so every creation branch is covered",
+  "state": "LIVE",
+  "source": "internal/mcp/critic_tools.go; internal/idempotency/idempotency.go"
+ },
+ {
+  "from": "out-mcp-tool-critic-run-single",
+  "to": "intake-idempotency-store",
+  "label": "critic_run_single looks client_request_id up and records it under the tool-named scope mcp:critic_run_single, separate from the panel tool's scope since gate fix round 1",
+  "state": "LIVE",
+  "source": "internal/mcp/critic_tools.go; internal/idempotency/idempotency.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "intake-api-error-contract",
+  "label": "every refusal on the run creation and run list doors is written through writeAPIError in the one contract shape",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/webapi/webapi.go"
+ },
+ {
+  "from": "intake-upload-api",
+  "to": "intake-api-error-contract",
+  "label": "every refusal on the upload doors is written through writeAPIError in the one contract shape",
+  "state": "LIVE",
+  "source": "internal/uploaddoors/uploads.go; internal/webapi/webapi.go"
+ },
+ {
+  "from": "acct-apikey-doors",
+  "to": "intake-api-error-contract",
+  "label": "the key doors' refusals, including the create-key decode refusal and the key_cap_reached code at the cap, answer through writeAPIError in the one contract shape",
+  "state": "LIVE",
+  "source": "internal/acctdoors/admin.go; internal/webapi/webapi.go"
+ },
+ {
+  "from": "run-finish-panel",
+  "to": "intake-api-error-contract",
+  "label": "the finish door's mapped failures answer through writeFinishError on the contract, kind codes and all, the real error logged and never sent",
+  "state": "LIVE",
+  "source": "internal/runexec/finish_panel.go; internal/webapi/webapi.go"
+ },
+ {
+  "from": "intake-panel-status",
+  "to": "intake-api-error-contract",
+  "label": "the status door's own refusals (unauthenticated, and the rest) answer through writeAPIError in the one contract shape",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go; internal/webapi/webapi.go"
+ },
+ {
+  "from": "intake-panel-status",
+  "to": "judge-route-service",
+  "label": "the door resolves the route in force through currentJudgeRoute and judgeroute.Resolve, and panel_configured and the reported model both come from that resolved route",
+  "state": "LIVE",
+  "source": "internal/judgedoors/judgedoors.go; internal/judgeroute/judgeroute.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "intake-list-pagination",
+  "label": "GET /api/runs parses limit and cursor through parseListPage and answers next_cursor beside the page; an unknown cursor or unusable limit is a 400 on the error contract",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/pagination/pagination.go"
+ },
+ {
+  "from": "intake-upload-api",
+  "to": "intake-list-pagination",
+  "label": "GET /api/uploads rides the same shared pagination contract, limit, keyset cursor, and next_cursor",
+  "state": "LIVE",
+  "source": "internal/uploaddoors/uploads.go; internal/pagination/pagination.go"
+ },
+ {
+  "from": "out-mcp-tool-critic-list-runs",
+  "to": "intake-list-pagination",
+  "label": "critic_list_runs carries the same cursor contract on the MCP side: a cursor argument, a foreign cursor refused by name, and nextCursor on the answer",
+  "state": "LIVE",
+  "source": "internal/mcp/critic_tools.go; internal/mcp/pagination_test.go"
+ },
+ {
+  "from": "out-mcp-endpoint",
+  "to": "intake-list-pagination",
+  "label": "tools/list itself pages at 10 with nextCursor, and a bogus cursor answers invalid params, so no MCP list surface silently ignores a cursor again",
+  "state": "LIVE",
+  "source": "internal/mcp/mcp.go; internal/mcp/pagination_test.go"
+ },
+ {
+  "from": "intake-run-create",
+  "to": "data-run-wire-shape",
+  "label": "the creation door and every run read on REST emit the run through runJSON in the one snake_case shape",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/store/store.go"
+ },
+ {
+  "from": "out-mcp-tool-get-run",
+  "to": "data-run-wire-shape",
+  "label": "the MCP get_run answer marshals the same store.Run in the same snake_case shape, pinned by the MCP wire shape test",
+  "state": "LIVE",
+  "source": "internal/mcp/tools.go; internal/store/store.go"
+ },
+ {
+  "from": "intake-staging",
+  "to": "data-ccw-upload",
+  "label": "SetGateRunID persists the gate run stamp on the upload's header record in ccw_upload, owner-checked, at gate creation time",
+  "state": "LIVE",
+  "source": "internal/staging/staging.go; internal/persist/persist.go"
+ },
+ {
+  "from": "out-mcp-tool-critic-run-panel",
+  "to": "intake-staging",
+  "label": "the tool's upload branch reads the upload's GateRunID stamp and loads the gate run by id; the title-matching lookup is deleted, and two uploads sharing one title each get their own gate run back",
+  "state": "LIVE",
+  "source": "internal/uploaddoors/gate.go; internal/staging/staging.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "run-runexec-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/runexec_wiring.go; internal/runexec/runexec.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "intake-webapi-module",
+  "label": "Boot wiring: the boot shell and every door package write refusals and answers through the shared contract helpers in internal/webapi; there is no service to attach",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go; internal/webapi/webapi.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "acct-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/acctdoors_wiring.go; internal/acctdoors/acctdoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "judge-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/judgedoors_wiring.go; internal/judgedoors/judgedoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "judge-fit-doors",
+  "label": "Boot wiring: judgefit.Attach builds the shelf store over a SurrealDB client at boot when SurrealURL and SurrealUser are set (without a database the store stays nil and the doors report unconfigured), judgefitdoors_wiring.go satisfies the module's Host on the app aggregate, and main.go registers the four judge-fit routes on the mux",
+  "state": "LIVE",
+  "source": "internal/judgefit/attach.go; cmd/workbench/judgefitdoors_wiring.go; cmd/workbench/main.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "pack-build-doors",
+  "label": "Boot wiring: packdoors_wiring.go satisfies the packbuild.Host interface on the app aggregate (RequireAdmin, LogActivity, Log, Config, Metrics), the pack doors and their builder are built lazily on first call over the filesystem store at the configured root, and main.go registers POST /api/admin/pack-bundles and GET /api/admin/pack-bundles/{id} on the mux",
+  "state": "LIVE",
+  "source": "cmd/workbench/packdoors_wiring.go; cmd/workbench/main.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "eng-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/enginedoors_wiring.go; internal/enginedoors/admin.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "ops-debug-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/debugdoors_wiring.go; internal/debugdoors/debugdoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "out-cortex-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/cortexdoors_wiring.go; internal/cortexdoors/cortexdoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "out-settings-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/settingsdoors_wiring.go; internal/settingsdoors/settingsdoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "intake-walk-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/doors_wiring.go; internal/walkdoors/walkdoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "out-learn-out-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/doors_wiring.go; internal/learnoutdoors/learnoutdoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "out-queue-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/doors_wiring.go; internal/queuedoors/queuedoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "intake-upload-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/doors2_wiring.go; internal/uploaddoors/uploaddoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "out-dash-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/doors2_wiring.go; internal/dashdoors/dashdoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "intake-surveysvc-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/doors2_wiring.go; internal/surveysvc/surveysvc.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "out-gh-doors-module",
+  "label": "Boot wiring: the attach wiring in cmd/workbench constructs the module's service at boot and the app aggregate satisfies the Host interface the module declares",
+  "state": "LIVE",
+  "source": "cmd/workbench/doors_wiring.go; internal/ghdoors/ghdoors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "intake-pagination-module",
+  "label": "Boot wiring: the list doors in the run core and the upload doors parse pages through the shared contract in internal/pagination; there is no service to attach",
+  "state": "LIVE",
+  "source": "cmd/workbench/doors2_wiring.go; internal/pagination/pagination.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "acct-limit-module",
+  "label": "Boot wiring: the boot shell builds the attempt budget counter from internal/limit and hands it to the login and code doors; the 429 middleware stays in the shell",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go; internal/limit/limit.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "data-idgen-module",
+  "label": "Boot wiring: the doors and stores mint prefixed record IDs through internal/idgen; there is no service to attach",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go; internal/idgen/idgen.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "data-persist-module",
+  "label": "Boot wiring: buildServer builds the one RecordStore and the Persister in internal/persist and attaches them to the run store, the auth store, and the survey store through their SetPersister hooks, then hydrates every domain from the database",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go; internal/persist/persist.go"
+ },
+ {
+  "from": "intake-api-error-contract",
+  "to": "intake-webapi-module",
+  "label": "The contract's home since release 1.35.0: writeAPIError, writeAPIErrorFields, and writeJSON live in internal/webapi, and every door package calls them there",
+  "state": "LIVE",
+  "source": "internal/webapi/webapi.go"
+ },
+ {
+  "from": "intake-list-pagination",
+  "to": "intake-pagination-module",
+  "label": "The contract's home since release 1.35.0: ListPage, ParseListPage, ApplyListPage, and ErrUnknownCursor live in internal/pagination",
+  "state": "LIVE",
+  "source": "internal/pagination/pagination.go"
+ },
+ {
+  "from": "sys-flutter-web-app",
+  "to": "ui-workbench-shell",
+  "label": "Once signed in, the app mounts the workbench shell as the signed-in home; the hash router hands it the section and run to restore, and the shell reports opens and closes back so the hash stays in step",
+  "state": "LIVE",
+  "source": "flutter-app/lib/app.dart; flutter-app/lib/routing/app_router.dart"
+ },
+ {
+  "from": "ui-workbench-shell",
+  "to": "ui-run-detail-layer",
+  "label": "The sections the shell hosts open run details through the one door: the Runs list tap and hash restore, the Queue open-run fallback, and a run picked in the shell's Search sheet through the Runs restore path",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/workbench_shell.dart; flutter-app/lib/screens/workbench/runs_screen.dart"
+ },
+ {
+  "from": "ui-run-detail-layer",
+  "to": "ui-run-diagram-card",
+  "label": "The layer's window content is the run detail screen: the door builds the Dialog and the RunDetailScreen renders inside it",
+  "state": "LIVE",
+  "source": "flutter-app/lib/runs_detail.dart"
+ },
+ {
+  "from": "ui-workbench-shell",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/workbench_shell.dart"
+ },
+ {
+  "from": "ui-dashboard-screen",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/dashboard_screen.dart; flutter-app/lib/screens/workbench/dashboard/"
+ },
+ {
+  "from": "ui-cortex-graph-screen",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/cortex_screen.dart; flutter-app/lib/cortex_graph/view.dart"
+ },
+ {
+  "from": "ui-run-diagram-card",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/runs_detail.dart; flutter-app/lib/runs_detail/risk.dart"
+ },
+ {
+  "from": "acct-flutter-keys-screen",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/keys_screen.dart"
+ },
+ {
+  "from": "acct-flutter-login-screen",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/auth/login_screen.dart"
+ },
+ {
+  "from": "acct-flutter-signup-screen",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/auth/signup_screen.dart"
+ },
+ {
+  "from": "acct-flutter-setup-screen",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/auth/setup_screen.dart"
+ },
+ {
+  "from": "sandbox-config",
+  "to": "sandbox-stage",
+  "label": "the doors' Attach builds the one server-wide stage from the app config at boot: SandboxEnabled rides in as the stage's deployment opt-out, and OptionsFromConfig carries the rest of the sandbox knobs (engine, msb path, toolchain image, caps, timeouts, output and patch caps, the guest env allowlist, and the Go gate command sets) into the stage's Options; the stored switch is layered over the config position at posture time, never merged into it",
+  "state": "LIVE",
+  "source": "internal/sandboxdoors/sandboxdoors.go; internal/config/config.go"
+ },
+ {
+  "from": "sandbox-doors",
+  "to": "sandbox-stage",
+  "label": "the state door answers from the boot-wired stage: Stage.Posture for the position in force and its reason, the switch's Current for whether a position is saved, and the stage's engine name and probed version; the opt-out door moves the stored switch through Switch.SetEnabled and answers with the same view; the gate-runs door answers from Records.ListForRun for the required run_id; the doors reach the stage, switch, and records through the package state the Attach built, and the Stage accessor hands the same stage to Lane D",
+  "state": "LIVE",
+  "source": "internal/sandboxdoors/sandboxdoors.go"
+ },
+ {
+  "from": "sandbox-stage",
+  "to": "data-ccw-sandbox-gate-run",
+  "label": "Records over the stage's RecordStore seam (Put, Get, GetAll, Delete on TableGateRun): the stage saves the settled record when a candidate run finishes in any state, the gate-runs door reads a run's records back oldest first through ListForRun, and a nil store is the unconfigured state, where Save reports false without an error and the stage returns its in-memory record to the caller",
+  "state": "LIVE",
+  "source": "internal/sandbox/record.go"
+ },
+ {
+  "from": "sandbox-stage",
+  "to": "ops-metrics-exporter",
+  "label": "every gate execution reports its engine, gate, outcome, and elapsed time through the stage's Observer seam, which the doors wiring installs as an adapter onto the app's observeSandboxGateMetric and the exporter's ObserveSandboxGate and the sandbox_gate_duration histogram; the adapter reads the installed observer at call time and is nil-safe at every layer, so a boot without telemetry drops the observation",
+  "state": "LIVE",
+  "source": "internal/sandbox/stage.go; cmd/workbench/sandboxdoors_wiring.go; internal/metrics/metrics.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "sandbox-doors",
+  "label": "Boot wiring: sandboxdoors.Attach builds the one server-wide stage, its switch, and its record store over a SurrealDB client at boot when SurrealURL and SurrealUser are set (without a database the switch and records stay unconfigured and the doors report it, and an unbuilt engine named in config is a boot warning, not a failure), sandboxdoors_wiring.go satisfies the module's Host on the app aggregate and installs the metrics observer when the doors are first built, and main.go registers GET /api/admin/sandbox-stage, PUT /api/admin/sandbox-stage, and GET /api/admin/sandbox-gate-runs on the mux",
+  "state": "LIVE",
+  "source": "internal/sandboxdoors/sandboxdoors.go; cmd/workbench/sandboxdoors_wiring.go; cmd/workbench/main.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "sandbox-stage",
+  "label": "Lane D binds the stage into run execution: the pack pipeline runs the stage's baseline gates (an empty candidate patch) against the judged checkout through the run path's sandboxStageAdapter over sandboxdoors.Stage(), with the run id and owner on the candidate request, and the settled record's id, raw state, and derived outcome (passed, failed, unavailable, bypassed) ride the run's pack record beside the pack provenance (see data-pack-provenance). No stage wired is the no-runner deployment: the adapter answers a settled unavailable record and the run proceeds, the stage never blocking a verdict, and a resume-path checkout failure degrades the step to unavailable the same way. Candidate patches remain the stage's own surface; the run path authors none",
+  "state": "LIVE",
+  "source": "internal/runexec/pack_pipeline.go; internal/packdispatch/packdispatch.go; internal/sandboxdoors/sandboxdoors.go"
+ },
+ {
+  "from": "pack-calib-config",
+  "to": "pack-calib",
+  "label": "the doors resolve the gate's Settings from config on each call: AuditPackScriptsDir (shared with the judge shelf and the pack builder) decides whether calibrations can run at all (Settings.Configured) and AuditPackCalibTimeout bounds each script run",
+  "state": "LIVE",
+  "source": "internal/calib/doors.go; internal/config/config.go"
+ },
+ {
+  "from": "pack-calib-doors",
+  "to": "pack-calib",
+  "label": "the create door runs Gate.Calibrate with the body's judge identity and bundle id and the calling admin's id, and the list and read doors answer from Gate.List and Gate.Get; the doors rebuild the gate from the app's current config on each call, so an operator's config change needs no restart of the doors",
+  "state": "LIVE",
+  "source": "internal/calib/doors.go"
+ },
+ {
+  "from": "pack-calib",
+  "to": "judge-fit-shelf",
+  "label": "Calibrate loads the judge's shelved fit record through the judge shelf's package store (judgefit.Store().Load) for the server coordinates the script runs against (kind, base URL, and model): a judge with no fit on the shelf refuses with judgefit.ErrNotFound and can never be calibrated, and an unattached shelf store is part of the gate's unconfigured state",
+  "state": "LIVE",
+  "source": "internal/calib/run.go"
+ },
+ {
+  "from": "pack-calib",
+  "to": "pack-bundle-store",
+  "label": "Calibrate reads the named bundle through the BundleStore seam (Get for its manifest, ReadFile for the sampled pack's bytes): the first slice when the bundle carries slices, else its first mode pack, staged to a temp file for the script, so any bundle store backend works; a bundle carrying no pack file refuses with ErrNoPack",
+  "state": "LIVE",
+  "source": "internal/calib/run.go; internal/packbuild/store.go"
+ },
+ {
+  "from": "pack-calib",
+  "to": "sys-audit-pack-toolkit",
+  "label": "Calibrate execs verify_pack.py --calibrate from the configured scripts directory through the package's Runner seam, passing --server with the fit record's base URL, --model when the fit names one, and the staged pack path, under the configured calibration timeout; the script answers 0 for all three verdicts and reserves non-zero exits for its own failures, which the gate reports as failed calibrations",
+  "state": "LIVE",
+  "source": "internal/calib/run.go"
+ },
+ {
+  "from": "pack-calib",
+  "to": "data-ccw-pack-calibration",
+  "label": "CalibStore over the persistence seam's RecordStore (Put, Get, GetAll on TableCalibration): Save replaces the one record under the judge identity with the replaced verdict folded onto the new record as the prior, and reads hydrate verdicts back for the doors and for Decide; a nil record store is the unconfigured state, which reads report and writes refuse with ErrStoreUnconfigured",
+  "state": "LIVE",
+  "source": "internal/calib/store.go"
+ },
+ {
+  "from": "pack-calib",
+  "to": "ops-metrics-exporter",
+  "label": "every calibration run reports its judge identity and outcome (calibrated, miscalibrated, skipped, or failed) through the gate's observe seam, which the app satisfies with ObserveCalibMetric onto the exporter's ObserveCalib and the pack_calibration_runs_total counter; the seam is nil-safe at every layer, so a boot without telemetry drops the observation",
+  "state": "LIVE",
+  "source": "internal/calib/run.go; cmd/workbench/calibdoors_wiring.go; internal/metrics/metrics.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "pack-calib-doors",
+  "label": "Boot wiring: calib.Attach builds the calibration store over a SurrealDB client at boot when SurrealURL and SurrealUser are set (without a database the store stays nil and the doors report unconfigured), calibdoors_wiring.go satisfies the module's Host on the app aggregate, and main.go registers POST /api/admin/pack-calibrations, GET /api/admin/pack-calibrations, and GET /api/admin/pack-calibrations/{id} on the mux",
+  "state": "LIVE",
+  "source": "internal/calib/attach.go; cmd/workbench/calibdoors_wiring.go; cmd/workbench/main.go"
+ },
+ {
+  "from": "pack-calib",
+  "to": "run-execute-pipeline",
+  "label": "Lane D calls the gate's Decide at dispatch: inside run execution the pack pipeline (internal/packdispatch, wired by the run path's pack hook) hands Decide the judge identity and the built bundle's manifest and receives the effective counting label and the correction factor, which the pipeline applies to every slice before dispatch, a factor-corrected slice over the pack's budget refusing by name; Decide's refusals (an unverified pack, an uncalibrated judge, a judge whose latest calibration was SKIPPED) settle the run named at the pack stage and dispatch nothing",
+  "state": "LIVE",
+  "source": "internal/calib/calib.go; internal/packdispatch/packdispatch.go; internal/runexec/pack_pipeline.go"
+ },
+ {
+  "from": "pack-pipeline-config",
+  "to": "pack-pipeline-switch",
+  "label": "The deployment layer of the switch: the switch resolves its posture from config's PackPipelineEnabled beneath the stored record, and Posture names the config layer when it is the one holding the pipeline off",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/packroute/packroute.go"
+ },
+ {
+  "from": "pack-pipeline-doors",
+  "to": "pack-pipeline-switch",
+  "label": "The doors read and move the one attached switch: GET serves the switch's Posture view and PUT saves the stored record through the switch's store seam, refusing pack_pipeline_unconfigured when no store is attached",
+  "state": "LIVE",
+  "source": "internal/packroute/doors.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "pack-pipeline-doors",
+  "label": "Boot wiring: packroute.Attach builds the pipeline switch over a SurrealDB client at boot in main.go (an unconfigured switch when no database is set), and the route table registers both doors through the app's lazily built packPipelineDoors service",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "pack-dispatch",
+  "to": "pack-pipeline-switch",
+  "label": "Prepare reads the posture through its Switcher seam as a checked caller; the seam is this package's Store() adapted by the run path, and a nil switch (no database at boot) reads as the config layer over the default posture, the switch's own unconfigured contract",
+  "state": "LIVE",
+  "source": "internal/packdispatch/packdispatch.go; internal/runexec/pack_pipeline.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "pack-dispatch",
+  "label": "AttachPackPipeline installs the production pipeline on the engine at both construction sites, and the hook at the end of execPreparePanel calls Prepare for repo runs, maps the Result onto the run's pack record (see data-pack-provenance) and the panel's pre-cut sections, marks the pack stage on the run record as it moves, and settles any refusal through failRun at the pack stage with the kind named; a bare engine carries no pipeline and its runs take the legacy path unstamped, exactly the pre-lane behavior",
+  "state": "LIVE",
+  "source": "internal/runexec/pack_pipeline.go; cmd/workbench/runexec_wiring.go; cmd/workbench/main.go"
+ },
+ {
+  "from": "pack-dispatch",
+  "to": "judge-fit-shelf",
+  "label": "Prepare looks the run's judge up on the shelf by identity through its Shelf seam and runs the shelf's drift check before the build, the slice budget coming from the fit the check validates; the pipeline never auto-fits",
+  "state": "LIVE",
+  "source": "internal/packdispatch/packdispatch.go"
+ },
+ {
+  "from": "pack-dispatch",
+  "to": "pack-calib",
+  "label": "Prepare hands Decide the judge identity and the built bundle's manifest and applies the returned correction factor to every slice before dispatch, a factor-corrected slice over the pack's budget refusing by name; Decide's refusals are the run's refusals and the pipeline never auto-calibrates",
+  "state": "LIVE",
+  "source": "internal/packdispatch/packdispatch.go"
+ },
+ {
+  "from": "pack-dispatch",
+  "to": "pack-build",
+  "label": "Prepare builds the run's pack through its Builder seam over the production packbuild builder: FULL_REPO for a whole repo run, SLICE over the run's folder scope, DIFF at the checkout's base ref for a diff run",
+  "state": "LIVE",
+  "source": "internal/packdispatch/packdispatch.go; internal/runexec/pack_pipeline.go"
+ },
+ {
+  "from": "pack-dispatch",
+  "to": "pack-bundle-store",
+  "label": "Prepare reads the dispatched slices from the bundle store in order through its Bundles seam, and on a refetching resume reloads the run's recorded bundle from the same store instead of rebuilding, a missing bundle refusing by name",
+  "state": "LIVE",
+  "source": "internal/packdispatch/packdispatch.go"
+ },
+ {
+  "from": "pack-dispatch",
+  "to": "ops-metrics-exporter",
+  "label": "Every Prepare outcome (dispatched on the pack path, the legacy outcome on a labeled legacy run, or a refusal kind) reports through the pipeline's Observe seam, which the run path feeds to the exporter's ObserveDispatch, and every incremental decision through ObserveIncremental to the exporter's repo_incremental_runs_total (Lane K, release 1.49.0)",
+  "state": "LIVE",
+  "source": "internal/packdispatch/packdispatch.go; internal/runexec/pack_pipeline.go; internal/metrics/metrics.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "data-pack-provenance",
+  "label": "The pack hook stamps the run's pack record through the store's SetRunPack, and the execution ties each stored finding to its slice through its section-to-slice table, an untieable finding receiving the bundle plus the full slice set from AddFinding's fill",
+  "state": "LIVE",
+  "source": "internal/runexec/pack_pipeline.go; internal/store/memory.go"
+ },
+ {
+  "from": "data-pack-provenance",
+  "to": "data-ccw-run",
+  "label": "The PackRecord rides the runRecord DTO into ccw_run in both conversions, so the stamp survives a restart, and a pre-lane record loads with no stamp",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "data-pack-provenance",
+  "to": "data-ccw-finding",
+  "label": "The seven pack fields ride the findingRecord DTO into ccw_finding in both conversions",
+  "state": "LIVE",
+  "source": "internal/persist/persist.go"
+ },
+ {
+  "from": "ui-workbench-shell",
+  "to": "ui-pack-stage-screen",
+  "label": "The shell hosts the Pack Stage section as a layer over the tile index: the tile sits in the Inspect row for owner and admin session roles only, the shell builds the section's PackStageApi over its shared token store and hands it to the screen, and a restored packstage route opens the layer for any role, the screen refusing plainly when the role is unprivileged",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/workbench_shell.dart; flutter-app/lib/routing/app_route.dart"
+ },
+ {
+  "from": "ui-pack-stage-screen",
+  "to": "ui-pack-stage-contract",
+  "label": "Screen loads through the PackStageApi client and renders the contract library's models and row wording, and checks the library's packStageIsPrivileged role gate before any door is called",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/pack_stage_screen.dart; flutter-app/lib/pack_stage_api.dart"
+ },
+ {
+  "from": "ui-pack-stage-screen",
+  "to": "judge-fit-doors",
+  "label": "Shelf card reads the fitted judges through GET /api/admin/judge-fits",
+  "state": "LIVE",
+  "source": "flutter-app/lib/pack_stage_client.dart"
+ },
+ {
+  "from": "ui-pack-stage-screen",
+  "to": "pack-calib-doors",
+  "label": "Activity card reads the calibration list through GET /api/admin/pack-calibrations, and the shelf card joins each calibration to its fitted judge on the shelf identity",
+  "state": "LIVE",
+  "source": "flutter-app/lib/pack_stage_client.dart"
+ },
+ {
+  "from": "ui-pack-stage-screen",
+  "to": "pack-pipeline-doors",
+  "label": "Pipeline card reads the pack pipeline switch state through GET /api/admin/pack-pipeline; the screen is read-only and never calls the PUT opt-out",
+  "state": "LIVE",
+  "source": "flutter-app/lib/pack_stage_client.dart"
+ },
+ {
+  "from": "ui-pack-stage-screen",
+  "to": "sandbox-doors",
+  "label": "Pipeline card reads the sandbox stage state through GET /api/admin/sandbox-stage; the screen is read-only and never calls the PUT opt-out",
+  "state": "LIVE",
+  "source": "flutter-app/lib/pack_stage_client.dart"
+ },
+ {
+  "from": "ui-pack-stage-screen",
+  "to": "pack-build-doors",
+  "label": "A calibration row that names a bundle id reads that bundle's manifest through GET /api/admin/pack-bundles/{id} and shows it in the shared popup; there is no bundle list door, so bundles are reached by id only, never browsed",
+  "state": "LIVE",
+  "source": "flutter-app/lib/pack_stage_client.dart; flutter-app/lib/screens/workbench/pack_stage_screen.dart"
+ },
+ {
+  "from": "ui-pack-stage-screen",
+  "to": "ui-error-popup",
+  "label": "Screen surfaces every refusal and failure through the one error popup (showErrorPopup), never an inline line or a snackbar (Lane 9 record 46, Critic 6 fix)",
+  "state": "LIVE",
+  "source": "flutter-app/lib/screens/workbench/pack_stage_screen.dart"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "data-logstore",
+  "label": "runexec.New builds the store through logstore.Attach at engine construction and holds it as the engine's runLogs; MarkStage (through persistRunLogSnapshot), setRunState, and HandleGetRunLogs all route through it, and the engine wires the store's save observer to the metrics exporter lazily through the host's Metrics()",
+  "state": "LIVE",
+  "source": "internal/runexec/runexec.go; internal/runexec/stages.go; internal/runexec/runs_api.go; internal/runexec/run_logs_api.go"
+ },
+ {
+  "from": "data-logstore",
+  "to": "data-persist-module",
+  "label": "the surreal backend rides the persistence module's RecordStore (Put and Get by table and id), the same seam every domain adapter uses; Attach builds its client through internal/surrealdb when a database is configured",
+  "state": "LIVE",
+  "source": "internal/logstore/backend_surreal.go; internal/logstore/attach.go"
+ },
+ {
+  "from": "data-logstore",
+  "to": "data-ccw-run-log",
+  "label": "the surreal backend stores each run's budget-trimmed record in this table under the run id, replaced whole on every save; TableRunLog is named only in this backend",
+  "state": "LIVE",
+  "source": "internal/logstore/backend_surreal.go"
+ },
+ {
+  "from": "data-logstore",
+  "to": "ops-metrics-exporter",
+  "label": "every Save reports its selected backend name and its outcome (saved, failed, or dropped) through SetObserver to ObserveRunLogSave and the run_log_saves_total counter",
+  "state": "LIVE",
+  "source": "internal/logstore/logstore.go; internal/metrics/metrics.go"
+ },
+ {
+  "from": "data-logstore",
+  "to": "ops-diag-logger",
+  "label": "a durable save failure is the run_logs_persist_failed warning and an unbuildable backend is the run_logs_persistence_unavailable error, both on the diag channel, and the records the store carries are the logger's own per-run events",
+  "state": "LIVE",
+  "source": "internal/logstore/logstore.go; internal/logstore/attach.go"
+ },
+ {
+  "from": "ops-telemetry-config",
+  "to": "data-logstore",
+  "label": "CRITIC_RUN_LOG_BACKEND selects the store's durable backend at Attach (surreal by default, files, or memory) and CRITIC_RUN_LOG_DIR names the files backend's directory; Validate refuses any other backend value by name at boot",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/config/validate.go; internal/logstore/attach.go"
+ },
+ {
+  "from": "panel-size-config",
+  "to": "run-panel-core",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/panel/panel.go",
+  "label": "the panel seats the configured size: dispatch builds the critic set through BuildPanelSize at the size the run carries, five by default"
+ },
+ {
+  "from": "panel-size-config",
+  "to": "run-execute-pipeline",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/runexec/runs_api.go; internal/runexec/gate_runner.go",
+  "label": "run creation reads the size in force and stamps it on the run record, the progress hub learns it through SetPanelSize, and the gate runner and the retry paths dispatch at the record's own size"
+ },
+ {
+  "from": "judge-run-stamps",
+  "to": "run-completeness-predicate",
+  "state": "LIVE",
+  "source": "internal/store/run.go; internal/store/completeness.go",
+  "label": "PanelComplete and PanelGaps count the seated set through the record's PanelSeats, so completeness is judged against the size the run actually seated, a pre-lane record reading as five"
+ },
+ {
+  "from": "judge-run-stamps",
+  "to": "out-export-engine",
+  "state": "LIVE",
+  "source": "internal/store/run.go; internal/runexec/report_meta.go; internal/mcp/report_meta.go; internal/export/export.go",
+  "label": "the two shared Meta builders (in internal/runexec and internal/mcp) carry the record's PanelSize into the report, and the export's bands, group counts, and verdict sentences read it through Meta.PanelSeats"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "data-train-export",
+  "state": "LIVE",
+  "source": "internal/runexec/runs_api.go; internal/traindata/traindata.go",
+  "label": "run close trigger: execLandRun calls traindata.NotifyRunClosed when a panel run lands done; the sweep runs in a goroutine behind the module's switch and can never fail or delay the landing"
+ },
+ {
+  "from": "train-export-config",
+  "to": "data-train-export",
+  "state": "LIVE",
+  "source": "internal/config/config.go; internal/traindata/traindata.go",
+  "label": "the deployment layer of the export switch plus the two directories: config's TrainExportEnabled sits beneath the stored train_export record, and TrainSourceDir and TrainDatasetDir name where sweeps read and write"
+ },
+ {
+  "from": "train-export-doors",
+  "to": "data-train-export",
+  "state": "LIVE",
+  "source": "internal/traindata/doors.go",
+  "label": "the doors serve the module's posture view, move its stored switch, and run its sweep on demand"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "train-export-doors",
+  "state": "LIVE",
+  "source": "internal/traindata/attach.go; cmd/workbench/traindoors_wiring.go; cmd/workbench/main.go",
+  "label": "Boot wiring: traindata.Attach builds the export switch over the workbench database at boot in main.go, the route table registers the three doors, and the app's trainExportDoors adapter builds the door service lazily and installs the metrics observer"
+ },
+ {
+  "from": "data-train-export",
+  "to": "data-train-source-dir",
+  "state": "LIVE",
+  "source": "internal/traindata/export.go",
+  "label": "a sweep reads every *.jsonl file in the source directory in name order and counts what each record's own marks say; a missing directory is an empty sweep"
+ },
+ {
+  "from": "data-train-export",
+  "to": "data-train-dataset-dir",
+  "state": "LIVE",
+  "source": "internal/traindata/export.go",
+  "label": "each sweep writes one dataset file into the dataset directory by temp file plus rename, named by the sweep's UTC time"
+ },
+ {
+  "from": "data-train-export",
+  "to": "ops-metrics-exporter",
+  "state": "LIVE",
+  "source": "internal/traindata/traindata.go; cmd/workbench/traindoors_wiring.go; internal/metrics/metrics.go",
+  "label": "sweep outcome counts (written, not ready, malformed) feed train_dataset_rows_total through the module's Observer seam, installed by the doors wiring's trainObserver adapter over the app's ObserveTrainExport"
+ },
+ {
+  "from": "signin-code-ttl-config",
+  "to": "acct-auth-store",
+  "label": "boot seeds the auth store with the configured lifetime: buildServerApp calls SetCodeTTL with cfg.SignInCodeTTL() after NewStore, and the store expires the codes IssueCode and IssueLinkCode mint from that live value; the same configured value goes to the mailer, so enforcement and every statement of the lifetime read the one setting",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go; internal/config/derived.go; internal/auth/codes.go"
+ },
+ {
+  "from": "pack-dispatch",
+  "to": "repo-state",
+  "label": "Planning calls Lookup before the decision and Capture once it is made, through the RepoState seam the run path adapts to the repo state service; a seam read or capture failure refuses the run named pack_repo_state_failed, and no seam wired leaves dispatch exactly as before the lane",
+  "state": "LIVE",
+  "source": "internal/packdispatch/incremental.go; internal/runexec/pack_pipeline.go"
+ },
+ {
+  "from": "repo-state",
+  "to": "data-ccw-repo-state",
+  "label": "The state store saves and loads the one current record per repo over the persistence seam",
+  "state": "LIVE",
+  "source": "internal/repostate/store.go"
+ },
+ {
+  "from": "repo-state",
+  "to": "data-ccw-repo-pending",
+  "label": "Capture writes the run's pending capture and supersedes the repo's older ones; OnRunClosed loads the closed run's capture and deletes it once consumed",
+  "state": "LIVE",
+  "source": "internal/repostate/store.go; internal/repostate/service.go"
+ },
+ {
+  "from": "repo-state",
+  "to": "repo-brief",
+  "label": "A first or fallback capture seeds the brief from the checkout when none exists; every close appends the run's entry to it and folds it to its budget",
+  "state": "LIVE",
+  "source": "internal/repostate/service.go; internal/repostate/brief.go"
+ },
+ {
+  "from": "repo-brief",
+  "to": "data-ccw-repo-state",
+  "label": "The brief text, its version, and the brief it replaced ride the state record itself; there is no second brief store",
+  "state": "LIVE",
+  "source": "internal/repostate/repostate.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "repo-brief",
+  "label": "execPreparePanel prepends the brief the dispatch returned as leading panel sections (buildBriefSections), labeled project brief and mapped to slice 0, ahead of the pack sections",
+  "state": "LIVE",
+  "source": "internal/runexec/pack_pipeline.go"
+ },
+ {
+  "from": "run-execute-pipeline",
+  "to": "repo-state",
+  "label": "execLandRun calls advanceRepoState beside Lane H's dataset trigger and outside the panel-run condition; the service's OnRunClosed is the only place a watermark advances",
+  "state": "LIVE",
+  "source": "internal/runexec/pack_pipeline.go; internal/runexec/runs_api.go"
+ },
+ {
+  "from": "repo-state-config",
+  "to": "repo-state-switch",
+  "label": "The config layer sits beneath the stored switch: either layer off holds incremental checking off, and Posture names the layer",
+  "state": "LIVE",
+  "source": "internal/repostate/switch.go; internal/config/config.go"
+ },
+ {
+  "from": "repo-state-config",
+  "to": "repo-state",
+  "label": "The service resolves the brief budget, piece cap, and link cap from the config captured at Attach",
+  "state": "LIVE",
+  "source": "internal/repostate/attach.go; internal/repostate/service.go; internal/repostate/brief.go"
+ },
+ {
+  "from": "repo-state-doors",
+  "to": "repo-state",
+  "label": "The state and brief doors load the named repo's record through the attached state store (States())",
+  "state": "LIVE",
+  "source": "internal/repostate/doors.go"
+ },
+ {
+  "from": "repo-state-doors",
+  "to": "repo-state-switch",
+  "label": "The posture doors read Posture and move the stored position through the attached switch (AttachedSwitch())",
+  "state": "LIVE",
+  "source": "internal/repostate/doors.go; internal/repostate/switch.go"
+ },
+ {
+  "from": "ops-main-boot",
+  "to": "repo-state-doors",
+  "label": "buildServerApp calls repostate.Attach with the other module attaches, and the route table registers the four repo state routes",
+  "state": "LIVE",
+  "source": "cmd/workbench/main.go"
+ },
+ {
+  "from": "ops-check-script",
+  "to": "ops-assemble-script",
+  "state": "LIVE",
+  "label": "the gate assembles before it tests: check.sh resolves the companion (CRITIC_COMPANION_DIR, else the standing lab clone), assembles, prints the pairing, refuses a testless tree by name, and re-runs itself inside the assembled tree",
+  "source": "scripts/check.sh; scripts/assemble-gate-tree.sh"
+ },
+ {
+  "from": "ops-assemble-script",
+  "to": "ops-companion-branch",
+  "state": "LIVE",
+  "label": "reads the companion checkout's tracked files (git ls-files) and copies them over the main worktree at their repo-relative paths",
+  "source": "scripts/assemble-gate-tree.sh"
+ },
+ {
+  "from": "ops-assemble-script",
+  "to": "ops-companion-tests",
+  "state": "LIVE",
+  "label": "lays the companion test and fixture files into the assembled tree at the paths their runners (go test, flutter test, cargo test) require",
+  "source": "scripts/assemble-gate-tree.sh"
+ },
+ {
+  "from": "ops-live-proof-job",
+  "to": "ops-assemble-script",
+  "state": "LIVE",
+  "label": "live-proof.sh runs the same assembly before its proofs and exits loud (code 2) on a failed assembly or a testless tree",
+  "source": "scripts/live-proof.sh"
+ },
+ {
+  "from": "ops-ci-gate-workflow",
+  "to": "ops-companion-branch",
+  "state": "LIVE",
+  "label": "the gate workflow's second checkout fetches the companion branch into .companion and the gate step exports CRITIC_COMPANION_DIR pointing at it",
+  "source": ".github/workflows/gate.yml"
+ },
+ {
+  "from": "ops-root-dockerfile",
+  "to": "ops-assemble-script",
+  "state": "LIVE",
+  "label": "the production image build consumes the assembled tree as its build context (host-prepared, like the wasm and the web build), and the Dockerfile's guard refuses a testless context by name",
+  "source": "Dockerfile; docs/RUNBOOK.md"
+ }
+]

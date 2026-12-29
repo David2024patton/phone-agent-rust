@@ -1,0 +1,29 @@
+schema_version: 1
+model_id: dflash-muse-glimmer-30b-q4_k_m
+verified_as_of: "2026-11-01"
+expires_on: "2027-01-30"
+primary_source: "GGUF v3 binary header + tensor directory dissection"
+
+artifact:
+  filename: "dflash-Muse-Glimmer-30B-Q4_K_M.gguf"
+  gguf_version: 3
+  tensor_count: 58
+  metadata_kv_count: 33
+
+metadata_exact:
+  general.architecture: "dflash"
+  dflash.block_count: 5
+  dflash.block_size: 16
+  dflash.embedding_length: 6656
+  tokenizer.ggml.mask_token_id: 201818
+
+target_coupling:
+  target_model_id: "muse-glimmer-30b-q4_k_m"
+  conditioned_target_layers: [2, 14, 26, 38, 50]
+  borrows_target_tensors:
+    - "token_embd.weight"
+    - "output.weight"
+
+critical_tensors:
+  fc.weight:
+    dimensions: [33280, 6656] # 5 * 6656 fused conditioning projection

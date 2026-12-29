@@ -1,0 +1,413 @@
+# Critic Workbench stack for Dokploy (Phase 6). Traefik labels live on the
+# routable service and the service joins dokploy-network.
+services:
+  critic-tools:
+    build: ./tools
+    image: deploy-critic-tools:local
+    profiles: ["tools"]
+
+  # Threat database sync (TODO T-I.18): a one-shot ops
+  # service, never a daemon. It runs the tools image's
+  # sync-vuln-db (deploy/tools/sync-vuln-db.sh) to refresh
+  # the critic-vuln-db volume: CISA KEV JSON, the Trivy DB,
+  # the OSV offline DB, and GHSA. Nightly from the host's
+  # cron:
+  #   docker compose --profile ops run --rm vuln-db-sync
+  # It is the volume's only writer; the workbench mounts
+  # the same volume read-only. It joins only the default
+  # network, which is its road to the feed hosts.
+  vuln-db-sync:
+    image: deploy-critic-tools:local
+    profiles: ["ops"]
+    command: ["sync-vuln-db"]
+    volumes:
+      - critic-vuln-db:/var/cache/critic-vuln-db
+    networks:
+      - default
+
+  critic-surrealdb:
+    restart: unless-stopped
+    image: surrealdb/surrealdb:v2
+    # Credentials come from the environment (SURREAL_USER / SURREAL_PASS are
+    # the env bindings for the start command's --user / --pass flags), never
+    # from argv, so they stay out of the process list and docker inspect.
+    command: start file:/data/critic.db
+    volumes:
+      - critic-data:/data
+    environment:
+      - SURREAL_USER=${CRITIC_SURREAL_USER}
+      - SURREAL_PASS=${CRITIC_SURREAL_PASS}
+      # The app calls zero SurrealDB functions (REST /key only, no
+      # SurrealQL), so deny functions outright instead of allowing
+      # all. Evidence: surreal-caps-recommendation.md (wave 2).
+      - SURREAL_CAPS_DENY_FUNC=true
+    # The image ships no shell, curl, or wget; the surreal binary's own
+    # is-ready probe is the healthcheck (verified against the live image:
+    # exits 0 only when the server accepts connections).
+    healthcheck:
+      test: ["CMD", "/surreal", "is-ready", "--endpoint", "http://127.0.0.1:8000"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+  workbench:
+    restart: unless-stopped
+    # Layered on deploy-critic-tools:local by default (built via
+    # `docker compose --profile tools build critic-tools`). Set
+    # WORKBENCH_RUNTIME_BASE=debian:12.11-slim for a lean build.
+    build:
+      context: ..
+      args:
+        RUNTIME_BASE: ${WORKBENCH_RUNTIME_BASE:-deploy-critic-tools:local}
+    environment:
+      - CRITIC_ADDR=0.0.0.0:8098
+      - CRITIC_WEB_DIR=/app/web
+      - CRITIC_SURREAL_URL=http://critic-surrealdb:8000
+      - CRITIC_SURREAL_NS=critic
+      - CRITIC_SURREAL_DB=critic
+      - CRITIC_SURREAL_USER=${CRITIC_SURREAL_USER}
+      - CRITIC_SURREAL_PASS=${CRITIC_SURREAL_PASS}
+      - MIMO_API_KEY=${MIMO_API_KEY}
+      - MIMO_BASE_URL=${MIMO_BASE_URL:-}
+      # Judge route switch (2026-11-14): each position of the
+      # server judge route carries its own key and host, so the
+      # stored switch setting can resolve any position with no
+      # file edit. The two keys come from the server deploy .env
+      # only; empty leaves that position resolving through the
+      # legacy pair above. The local judge's address and model
+      # name the compose critics-llama service; set them only
+      # to point the local position somewhere else.
+      - MIMO_API_KEY_PAYGO=${MIMO_API_KEY_PAYGO:-}
+      - MIMO_API_KEY_PLAN=${MIMO_API_KEY_PLAN:-}
+      - MIMO_PAYGO_BASE_URL=${MIMO_PAYGO_BASE_URL:-}
+      - MIMO_PLAN_BASE_URL=${MIMO_PLAN_BASE_URL:-}
+      - CRITIC_LOCAL_BASE_URL=${CRITIC_LOCAL_BASE_URL:-}
+      - CRITIC_LOCAL_MODEL=${CRITIC_LOCAL_MODEL:-}
+      - CRITIC_MIMO_MODEL=${CRITIC_MIMO_MODEL:-mimo-v2.6-pro}
+      - CRITIC_MIMO_THINKING=${CRITIC_MIMO_THINKING:-enabled}
+      # Compact rulebook prompt (ID + title only, no HowToTest prose):
+      # drops the code-security system prompt from ~59.5k tokens to
+      # ~6k tokens so local judges fit comfortably and API burn drops ~85%.
+      - CRITIC_COMPACT_RULEBOOK=${CRITIC_COMPACT_RULEBOOK:-true}
+      # Per-file chunked mode (release 1.13.0): judge one file per call.
+      - CRITIC_PANEL_FILE_SECTIONS=${CRITIC_PANEL_FILE_SECTIONS:-true}
+      # Multimodal vision for ux-visual pass (uses glimmer-llama --mmproj).
+      - CRITIC_VISION_ENABLED=${CRITIC_VISION_ENABLED:-true}
+      # Risk-based critic allocation (5 critics on high/standard files, 1 on docs/tests).
+      - CRITIC_RISK_ROUTING=${CRITIC_RISK_ROUTING:-true}
+      # Risk Lanes (TODO T-H.41): intake risk score, lane routing, shadow-only authority.
+      - CRITIC_RISK_LANES_ENABLED=${CRITIC_RISK_LANES_ENABLED:-true}
+      - CRITIC_RISK_LOW_MAX=${CRITIC_RISK_LOW_MAX:-20}
+      - CRITIC_RISK_MEDIUM_MAX=${CRITIC_RISK_MEDIUM_MAX:-55}
+      - CRITIC_RISK_NEVER_LIGHT_SURFACES=${CRITIC_RISK_NEVER_LIGHT_SURFACES:-secrets,auth,billing,migrations}
+      - CRITIC_RISK_COHORT_REPOS=${CRITIC_RISK_COHORT_REPOS:-}
+      - CRITIC_RISK_COHORT_AUTHORS=${CRITIC_RISK_COHORT_AUTHORS:-}
+      - CRITIC_RISK_VETO_DELAY_HOURS=${CRITIC_RISK_VETO_DELAY_HOURS:-24}
+      # Rule Engine (TODO T-I.5): the wasm artifact ships in
+      # the image at /app/engine. The SHA-256 pin comes from
+      # the server deploy .env and must equal the deployed
+      # artifact's real digest; on a mismatch the engine
+      # refuses to run (fail closed, spec 6.3).
+      - CRITIC_ENGINE_WASM_PATH=${CRITIC_ENGINE_WASM_PATH:-/app/engine/critic_engine.wasm}
+      - CRITIC_ENGINE_WASM_SHA256=${CRITIC_ENGINE_WASM_SHA256:-}
+      # Per-run token cap (release 1.8.0): the deploy env sets
+      # 6000000 so a whole-repo text copy fits under one run's
+      # cap in single-critic mode; empty keeps the config
+      # default of 2000000.
+      - CRITIC_MAX_RUN_TOKENS=${CRITIC_MAX_RUN_TOKENS:-}
+      # Judge failover (release 1.9.0): when a MiMo judge
+      # route position reports out of credits, a run's
+      # remaining critic calls move to the local fallback
+      # judge. The deploy env names the gpt-oss service
+      # explicitly (the same endpoint and model the local
+      # judge position uses); empty keeps the config
+      # defaults, which name that same service. ENABLED
+      # empty keeps the failover on.
+      - CRITIC_FALLBACK_ENABLED=${CRITIC_FALLBACK_ENABLED:-}
+      - CRITIC_FALLBACK_LOCAL_BASE_URL=${CRITIC_FALLBACK_LOCAL_BASE_URL:-}
+      - CRITIC_FALLBACK_LOCAL_MODEL=${CRITIC_FALLBACK_LOCAL_MODEL:-}
+      - CRITIC_SETTINGS_KEY=${CRITIC_SETTINGS_KEY:-}
+      - CORTEX_API_TOKEN=${CORTEX_API_TOKEN:-}
+      - CORTEX_API_URL=https://cortex.alphaflux.net
+      # Live walk sidecar (TODO T-E.4): URL runs capture page
+      # screenshots through the walker service below, on the
+      # internal network only. CRITIC_WALK_TIMEOUT_SEC bounds one
+      # walk on this side (default 120); it must exceed the
+      # walker's own total budget (WALKER_TIMEOUT_SEC, default
+      # 100) by at least 10 seconds or the client deadline kills
+      # walks mid-capture. The workbench checks that invariant
+      # against the walker's /healthz at boot and warns when it
+      # is violated. When the walker is down or unset, runs
+      # proceed and their walk status reads unavailable.
+      - CRITIC_WALKER_URL=http://walker:8099
+      - CRITIC_ADMIN_EMAIL=${CRITIC_ADMIN_EMAIL:-}
+      - CRITIC_ADMIN_PASSWORD=${CRITIC_ADMIN_PASSWORD:-}
+      - CRITIC_USER_EMAIL=${CRITIC_USER_EMAIL:-}
+      - CRITIC_USER_PASSWORD=${CRITIC_USER_PASSWORD:-}
+      # Email-code sign-in (Phase 11): SMTP delivery for the 6
+      # digit codes. Empty CRITIC_SMTP_HOST selects the diag-log
+      # fallback (codes land in the server log only). Port 465 is
+      # implicit TLS, anything else STARTTLS when offered.
+      - CRITIC_SMTP_HOST=${CRITIC_SMTP_HOST:-}
+      - CRITIC_SMTP_PORT=${CRITIC_SMTP_PORT:-587}
+      - CRITIC_SMTP_USER=${CRITIC_SMTP_USER:-}
+      - CRITIC_SMTP_PASS=${CRITIC_SMTP_PASS:-}
+      - CRITIC_SMTP_FROM=${CRITIC_SMTP_FROM:-}
+      # Password login stays only for the listed test accounts
+      # (default demo@alphaflux.net when the variable is unset).
+      - CRITIC_PASSWORD_LOGIN_EMAILS=${CRITIC_PASSWORD_LOGIN_EMAILS:-}
+      # AlphaFlux grant source (TODO T-B.26, step 1 shadow mode):
+      # the ONE people database (SurrealDB namespace alphaflux,
+      # database main) whose product_grant rows will decide
+      # workbench access. All three values set together enable
+      # the seam; empty leaves the local privileged rule deciding
+      # alone, and in shadow mode the seam only reports whether
+      # it agrees. The database-scoped credential lives only in
+      # the server deploy .env, never in this file.
+      - CRITIC_AFDB_URL=${CRITIC_AFDB_URL:-}
+      - CRITIC_AFDB_USER=${CRITIC_AFDB_USER:-}
+      - CRITIC_AFDB_PASS=${CRITIC_AFDB_PASS:-}
+      - CRITIC_AFDB_CACHE_TTL_SEC=${CRITIC_AFDB_CACHE_TTL_SEC:-60}
+      # Judge shelf (Lane A, release 1.39.0): the canonical
+      # repomix audit-pack scripts live OUTSIDE the repo and are
+      # mounted read-only from the server tree (see the volumes
+      # block below); the path names where they appear inside
+      # this container. Empty is the unconfigured state: the
+      # shelf doors answer judge_fit_unconfigured and the
+      # workbench still boots.
+      - CRITIC_AUDIT_PACK_SCRIPTS_DIR=${CRITIC_AUDIT_PACK_SCRIPTS_DIR:-}
+      # Pack build (Lane B, release 1.40.0): the packer command
+      # the packbuild module runs. The tools image carries the
+      # pinned repomix (deploy/tools/Dockerfile), and this
+      # runtime layers on that image, so "repomix" resolves to
+      # the pin; empty would fall back to an unpinned npx fetch.
+      - CRITIC_REPOMIX_CMD=${CRITIC_REPOMIX_CMD:-}
+      # GitHub App (TODO T-H.12): the workbench's own GitHub
+      # identity for reading installed repos. Both values come
+      # from the server deploy .env only; empty is the dormant
+      # state and repo targets then answer the not-installed
+      # refusal. The key is the app's PEM, base64 encoded.
+      - CRITIC_GHAPP_ID=${CRITIC_GHAPP_ID:-}
+      - CRITIC_GHAPP_KEY_B64=${CRITIC_GHAPP_KEY_B64:-}
+      - CRITIC_GHAPP_WEBHOOK_SECRET=${CRITIC_GHAPP_WEBHOOK_SECRET:-}
+      - CRITIC_RESULTS_GHAPP_ID=${CRITIC_RESULTS_GHAPP_ID:-}
+      - CRITIC_RESULTS_GHAPP_KEY_B64=${CRITIC_RESULTS_GHAPP_KEY_B64:-}
+    # Threat database cache (TODO T-I.18): the runner reads
+    # the CISA KEV catalog and points trivy at the synced
+    # Trivy DB under this root (the runner's default cache
+    # path, /var/cache/critic-vuln-db). Read-only: the
+    # vuln-db-sync service above is the only writer, and a
+    # run can never mutate the evidence base it is judged
+    # against.
+    volumes:
+      - critic-vuln-db:/var/cache/critic-vuln-db:ro
+      - ../audit-pack-scripts:/opt/audit-pack-scripts:ro
+      # Pack bundle store (Lane B, release 1.40.0): verified
+      # pack bundles persist across container replacement.
+      # The image creates this path owned by the runtime user,
+      # and Docker seeds a fresh volume with that ownership.
+      - critic-pack-bundles:/var/lib/critic-workbench/pack-bundles
+    depends_on:
+      critic-surrealdb:
+        condition: service_healthy
+      walker:
+        condition: service_started
+    networks:
+      - dokploy-network
+      - default
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.critic.rule=Host(`critic.alphaflux.net`)
+      - traefik.http.routers.critic.entrypoints=websecure
+      - traefik.http.routers.critic-http.rule=Host(`critic.alphaflux.net`)
+      - traefik.http.routers.critic-http.entrypoints=web
+      - traefik.http.routers.critic-http.middlewares=critic-redirect
+      - traefik.http.middlewares.critic-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.critic-redirect.redirectscheme.permanent=true
+      - traefik.http.routers.critic.tls=true
+      - traefik.http.routers.critic.tls.certresolver=letsencrypt
+      - traefik.http.services.critic.loadbalancer.server.port=8098
+      - traefik.docker.network=dokploy-network
+  # Critics local model (T-H.19, 2026-11-09): the first local
+  # provider endpoint for the provider choice settings. A
+  # llama-server on the host's Vulkan build serving Qwen3-4B,
+  # one slot (-np 1) because provider profiles that choose it
+  # run their critics one at a time anyway. It joins only the
+  # default network: no published port, no Traefik labels, so
+  # the workbench reaches it at http://critics-llama:8092/v1
+  # and nothing outside this stack can. The model file is
+  # bind-mounted read-only from the host's model store.
+  # The context is the model's TRUE trained window, 40960:
+  # asking for 65536 made the server run a 40960 slot anyway
+  # while every consumer believed 65536 was available, and
+  # panel sections sized against the larger number were
+  # refused at the door (calibration round 1, 2026-11-11).
+  critics-llama:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile.llama
+    image: deploy-critics-llama:local
+    command: ["-m", "/models/Qwen3-4B/Qwen3-4B-Q4_K_M.gguf", "--alias", "qwen3-4b-critics", "--host", "0.0.0.0", "--port", "8092", "-ngl", "999", "-c", "40960", "-np", "1"]
+    environment:
+      # The host build keeps its shared libraries beside the
+      # binary and does not carry an rpath to them.
+      - LD_LIBRARY_PATH=/llama/build-vulkan2/bin
+    volumes:
+      - /home/server/llama.cpp/build-vulkan2:/llama/build-vulkan2:ro
+      - /mnt/models:/models:ro
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "991"
+    networks:
+      - default
+
+  # Fallback seat (was the primary local judge, David's order
+  # 2026-11-18; the seat moved to glimmer-llama in release
+  # 1.13.0, David's decision 2026-11-22): OpenAI gpt-oss-20b,
+  # the biggest gpt-oss that fits the RX 7900 XTX (24 GB).
+  # The definition stays so the local position can be
+  # re-pointed here by deploy env alone (CRITIC_LOCAL_BASE_URL
+  # and CRITIC_LOCAL_MODEL) if Glimmer ever has to stand down;
+  # the container is stopped in production. The MXFP4 weights
+  # are 12.1 GB on disk; the context is 32768, sized from the
+  # card's measured free memory at its seating time (weights
+  # about 11.3 GiB, KV cache about 0.75 GiB).
+  gpt-oss-llama:
+    restart: unless-stopped
+    image: deploy-critics-llama:local
+    entrypoint: ["/llama/build-vulkan2/bin/llama-server"]
+    command: ["-m", "/models/gpt-oss-20b/gpt-oss-20b-MXFP4.gguf", "--alias", "gpt-oss-20b", "--host", "0.0.0.0", "--port", "8094", "-ngl", "999", "-c", "32768", "-np", "1"]
+    environment:
+      - LD_LIBRARY_PATH=/llama/build-vulkan2/bin
+    volumes:
+      - /home/server/llama.cpp/build-vulkan2:/llama/build-vulkan2:ro
+      - /mnt/models:/models:ro
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "991"
+    networks:
+      - default
+
+  # Primary local judge (release 1.13.0, David's decision
+  # 2026-11-22): Muse-Glimmer-30B, the winner of the
+  # three-model judge study and the only tested model to
+  # finish a real workbench run. The local judge route
+  # points here (CRITIC_LOCAL_BASE_URL and CRITIC_LOCAL_MODEL
+  # in the deploy env), and the MiMo quota failover targets
+  # this same service. One slot (-np 1) like the other
+  # judges. The context is 65536, half the model's native
+  # 131072 window: its 2 KV head design makes the q8_0 cache
+  # cheap, and 65536 covers a per-file judging call many
+  # times over. Verified RX 7900 XTX (24 GB) alternatives from
+  # Glimmer-Tests-and-Reports.pdf:
+  #   - 131072 native, f16 KV cache: 3/3 recall, ~19.1 GB VRAM
+  #   - 262144 YaRN scale 2 (--rope-scaling yarn --rope-scale 2 --yarn-orig-ctx 131072),
+  #     f16 KV cache: 3/3 recall twice, ~21.0 GiB VRAM (no other large model on card)
+  # Speculative decoding is on: the dflash draft
+  # companion rides with --spec-type draft-dflash, adopted on
+  # a measured A/B gain (generation 0.57 to 1.67 tokens per
+  # second, wall 391 to 165 seconds, same judging-style
+  # request in both arms; the card was shared during the
+  # test, so the figures are relative). NEVER run alongside
+  # another large judge on the 24 GB card.
+  glimmer-llama:
+    restart: unless-stopped
+    image: deploy-critics-llama:local
+    entrypoint: ["/llama/build-vulkan2/bin/llama-server"]
+    command: ["-m", "/models/Muse-Glimmer-30B/Muse-Glimmer-30B-KQuant-17GB-Q4_K_M.gguf", "--mmproj", "/models/Muse-Glimmer-30B/mmproj-Muse-Glimmer-30B-Q4_K_M.gguf", "--alias", "glimmer-30b", "--host", "0.0.0.0", "--port", "8095", "-ngl", "999", "-c", "65536", "-np", "1", "-fa", "1", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--model-draft", "/models/Muse-Glimmer-30B/dflash-Muse-Glimmer-30B-Q4_K_M.gguf", "--spec-type", "draft-dflash"]
+    environment:
+      - LD_LIBRARY_PATH=/llama/build-vulkan2/bin
+    volumes:
+      - /home/server/llama.cpp/build-vulkan2:/llama/build-vulkan2:ro
+      - /mnt/models:/models:ro
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "991"
+    networks:
+      - default
+
+  # A/B judge challenger (2026-11-10): DavidAU Qwen3.8-27B Turbo
+  # MTP served on 8093 under its own service so the A/B test can
+  # swap judges. NEVER run alongside critics-llama: the two models
+  # cannot share the 24 GB card. Context starts at 32768 (plan);
+  # step up only with proven headroom.
+  critics-llama-27b:
+    restart: "no"
+    image: deploy-critics-llama:local
+    entrypoint: ["/llama/build-vulkan2/bin/llama-server"]
+    command: ["-m", "/models/Qwen3.8-27B-Turbo-DavidAU/Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-Q4_K_M.gguf", "--alias", "qwen38-27b-turbo-judge", "--host", "0.0.0.0", "--port", "8093", "-ngl", "999", "-c", "32768", "-np", "1"]
+    environment:
+      - LD_LIBRARY_PATH=/llama/build-vulkan2/bin
+    volumes:
+      - /home/server/llama.cpp/build-vulkan2:/llama/build-vulkan2:ro
+      - /mnt/models:/models:ro
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "991"
+    networks:
+      - default
+
+  # Walker (PLAN S13, TODO T-E.4): captures live page screenshots
+  # for URL runs at desktop, tablet, and phone widths. Internal
+  # only by construction: it joins just the default network, has
+  # no published ports and no Traefik labels, so nothing outside
+  # this stack can reach it; the workbench calls it at
+  # http://walker:8099. It needs outbound internet on the default
+  # bridge to fetch the public pages it walks, and every target
+  # passes the project SSRF guard before any navigation.
+  walker:
+    restart: unless-stopped
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.walker
+    # Chromium maps its renderer backing store in /dev/shm; the
+    # default 64 MB container shm starves it even with
+    # --disable-dev-shm-usage set, so give the walker real room.
+    shm_size: 512m
+    environment:
+      - WALKER_ADDR=0.0.0.0:8099
+      - WALKER_CHROMIUM=/usr/bin/chromium
+      # Tuning knobs (the defaults live in cmd/walker; set here
+      # only to change them): WALKER_TIMEOUT_SEC bounds one whole
+      # walk (100; the probe, the three captures, and the title
+      # read each get a derived share of it), WALKER_MAX_PNG_BYTES
+      # caps one screenshot (8388608), WALKER_MAX_REDIRECTS caps
+      # probe redirects (3), WALKER_MAX_CONCURRENT caps parallel
+      # captures (2).
+    # The walker died on 2026-11-08 (exit code 2) and stayed dead:
+    # this service had no restart rule and nothing checked its
+    # health, so the workbench kept running and URL runs went ahead
+    # with no screenshots. The restart rule above brings it back;
+    # this healthcheck makes a dead or hung walker visible in
+    # docker ps instead of silent. The image ships no curl or wget,
+    # so the probe speaks HTTP over a bash /dev/tcp socket.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8099 && printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -aq ' 200 ' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - default
+volumes:
+  critic-pack-bundles:
+    name: deploy_critic-pack-bundles
+  critic-data:
+    # Pinned name: the original deploy_critic-data volume is
+    # stranded (its generated root credentials were lost with the
+    # server-only deploy/.env on 2026-10-29) and is preserved
+    # untouched under its own name. See RUNBOOK.md.
+    name: deploy_critic-data-v2
+  critic-vuln-db:
+    # The threat database cache (TODO T-I.18): filled by the
+    # vuln-db-sync ops service, mounted read-only into the
+    # workbench at /var/cache/critic-vuln-db.
+    name: deploy_critic-vuln-db
+networks:
+  dokploy-network:
+    external: true

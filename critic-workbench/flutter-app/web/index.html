@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Cortex Critic Workbench">
+  <meta name="theme-color" content="#1B1035">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Cortex Critic Workbench</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      height: 100dvh;
+      background: #1B1035;
+      overscroll-behavior: none;
+    }
+  </style>
+  <script>
+    // Phone browsers resize the visible screen as their bars and
+    // the keyboard come and go, and the app view can miss the final
+    // size when a bar animation and the keyboard land together,
+    // leaving the app stuck at a keyboard-era size with dead space
+    // below it and the bottom bar stranded mid-screen (David's
+    // report, 2026-11-03). Re-announce every visual viewport change
+    // as a window resize so the app always remeasures against the
+    // screen as it is now. The ground color above is the app's own
+    // background, so any sliver the browser ever exposes reads as
+    // app, never as a white bar.
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', function () {
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () {
+        window.dispatchEvent(new Event('resize'));
+      }, 60);
+    });
+  </script>
+</head>
+<body>
+  <!-- The Critic rule engine's browser host (TODO T-I.15): it
+       instantiates the same critic_engine.wasm the server runs
+       in wazero and exposes window.CriticEngineHost for the
+       pre-scan tab. The wasm itself is staged at
+       engine/critic_engine.wasm by scripts/stage-engine-web.sh
+       after the web build; this script loads lazily and fetches
+       it only when a pre-scan runs. -->
+  <script src="engine_host.js"></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

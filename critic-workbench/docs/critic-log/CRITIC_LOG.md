@@ -1,0 +1,595 @@
+# Critic Log
+
+Panel: 2026-12-04 ten-critic panel on release 1.27.0 (head 20fe510).
+Overall: 8 of 10 critics FIX FIRST, 2 SHIP AFTER FIXES (critics 5 and 10).
+
+## Critic 1 (pipeline): FIX FIRST
+
+- **[critical] run completion and verdict surfaces**: Partial panels land StatusDone and verdict surfaces compute a verdict from surviving findings with no completeness check
+  - Evidence: REST export including JSON, the PR queue, results filing, and clean-baseline stamping in survey.go all derive verdicts without checking panel completeness
+  - Prescribed fix: One completeness predicate on the run record; export.Meta carries it; VerdictFor returns no-verdict for incomplete panels; route every consumer through the predicate
+  - Status: fixed
+  - Fix commit: 3fd666608ba64794d7e6c2b0cbf16b8f615be4b7, 3d52dbb2fa8f9390579df483eb6ce65ca37a6843, 2c038114168d68a655f9783420ab3054b55ea05a, 142d0550ddcd63e004041fa913cc47e5ff0d109c, 37f0cfdcfe4153e6d82cae7fe5f5e0a10149abdc, 782bfdb5e22bbfe5128cf5a59bbb5918a8dba921, 4c18ac0bcc18111444d2490355ba9beb898fd520, a2003194a7458e05de2ccd364a7501b38ec15a58, 3bb1d0181f86979ee4e106b702f7062875566a52, 570fe98d46f92f19c671d659c17e56eea6036e58, 234e5b9a6e466a000a9b42c18bf918d62ba7f06d, 884129b9773724d56cf138dff7bf981eb577e8d2, 07f6f45c39e7722cb8ada92cbf7b36508e4f72fa, 668eabd69c57a29111f1d13ad5b49a412329b620, ce7f9b81faaa38d5ebd0b0fd215c6d801775c6ca, 6c9658bca3244cb155f956b9967afb78abe5ba6e, 94a844e66c6b80a4bf60f827800cbcf0024e829c, 375844aa34895f4f5c49b02067cce9d0d10a17ee, 7cdd8d20d9417170a9b87a147066c5e88fd54913, a3cdf9cbbaf29a7cf886930e6614f8d7bc8dd0bf, 454c99463e50efd0bf72120ac58a7772e0c3f524, e43a5cc06def27ac14a1c3778ae051007bc3645a, 47fc84dcad23126142baf8b254281b300dfeb33f, edda57994b217a62730057e34a5bf4bd3f7010b4, 1d4ed6e5d8d38d5ee3dfc20b0cf4a1fc81687817, f5f0d4957fa38e584d35ce11ad62e04dbee66806, 94c02cca15109ff99447cb517a3f46c5ced141df, f3771875950b9f7e7fe55a62ccab4150f927cf03
+  - Recheck: zero
+- **[critical] risk light lane and panel mode**: The risk light lane silently cuts a panel run to one critic while Mode stays panel, so the MCP gate certifies it as a full panel verdict; deploy defaults CRITIC_RISK_LANES_ENABLED true
+  - Evidence: Mode remains panel after risk routing seats a single critic
+  - Prescribed fix: Stamp Mode and lane on the record before dispatch, or require five critics for panel mode
+  - Status: fixed
+  - Fix commit: 13a26ec18fe9d3862d53a4fc2e903f328e3baa9f, 0428b8de1811a6036ef3057a013c14c6db349613, 7a6bc542900b9c877b14b3fe050e21ff7747a729, b28c1da9855897a24ba381dd73f4f620500efa93, d1a842478a4346ccd70e22fe6292ae8cf33bc3f8, 5e32beb673933144d4e6037d6dc8b4cffb754088
+  - Recheck: zero
+- **[high] internal/panel/chunked.go coverage receipts**: Coverage receipts are fabricated for critics that never judged risk-routed units
+  - Evidence: chunked.go records receipts for the full critic set on units a risk lane routed to fewer critics
+  - Prescribed fix: Never record a receipt for a critic that did not run the unit; record the seated set per unit; surface reductions
+  - Status: fixed
+  - Fix commit: 1c048c628a1626fe26381f72f2c28622c41f3e15, 95bee98c731eb770fd600c0992f74c358e7b95a9, fc277d98186738058b2af6a47464a7747ee9ebcf, 234e5b9a6e466a000a9b42c18bf918d62ba7f06d, 820b097a762ee2389c8f6b8fc676dd7a71acf2d2, f3771875950b9f7e7fe55a62ccab4150f927cf03, 13983cc5e365bfbf95491209143dc66ccc7907fc
+  - Recheck: zero
+- **[high] panel checkpoint store**: Checkpoint store failures silently lose findings
+  - Evidence: onCheckpoint marks units checkpointed before storing; storeFinding swallows its errors
+  - Prescribed fix: storeFinding returns its error; checkpoint only on success; final pass stores and surfaces failures
+  - Status: fixed
+  - Fix commit: 4ae224a916bacd6348b409932971a90c372e98d4, 4d44c17861143abfb8fc1616509ea0ca25b938ca, 3bb1d0181f86979ee4e106b702f7062875566a52, 7cdfccd7c2180a558e92865d0a33ea37d70cd30a, dad357564a37d91253f5a4a11bdb5323978e282a, 3d7952d2c4fe1ad042deadfee562ad43adb3c9f7, 00744c9577d8693c7ce082760c0cf085ede4e176, 28b2864ca7317a4ab0cad217de7049187519201a, 9b9dd711d146903c435b868eb27a827a122fa3f3, 212ad688d653f0bca821896b0a9c09e5ada090c5
+  - Recheck: zero
+- **[high] panel timeout and retry**: One deadline serves every layer and retries restart from zero, deleting checkpointed findings
+  - Evidence: Partial timeouts end as silent-done or full restarts instead of the finish-panel resume path
+  - Prescribed fix: Separate per-call, per-unit, and run deadlines; partial timeout goes to finish-panel resume; retries never delete checkpointed findings
+  - Status: fixed
+  - Fix commit: 34361190814f92f4a507124493d352c86de112bc, 142d0550ddcd63e004041fa913cc47e5ff0d109c, 205c44cd52986195a568f8a44cf7e7669eea96ce, 2517296fc0788f602539d0f9f948dd60ecf5247d, f030f411628a7a6dedfabc33ad1bcd788f20fcfa, 2175308769d62b269b97bbf4a52cae7c2234a094, 8b7ab342ba10cd8818fa0c702f24b096c80bcf15, 3c34ea7f5bda070fa30294bb052f43fb6743635a, 48e39f71b0417807083a0d058f928900f2bdf2a4, 3249bb5e7a66e4f35a1881ca1da2d9ce7a630c55, 1a5f440314394ca72c313cebea1b6b4ec6c53a11, 6d7344fb318eabc9429e617f1e48709bf31144fa, cdf76cac7d6938da87022739e0fd8862f24b12c5, b84d44d3083590c825517ae429b4ff4272b1a9ad, 9c3bda0b9b5418eb0b46583ee5372a3b132652b6, 21f108e464f3da5ef99ad8909ab747cfd9b1839c, f8e71e30de2f663ebd3114a1b5eb27316fe76f7c, 4a43e77d5045167973b25733fbc8616db0871962, c96016b545c94cd9baa870087b38747d23171a25, 95903da3c0a3955e36716f3eee32c9a1ef68bd58, 6066cfe70b5e73ebb8e3e28e03f5563b9cf9912e, a7a53a093a785a006f0a0d248cac3bb9d5cb87ac, 35f9e07754821b16cacea714c4a7b1a061b4d17d, fc9f0eca6bf62959bbfe29609e5b2f23ef3f0ca9, e9627a72a648516213df91123e5e03ec5d95d18a, ba319635f8c5afb2408f66c27cc38c5e32506fbc, e5c255c32050d61380c919285a74dcfcc1a008a5, 11c39c93cf67be7e653225a107360b9057569b54, 5134fac9b951eb8d8f24d125eddef4ded3c6d011, 1eaaa8b588ae297225976fd43d97b0d092c4e522, 800b90ef4707b04e5f0df3ae5bfd26d3d2147add, ecb3a40b746f121a92a5917be51dcdac08dc5782, b9fd13384c58c19f074bcd8962fd27a376d87460, 33c1f8f740bb766a8afed1ee0a0b43b452ee7acc, deb16059d7e3991cffc37c56ecdff96b982d0787, dcd7937403be998b73188da47816e5b28b9e17a7, 9960d30386aba3a0637acde3271f262f416afea1, 3f4e7874693541a03abc19969874c2eb8602df7e, 7536317428fee9801c56d6dd0f720e97dd180f3b, f19ac86e84a0c48b2fdb94ef96c4df6365d87f11, b68e19947276b10773d25d81521d1c9533a1d81d, b5452be46c560ffb2d57a6ea2d18d498ee33ca34
+  - Recheck: zero
+- **[medium] run progress reporting**: Progress does not name the in-flight unit or the call start time
+  - Evidence: Progress surfaces show only a percent and a stage
+  - Prescribed fix: Progress names the in-flight unit and the call start time
+  - Status: fixed
+  - Fix commit: a07468318c9fbe648933e85829cdb5e73ec12364, df7cdb7d2fd2cade73b7700f5247316c461e1e36, 2608e65ab02562decf3bdb7ad90ee0577a9a67ce, 2a6b4e0f3e9ab2b602363dfe62ca0b5e1712aee8
+  - Recheck: zero
+- **[medium] export Meta builder**: Two verdict surfaces drop the Depth field, so quick runs can receive verdict words
+  - Evidence: Meta is built in more than one place with different fields
+  - Prescribed fix: One shared Meta builder carrying Depth on every surface
+  - Status: fixed
+  - Fix commit: 3d52dbb2fa8f9390579df483eb6ce65ca37a6843, 2c038114168d68a655f9783420ab3054b55ea05a
+  - Recheck: zero
+- **[medium] cmd/workbench/finish_panel.go**: No FailureKindTimeout exists and the finish refusal logic does not match its documented contract
+  - Evidence: finish_panel.go refusal branches disagree with the stated contract
+  - Prescribed fix: Add FailureKindTimeout; make the refusal logic match the contract
+  - Status: fixed
+  - Fix commit: 4389f7f8488eb974080ae9f12c43b3ab562ef019, 2e0e98f45e072f9ab8b7b3e7d5fcb13195c4484c, c841249ff7725c85afabd02542ca9c13f0a01f90, df0e51054ffce47583ad5a2a0909805ebd177695, 1d373b830eb0f2ff5d818c2a510dbfe28141478f, 7536317428fee9801c56d6dd0f720e97dd180f3b, 0123b56863873e202cd9c8e133ef42063b0d40bb
+  - Recheck: zero
+- **[low] coverage gap recount**: The coverage gap recount uses the wrong split when FileSections is on
+  - Evidence: Recount splits differently from the split the run actually used
+  - Prescribed fix: Recount with the run's actual split
+  - Status: fixed
+  - Fix commit: 29c204c25672b9c7465b3565daa695a841d7516f, 2e0e98f45e072f9ab8b7b3e7d5fcb13195c4484c, 95bee98c731eb770fd600c0992f74c358e7b95a9, 820b097a762ee2389c8f6b8fc676dd7a71acf2d2, f3771875950b9f7e7fe55a62ccab4150f927cf03
+  - Recheck: zero
+
+## Critic 2 (security): FIX FIRST
+
+- **[critical] cmd/workbench/signup_api.go createAuthUser**: Public signup derives the auth owner from the email local part, so david@anything.example claims the david owner scope (runs, Cortex search, uploads, learnings, queue, GitHub installations); same-local-part strangers share one tenant; the ErrInvalidOwner fallback creates the account under OwnerDavid
+  - Evidence: Owner is computed from the email local part at signup; a second path falls back to OwnerDavid
+  - Prescribed fix: Owner unique per account and never derivable from an uncontrolled string; reserve david, chris, shared and every existing owner slug (suffix like profile slugs, or use the user ID as owner); delete the OwnerDavid fallback; uniquify at CreateUser; regression tests for david@other.example, shared@other.example, duplicate local parts; audit production accounts for collisions before deploying
+  - Status: fixed
+  - Fix commit: 346c97b15256d4866e7905c4618c234bff3d5bde, b2a4742d22a0c1a69a05dd6176e3782dda926ce7, 82263860a130c92f18174dd9874ad8941a3b7f65, 38241e80d309d1402ab708e47df3e0c0e4e9e7fa, 579da484b636d2ac1ff282ef28f79d9e461c1627, 43cea5769514eb132265f967376f448b1a1b8a02, 18ac88a0ac91b1ef435dc83f69a802e526fab687, ebe31c0f5346a8f8706773924d0488fee15daadd, b3a3f7dbb80a815033aab5d6de6ac6e62fe5dbd3, a3cb6b50e443ebbe6737fc678c0be9b3c6e9a817, 493951cb6d6e726eef550d02f2164b5bcb9bee90, 923e8999f94f874ebccd6907e966dd165219a128, 14fcdfa61fbdd49d25a0b72ae78de389c60526d8, 18e222d47c96338b4511b32eb82c986a4992e296, 119bba8b7d5b73851d4364e68cf70feafc82bbcd
+  - Recheck: zero
+- **[high] provider profile base_url validation**: Per-user provider base_url has no SSRF filtering while signup is open and auto-approved
+  - Evidence: provider.go Validate accepts arbitrary endpoints
+  - Prescribed fix: Route non-catalog endpoints through fetchguard at save and dispatch; block loopback, private, link-local, and metadata addresses for non-privileged accounts; admin allowlist for operator endpoints
+  - Status: fixed
+  - Fix commit: edb57c7017b09bf30f120478341d42364a45d32e, fcc465b00e70cd2f3b37d1aef0938649a3f08097, 3ed2955ad30ff526140b69ca5be62efa345f16ef, 572d3a6d23b1609922057ddd9dd5f3bd908a96a2, 2138ea6cf95f21e7beb7d821f268d18e98b181d5, 97b940d1a4f0a8c73283d04a2163234f2a295573, c8e46efdad7436e24eca38ae090a507c3e5a2544, f8e7a05582cb59cbb600fea72c9d49e89832bfc2, 8968cc4f9fea3bbe4fcd41fda87afae296d9cc16, 9b11c8b1224e30106bb663666c20bad9d024b069, 796d4c0d4a5257a9829a0d4428c3b164e4d90e29, 8e224e8ff3d9b884c697de13176527137de7a67e, 6fe98a21ce2963a73f90b88fef9935ade37272c3, 1cc0db0580aca1f6446ed334b6130a3c4fed53b3, fbcb77cf7fb60dbe1d75783742bf46f0489d58f9, c36743fdb3ff92b7ae6d6d9bdefc5724bdcba815, f584774a5dd951452dba5f3ed56d89e61ce7e771, 3e446a1359c3473c11ff7ab99468aa2f2b93a0ce, 11eb6426d21888f7d987afeb96dbcfaea6fe3df5, bfa6e685170df461e07e482ae37c0f30d114d688, 58315d50c5ca9e50eaf69416e9720a80b0818660, 80d76ac1f1e92962d8e9443c7ea9dab5d341dadf, 1afb5d3a11fa8f50457626885e1bd7f23c298085, 8916767710249cc1d5781548a568c7aa2bf186d6, 2315d6ac50c76c2dc7bde8954c4feae4d85dffdf, a413549dfd49efa1d8e3ba0337ce5bef3adf12ce, 5320dcf33683a3956df097549a63c4b93edc2a3d, 18e1afec3316c10edc36bec0485f0c5a48ba5ade, b79a0d02cab0d0ee6c15ec36585053b76220f2b8, 5aa296d691d11cdbefb3d886a70daa10e7d52691, 02943c8f70c54b10569e83594b2c191960708900, de99abf3eef98dfad70cbd631b0ee99c8dca5c1d
+  - Recheck: zero
+- **[medium] GET /api/people/{id}/avatar**: The avatar route does not require authentication
+  - Evidence: The route lacks the authenticateUser check its neighbors carry
+  - Prescribed fix: Require authenticateUser on the avatar route
+  - Status: fixed
+  - Fix commit: 95d21ea8c4241c3f776be57000cd05d293fbfb44
+  - Recheck: zero
+- **[medium] session storage and logout**: Sessions live in localStorage with no logout or revoke route
+  - Evidence: No POST /api/logout exists though RevokeSession does
+  - Prescribed fix: Add POST /api/logout wired to RevokeSession; shorten the session TTL; prefer an HttpOnly cookie
+  - Status: fixed
+  - Fix commit: 39624356bd8a0facba8458b5d650d6ba6683faa7, f1204d4e19cdfda5aa95d31d626a5f87e53dae6a, 07dd4c847a50a49920fe2e43ab42fe695fe86ecb, f84fbc4442e7dacdbeedd833f6061d989cc9f0e0
+  - Recheck: zero
+- **[low] sign-in code doors**: The per-IP rate limiter is applied after the account-existence check in both code doors, so the doors leak which emails have accounts
+  - Evidence: Limiter placement in the request-code and verify handlers
+  - Prescribed fix: Apply the per-IP rate limiter before the account-existence check in both doors
+  - Status: fixed
+  - Fix commit: ca845fb013e57e24afd37bad4e288a4ebe0de218
+  - Recheck: zero
+
+## Critic 3 (data integrity): FIX FIRST
+
+- **[critical] run creation stamping**: Run records stamp Model from cfg.MiMoModel at creation with no reference to the judge route, and JudgeRoute and Provider are not stamped until panel start, so records name the wrong model
+  - Evidence: This caused a real misdiagnosis on 2026-12-04, when a failed local Glimmer panel was first read as a MiMo Pro run
+  - Prescribed fix: Stamp route and resolved model at creation
+  - Status: fixed
+  - Fix commit: 61f35120c52579662292487e67b08deff64b8126
+  - Recheck: zero
+- **[critical] persist.go runRecord DTO**: The persistence DTO lacks JudgeRoute, FailureReason, and Mode, so all three are lost on every restart
+  - Evidence: runRecord in persist.go has no fields for them
+  - Prescribed fix: Add the fields, migrate, and test the round trip
+  - Status: fixed
+  - Fix commit: 8fcf097f55988f8180d5a63c4d537d68c257e8a8
+  - Recheck: zero
+- **[high] panel start, retry, and resume stamping**: Panel start, retry, and resume re-resolve the route and overwrite stamps, re-attributing earlier findings
+  - Evidence: Stamps are rewritten when a run resumes
+  - Prescribed fix: Stamp findings with route, model, and attempt provenance; never rewrite them
+  - Status: fixed
+  - Fix commit: d606098b68e34139c710bd0fc419e328fc294dc5
+  - Recheck: zero
+- **[high] SetRunFallback**: SetRunFallback is documented first-write-forever but implemented last-write-wins, and capacity and quota stamps overwrite each other in one field
+  - Evidence: One field carries two meanings with last-write behavior
+  - Prescribed fix: Split the fields; honor first-write
+  - Status: fixed
+  - Fix commit: 8b7c6eaf271d0e66a660f04419a03e800098098b, 197013c1a90a11644aacbf762bad2b5c1ff0205d
+  - Recheck: zero
+- **[high] SaveRunData finding deletion**: Deleted findings are never deleted; SaveRunData only upserts, so cleared findings resurrect on restart and contradict FindingsTotal
+  - Evidence: No delete or tombstone path exists for findings
+  - Prescribed fix: Delete or tombstone findings so cleared findings stay cleared
+  - Status: fixed
+  - Fix commit: f7e001df592b8912422eb9344ed4d7246a7939cf
+  - Recheck: zero
+- **[medium] verdict at export**: No verdict is stored; it is re-derived at export, so the same run can export different verdicts across a restart
+  - Evidence: Export derives the verdict from current state each time
+  - Prescribed fix: Store the verdict at completion
+  - Status: fixed
+  - Fix commit: 9d79f53a95444652b95349bd9487a450c6e364e3, ed59b64a7325789c36048cfa99a0a7c7cc19454a, d878395acb7e65cadbbb57306a4cb3483f287c8f, c9822e2732370b10b12774ce7c62791653fe4209
+  - Recheck: zero
+- **[medium] persistRun saves**: persistRun saves are unordered and best-effort with no sequence number; failures surface only as a diag line
+  - Evidence: Concurrent saves can land out of order silently
+  - Prescribed fix: Add sequence numbers; surface save failures
+  - Status: fixed
+  - Fix commit: a36293f42f025aa066e0c1848a61f8a81041aaac, e4614f22a2c68b162195452b6a2fbf374b3f1503, 6fc59b498baf2ee9cde1d34d38b3adaf4f143a77, 08e07ce2811cae6df2086a804d12599618d4a4e8
+  - Recheck: zero
+- **[low] judge-route setting read**: A corrupt judge-route setting silently reads as Default
+  - Evidence: The read path falls back without a signal
+  - Prescribed fix: Refuse loudly on a corrupt judge-route setting
+  - Status: fixed
+  - Fix commit: dfeda07d40d3dafd8b7960e81df25844553f5131, c6485adf2a427c7043d497fbe31a49250f4eb03c, 788c8f571d736fd957a0888aae8af1e818fe56f7
+  - Recheck: zero
+- **[low] token log keys**: Token log keys can collide within a run
+  - Evidence: Key construction is not unique per entry
+  - Prescribed fix: Make token log keys unique within a run
+  - Status: fixed
+  - Fix commit: 5bee2e6fd8d362e83a2dc3b7fdc6e8de5e9755f3
+  - Recheck: zero
+
+## Critic 4 (reliability): FIX FIRST
+
+- **[high] HTTP client timeouts**: Exactly one deadline, PanelTimeoutSec 3600, is handed to every HTTP client as its own timeout
+  - Evidence: Judge clients, unit calls, and the run all share the run budget
+  - Prescribed fix: Split the budgets: per-call, per-unit, and run deadlines
+  - Status: fixed
+  - Fix commit: 34361190814f92f4a507124493d352c86de112bc, 205c44cd52986195a568f8a44cf7e7669eea96ce, 2175308769d62b269b97bbf4a52cae7c2234a094, 48e39f71b0417807083a0d058f928900f2bdf2a4, 3c34ea7f5bda070fa30294bb052f43fb6743635a, 13983cc5e365bfbf95491209143dc66ccc7907fc
+  - Recheck: zero
+- **[high] run retry stack**: The retry stack replays a dead judge for about three hours (RunMaxAttempts 3, no probe or backoff; transport retries run inside the same budget)
+  - Evidence: A dead judge costs three full panel timeouts before the failure email
+  - Prescribed fix: Add a judge health probe and backoff between attempts
+  - Status: fixed
+  - Fix commit: 8a145ae5da319f80c2d3a943efecd55352803fff, 9dffcc2b8f7b17ecb7521dbb5675fb73cf8335b0, a2a87c7d4c212327eec45644cd0e997531ca7399, 8dd88983ef3f29c32570fdcc8ec74928eae93d34, 1595f6c51023c9c718b95109366581a0568ea6b1, 4436ef6c4e334a1349e9e665f40a6734981f3039, cf89ad147fab7ce59a964843d12660c22968d4d1, 10eefd833e90a5871001836aa2fd54418489a7d5, 6f71e1f8023c49c3da2499087b80138ad9317c71, 7ef68d5d5a131d20bf6f9b5e7b0d03c6eb78008b, ae454f3d0959ce281bba1cce62bbab8dd59782f2, 76ad88e1fd5c428c3cd721304e75c43d889bdc0c, 1c492769c9d1bfaf1d59bba43c23e6256acd94c8, 833d3cc900ec4207582923049c99e7da23afa493, 2d21ec26581058125c018561071b063870020644, 481606ecaeb2da34708660289b0863d2b6d53ddb, 5b9f40e3df7fbc93fd5ec1349c9977478da6f909, c6d01a62733fa49ca6ade8d4eaa1fad56498983d, c6635dd003c429d0c0f7a025aa82be35010bcccf, a31217b6e3357d2317ab24f2c05940e78b106828, 99471840088252bb3baa25ae911db37381622b3b, 95a668e6a2ce10ab7ef5e06505ddb46710a7bca8, 30ee7e284f2be4c538209ee675b7354a51487168, 814ca70b33ceddace9272fa6384f57f8976197a9, 4f8cac937dd0b8a2d437a82d0440ea81e48cc7a2, d1d10093ecc9b122593a32051a6450d8065c83a4, 8c24e9daa7c8a1005a741b96050e37b4a75817e4, 9c93bb9e7c9ab513deebb12b53855baf4a2f93cb, 99ea14e8a15050b5fc1027e9a5b79cf14a200b7a, 7a608e3fefa9c0fb7da5c4b28948a402af314b77, 93039668780fd1428adb5ea6f689179c57830e91, 9919468185e098c2182549e351ca2ea341822a77, fa6a4946d99582d6079b10a75db68998efd5cb4c, 504ba7e0c7552af4af7b8d44d38f03da5a5e87d1, 546ce43e7dc3448d108204d67215f4de0d420120, 82973810d33d5fb39bf9d9ea76fefa48f5b4aaca
+  - Recheck: zero
+- **[high] local_gpu_guard call site**: The local_gpu_guard thrash detector's return values are discarded at its only call site and it sits behind the success path
+  - Evidence: The detector computed the 2026-12-04 slow-judge condition and nothing acted on it
+  - Prescribed fix: Wire the guard to fail fast at the call site
+  - Status: fixed
+  - Fix commit: 16dbe06fec56f3c509cf7550bd41ff480940c14f, 1044fa0c9bc37ff3d5e77b9e746f19b44c0b8ca6, 9b7c5fd682fa3329e4bdf371e0740ff5ee404eb4, 069d96eb47b97325f315a7ac1e11840832118085, d2f6cff09b52bbaf8fcef6b046356b3ac98cf787, 9a05b3429e6ac91eb36dd2e575c6392945ded994, 8b2dd5949d017c9aaa8d6d778f7049a35f32a1d1, b6176d75bdc61afe204dab26fd1ee7f04ed38d6b, 2beaff826306951381b4bf7fcebc2ff41923af18, a8fdefa82c95d346e008df79fb85141382735ba4, 5c790b2687ec5dd2640d1431efb9c9d94a108648, 62bf587f5cfb5d50601a0e934d07ab3b5b61a5c0, 74af8e92e7cdb039cdc42e483ed2e75c5760d4da, 35daffb3a11844b5bdcb6345c4d230732749f012, e1e31d2c959e004f1221899d08b967c682811e98, 6ebcbc9efaed1d4f8ebab9f6582344b72335ad01, 523f26d7f53ee9e2b91627735a2f4143307a8eef, 930c7a19e6272d42c0f30dc2e19fdbf0d4fd06e0, 5010a4ff62301ae8ad739040adb524629ac3bc68, d3ef4a0c9da353334ede29f1c9c26a4d15690512, d9d48e07c3cf3b0dfa4d15ae0c2260951771dc56, 5738d611cf8161d1b41d9b6eff6c39df761ca061, c1a84bf9274399ed630e87b52d276a6d1b209ea4, 8c527fbccd25a5678e9554f7c9fb013323ffc3df, b3193318a405d262fc535cb1087145cb9205d331, 9c93bb9e7c9ab513deebb12b53855baf4a2f93cb, e0bb89af419bca55ebf8e53af76d4f841ba6b730, 7010e3d6d829672929050beb047dbcb5bd77dfa6, d61d6ebf5d8b27aa1d9f71762883e9ee5d7352fa, 5a78bb7091a183ed17dc5d0e415aebca918add13, bca5a2fd8dab2e253b43f60832490fde254d6655, 659c6fa560bbd2cc5623c0727352683c8d3b08c0, e0ff2ef48c1914a271e64bdf34b51b0446913e10, 826990320d7f366ff65dcff3c8679a3c65f088cb, dcb1fb052d12cd331d8d111fadc4698bf2021627, 50c0e7c5ac65a9da81d46a6b5d655582395439a3, 5dd47909b25632d9b7384b096f5a0073047acc6d, c08e06603be65d6e07025292184db7f6f98a6e0a, d532c2f34a539f3cca0d9a966473836e873236ff, 15a1346a40d6bb0f56170c9f1d134a51b701c5f5, ff3be4299dd3fa8ff521105c6299a5034ccbea27, 8ae5f17b032e8ef1298becf3f98f0a8ac5fef3dd, 87cd454cdd8321e5333e82d8eb5702ebacf48c72, 92f6d348344b7d7fb332c3df7a42e210c919ac49, 40438fba90c78ed576f3d313213046612970a47e, 1c6326d0cfc809116d018b70490f508a88b00c34
+  - Recheck: zero
+- **[medium] local judge dispatch**: Local dispatch is sequential and progress has a 30 percent floor
+  - Evidence: Progress cannot show real per-critic state
+  - Prescribed fix: Expose real per-critic state in progress
+  - Status: fixed
+  - Fix commit: 0acf0eac7c8bf67196f3c9e5077425b6a5830be3, c0feb240eb376ada4b29bfe7072b2c6422ce1b07
+  - Recheck: zero
+- **[medium] judge calls**: Judge calls are non-streaming, so slow and dead are indistinguishable
+  - Evidence: No first-byte signal exists on a judge call
+  - Prescribed fix: Stream judge calls, or add a shorter first-byte deadline
+  - Status: parked
+  - Parked: deferred by name, not dropped. All four provider clients (mimo, anthropic, google, bedrock) make non-streaming calls, and on a non-streaming chat completion the server writes the response headers together with the completed body, so a first-byte deadline (ResponseHeaderTimeout or a wrapping RoundTripper) would measure the whole generation, not a first byte: it could not tell a dead judge from a slow one, and any value shorter than the per-call deadline would kill slow-but-alive calls. Real streaming needs SSE decoding in all four provider clients (each with its own event dialect), usage accounting from the stream's final chunk, and the panel runner's result assembly plus its transport retry and failover logic reworked around partial streams. This record stays on the log for a later lane or its own release. The operational harm is covered meanwhile at the boundaries where a signal honestly exists: the retry probe catches a dead judge between attempts before an attempt is spent, the local failure class classifies an in-call death or deadline as the local service with retry treatment to match, and the speed guard catches the slow-but-alive judge after one measured call.
+- **[medium] failover failure classes**: Failover never fires for deadline or transport failures on the local route
+  - Evidence: Those failure classes are not failover-eligible
+  - Prescribed fix: Add a failure class covering local deadline and transport failures
+  - Status: fixed
+  - Fix commit: 8fa78f7d811223c3c532e398f44f8577b8e7c17a, b3b4348ffdd20f5b5560c334a52c5430576382ff, 911112814fbd638a7a4647a8aad87c3cb3045cd3, 79df187fb2698048dbc95d6964c9d36b23e4fd11, 9b54ad8bebc1fb9a8516fbf1dcc01241e42e22ba, d65fb847268ddddf0e2ac46ecb131fda43977f0e
+  - Recheck: zero
+- **[medium] run watchdog reap rule**: The watchdog reaps at 2x the panel timeout regardless of attempt state
+  - Evidence: Reaping ignores per-call deadlines
+  - Prescribed fix: Reap on attempt age relative to the per-call deadlines
+  - Status: fixed
+  - Fix commit: d2c66f62c7d35bf581775d52be07b6ed1f535b6c, fbe86829a7a655536756ab98a62da0eadc86b2cb, 895ed2a67822b211740d7771a2ad2fdb0f79bd1d, 07d6263c5dc46afab3bf11533800e6c67a2e538f, 236511c75c1878cf5aea3818798e66f1bdacd023
+  - Recheck: zero
+
+## Critic 5 (API contracts): SHIP AFTER FIXES
+
+- **[high] run record JSON across REST, MCP, and Flutter**: Two run wire shapes exist: PascalCase on REST and MCP, snake_case on the critic tools; store.Run has no JSON tags and the Flutter client carries dual-case fallback scar tissue
+  - Evidence: The same record serializes differently per surface
+  - Prescribed fix: Add snake_case tags or wire DTOs; pin the shapes in wire_shapes_test.go; keep dual-case reads one release, then delete
+  - Status: fixed
+  - Fix commit: 3229aabc526c44b5f2da1f49d3bc114a24dee897, ac9b428f99a9f44c99166f3ceb09550a7eaa55e1
+  - Recheck: zero
+- **[high] /api/* error responses**: No error contract: about 190 http.Error sites against about 30 JSON responses
+  - Evidence: Refusals arrive in two shapes with no stable codes
+  - Prescribed fix: One writeAPIError helper emitting {error:{code,message}} for all /api/* refusals; publish the code list in the connector doc
+  - Status: fixed
+  - Fix commit: 5c17077efa6aa38d0fa972afe536d6adf787bde8, 4a8adc8245a06fa497edb15bbc763dff185151be
+  - Recheck: zero
+- **[medium] GET /api/panel/status**: The status door uses the narrow mimoKey check and always reports cfg.MiMoModel
+  - Evidence: It can report a configured panel when no route resolves, and names the wrong model
+  - Prescribed fix: Use panelConfigured and the resolved route's model
+  - Status: fixed
+  - Fix commit: 010e768f02354467928dceae3f772626e394d8db
+  - Recheck: zero
+- **[medium] critic_run_panel on upload targets**: The MCP panel tool finds the run by title matching and can return the wrong run
+  - Evidence: Upload runs are matched by title after creation
+  - Prescribed fix: Stamp the created run ID on the upload record
+  - Status: fixed
+  - Fix commit: 3c32b2e9967b6d516de1a774f0b2aed2befc4c41
+  - Recheck: zero
+- **[medium] MCP version negotiation**: Version negotiation echoes any client version
+  - Evidence: No check against the server ProtocolVersion
+  - Prescribed fix: Negotiate for real; fall back to the server ProtocolVersion; test a bogus version
+  - Status: fixed
+  - Fix commit: 4815b956fdc355d6234ee9a325beef945a1ba64a
+  - Recheck: zero
+- **[medium] run creation doors**: No idempotency on run creation
+  - Evidence: A retried create makes a second run
+  - Prescribed fix: Idempotency-Key on POST /api/runs; client_request_id on the MCP tools; bounded replay window
+  - Status: fixed
+  - Fix commit: 1ef26259526f07ad3253ed7b488e84340d944032, c6275fc044b415c4c4f217602c72c5a6d21ff0a0
+  - Recheck: zero
+- **[medium] POST /api/runs/{id}/finish**: The finish door flattens unexpected errors into 404 run not found
+  - Evidence: The default branch answers 404
+  - Prescribed fix: Default branch answers 500; 404 only for a real not-found
+  - Status: fixed
+  - Fix commit: c336b10f2c0a7abdaf55fc58f911d40851826bd3
+  - Recheck: zero
+- **[medium] critic_run_panel companion enum**: The schema advertises text companions the validator always refuses
+  - Evidence: Schema and validator disagree
+  - Prescribed fix: Narrow the enum to url and repo, or implement text companions
+  - Status: fixed
+  - Fix commit: 7c7a19957cfbf8bac5bdc96170c58b22999f6f59
+  - Recheck: zero
+- **[medium] MCP refusal logging**: MCP refusal logging is never wired: WithErrorLog exists and production passes no options
+  - Evidence: NewHandler is called without options at the production call site
+  - Prescribed fix: Pass mcp.WithErrorLog at the NewHandler call site
+  - Status: fixed
+  - Fix commit: e0ddd8a72139e3a8ed62ba512559a1149b36d2ae
+  - Recheck: zero
+- **[low] handleCreateKey body decode**: Silent body-decode swallowing: a malformed body mints a live key
+  - Evidence: handleCreateKey ignores its decode error
+  - Prescribed fix: Answer 400 on a decode error with a non-empty body
+  - Status: fixed
+  - Fix commit: 6e11a64681e3643e83a78f1f8b927a9e24055604
+  - Recheck: zero
+- **[low] list endpoints and client.py --cursor**: No working pagination on list endpoints; the client's --cursor flag is silently ignored
+  - Evidence: The flag is accepted and dropped
+  - Prescribed fix: Add limit and offset or a real cursor, or remove the flag
+  - Status: fixed
+  - Fix commit: 89ef76052d9a4539cbd5a877118e7872a2212aa3, 9ed3ee67ba1384b2358fa7753159bf2b3f5181bc, 2511ebdcdcd46c63ce692797aa5f360f88875620
+  - Recheck: zero
+- **[low] MCP tool errors**: MCP tool errors leak raw internal error text while REST deliberately sends categories only
+  - Evidence: Tool errors pass internal strings to clients
+  - Prescribed fix: Map to client-safe messages; log the real error; distinct code for unknown tools
+  - Status: fixed
+  - Fix commit: 8793091cb986ae9ce1ee27d3e31f469fb38246c8
+  - Recheck: zero
+- **[low] DELETE /api/keys and upload submit**: Key delete uses a query string while everything else uses path params; upload submit answers 200 for an async start while finish answers 202
+  - Evidence: Two route conventions in one API
+  - Prescribed fix: Path-param delete with a one-release alias; 202 from submit
+  - Status: fixed
+  - Fix commit: 640f71e804ab94c2b26fcf74329c3f0abd2ec93e
+  - Recheck: zero
+- **[low] withRef handling**: withRef silently drops or misapplies the ref
+  - Evidence: Ref handling does not check the source type
+  - Prescribed fix: Apply ref only for repo sources; parse a trailing @ref properly; error when a ref cannot be honored
+  - Status: fixed
+  - Fix commit: 180d1b3f5ee07cd2a4a5c24281cf648b011b4b85, eed6d4ab354c7b2d81205de3576098a3ec9600f5
+  - Recheck: zero
+
+## Critic 6 (UI): FIX FIRST
+
+- Landing note (1.36.0): all nine records fixed by the UI lane and landed as release 1.36.0 build 63; the lane's single gate critic returned FIX FIRST (the three sign-in screens still rendered their errors inline, outside the popup rule the lane applied everywhere else, and the failed-run failure state fix carried no test pin), the gate fix round closed both, and the recheck is zero.
+
+- **[high] Flutter signed-in shell**: The signed-in shell is a tab app (IndexedStack, 248px sidebar, bottom NavigationBar on phones), breaking the window law and the no-tabs, no-sidebar, no-bottom-bar law
+  - Evidence: The shell is built on tab navigation
+  - Prescribed fix: Rebuild the shell on the AlphaFlux boilerplate: a tile index that never leaves, everything opens as a layer on top
+  - Status: fixed
+  - Fix commit: 5a2538beeba961b1d3ac3f5b6106f212ae17aafe
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63. The shell is a tile index that never leaves, with every section opening as a layer over it; the IndexedStack, the 248px sidebar, and the phone bottom NavigationBar are gone. Standing note, named not hidden: the new shell_layer_test is browser-gated and cannot execute on this VM (the flutter tool's Chrome launcher cannot start this VM's Chromium build), so it still awaits a browser-capable runner; the lane's Playwright captures at desktop, tablet, and phone widths, plus the Runs layer open over the index at desktop and phone widths, are the behavioral proof until then.
+- **[high] widgets/error_banner.dart and its call sites**: Errors render as small inline lines plus SnackBars at a dozen-plus call sites
+  - Evidence: showAppPopup exists and is used for forms but never for errors
+  - Prescribed fix: Route all errors through showAppPopup
+  - Status: fixed
+  - Fix commit: 99f55946a1deaff9bbbab5f068ec8a1e30954f87
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63 in two commits: the signed-in conversion in 6a79986b87e974bce53ae00f3890afb9fff5f59d and the gate fix round's auth screen conversion in 99f55946a1deaff9bbbab5f068ec8a1e30954f87, which completes the record. The gate verdict was FIX FIRST on this record: the lane had left login, setup, and signup on the inline ErrorBanner as a named follow-up, the gate critic ruled the prescribed fix allows no carve-out and a wrong sign-in code is a refusal under the owner's refusal rule, and the fix round routed all three screens' errors through showErrorPopup and deleted ErrorBanner itself.
+- **[high] Flutter run record and run header**: The verdict is never shown in the app: the server computes VerdictFor but the client RunRecord has no verdict field and the header shows only a status chip
+  - Evidence: Client model lacks the field
+  - Prescribed fix: Carry the verdict to the client and show it
+  - Status: fixed
+  - Fix commit: aca01471f3d620486a89d6ad624866ee3150690f
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63. No server change: the run payload already carried the stored verdict and its basis since 1.31.0, so the client RunRecord parses both and the run header shows the verdict chip and the basis sentence.
+- **[medium] run detail findings panel**: A failed run with partial findings shows findings with no failure panel; the panel is gated on findings being empty
+  - Evidence: Failure panel condition checks findings emptiness
+  - Prescribed fix: Always show the failure state for a failed run
+  - Status: fixed
+  - Fix commit: cfd3dbc946eb6854729440a5a46766ca1a4e3332
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63 in two commits: the fix itself in 894dbfde4c14dc6ad57f4190bb72bf9ac54332de and the gate fix round's test pin in cfd3dbc946eb6854729440a5a46766ca1a4e3332, which completes the record. The gate verdict was FIX FIRST (low) on this record: the fix carried no test pin, and the fix round added a widget test asserting the failure panel and the partial findings both render, with restoring the old gate condition turning it red.
+- **[medium] run detail page**: Run detail is a pushed full page
+  - Evidence: Navigation pushes a replacement page
+  - Prescribed fix: Make run detail a layer over the index
+  - Status: fixed
+  - Fix commit: cd19c77eadc2d50a6a2b402a64c04b688d77c883
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63. The shared showRunDetailLayer door opens the detail as a Dialog window over the index on the list tap, hash restore, and queue fallback paths, and the header's back arrow is now the layer's close control.
+- **[medium] phone bottom bar**: The phone bottom bar has 7 destinations against code written for 5
+  - Evidence: Destination count and layout disagree
+  - Prescribed fix: Resolved by the shell rebuild
+  - Status: fixed
+  - Fix commit: 5a2538beeba961b1d3ac3f5b6106f212ae17aafe
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63 by record 45's shell rebuild commit (5a2538beeba961b1d3ac3f5b6106f212ae17aafe), with no separate commit: the rebuilt shell has no NavigationBar at any width, so the 7-destination bar against code written for 5 no longer exists.
+- **[medium] internal/web/web.go landing page**: The Go web landing is generic cards with dead .critic-grid CSS, and its login links point at /login instead of /#/login
+  - Evidence: Landing markup does not follow the boilerplate
+  - Prescribed fix: Rebuild the landing to the boilerplate; fix the links
+  - Status: fixed
+  - Fix commit: 8c632e6a09bf88e825e1742a2dfdfca670081aa2
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63. The landing is rebuilt in the app's candy palette with the hero card and the two sideways tile rows, the dead .critic-grid and .bar CSS is removed, every login link points at /#/login, and the web tests assert the dead markers and the plain /login href are absent.
+- **[medium] shell Search sheet**: The Search sheet is a page index with no text field
+  - Evidence: No query input exists
+  - Prescribed fix: Real search with a text field
+  - Status: fixed
+  - Fix commit: cd5ba50bd79719f27177ba1651ee3683ef29e37e
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63. The Search sheet has a real text field: typing live-filters the section rows, and submitting searches the account's runs and Cortex, with a run result opening its detail in the Runs layer.
+- **[low] landing fallback copy**: Landing fallback copy says the product is backed by the Xiaomi MiMo API
+  - Evidence: Stale vendor copy on the public surface
+  - Prescribed fix: Remove the stale vendor copy
+  - Status: fixed
+  - Fix commit: 9c2ac8e8de8cb608af60df2c8c2ab24d16a7cd74
+  - Recheck: zero
+  - Landing note (1.36.0): fixed at 1.36.0 build 63. The sign in card sentence claiming the product is backed by Cortex memory and the Xiaomi MiMo API is removed; the landing makes no MiMo claim.
+
+## Critic 7 (testing): FIX FIRST
+
+- **[critical] CI and build path**: The gate is unenforced: no CI, no hooks, and the Dockerfile runs zero tests
+  - Evidence: scripts/check.sh exists but nothing runs it automatically
+  - Prescribed fix: CI workflow running scripts/check.sh on every push, blocking merge on red; go vet and go test in the Dockerfile build stage; .githooks with core.hooksPath
+  - Status: fixed
+  - Fix commit: 9c0574dc1011d3ea94f43236aa0e3ad7d208c94b, 0afb03fe00449d22d4283b800bc3c5418ac100ef, 9603629aa817efd6bd99c157f31d93abb6c37202, 24339e38b9c1e7771a933edc07d2dabb1672cc84, ed5dbdb404520c1a7155d40b07897ffaf32c97cf, 4c3ba511f4b271cf25f52a87de068dededc3cac6
+  - Recheck: zero
+- **[critical] VRAM thrash detector**: The VRAM thrash detector is wired to nothing and its only test proves the log line
+  - Evidence: No test asserts an abort on a slow judge
+  - Prescribed fix: Act on the flag at the call site (fail fast with a typed judge-too-slow error); fake-slow-judge test asserting a bounded abort; pre-run speed probe
+  - Status: open
+  - Landing note (1.32.0): left open by the testing and gates landing, not forced. This record's subject is the in-product local judge speed guard (cmd/workbench/local_gpu_guard.go): its fail-fast wiring at the call sites was reliability lane work, and no commit in this landing touches the guard or its tests. This lane's GPU work was the deploy-side guard script and timer (the deploy/scripts/gpu-vram-guard.sh record below). The prescribed fake-slow-judge test asserting a bounded abort was not part of this lane's diff, so the record stays open rather than being claimed by a lane that did not do the work.
+- **[high] scripts/check.sh environment**: The suite is red at head in a clean environment: TestRunWorkbenchRepoItself fails with gofmt and go not found in the runner's scrubbed env, and check.sh PATH points at the wrong HOME
+  - Evidence: The gate depends on the caller's shell environment
+  - Prescribed fix: Pass the toolchain location explicitly; pin the gate environment in CI
+  - Status: fixed
+  - Fix commit: 69133210c47bcc25404ae73d6e8199d255204ac5, 24339e38b9c1e7771a933edc07d2dabb1672cc84
+  - Recheck: zero
+- **[high] runner evidence pack tool results**: The evidence pack records skipped security tools as Passed:true (semgrep, opengrep, ast-grep, betterleaks, trufflehog, osv-scanner, checkov, trivy x4)
+  - Evidence: Absent tools are indistinguishable from passing tools
+  - Prescribed fix: Three-state results; an absent required tool means not-pass; test it
+  - Status: fixed
+  - Fix commit: 4fc3ac9a4e31c81a42b7fea301fa973c718f28d8, 2b4371376b204d1ee2eddf6ca2da8733df60d589
+  - Recheck: zero
+- **[high] scripts/check.sh scope**: The gate never runs cargo test or flutter analyze/test and prints ALL GATES GREEN over skipped engine bridge tests
+  - Evidence: Skips are not surfaced by the gate
+  - Prescribed fix: Extend the gate; fail on unlisted skips in bridge, parity, and torchd tests
+  - Status: fixed
+  - Fix commit: 03dc923ba5f98e4e6c4e980939f8dcb385caea69, ebe3ddfefb01dc11369d72f58d5808d8de3530d2
+  - Recheck: zero
+- **[high] end-to-end panel test and realdb proofs**: The only end-to-end panel test and the realdb proofs never run anywhere: they are env-gated and nothing sets the vars
+  - Evidence: No job runs them
+  - Prescribed fix: Add a scheduled live-proof job that fails loudly
+  - Status: fixed
+  - Fix commit: 85501f519f6e8a50bdd1a0a5e58aafba281f81a2
+  - Recheck: zero
+- **[medium] go test -race scope**: Race coverage is missing for the core packages
+  - Evidence: cmd/workbench, internal/panel, and internal/store run without -race in the gate
+  - Prescribed fix: Add go test -race for cmd/workbench, internal/panel, and internal/store
+  - Status: fixed
+  - Fix commit: f874068808813561810f67e843138b19905b8d88, c0a6eafd2f28ef4c8886621df8d5d1b88f83eb1c, 490f0ff7dce5c1da89f5d4567cc1d7e597405935, 85de2b9fa3c631abebd1b8a39a5bf5a4f859e3e2, 5570d31cf379b8f12898f0f9adb4188ef0d85d9d, 12154b55678a4bea1961b30ce7fc1e0060b5b686, bde78eb2b5af324cb013b36cdf7a954147f71ac9, b8dcb36fd36308c4528a086132aca2cf4d52b6c6, c588dd32606faf5ee835ca59b26e1029db60cf6e, 90ed9173ff3490196d8a75a604a430240a468d92, f17bd2b7f5732db337c09353196150cb65bd2941, 80f4fa5b79d079fe96615b0ecd5c08795277d959, de85bc5826fbed9d4801d24e402f0d99308949eb, e3125bcae1d8fbb1aa534871e1fba3cd835f3504, 6c36473d699b2fe2ca97d90a28e6a045e21e5b6b, dca72e2c61755132c1d85842fa41aafc1239a570, 208f8e9e133f8074707f00e7ff4f0e38edd84485
+  - Recheck: zero
+- **[medium] deploy/scripts/gpu-vram-guard.sh**: The guard script is unwired, and its dedup policy would not have caught the 2026-12-04 five-different-models case
+  - Evidence: The policy keys on repeated single models, not total VRAM
+  - Prescribed fix: Wire it on a timer; extend it to a total VRAM budget; dry-run fixture test
+  - Status: fixed
+  - Fix commit: 8ccc631da6673a405647ed37ecb2cc43566dadc1
+  - Recheck: zero
+- **[medium] gate split**: The full gate is slow enough to invite bypass
+  - Evidence: One gate serves both CI and the local hook
+  - Prescribed fix: CI carries the full gate; the local hook runs a fast subset
+  - Status: open
+  - Landing note (1.32.0): left open by the testing and gates landing, not forced. The lane split the local hooks by moment instead of the prescribed shape: .githooks/pre-commit runs the fast subset (gofmt and the em dash scan over the staged blobs) while .githooks/pre-push runs the full gate, and CI carries the full gate. The prescribed fix names the local hook as the fast subset only; because the pre-push hook still runs the full slow gate locally, the shape that landed is not the shape this record prescribes, so it stays open. The bypass pressure is reduced (a fast local check exists at commit time and CI is the enforcement point), but the record is not closed on a design it did not prescribe.
+- **[low] scripts/check.sh skip report**: Skips are invisible in gate output
+  - Evidence: No per-package skip accounting exists
+  - Prescribed fix: Emit a per-package skip report; fail on unlisted skips in core packages
+  - Status: fixed
+  - Fix commit: 03dc923ba5f98e4e6c4e980939f8dcb385caea69, ebe3ddfefb01dc11369d72f58d5808d8de3530d2, 24339e38b9c1e7771a933edc07d2dabb1672cc84
+  - Recheck: zero
+
+## Critic 8 (modularity): FIX FIRST
+
+- Landing note (1.35.0): all eight records fixed by the modularity lane and landed as release 1.35.0 build 62; the lane's single gate critic returned FIX FIRST on the restructure's own leftovers, the gate fix round closed them, and the recheck is zero.
+
+- **[high] cmd/workbench package**: One flat package main: 61 non-test files, 20,877 non-test lines; runs_api.go is 3,711 lines with a roughly 998-line function and five sync.Map globals; 71 mutable package-level vars
+  - Evidence: Measured on the 1.27.0 tree
+  - Prescribed fix: Split into module packages behind defined interfaces, one folder per module owning code, tests, and docs
+  - Status: fixed
+  - Fix commit: 9ad2eefa3acbe6e403c78a69777f76a411a8b80e, 19107e903e7817786fb562fcafebe97f0f0200d0, ac08714cf692941d1c894f240ff5c46d1a97031f
+  - Recheck: zero
+- **[high] Flutter god files**: runs_detail.dart 3,374 lines; dashboard_screen.dart 3,341 lines with one State class of about 2,370 lines; cortex_graph.dart 2,739 lines
+  - Evidence: Measured on the 1.27.0 tree
+  - Prescribed fix: Split the god files by feature
+  - Status: fixed
+  - Fix commit: 4a67efff63d978ba1cdba929a4ccdabffdf99847
+  - Recheck: zero
+- **[high] persistence layer**: Persistence is smeared: persist.go (1,651 lines) with its own recordStore, plus internal/store/persist.go, internal/auth/persist.go, and survey.go's own store
+  - Evidence: Four persistence implementations coexist
+  - Prescribed fix: One persistence module
+  - Status: fixed
+  - Fix commit: 9ad2eefa3acbe6e403c78a69777f76a411a8b80e
+  - Recheck: zero
+- **[medium] internal/store/store.go and internal/config/config.go**: store.go is 1,932 lines with a 51-field Run struct; config.go is 1,032 lines with a 90-field Config struct
+  - Evidence: Measured on the 1.27.0 tree
+  - Prescribed fix: Split both by domain
+  - Status: fixed
+  - Fix commit: 3e99e4d1613fac1b0937004c9d946801748f1039
+  - Recheck: zero
+- **[medium] splitLocation**: splitLocation is duplicated in two places
+  - Evidence: Two copies of one helper
+  - Prescribed fix: One home for splitLocation
+  - Status: fixed
+  - Fix commit: 14f67d62957088cea0eae5764e63f82599ab4a09
+  - Recheck: zero
+- **[medium] internal package READMEs**: 0 of 50 internal packages carry a README
+  - Evidence: Counted on the 1.27.0 tree
+  - Prescribed fix: Every internal package gets its own README
+  - Status: fixed
+  - Fix commit: d2986584bbfa53ab05c565748398c5422a5480c2
+  - Recheck: zero
+- **[low] docs/repo-full-text.txt**: A 6.8 MB generated file sits in the repo
+  - Evidence: The generated text copy is committed
+  - Prescribed fix: Remove the generated repo-full-text.txt
+  - Status: fixed
+  - Fix commit: 5256797a4289f328877748090e325d50c7e8c6ec
+  - Recheck: zero
+- **[low] runbooks**: Two runbooks coexist
+  - Evidence: RUNBOOK material is split across two documents
+  - Prescribed fix: Consolidate the two runbooks into one
+  - Status: fixed
+  - Fix commit: 43b024fa01d99ed00b1cfa145512c8b9f39e00a5
+  - Recheck: zero
+
+## Critic 9 (debugging and telemetry): FIX FIRST
+
+- **[high] /debug endpoint**: /debug serves placeholder counters with hardcoded zeros in internal/web/web.go while the real diag Snapshot, Events, and Ring have no call sites
+  - Evidence: The placeholder predates the diag system
+  - Prescribed fix: Register a real admin debug handler in cmd/workbench serving a.log.Snapshot() and Events(); delete or demote the placeholder; gate test on the payload
+  - Status: fixed
+  - Fix commit: 16d1946206d18d48c8de4485297b2032e2b7e22d
+  - Recheck: zero
+- **[high] metrics export**: No OpenTelemetry at all
+  - Evidence: No exporter exists in the tree
+  - Prescribed fix: Add an OTEL metrics exporter (or /metrics rendering diag counters plus per-route judge latency) pointed at OTEL_EXPORTER_OTLP_ENDPOINT from config, behind a settings switch
+  - Status: fixed
+  - Fix commit: c85072bb64b78847796dffa9dc789e293aea5da8
+  - Recheck: zero
+- **[high] panel critic calls**: Terminal critic-call errors are returned unlogged, and judge speed is sampled only on success
+  - Evidence: No single event carries a call's outcome
+  - Prescribed fix: Log every judge call outcome in one panel_critic_call event (critic, route, model, endpoint host, elapsed, tokens, error class); call the speed observer on timeouts too so the thrash guard can fire during an outage
+  - Status: fixed
+  - Fix commit: 892fc49db13be467a6c2eda81152a97e618c934c
+  - Recheck: zero
+- **[high] persisted per-run log**: The persisted per-run log is capped at 14 KB and trims the oldest events first
+  - Evidence: The cap and trim policy predate current run sizes
+  - Prescribed fix: Raise the budget 10x; trim from the middle with a marker event; persist incrementally on stage transitions
+  - Status: fixed
+  - Fix commit: 381b2bf02a697e988a88f9e725eec615d2fed928
+  - Recheck: zero
+- **[medium] diag ring bounds**: Ring bounds (256 global, 500 per run) are sized for quiet days
+  - Evidence: Overflow drops events silently
+  - Prescribed fix: Raise the bounds; add a truncation marker event
+  - Status: fixed
+  - Fix commit: 69f4afd9562e90efca0760c57c9b625419f43f6c, a316a1d35f322448265c93906d705f02743c3a26
+  - Recheck: zero
+- **[medium] log level control**: No log-level control exists
+  - Evidence: Levels are fixed at build time
+  - Prescribed fix: CRITIC_LOG_LEVEL via slog.LevelVar, changeable at runtime
+  - Status: fixed
+  - Fix commit: af56d1383e28b26b883b91a5ed5adbd950e0e71b
+  - Recheck: zero
+- **[medium] HTTP mux**: No HTTP request logging or request IDs
+  - Evidence: Requests cannot be traced through the logs
+  - Prescribed fix: Mux middleware emitting one diag event per request; thread the request ID
+  - Status: fixed
+  - Fix commit: 8fd9d7f43d2ab9b590e46c7491f78a609c6bce9e
+  - Recheck: zero
+- **[medium] build path lint**: Lint gates are not enforced in the build path
+  - Evidence: check.sh is not part of the build
+  - Prescribed fix: Dockerfile stage or pre-build runs check.sh; add .golangci.yml and golangci-lint to check.sh; record the gate run ID in the boot log
+  - Status: fixed
+  - Fix commit: f6b8c9dbcfb391b30ea355da092334a07d3aa2d7
+  - Recheck: zero
+- **[low] persist.go deletes**: Persistence deletes swallow errors
+  - Evidence: Delete paths return without logging
+  - Prescribed fix: Log Warn with table, record ID, and error on delete failures
+  - Status: fixed
+  - Fix commit: 05ecb3cbd3c176d2555837cba518109fc3ccf00e, d8a9778a8e0c0e2d0d3214a32bf5f5ea4f0ee2c9
+  - Recheck: zero
+- **[low] login code logging**: Login codes land in logs when SMTP is off
+  - Evidence: The fallback logs the code by design
+  - Prescribed fix: Gate behind CRITIC_ALLOW_LOG_CODES=1; boot refusal in the public profile; Warn every boot while active
+  - Status: fixed
+  - Fix commit: eaa0d251b8b5df6199fa50dfca6e2d54149e819e
+  - Recheck: zero
+
+## Critic 10 (docs and map): SHIP AFTER FIXES
+
+- Landing note (1.37.0): all seven records fixed by the docs and map lane and landed as release 1.37.0 build 64; the lane's single gate critic returned SHIP with no findings, and the recheck is zero.
+
+- **[medium] relational map node plan-tools-image-wiring**: The node still reads PLANNED though deploy/docker-compose.yml has carried the critic-tools service since before 1.20.0
+  - Evidence: Map drift against the compose file
+  - Prescribed fix: Mark the node LIVE; the map refreshes in the same cycle as the code, every landing
+  - Status: fixed
+  - Fix commit: 43b162a793a4c9a4e9fd132ad4a14b03e5f3c895
+  - Recheck: zero
+  - Landing note (1.37.0): fixed at 1.37.0 build 64. The node is LIVE (kind: deployment wiring) with a label and source the code proves: the compose critic-tools service (line 4) and vuln-db-sync on the same image (line 19), RUNTIME_BASE defaulting to deploy-critic-tools:local (compose lines 55 to 61), and the runner's scrubbed PATH at internal/runner/runner.go line 307 matching the tools image layout; the layering entered compose in cce5cd1, before 1.20.0. The lane swept every other PLANNED node against its TODO item and cited code and spot-checked the ABSENT nodes; no other status is contradicted. Named follow-up: deploy/tools/README.md still carries the stale pre-wiring text the node's old label was copied from.
+- **[medium] relational map wires**: wires.md drops 4 wires present in wires.json while claiming the full 362 total, and wires.json holds 362 entries but only 360 unique (2 exact duplicates)
+  - Evidence: Sheet and data disagree
+  - Prescribed fix: Dedupe the wires; regenerate; make the sheets agree
+  - Status: fixed
+  - Fix commit: 17c5228fc4e932a9b73c05c38446f31d7a226093
+  - Recheck: zero
+  - Landing note (1.37.0): fixed at 1.37.0 build 64. Disposition: the four wires the sheets dropped are real relationships verified against the code (DoWalk calls the site crawler and the netsec audit; the run read door attaches the run diff; the execution pipeline calls the risk scorer), so they were re-homed on their true owners with labels and sources restored; no wire was deleted and no node was invented. The data already held zero duplicates (488 wires, exact and near-duplicate scans clean), and the agreement checker now prints full agreement: 488 of 488 wire lines, 496 of 496 node lines, no duplicates. The wire count is unchanged: 488 (LIVE 478, PLANNED 10).
+- **[medium] relational map node counts**: Node headline counts disagree: 438 vs 437
+  - Evidence: Two hand-kept counts
+  - Prescribed fix: One count, generated not hand-kept
+  - Status: fixed
+  - Fix commit: b3225b46b7ec8141225904bf340f4053f94a7015
+  - Recheck: zero
+  - Landing note (1.37.0): fixed at 1.37.0 build 64. The cause was a data bug, not a hand-kept count: of the 22 kind-stub entries, only the ops-glimmer-service cross-family stub lacked its "stub": true flag, and the two generators classify by different fields, so one counted it as a real node (497) and the other did not (496). The flag is in the data now; both conventions read 496 real nodes (LIVE 446, PLANNED 28, ABSENT 22) plus 22 stubs, and the MAP.md headline, INVENTORY.md totals, and nodes.md totals all state that one count, with the checker asserting the conventions agree.
+- **[medium] MAP.md sketch grid**: The sketch grid contradicts the code: shipped pages marked planned, and flows saying each critic calls MiMo
+  - Evidence: The sketch predates the local judge seat
+  - Prescribed fix: Regenerate the sketch from the inventory
+  - Status: fixed
+  - Fix commit: e1008bda5a36ec46ae36a1d9397de9c5bff380ab
+  - Recheck: zero
+  - Landing note (1.37.0): fixed at 1.37.0 build 64. The grid, links, diagram, and flows at the foot of MAP.md are regenerated from the inventory: no shipped page is marked planned, judging is drawn through the judge route switch (the local model is the standing position; MiMo is reached only on a switched route) everywhere the sketch used to say each critic calls MiMo, the module rows follow the modularity lane's package split, and the Cortex row names cortex.alphaflux.net, the address config and compose carry.
+- **[medium] README.md**: README says deploy is TODO Phase 6 and lists 13 modules against about 55 packages
+  - Evidence: README predates the current tree
+  - Prescribed fix: Rewrite the README from the code
+  - Status: fixed
+  - Fix commit: c514164e12141fb7afaf86dc3dba149ac4d8e167
+  - Recheck: zero
+  - Landing note (1.37.0): fixed at 1.37.0 build 64. README.md is rewritten from the tree: the deploy is the live compose flow (the "TODO Phase 6" line is gone), judging is described through the route switch instead of as MiMo-only, the persist module replaces the Phase 0 in-memory store description, the named-accounts line is gone, and the module map lists all 71 internal packages grouped the way the relational map groups them, verified package for package against the tree (71 listed, 71 in the tree, no misses, no extras). It points at docs/RULES.md, the relational map, the critic log, docs/RUNBOOK.md, and docs/RULE-ENGINE-SPEC.md.
+- **[low] MAP.md file link**: MAP.md contains a broken file:///e:/ Windows path link
+  - Evidence: A local Windows path was committed
+  - Prescribed fix: Fix the link
+  - Status: fixed
+  - Fix commit: d4625cac9293ece9081db7586649593efb866b9c
+  - Recheck: zero
+  - Landing note (1.37.0): fixed at 1.37.0 build 64. The one live file:/// link (the Rule Engine plan delta paragraph in MAP.md) now points relatively at docs/RULE-ENGINE-SPEC.md, which exists beside MAP.md in docs/; a repo-wide sweep found no other live file:/// links, and the only other hits are this log's own record of the finding, left untouched.
+- **[low] docs/RULES.md**: docs/RULES.md never states the SemVer and build-number rule though the practice is followed
+  - Evidence: The rule lives only in practice
+  - Prescribed fix: Write the SemVer rule into docs/RULES.md, and add the six-critic gate rule as well so it travels with the repo
+  - Status: fixed
+  - Fix commit: c7482507cc4da470528ae55664bb45b4c6e65a10
+  - Recheck: zero
+  - Landing note (1.37.0): fixed at 1.37.0 build 64. docs/RULES.md gains a Versioning section (real SemVer major.minor.patch plus a running build number that rises on every build; pre-release in 0.x until declared public at 1.0.0; one version number on every surface, moved together in the release commit) and a Critic gates section that leads with the current standing order (multi-critic panels suspended since 2026-12-06 by the owner's direct order; every gate runs one critic, one run, then move on; Muse judges first, MiMo Flash the only fallback, MiMo Pro never). The six-critic text the prescribed fix asked to add is present below it, marked as the suspended 2026-12-04 historical note: adopted as history from the main checkout's uncommitted sweep edit, dropped as operative text because the suspension supersedes it.
+- **[medium] internal/runexec/runs_api.go (runExecution critic state writes)**: TestTokenCapStoreFailureAutoResumesMarkedCritics is nondeterministic because three writers inside one panel execution race unordered whole-array read-modify-write cycles over the run's critic state
+  - Evidence: The test failed about 1 in 8 to 1 in 12 runs in two shapes (no findings stored on the resumed attempt; no finding_store_critic_failed event) and failed the 1.39.0 Docker image build's short suite twice in a row; the store replaces the whole critics array on every UpdateRunCritics, and the race detector stays clean
+  - Prescribed fix: Serialize the three critic-state read-modify-write cycles under one lock on runExecution, each reading inside the lock and changing only its own critic's entry, with the progress write merging only the event critic's tracker entry over the fresh record
+  - Status: fixed
+  - Fix commit: f3b11438515446c97f846cc742be8a728725e104
+  - Recheck: zero
+  - Landing note (1.39.1): fixed at 1.39.1 build 67. The item stood as a named Lane 5 residual with no record of its own; the owner's twice-blocked rule moved its fix ahead after the 1.39.0 image build failed twice. runExecution serializes the three writers under criticStateMu with in-lock reads and per-critic merges; the panel test is untouched. Proof: 50 straight target-test passes plus 10 under the race detector, the gate critic's SHIP with 530 consecutive passes, and the 1.39.1 image build passing in the environment that blocked twice. Census after: 86 fixed, 1 parked, 2 open of 89 records.
+- **[medium] internal/auth/codes.go (the CodeTTL constant)**: The email sign-in code lifetime is a compiled constant (CodeTTL = 10 * time.Minute) with no config path, restated as literal copy in the mailer template, the account setup pages, and the link refusal page, each free to drift from enforcement (CODE-HARD-001, the check's first finding)
+  - Evidence: auth.NewStore() is constructed with no arguments at cmd/workbench/main.go:143 and the constant was referenced only inside internal/auth; the literal lifetime appears at internal/mailer/email_template.go lines 50, 54, 66, and 79, at internal/acctdoors/setup.go lines 78 and 210, and in the link refusal page in internal/acctdoors/linklogin.go
+  - Prescribed fix: Move the lifetime into the config surface as a named key with the identical default (600 seconds), wire the auth store to read it, refuse a non-positive value by name, and make every surface that states the lifetime format the same live value through one phrase renderer
+  - Status: fixed
+  - Fix commit: 3974decd5c19195276a9c81a1b10e5a4a20ce7bd
+  - Recheck: zero
+  - Landing note (1.48.0): fixed at 1.48.0 build 76. The finding is the first real finding of the new permanent gate check CODE-HARD-001 (nothing hard coded), raised by the check's own lane sweep and confirmed by the lane's single gate critic, which returned SHIP with no findings. internal/config gains SignInCodeTTLSec (default 600, the identical lifetime; env CRITIC_SIGNIN_CODE_TTL_SEC; Validate refuses non-positive by name) with the derived SignInCodeTTL(); the auth store carries the live value and both issue paths expire from it; the new auth.ExpiryPhrase renders the lifetime once, and the mailer template, the setup pages, and the link refusal page all state it from the configured value, so no literal copy remains to drift. Tests pin the default, the env override, the named refusal, the default and moved enforced expiry, and the email stating a handed lifetime. Named residual, not part of this record's fix: the Flutter client's three sign-in screens still state the shipped default, because no served-config channel to the client exists today. Census after: 87 fixed, 1 parked, 2 open of 90 records.
