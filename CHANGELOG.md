@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.36.130 - 2026-12-30
+- The bottom navigation bar, reshaped (David's
+  order): the Chats stop is gone, and a Crews stop
+  stands immediately left of Settings, right after
+  Pros. The bar now reads Assistant, Code, Pros,
+  Crews, Settings. Crews opens the existing crews
+  list (the Phase 22 surface previously reached only
+  from the Pros screen), and the crews list now
+  carries the bar as well. The order and the tap
+  decisions live in the pure BottomNavPolicy, pinned
+  by the standalone BottomNavPolicyTest suite.
+- Defect fixed, the dead Assistant and Code stops:
+  on the home surface a mode switch rebuilt only the
+  (closed) drawer's contents and the bar's highlight,
+  never the visible surface itself, so the two stops
+  changed nothing on screen. setMode now rebuilds
+  the surface, and the bar's opening mark is derived
+  from the surface's mode instead of defaulting to
+  the removed Chats section. Full diagnosis in
+  docs/DRIFT-0.36.130.md.
+
 ## 0.36.129 - 2026-12-29
 - A watchdog on the splash gate (David's order): the
   privilege bridge's launch raise, which the cold-start

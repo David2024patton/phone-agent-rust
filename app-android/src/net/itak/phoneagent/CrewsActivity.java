@@ -58,7 +58,19 @@ public class CrewsActivity extends Activity {
         listHost.setOrientation(LinearLayout.VERTICAL);
         root.addView(withGap(listHost));
 
-        setContentView(scroll);
+        // The bottom navigation bar (0.36.130) is a sibling
+        // under the scroll area, never an overlay on it:
+        // Crews is a stop on the bar now, so the bar stands
+        // here too, marked on Crews, in the same shell
+        // shape the Pros and Settings screens use.
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(UiTheme.COLOR_BG);
+        shell.addView(scroll, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        shell.addView(BottomNav.attach(this,
+            BottomNav.Section.CREWS).view());
+        setContentView(shell);
     }
 
     @Override

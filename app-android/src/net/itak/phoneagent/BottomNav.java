@@ -19,13 +19,18 @@ import java.util.List;
  * on attaches this same component; there are no per-screen
  * copies.
  *
- * Sections and their real surfaces:
- * - Chats: HomeActivity, the conversation list home.
+ * Sections and their real surfaces (0.36.130, David's
+ * order: no Chats stop, a Crews stop added):
  * - Assistant: HomeActivity with the home mode set to
  *   Assistant (the Phase 21 mode segment's plain side).
  * - Code: HomeActivity with the home mode set to Code.
  * - Pros: PalsActivity.
+ * - Crews: CrewsActivity, the crews list.
  * - Settings: SettingsActivity.
+ *
+ * The tap decisions and the section order are the pure
+ * BottomNavPolicy's, pinned by its standalone suite;
+ * this class is the Android half that carries them out.
  *
  * The bar is always a sibling in the host's layout, never
  * an overlay: hosts give their content the space above it,
@@ -47,10 +52,10 @@ public final class BottomNav {
      *  drawn icon for each section live here, in one named
      *  table, so no layout code buries them. */
     public enum Section {
-        CHATS("Chats", R.drawable.ic_layers),
         ASSISTANT("Assistant", R.drawable.ic_chat),
         CODE("Code", R.drawable.ic_code),
         PROS("Pros", R.drawable.ic_person),
+        CREWS("Crews", R.drawable.ic_nodes),
         SETTINGS("Settings", R.drawable.ic_gear);
 
         final String label;
@@ -188,11 +193,34 @@ public final class BottomNav {
         Core.nativePulse("bottom_nav_tap");
         Core.nativeDiag("bottom nav: tap " + section.label
             + " from " + act.getClass().getSimpleName());
-        if (section == active) return;
+        BottomNavPolicy.Decision decision = BottomNavPolicy.decide(
+            section.name(), active.name());
+        switch (decision) {
+            case NONE:
+                return;
+            case GO_HOME:
+                goHome(section, section == Section.CODE
+                    ? UiSettings.MODE_CODE : UiSettings.MODE_CHAT);
+                return;
+            case OPEN_ACTIVITY:
+                openSection(section);
+                return;
+        }
+    }
+
+    /** Open a section that owns an activity. Already
+     *  standing on that activity is no move; every other
+     *  host pushes it, finishing nothing. */
+    private void openSection(Section section) {
         switch (section) {
             case PROS:
                 if (!(act instanceof PalsActivity)) {
                     act.startActivity(new Intent(act, PalsActivity.class));
+                }
+                break;
+            case CREWS:
+                if (!(act instanceof CrewsActivity)) {
+                    CrewsActivity.open(act);
                 }
                 break;
             case SETTINGS:
@@ -200,14 +228,7 @@ public final class BottomNav {
                     act.startActivity(new Intent(act, SettingsActivity.class));
                 }
                 break;
-            case CHATS:
-                goHome(Section.CHATS, -1);
-                break;
-            case ASSISTANT:
-                goHome(Section.ASSISTANT, UiSettings.MODE_CHAT);
-                break;
-            case CODE:
-                goHome(Section.CODE, UiSettings.MODE_CODE);
+            default:
                 break;
         }
     }
@@ -222,19 +243,12 @@ public final class BottomNav {
      */
     private void goHome(Section section, int mode) {
         if (act instanceof HomeActivity) {
-            HomeActivity home = (HomeActivity) act;
-            if (mode >= 0) {
-                home.bottomNavGoMode(mode);
-            } else {
-                home.bottomNavGoChats();
-            }
+            ((HomeActivity) act).bottomNavGoMode(mode);
             return;
         }
         Intent i = new Intent(act, HomeActivity.class);
         i.putExtra(HomeActivity.EXTRA_NAV_SECTION, section.name());
-        if (mode >= 0) {
-            i.putExtra(HomeActivity.EXTRA_NAV_MODE, mode);
-        }
+        i.putExtra(HomeActivity.EXTRA_NAV_MODE, mode);
         act.startActivity(i);
     }
 }
