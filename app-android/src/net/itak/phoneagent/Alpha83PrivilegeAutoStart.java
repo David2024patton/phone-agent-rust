@@ -98,6 +98,18 @@ public final class Alpha83PrivilegeAutoStart {
     private static volatile long lastRaiseAttemptMs;
     private static volatile int raiseFailures;
 
+    /** The launch raise's landed signal (0.36.128): set
+     *  when raiseFromPairing starts its thread, counted
+     *  down in that thread's finally, so every exit the
+     *  raise can take (verified up, verified down, no
+     *  pairing, or a thrown failure) lands it exactly
+     *  once. The opening splash waits on it through
+     *  awaitLaunchRaise so startup loading finishes
+     *  behind the emblem instead of spilling onto the
+     *  home screen. Null when no raise is in flight. */
+    private static volatile java.util.concurrent.CountDownLatch
+        launchRaiseLatch;
+
     private static void diag(String msg) {
         try {
             Core.nativeDiag(msg);
@@ -278,8 +290,21 @@ public final class Alpha83PrivilegeAutoStart {
                                          final JSONObject check) {
         if (raiseAttempted) return;
         raiseAttempted = true;
+        final java.util.concurrent.CountDownLatch latch =
+            new java.util.concurrent.CountDownLatch(1);
+        launchRaiseLatch = latch;
         final Context app = ctx.getApplicationContext();
-        new Thread(() -> runRaiseAttempt(app, check)).start();
+        new Thread(() -> {
+            try {
+                runRaiseAttempt(app, check);
+            } finally {
+                // The landed signal: success, failure,
+                // and thrown exits all land here, so a
+                // waiter on the splash is never held by
+                // a raise that already ended.
+                latch.countDown();
+            }
+        }).start();
     }
 
     /**
@@ -669,6 +694,34 @@ public final class Alpha83PrivilegeAutoStart {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Waits until the launch raise from the persisted
+     * pairing has landed, in whatever state it landed
+     * (0.36.128). Returns at once when no raise is in
+     * flight: the launch check was already up, or no
+     * raise was started this process. The raise's own
+     * steps carry their own bounds (the discovery wait
+     * and the starter's named timeout), and the latch
+     * lands in the raise thread's finally, so this wait
+     * ends on the raise's success or its failure alike;
+     * it never judges the result, it only reports that
+     * the landing happened. Callers read the outcome
+     * from checkJson or the recorded prefs, as before.
+     * An interrupt ends the wait early and restores the
+     * interrupt flag; the caller treats that as landed
+     * rather than holding a screen hostage to a thread
+     * that was asked to stop.
+     */
+    public static void awaitLaunchRaise() {
+        java.util.concurrent.CountDownLatch latch =
+            launchRaiseLatch;
+        if (latch == null) return;
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
     private static int fallbackPort(Context ctx) {
         try {
             String text = Core.nativePrivilegeConfigJson();

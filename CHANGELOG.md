@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 0.36.128 - 2026-12-29
+- Loading behind the splash (David's order): the
+  cold-start splash now dismisses at the later of the
+  animated emblem finishing its pass and startup loading
+  reporting ready. The step that gates is the privilege
+  bridge's launch raise, the one async startup step that
+  used to land after the home screen appeared; its
+  landed signal is a latch in
+  Alpha83PrivilegeAutoStart that every raise exit,
+  success or failure, lands exactly once. A raise that
+  lands down still counts as ready: the failure surfaces
+  inside the app as before. The decision is the pure
+  OpeningGate state machine, pinned by a standalone JVM
+  suite. The full startup inventory, and which steps do
+  not gate and why, is in docs/DRIFT-0.36.128.md.
+- The splash emblem doubles: the new named setting
+  opening_emblem_scale_percent ships at 240, twice the
+  120 percent the splash shipped at in 0.36.39, read by
+  OpeningActivity through
+  Core.nativeMultimodalConfigJson with the shipped
+  default as its fallback. Fit-to-screen still applies
+  on smaller screens.
+
 ## 0.36.127 - 2026-12-29
 - The privilege bridge no longer interrupts a launch
   before setup exists (David's phone test and his
@@ -53,7 +76,6 @@
   and a forget-pairing control. The ESPHome subsystem
   is the one piece not taken, named in the DRIFT with
   its reason.
-
 ## 0.36.126 - 2026-12-29
 - The built-in run checks gain eight packs, 76 new rules,
   one per language David named after 0.36.125: HTML (9),

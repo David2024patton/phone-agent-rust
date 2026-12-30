@@ -6,9 +6,10 @@
 //! caps, the hero emblem motion switch, the hero emblem
 //! size in dp, and the speech-out
 //! switch (reserved for the voice phase; no surface consumes
-//! it in this release). Every value comes from pa-config, so
-//! the JSON is a wire shape only, never a second home for a
-//! value.
+//! it in this release). 0.36.128 adds the opening emblem
+//! scale percent, read by OpeningActivity for the splash.
+//! Every value comes from pa-config, so the JSON is a wire
+//! shape only, never a second home for a value.
 
 use pa_config::Settings;
 use serde_json::json;
@@ -23,6 +24,7 @@ pub fn multimodal_config_json(settings: &Settings) -> String {
         "maxImageEdgePx": settings.media_max_image_edge_px,
         "heroMotionEnabled": settings.hero_motion_enabled,
         "heroEmblemSizeDp": settings.hero_emblem_size_dp,
+        "openingEmblemScalePercent": settings.opening_emblem_scale_percent,
         "speechOutEnabled": settings.speech_out_enabled,
     })
     .to_string()
@@ -43,6 +45,7 @@ mod tests {
         assert_eq!(root["maxImageEdgePx"], 2048);
         assert_eq!(root["heroMotionEnabled"], true);
         assert_eq!(root["heroEmblemSizeDp"], 192);
+        assert_eq!(root["openingEmblemScalePercent"], 240);
         assert_eq!(root["speechOutEnabled"], false);
     }
 
@@ -55,6 +58,7 @@ mod tests {
             media_max_image_edge_px: 1024,
             hero_motion_enabled: false,
             hero_emblem_size_dp: 128,
+            opening_emblem_scale_percent: 300,
             speech_out_enabled: true,
             ..Settings::default()
         };
@@ -66,6 +70,7 @@ mod tests {
         assert_eq!(root["maxImageEdgePx"], 1024);
         assert_eq!(root["heroMotionEnabled"], false);
         assert_eq!(root["heroEmblemSizeDp"], 128);
+        assert_eq!(root["openingEmblemScalePercent"], 300);
         assert_eq!(root["speechOutEnabled"], true);
     }
 }
