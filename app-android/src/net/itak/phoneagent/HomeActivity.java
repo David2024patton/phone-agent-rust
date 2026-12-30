@@ -54,7 +54,7 @@ public class HomeActivity extends Activity {
     private FrameLayout root;
     private LinearLayout shell;
     private BottomNav bottomNav;
-    private BottomNav.Section navSection = BottomNav.Section.CHATS;
+    private BottomNav.Section navSection = BottomNav.Section.ASSISTANT;
     private LinearLayout surfaceView;
     private LinearLayout drawer;
     private View scrim;
@@ -127,12 +127,23 @@ public class HomeActivity extends Activity {
                 UiSettings.setHomeMode(this, mode);
             }
             String navName = getIntent().getStringExtra(EXTRA_NAV_SECTION);
-            if (navName != null) {
-                try {
-                    navSection = BottomNav.Section.valueOf(navName);
-                } catch (IllegalArgumentException e) {
-                    diag("bottom nav: unknown section " + navName);
-                }
+            boolean named = false;
+            if (navName != null && BottomNavPolicy.isSection(navName)) {
+                navSection = BottomNav.Section.valueOf(navName);
+                named = true;
+            } else if (navName != null) {
+                diag("bottom nav: unknown section " + navName);
+            }
+            if (!named) {
+                // No section named (an ordinary cold start,
+                // or a name the bar no longer carries): the
+                // bar marks the section this surface's mode
+                // belongs to, so the two never disagree
+                // (0.36.130; before this the mark defaulted
+                // to the removed Chats section).
+                navSection = BottomNav.Section.valueOf(
+                    BottomNavPolicy.homeSectionForMode(
+                        mode == UiSettings.MODE_CODE));
             }
         }
         buildUi();
@@ -445,14 +456,6 @@ public class HomeActivity extends Activity {
             + (newMode == UiSettings.MODE_CODE ? "Code" : "Assistant"));
     }
 
-    /** Bottom navigation (0.36.116): the Chats section is
-     *  this surface itself; only the mark moves. */
-    public void bottomNavGoChats() {
-        navSection = BottomNav.Section.CHATS;
-        if (bottomNav != null) bottomNav.setActive(navSection);
-        closeDrawer();
-    }
-
     // The drawer column: the old full-screen home column, now
     // inside a panel about 360 dp wide (never wider than the
     // screen) with rounded right corners, sliding over the
@@ -613,6 +616,18 @@ public class HomeActivity extends Activity {
         primaryLabel.setText(newMode == UiSettings.MODE_CODE ? "New Code chat" : "New chat");
         buildModeSeg();
         rebuildBody();
+        // The visible surface follows the mode (0.36.130).
+        // HomeSurface.build reads the home mode at build
+        // time, and before this release setMode never
+        // rebuilt it: a mode switch changed only the
+        // drawer contents and the bar's mark, and
+        // bottomNavGoMode then closed the drawer over
+        // even those, so the Assistant and Code stops on
+        // the bottom bar changed no visible pixel and
+        // read as dead buttons. Rebuilding the surface
+        // here makes every mode switch, from the bar or
+        // the drawer segment alike, land on screen.
+        refreshSurface();
         // The bottom bar's mark follows the mode segment
         // (0.36.116): the two never disagree about which
         // home section is showing.
