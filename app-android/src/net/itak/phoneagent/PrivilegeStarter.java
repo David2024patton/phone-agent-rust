@@ -102,8 +102,49 @@ public final class PrivilegeStarter {
         return awaitServer(ctx);
     }
 
+    /** The one child process this app ever holds a
+     *  handle to: the root road's su invocation, alive
+     *  only while startRoot waits on it (0.36.129). The
+     *  wireless road, the launch road, starts the server
+     *  detached over the ADB shell channel, so the
+     *  server process is the shell identity's child, not
+     *  ours, and no handle to it exists here. */
+    private static volatile Process inFlightStarter;
+
+    /**
+     * The child-process step of the opening gate
+     * watchdog's ladder (0.36.129): destroy the starter
+     * process if one is in flight. Returns whether a
+     * process was destroyed. On the launch road this is
+     * expected to answer false: the handle exists only
+     * for the root road's transient su process, and the
+     * watchdog's record says so rather than pretending
+     * the detached server was killed. The server itself
+     * is never the target here: it is not what hangs,
+     * and killing it would not clear a stuck call in
+     * this process.
+     */
+    public static boolean destroyInFlightStarter() {
+        Process proc = inFlightStarter;
+        if (proc == null) return false;
+        try {
+            proc.destroy();
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** Start the server on the root road. */
     public static Result startRoot(Context ctx) {
+        try {
+            return startRootRoad(ctx);
+        } finally {
+            inFlightStarter = null;
+        }
+    }
+
+    private static Result startRootRoad(Context ctx) {
         JSONObject starter = starterJson(ctx, "root");
         if (starter == null) return new Result(false, "no_starter");
         JSONArray argvJson = starter.optJSONArray("argv");
@@ -118,6 +159,7 @@ public final class PrivilegeStarter {
             Process proc = new ProcessBuilder("su", "-c", line)
                 .redirectErrorStream(true)
                 .start();
+            inFlightStarter = proc;
             StringBuilder out = new StringBuilder();
             BufferedReader reader = new BufferedReader(
                 new InputStreamReader(proc.getInputStream(),

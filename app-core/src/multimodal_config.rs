@@ -8,8 +8,12 @@
 //! switch (reserved for the voice phase; no surface consumes
 //! it in this release). 0.36.128 adds the opening emblem
 //! scale percent, read by OpeningActivity for the splash.
-//! Every value comes from pa-config, so the JSON is a wire
-//! shape only, never a second home for a value.
+//! 0.36.129 adds the opening gate watchdog bound and its
+//! app-process restart switch, read by
+//! Alpha83PrivilegeAutoStart, which arms the watchdog over
+//! the launch raise the splash waits on. Every value comes
+//! from pa-config, so the JSON is a wire shape only, never
+//! a second home for a value.
 
 use pa_config::Settings;
 use serde_json::json;
@@ -25,6 +29,8 @@ pub fn multimodal_config_json(settings: &Settings) -> String {
         "heroMotionEnabled": settings.hero_motion_enabled,
         "heroEmblemSizeDp": settings.hero_emblem_size_dp,
         "openingEmblemScalePercent": settings.opening_emblem_scale_percent,
+        "openingGateWatchdogMs": settings.opening_gate_watchdog_ms,
+        "openingGateRestartEnabled": settings.opening_gate_restart_enabled,
         "speechOutEnabled": settings.speech_out_enabled,
     })
     .to_string()
@@ -46,6 +52,8 @@ mod tests {
         assert_eq!(root["heroMotionEnabled"], true);
         assert_eq!(root["heroEmblemSizeDp"], 192);
         assert_eq!(root["openingEmblemScalePercent"], 240);
+        assert_eq!(root["openingGateWatchdogMs"], 600_000u64);
+        assert_eq!(root["openingGateRestartEnabled"], true);
         assert_eq!(root["speechOutEnabled"], false);
     }
 
@@ -59,6 +67,8 @@ mod tests {
             hero_motion_enabled: false,
             hero_emblem_size_dp: 128,
             opening_emblem_scale_percent: 300,
+            opening_gate_watchdog_ms: 450_000,
+            opening_gate_restart_enabled: false,
             speech_out_enabled: true,
             ..Settings::default()
         };
@@ -71,6 +81,8 @@ mod tests {
         assert_eq!(root["heroMotionEnabled"], false);
         assert_eq!(root["heroEmblemSizeDp"], 128);
         assert_eq!(root["openingEmblemScalePercent"], 300);
+        assert_eq!(root["openingGateWatchdogMs"], 450_000u64);
+        assert_eq!(root["openingGateRestartEnabled"], false);
         assert_eq!(root["speechOutEnabled"], true);
     }
 }
