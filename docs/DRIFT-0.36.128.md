@@ -206,3 +206,18 @@ size.
   unchanged; this release only changes WHEN the app
   enters relative to the raise landing, not what the
   landing shows.
+
+## Proof
+
+Cold-start captures and the slow/failing-step drive
+are recorded in the landing note
+(docs/campaign/0.36.128-landing-state.md). Both ran
+on the harness128 emulator: the size contrast reads
+straight off the diag line (864x1536 at the old 120
+percent under 0.36.126, 1045x1857 content-fit at 240
+percent under 0.36.128, same device and display
+override), and the hold was shown by ending the
+emblem pass with a tap while a fixture raise was
+still walking its slow road: the splash stayed up on
+the emblem's frame until the raise landed
+verified_down, then the app entered.
