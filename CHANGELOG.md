@@ -1,5 +1,59 @@
 # CHANGELOG
 
+## 0.36.127 - 2026-12-29
+- The privilege bridge no longer interrupts a launch
+  before setup exists (David's phone test and his
+  correction, 2026-12-29: "No I don't want a user to
+  have to tap anything"). The launch failure popup is
+  gated by the new PrivilegeNoticePolicy, mirroring
+  LaunchCheck::launch_notice_warranted in the core:
+  NEVER_STARTED (no pairing has ever existed on the
+  phone) shows no popup at launch, while NO_BINDER on
+  an install that has started before, BINDER_DEAD,
+  APP_LEVEL_ONLY, and PERMISSION_DENIED keep the
+  plain failure box.
+- The raise is attempted automatically whenever the
+  bridge is needed, with no tap anywhere: a new
+  PrivilegeBootReceiver attempts it at boot from the
+  saved pairing, PrivilegedControl's readiness check
+  fires it when a hands action finds the bridge down,
+  and retries ride a backoff (30 s base, doubling,
+  5 min cap) instead of a button.
+- On the bridge screen, a successful pairing now
+  chains straight into the wireless start on its own
+  (no second tap to begin), and a button deep-links
+  to the Developer options settings page, the deepest
+  page Android lets an app open.
+- The full adb-auto-enable take (David's order the
+  same evening: "take everything from it and put it
+  into our app"; the disposition list for every one
+  of its features is in docs/DRIFT-0.36.127.md).
+  After the first successful start, Alpha83 grants
+  itself WRITE_SECURE_SETTINGS through its own
+  bridge; with that permission held, the boot raise
+  turns wireless debugging back on by itself, then
+  discovers the port (fixed port when its setting is
+  on, then mDNS, then a bounded socket sweep) and
+  raises the server. Without the permission and with
+  debugging off, the raise stops at once with the
+  state reported, and if Android turns our enable
+  back off the raise waits for the next trigger
+  instead of looping. Recovery also rides a network
+  change watch and a slow recheck alarm, both running
+  the same gated decision. On TCL builds the boot
+  policy protection and the AUTO_START app-op are
+  applied after each start. The fixed-port switch
+  ships as named settings, default off (the recorded
+  call: discovery already raises with zero taps, and
+  a persistent fixed ADB port widens the phone's
+  network surface). Their web interface is not stood
+  up; its jobs live on the bridge screen instead:
+  status with the secure-settings and last-raise
+  lines, a grant retry button, the ADB port card,
+  and a forget-pairing control. The ESPHome subsystem
+  is the one piece not taken, named in the DRIFT with
+  its reason.
+
 ## 0.36.126 - 2026-12-29
 - The built-in run checks gain eight packs, 76 new rules,
   one per language David named after 0.36.125: HTML (9),

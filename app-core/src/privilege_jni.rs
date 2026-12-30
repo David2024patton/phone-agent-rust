@@ -23,6 +23,7 @@
 //! and nothing else.
 
 use jni::objects::{JClass, JString};
+use jni::sys::{jboolean, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use pa_config::Settings;
 use pa_privilege_bridge::contract::PrivilegeLevel;
@@ -54,6 +55,11 @@ fn privilege_config(settings: &Settings) -> PrivilegeConfig {
         starter_timeout_ms: settings.privilege_starter_timeout_ms,
         adb_default_port: settings.privilege_adb_default_port,
         server_main_class: settings.privilege_server_main_class.clone(),
+        fixed_port_enabled: settings.privilege_fixed_port_enabled,
+        fixed_port: settings.privilege_fixed_port,
+        recheck_interval_ms: settings.privilege_recheck_interval_ms,
+        sweep_threads: settings.privilege_sweep_threads,
+        sweep_timeout_ms: settings.privilege_sweep_timeout_ms,
     }
 }
 
@@ -179,9 +185,85 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativePrivilegeConfigJson<'
         "adb_default_port": config.adb_default_port,
         "server_main_class": config.server_main_class,
         "server_process_name": config.server_process_name,
+        "fixed_port_enabled": config.fixed_port_enabled,
+        "fixed_port": config.fixed_port,
+        "recheck_interval_ms": config.recheck_interval_ms,
+        "sweep_threads": config.sweep_threads,
+        "sweep_timeout_ms": config.sweep_timeout_ms,
     })
     .to_string();
     string_to_jstring(&mut env, &json)
+}
+
+/// Apply one privilege bridge setting change and
+/// persist the settings through the same save path
+/// the run checks use (`state::with_state` and
+/// `settings.save` to `files_dir/settings.json`). The
+/// apply step returns false to refuse the value; a
+/// refusal or a failed save returns false with a diag
+/// line and leaves the persisted settings untouched.
+fn save_privilege_setting(
+    what: &str,
+    apply: impl FnOnce(&mut pa_config::Settings) -> bool,
+) -> jboolean {
+    let saved = state::with_state(|state| {
+        if !apply(&mut state.settings) {
+            return None;
+        }
+        Some(
+            state
+                .settings
+                .save(&state.files_dir.join("settings.json"))
+                .is_ok(),
+        )
+    });
+    match saved {
+        Some(Some(true)) => {
+            state::diag_log(&format!("privilege bridge: {what} saved"));
+            JNI_TRUE
+        }
+        Some(Some(false)) => {
+            state::diag_log(&format!("privilege bridge: {what} could not be saved"));
+            JNI_FALSE
+        }
+        _ => {
+            state::diag_log(&format!("privilege bridge: {what} refused"));
+            JNI_FALSE
+        }
+    }
+}
+
+/// `nativeSetPrivilegeFixedPortEnabled(boolean)`:
+/// the bridge screen's fixed-port switch (0.36.127).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSetPrivilegeFixedPortEnabled(
+    _env: JNIEnv,
+    _class: JClass,
+    enabled: jboolean,
+) -> jboolean {
+    let value = enabled == JNI_TRUE;
+    save_privilege_setting("fixed port switch", |settings| {
+        settings.privilege_fixed_port_enabled = value;
+        true
+    })
+}
+
+/// `nativeSetPrivilegeFixedPort(int)`: the bridge
+/// screen's fixed-port field (0.36.127). Refuses a
+/// port outside 1 to 65535.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSetPrivilegeFixedPort(
+    _env: JNIEnv,
+    _class: JClass,
+    port: jni::sys::jint,
+) -> jboolean {
+    save_privilege_setting("fixed port", |settings| {
+        if !(1..=65535).contains(&port) {
+            return false;
+        }
+        settings.privilege_fixed_port = port as u32;
+        true
+    })
 }
 
 /// `nativePrivilegeStarterJson(String roadWord,

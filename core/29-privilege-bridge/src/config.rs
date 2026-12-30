@@ -64,6 +64,26 @@ pub struct PrivilegeConfig {
     /// its entry class, Alpha83PrivilegeServer. It
     /// carries the same value as `server_entry` above.
     pub server_main_class: String,
+    /// Switch adbd to a fixed TCP port after a
+    /// successful start, mapped from
+    /// `privilege_fixed_port_enabled` (0.36.127).
+    /// Default off; see the setting's own note for
+    /// the recorded call.
+    pub fixed_port_enabled: bool,
+    /// The fixed TCP port for the switch, mapped from
+    /// `privilege_fixed_port`.
+    pub fixed_port: u32,
+    /// The slow recovery re-check interval in
+    /// milliseconds, mapped from
+    /// `privilege_recheck_interval_ms`.
+    pub recheck_interval_ms: u64,
+    /// Worker count for the discovery sweep fallback,
+    /// mapped from `privilege_sweep_threads`.
+    pub sweep_threads: u32,
+    /// One socket connect timeout in milliseconds for
+    /// the discovery sweep fallback, mapped from
+    /// `privilege_sweep_timeout_ms`.
+    pub sweep_timeout_ms: u64,
 }
 
 impl Default for PrivilegeConfig {
@@ -85,6 +105,11 @@ impl Default for PrivilegeConfig {
             starter_timeout_ms: 20_000,
             adb_default_port: 5555,
             server_main_class: "net.itak.phoneagent.Alpha83PrivilegeServer".to_owned(),
+            fixed_port_enabled: false,
+            fixed_port: 5555,
+            recheck_interval_ms: 900_000,
+            sweep_threads: 32,
+            sweep_timeout_ms: 300,
         }
     }
 }
@@ -111,6 +136,11 @@ mod tests {
         assert_eq!(config.pairing_timeout_ms, 120_000);
         assert_eq!(config.starter_timeout_ms, 20_000);
         assert_eq!(config.adb_default_port, 5555);
+        assert!(!config.fixed_port_enabled);
+        assert_eq!(config.fixed_port, 5555);
+        assert_eq!(config.recheck_interval_ms, 900_000);
+        assert_eq!(config.sweep_threads, 32);
+        assert_eq!(config.sweep_timeout_ms, 300);
         assert_eq!(
             config.server_main_class,
             "net.itak.phoneagent.Alpha83PrivilegeServer"

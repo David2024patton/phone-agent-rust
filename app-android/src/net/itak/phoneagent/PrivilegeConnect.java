@@ -72,6 +72,26 @@ public final class PrivilegeConnect {
      *  and collect what it prints. */
     public static Result runShell(PrivilegeAdbKey key, int port,
                                   String commandLine, int timeoutMs) {
+        return runDestination(key, port, "shell:" + commandLine,
+            timeoutMs);
+    }
+
+    /** Open one named ADB service destination and
+     *  collect what it prints (0.36.127: the tcpip
+     *  fixed-port switch rides this, destination
+     *  "tcpip:NNNN"). The exchange is the shell
+     *  channel's own; only the destination differs. */
+    public static Result runService(PrivilegeAdbKey key, int port,
+                                    String destination,
+                                    int timeoutMs) {
+        return runDestination(key, port, destination, timeoutMs);
+    }
+
+    /** One authenticated session to this phone's
+     *  adbd, opening the given destination. */
+    public static Result runDestination(PrivilegeAdbKey key, int port,
+                                        String destination,
+                                        int timeoutMs) {
         StringBuilder output = new StringBuilder();
         try {
             if (key == null) return new Result(false, "", "no_key");
@@ -105,13 +125,13 @@ public final class PrivilegeConnect {
                         out = tls.getOutputStream();
                         send(out, A_CNXN, ADB_VERSION, ADB_MAX_DATA,
                             bannerBytes());
-                        return session(key, in, out, commandLine, output);
+                        return session(key, in, out, destination, output);
                     } finally {
                         try { tls.close(); } catch (Exception ignored) {}
                     }
                 }
                 return sessionWithFirst(key, first, in, out,
-                    commandLine, output);
+                    destination, output);
             } finally {
                 try { plain.close(); } catch (Exception ignored) {}
             }
@@ -122,11 +142,11 @@ public final class PrivilegeConnect {
     }
 
     private static Result session(PrivilegeAdbKey key, InputStream in,
-                                  OutputStream out, String commandLine,
+                                  OutputStream out, String destination,
                                   StringBuilder output) throws Exception {
         Msg msg = read(in);
         if (msg == null) return new Result(false, "", "no_handshake");
-        return sessionWithFirst(key, msg, in, out, commandLine, output);
+        return sessionWithFirst(key, msg, in, out, destination, output);
     }
 
     /** From the first post-handshake message: answer
@@ -134,7 +154,7 @@ public final class PrivilegeConnect {
      *  the shell stream. */
     private static Result sessionWithFirst(PrivilegeAdbKey key, Msg msg,
                                            InputStream in, OutputStream out,
-                                           String commandLine,
+                                           String destination,
                                            StringBuilder output)
             throws Exception {
         boolean authed = false;
@@ -168,9 +188,9 @@ public final class PrivilegeConnect {
         if (msg == null || msg.command != A_CNXN) {
             return new Result(false, tail(output), "auth_not_accepted");
         }
-        // Open the shell stream.
+        // Open the destination stream.
         int localId = 1;
-        byte[] dest = ("shell:" + commandLine).getBytes(
+        byte[] dest = destination.getBytes(
             StandardCharsets.UTF_8);
         byte[] destNul = new byte[dest.length + 1];
         System.arraycopy(dest, 0, destNul, 0, dest.length);

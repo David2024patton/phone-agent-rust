@@ -3387,6 +3387,36 @@ pub struct Settings {
     /// side. Core: read by the privilege bridge
     /// policy in app-core.
     pub privilege_server_main_class: String,
+    /// Privilege bridge (0.36.127, the adb-auto-enable
+    /// take): switch adbd to a fixed TCP port after a
+    /// successful start, so later raises can connect
+    /// to a known port. Default off, David's recorded
+    /// call: a persistent fixed ADB port widens the
+    /// phone's network surface, and the default road
+    /// (mDNS discovery of the randomized TLS port)
+    /// already raises the bridge with no taps. Shell:
+    /// read through the privilege config JSON by the
+    /// start flow and the bridge screen.
+    pub privilege_fixed_port_enabled: bool,
+    /// Privilege bridge (0.36.127): the fixed TCP port
+    /// the switch uses when
+    /// `privilege_fixed_port_enabled` is on.
+    pub privilege_fixed_port: u32,
+    /// Privilege bridge (0.36.127): the slow recovery
+    /// re-check interval, in milliseconds. An inexact
+    /// alarm re-runs the raise decision this often;
+    /// Android may batch it. The reference's 4-minute
+    /// check rides a foreground service; ours does
+    /// not stand one up for this.
+    pub privilege_recheck_interval_ms: u64,
+    /// Privilege bridge (0.36.127): worker count for
+    /// the port discovery sweep fallback (the parallel
+    /// socket scan used when mDNS finds nothing).
+    pub privilege_sweep_threads: u32,
+    /// Privilege bridge (0.36.127): one socket connect
+    /// timeout, in milliseconds, for the discovery
+    /// sweep fallback.
+    pub privilege_sweep_timeout_ms: u64,
     /// Memory (Phase 9): the master switch for the
     /// whole memory module, with `memory_enabled =
     /// false` in the settings file as its named
@@ -5978,6 +6008,11 @@ impl Default for Settings {
             privilege_adb_default_port: 5555,
             privilege_server_main_class:
                 "net.itak.phoneagent.Alpha83PrivilegeServer".to_owned(),
+            privilege_fixed_port_enabled: false,
+            privilege_fixed_port: 5555,
+            privilege_recheck_interval_ms: 900_000,
+            privilege_sweep_threads: 32,
+            privilege_sweep_timeout_ms: 300,
             memory_enabled: true,
             personalization_enabled: true,
             memory_recall_heading:

@@ -1,13 +1,17 @@
 package net.itak.phoneagent;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -85,10 +89,14 @@ public class PrivilegeActivity extends Activity {
     private TextView statusLine;
     private TextView checkLine;
     private TextView levelLine;
+    private TextView secureLine;
+    private TextView raiseLine;
     private TextView messageLine;
     private EditText pairingPortField;
     private EditText pairingCodeField;
     private EditText connectPortField;
+    private EditText fixedPortField;
+    private Button grantButton;
     private Button restartButton;
     private volatile boolean working;
 
@@ -111,6 +119,7 @@ public class PrivilegeActivity extends Activity {
         root.addView(card(statusCard()));
         root.addView(card(pairCard()));
         root.addView(card(startCard()));
+        root.addView(card(portCard()));
         root.addView(card(restartCard()));
         root.addView(card(limitsCard()));
 
@@ -161,9 +170,155 @@ public class PrivilegeActivity extends Activity {
         box.addView(checkLine);
         levelLine = text("", UiTheme.COLOR_MUTED, 14);
         box.addView(levelLine);
+        secureLine = text("", UiTheme.COLOR_MUTED, 14);
+        box.addView(secureLine);
+        raiseLine = text("", UiTheme.COLOR_MUTED, 14);
+        box.addView(raiseLine);
+        grantButton = UiTheme.secondaryButton(this,
+            "Grant through the bridge");
+        grantButton.setOnClickListener(v -> onGrantTapped());
+        box.addView(grantButton);
         messageLine = text("", UiTheme.COLOR_BADGE_TEXT, 14);
         box.addView(messageLine);
         return box;
+    }
+
+    /**
+     * The ADB port card (0.36.127, the port of the
+     * reference's port controls): the fixed-port
+     * switch and its port, both named settings. The
+     * switch is off by default, and the card says
+     * why: discovery of the wireless debugging port
+     * is the normal road and needs no fixed port,
+     * while a fixed port stays open for any host to
+     * try until ADB restarts.
+     */
+    private LinearLayout portCard() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(text("ADB port", UiTheme.COLOR_TEXT, 16));
+        box.addView(text(
+            "Off by default. Alpha83 finds the wireless "
+                + "debugging port on its own each time; "
+                + "turn this on only to pin ADB to one "
+                + "fixed port after each start. A fixed "
+                + "port stays reachable on the network "
+                + "until ADB restarts, which is why it is "
+                + "not the default.",
+            UiTheme.COLOR_MUTED, 14));
+        JSONObject cfg = privilegeConfig();
+        boolean enabled = cfg != null
+            && cfg.optBoolean("fixed_port_enabled", false);
+        int fixed = cfg != null ? cfg.optInt("fixed_port", 5555)
+            : 5555;
+        final Switch sw = new Switch(this);
+        sw.setText("Use a fixed ADB port");
+        sw.setTextColor(UiTheme.COLOR_TEXT);
+        sw.setChecked(enabled);
+        sw.setOnCheckedChangeListener((button, now) -> {
+            boolean saved = false;
+            try {
+                saved = Core.nativeSetPrivilegeFixedPortEnabled(now);
+            } catch (Throwable ignored) {}
+            if (!saved) {
+                sw.setChecked(!now);
+                render("That change could not be saved.");
+            } else {
+                render(now
+                    ? "Fixed port on. The next start switches "
+                        + "ADB to the port below."
+                    : "Fixed port off. Discovery is the road "
+                        + "again.");
+            }
+        });
+        box.addView(sw);
+        fixedPortField = numberField("Fixed port");
+        fixedPortField.setText(String.valueOf(fixed));
+        box.addView(fixedPortField);
+        Button save = UiTheme.secondaryButton(this, "Save port");
+        save.setOnClickListener(v -> onSaveFixedPort());
+        box.addView(save);
+        Button forget = UiTheme.secondaryButton(this,
+            "Forget pairing");
+        forget.setOnClickListener(v -> onForgetTapped());
+        box.addView(forget);
+        box.addView(text(
+            "Forget pairing removes the stored pairing and "
+                + "keys from this phone. The next start then "
+                + "needs the one-time pairing again.",
+            UiTheme.COLOR_MUTED, 14));
+        return box;
+    }
+
+    /** The privilege config JSON from the core, or
+     *  null. */
+    private JSONObject privilegeConfig() {
+        try {
+            String text = Core.nativePrivilegeConfigJson();
+            return text != null ? new JSONObject(text) : null;
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** The grant retry (0.36.127, the port of the
+     *  reference's permission retry): with the server
+     *  up, run the self-grant again and say plainly
+     *  what came back. */
+    private void onGrantTapped() {
+        if (working) return;
+        working = true;
+        render("Granting through the bridge.");
+        new Thread(() -> {
+            boolean held = PrivilegeSelfGrant.ensureGranted(this);
+            final String line = held
+                ? "Secure settings permission held. After a "
+                    + "reboot, Alpha83 can turn wireless "
+                    + "debugging back on by itself."
+                : "The grant did not land. Some makers add "
+                    + "their own developer security switch "
+                    + "that must be on first; without the "
+                    + "permission the bridge still raises "
+                    + "whenever wireless debugging is on.";
+            runOnUiThread(() -> {
+                working = false;
+                render(line);
+            });
+        }).start();
+    }
+
+    private void onSaveFixedPort() {
+        String text = fixedPortField.getText().toString().trim();
+        final int port;
+        try {
+            port = Integer.parseInt(text);
+        } catch (Exception e) {
+            render("Type the fixed port as a number.");
+            return;
+        }
+        boolean saved = false;
+        try {
+            saved = Core.nativeSetPrivilegeFixedPort(port);
+        } catch (Throwable ignored) {}
+        render(saved
+            ? "Fixed port saved: " + port + "."
+            : "That port could not be saved. Use a number "
+                + "from 1 to 65535.");
+    }
+
+    /** Forget pairing, behind a plain confirm: it is
+     *  the one destructive control on this screen. */
+    private void onForgetTapped() {
+        new AlertDialog.Builder(this)
+            .setMessage("Forget the stored pairing? The next "
+                + "start will need the one-time pairing again.")
+            .setPositiveButton("Forget", (dialog, which) -> {
+                PrivilegeFlow.forgetPairing(this);
+                render("Pairing forgotten. Pair again from "
+                    + "the recovery card above when you are "
+                    + "ready.");
+            })
+            .setNegativeButton("Keep", null)
+            .show();
     }
 
     private LinearLayout pairCard() {
@@ -174,17 +329,27 @@ public class PrivilegeActivity extends Activity {
         box.addView(text(RECOVERY_TEXT, UiTheme.COLOR_MUTED, 14));
         box.addView(text(PAIR_INTRO, UiTheme.COLOR_MUTED, 14));
         String[] steps = {
-            "1. Open system Settings, then Developer options, "
-                + "then Wireless debugging, and turn it on.",
+            "1. Open Developer options with the button below, "
+                + "then Wireless debugging, and turn it on. "
+                + "(Developer options itself is turned on in "
+                + "system Settings, About phone, by tapping "
+                + "Build number seven times; that switch is "
+                + "Android's, and no app can flip it for you.)",
             "2. On that screen, tap Pair device with pairing "
                 + "code. The phone shows a code and a pairing port.",
-            "3. Type the port and the code here and tap Pair.",
+            "3. Type the port and the code here and tap Pair. "
+                + "The start follows on its own; there is no "
+                + "second tap.",
             "4. Pairing is stored on the phone. It survives a "
                 + "reboot, so a restart never asks for a new code.",
         };
         for (String stepText : steps) {
             box.addView(text(stepText, UiTheme.COLOR_MUTED, 14));
         }
+        Button devOptions = UiTheme.secondaryButton(this,
+            "Open Developer options");
+        devOptions.setOnClickListener(v -> openDeveloperOptions());
+        box.addView(devOptions);
         pairingPortField = numberField("Pairing port");
         box.addView(pairingPortField);
         pairingCodeField = new EditText(this);
@@ -285,6 +450,34 @@ public class PrivilegeActivity extends Activity {
             }
             levelLine.setText(line);
         }
+        if (secureLine != null) {
+            secureLine.setText(PrivilegeSelfGrant.holdsPermission(this)
+                ? "Secure settings permission: held. After a "
+                    + "reboot, Alpha83 turns wireless debugging "
+                    + "back on by itself."
+                : "Secure settings permission: not held. The "
+                    + "bridge raises whenever wireless debugging "
+                    + "is on; it cannot turn it on by itself.");
+        }
+        if (raiseLine != null) {
+            String word =
+                Alpha83PrivilegeAutoStart.lastRaiseWord(this);
+            String line =
+                Alpha83PrivilegeAutoStart.lastRaiseLine(this);
+            raiseLine.setText(word.isEmpty()
+                ? "Last automatic raise: none recorded yet."
+                : "Last automatic raise: " + line);
+        }
+        if (grantButton != null) {
+            // The grant retry is offered exactly when it
+            // can work: the server is up and the
+            // permission is missing (0.36.127).
+            boolean offer = PrivilegeProbe.serverAlive(this)
+                && !PrivilegeSelfGrant.holdsPermission(this);
+            grantButton.setVisibility(offer ? View.VISIBLE
+                : View.GONE);
+            grantButton.setEnabled(offer && !working);
+        }
         if (messageLine != null && message != null) {
             messageLine.setText(message);
         }
@@ -320,12 +513,61 @@ public class PrivilegeActivity extends Activity {
         render("Pairing with wireless debugging on this phone.");
         new Thread(() -> {
             JSONObject step = PrivilegeFlow.pair(this, port, code);
-            final String line = step.optString("user_line", "");
+            String line = step.optString("user_line", "");
+            // The start follows the pairing on its own
+            // (0.36.127: no second tap to begin). With
+            // the pairing stored and the server still
+            // down, run the same wireless start road
+            // the auto-start raises on, at the port
+            // discovery finds.
+            if (PrivilegeFlow.pairingStored(this)
+                    && !PrivilegeProbe.serverAlive(this)) {
+                int connect = PrivilegeDiscovery.discoverConnectPort(
+                    this, 4000);
+                if (connect <= 0) connect = fallbackConnectPort();
+                JSONObject started =
+                    PrivilegeFlow.startWireless(this, connect);
+                String startLine = started.optString("user_line", "");
+                if (!startLine.isEmpty()) line = startLine;
+            }
+            final String out = line;
             runOnUiThread(() -> {
                 working = false;
-                render(line);
+                render(out);
             });
         }).start();
+    }
+
+    /** The connect port of last resort for the
+     *  pair-then-start chain: the configured default
+     *  from the core, or 5555. */
+    private int fallbackConnectPort() {
+        try {
+            String text = Core.nativePrivilegeConfigJson();
+            if (text != null) {
+                return new JSONObject(text)
+                    .optInt("adb_default_port", 5555);
+            }
+        } catch (Throwable ignored) {}
+        return 5555;
+    }
+
+    /** Deep-link to the Developer options settings
+     *  page, the deepest page Android lets an app open
+     *  (wireless debugging lives on it). Falls back to
+     *  the top Settings page when a device does not
+     *  answer the specific action. This link is a
+     *  convenience inside the walk-through, never a
+     *  gate: the steps above work without it. */
+    private void openDeveloperOptions() {
+        try {
+            startActivity(new Intent(
+                Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+            return;
+        } catch (Throwable ignored) {}
+        try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        } catch (Throwable ignored) {}
     }
 
     private void onStartTapped() {

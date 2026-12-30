@@ -36,6 +36,15 @@ public class App extends Application {
                 + "start failed: "
                 + t.getClass().getSimpleName());
         }
+        // The recovery watchers (0.36.127): a network
+        // change or the slow recheck re-runs the raise
+        // decision on its own, so a bridge that went
+        // down while the phone sat idle comes back
+        // with no tap. Guarded like the launch entry.
+        try {
+            Alpha83PrivilegeAutoStart.watchNetwork(this);
+            Alpha83PrivilegeAutoStart.armSlowRecheck(this);
+        } catch (Throwable ignored) {}
         // Open the memory store (Phase 9) right after setup,
         // guarded so a key or store failure never blocks the
         // app starting: memory is simply unavailable then.
