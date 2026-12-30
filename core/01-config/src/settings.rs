@@ -3055,6 +3055,41 @@ pub struct Settings {
     /// `Core.nativeMultimodalConfigJson` key
     /// `openingEmblemScalePercent` by OpeningActivity.
     pub opening_emblem_scale_percent: u32,
+    /// Opening gate watchdog (0.36.129): the longest the
+    /// cold-start splash may wait on the privilege
+    /// bridge's launch raise before the watchdog declares
+    /// the raise hung, records it, and releases the gate
+    /// so the app enters anyway. The default is derived
+    /// from the raise's own step bounds on the launch
+    /// road, so a healthy raise, however slow, lands
+    /// first: one discovery pass is the explicit 4000 ms
+    /// mDNS wait plus the sweep's 120 s termination cap
+    /// (124 s); the post-enable road runs four passes
+    /// with three 2 s settle sleeps (502 s); the starter
+    /// road adds the connect timeout (15 s), the starter
+    /// timeout (20 s), and the server-answer poll (5 s),
+    /// for a worst healthy total of 542 s. The default
+    /// rounds that up to 600 s, about an 11 percent
+    /// margin. The full derivation is in
+    /// docs/DRIFT-0.36.129.md. Java: read through
+    /// `Core.nativeMultimodalConfigJson` key
+    /// `openingGateWatchdogMs` by
+    /// Alpha83PrivilegeAutoStart, which arms the
+    /// watchdog.
+    pub opening_gate_watchdog_ms: u64,
+    /// Opening gate restart (0.36.129): when the
+    /// watchdog fires and the raise thread is still
+    /// stuck after the interrupt (the native-call case
+    /// no Java finally can catch), the app restarts its
+    /// own process once per boot, which clears the stuck
+    /// call because it lives in the app process. This
+    /// switch is the named opt-out:
+    /// `opening_gate_restart_enabled = false` in the
+    /// settings file leaves the watchdog's fail-open as
+    /// the strongest recovery. It ships on. Java: read
+    /// through `Core.nativeMultimodalConfigJson` key
+    /// `openingGateRestartEnabled`.
+    pub opening_gate_restart_enabled: bool,
     /// Speech out (0.20.0, wired in Phase 13 part one):
     /// switch for spoken replies. This phase wires it as
     /// the speak-replies switch: when on, replies are
@@ -5964,6 +5999,8 @@ impl Default for Settings {
             hero_motion_enabled: true,
             hero_emblem_size_dp: 192,
             opening_emblem_scale_percent: 240,
+            opening_gate_watchdog_ms: 600_000,
+            opening_gate_restart_enabled: true,
             speech_out_enabled: false,
             voice_enabled: true,
             transcription_road: "server".to_owned(),
@@ -7447,6 +7484,17 @@ mod tests {
         // percent 0.36.39 shipped, David's call of
         // 2026-12-29.
         assert_eq!(s.opening_emblem_scale_percent, 240);
+        // The opening gate watchdog ships at 600 s
+        // (0.36.129): the raise's worst healthy road is
+        // 542 s of named step bounds, rounded up with
+        // margin, so the watchdog only ever fires on a
+        // raise that is truly hung. The derivation is in
+        // docs/DRIFT-0.36.129.md.
+        assert_eq!(s.opening_gate_watchdog_ms, 600_000);
+        // The watchdog's app-process restart ships on;
+        // its named opt-out is
+        // opening_gate_restart_enabled = false.
+        assert!(s.opening_gate_restart_enabled);
         // Speech out is the speak-replies switch wired in
         // Phase 13 part one and ships off; the named opt-in
         // is speech_out_enabled = true in the settings file.

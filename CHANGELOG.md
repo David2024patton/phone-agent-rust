@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.36.129 - 2026-12-29
+- A watchdog on the splash gate (David's order): the
+  privilege bridge's launch raise, which the cold-start
+  splash has waited on since 0.36.128, now runs under a
+  watchdog with the named bound
+  opening_gate_watchdog_ms (shipped at 600 s, derived
+  from the raise's own step bounds so a healthy raise
+  always lands first). If the bound passes, the raise
+  is recorded as watchdog_timeout, its thread is
+  interrupted, any child process the app holds is
+  destroyed, and the gate releases so the app enters.
+  A thread still stuck after that is inside a native
+  call in the app process, so the app restarts its own
+  process once per boot (named switch
+  opening_gate_restart_enabled, on); a second hang in
+  the same boot fails the gate open for the rest of
+  the boot instead of restarting again. A whole-phone
+  reboot is not an app's to force and is not claimed:
+  the full ladder and the platform limit are in
+  docs/DRIFT-0.36.129.md, pinned by the standalone
+  OpeningWatchdogTest suite.
+
 ## 0.36.128 - 2026-12-29
 - Loading behind the splash (David's order): the
   cold-start splash now dismisses at the later of the

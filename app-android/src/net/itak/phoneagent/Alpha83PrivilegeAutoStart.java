@@ -52,6 +52,23 @@ import org.json.JSONObject;
  * surface can read the launch result without
  * re-measuring.
  *
+ * The launch raise also runs under a watchdog
+ * (0.36.129, LaunchRaiseWatchdog): since 0.36.128 the
+ * splash waits on the raise's latch, so the watchdog
+ * waits on the same latch with the named bound
+ * opening_gate_watchdog_ms and, if the bound passes,
+ * runs the recovery ladder (record, interrupt, destroy
+ * the child process where a handle is held, release
+ * the latch) so no hang can hold the splash forever.
+ * A raise thread still stuck after the interrupt is
+ * inside a native call in this process, so the ladder's
+ * last rung restarts the app process itself, once per
+ * boot (the markers below, keyed by the boot count), or
+ * fails the gate open for the rest of the boot when
+ * that restart is spent or switched off. A whole-phone
+ * reboot is not an app's to force; the DRIFT states
+ * that limit plainly.
+ *
  * check(ctx) and checkJson(ctx) are the tiny
  * verification. The JSON shape is pinned in the core
  * (core/29-privilege-bridge launch.rs LaunchCheck):
@@ -85,6 +102,26 @@ public final class Alpha83PrivilegeAutoStart {
     public static final String REASON_PERMISSION_DENIED =
         "PERMISSION_DENIED";
     public static final String REASON_NEVER_STARTED = "NEVER_STARTED";
+
+    /** The watchdog's boot markers (0.36.129): the boot
+     *  count (ShizukuShim.bootCount) on which this boot's
+     *  one app-process restart was spent, and the boot
+     *  count on which the opening gate failed open. A
+     *  marker counts only when it equals the current
+     *  boot count, so a new boot starts clean and the
+     *  restart can never loop inside one boot. */
+    static final String KEY_GATE_RESTART_BOOT =
+        "gate_restart_boot";
+    static final String KEY_GATE_FAIL_OPEN_BOOT =
+        "gate_fail_open_boot";
+
+    /** How long after the watchdog's restart decision
+     *  the relaunch fires: long enough for the process
+     *  kill to land first, short enough that the user
+     *  sees the app come back at once. A mechanical
+     *  scheduling delay, named here like the starter's
+     *  verify timings. */
+    private static final long RESTART_DELAY_MS = 1_000L;
 
     private static volatile boolean raiseAttempted;
 
@@ -290,11 +327,31 @@ public final class Alpha83PrivilegeAutoStart {
                                          final JSONObject check) {
         if (raiseAttempted) return;
         raiseAttempted = true;
-        final java.util.concurrent.CountDownLatch latch =
-            new java.util.concurrent.CountDownLatch(1);
-        launchRaiseLatch = latch;
         final Context app = ctx.getApplicationContext();
-        new Thread(() -> {
+        // The gate's fail-open state for this boot
+        // (0.36.129): a boot that already proved the
+        // raise can hang, and spent its recovery, does
+        // not gate the splash again. The raise still
+        // runs, unlatched, as a background attempt the
+        // at-need roads can also make; the splash simply
+        // never waits on it, so awaitLaunchRaise finds
+        // no latch and returns at once.
+        final boolean armed =
+            OpeningWatchdogPolicy.gateArmed(
+                gateFailOpenThisBoot(app));
+        final java.util.concurrent.CountDownLatch latch =
+            armed
+                ? new java.util.concurrent.CountDownLatch(1)
+                : null;
+        launchRaiseLatch = latch;
+        if (!armed) {
+            diag("privilege bridge: the opening gate is"
+                + " failed open for this boot (an earlier"
+                + " launch raise hung and the recovery is"
+                + " spent); the raise runs unlatched and"
+                + " the splash does not wait on it");
+        }
+        final Thread raiseThread = new Thread(() -> {
             try {
                 runRaiseAttempt(app, check);
             } finally {
@@ -302,9 +359,248 @@ public final class Alpha83PrivilegeAutoStart {
                 // and thrown exits all land here, so a
                 // waiter on the splash is never held by
                 // a raise that already ended.
-                latch.countDown();
+                if (latch != null) latch.countDown();
             }
-        }).start();
+        });
+        raiseThread.start();
+        if (armed) {
+            // The watchdog (0.36.129): the splash waits
+            // on this latch, so a hang below the Java
+            // layer would hold the opening forever
+            // without it. The bound is the named setting
+            // opening_gate_watchdog_ms, derived from the
+            // raise's own step bounds; the grace is the
+            // starter road's connect timeout, the longest
+            // any single native network call there runs.
+            LaunchRaiseWatchdog.start(latch, raiseThread,
+                watchdogBoundMs(app), stuckGraceMs(app),
+                new WatchdogActions(app, latch, raiseThread));
+        }
+    }
+
+    /** Whether the opening gate already failed open in
+     *  the current boot (0.36.129): the persisted marker
+     *  equals the current boot count. */
+    private static boolean gateFailOpenThisBoot(Context ctx) {
+        try {
+            int boot = ShizukuShim.bootCount(ctx);
+            return prefs(ctx).getInt(KEY_GATE_FAIL_OPEN_BOOT,
+                -1) == boot;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Whether the current boot has spent its one
+     *  app-process restart (0.36.129): the persisted
+     *  marker equals the current boot count. */
+    private static boolean restartUsedThisBoot(Context ctx) {
+        try {
+            int boot = ShizukuShim.bootCount(ctx);
+            return prefs(ctx).getInt(KEY_GATE_RESTART_BOOT,
+                -1) == boot;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Persists a boot marker with commit, not apply:
+     *  the restart road kills this process on purpose,
+     *  and the marker must be on disk before the kill,
+     *  or the restarted process would not see that the
+     *  boot already spent its restart. */
+    private static void markBoot(Context ctx, String key) {
+        try {
+            int boot = ShizukuShim.bootCount(ctx);
+            prefs(ctx).edit().putInt(key, boot).commit();
+        } catch (Throwable ignored) {}
+    }
+
+    /** The watchdog bound: the named setting
+     *  opening_gate_watchdog_ms through the multimodal
+     *  config wire, with the policy's fallback for an
+     *  unreadable config. */
+    private static long watchdogBoundMs(Context ctx) {
+        long configured = 0;
+        try {
+            String text = Core.nativeMultimodalConfigJson();
+            if (text != null) {
+                configured = new JSONObject(text).optLong(
+                    "openingGateWatchdogMs", 0);
+            }
+        } catch (Throwable ignored) {}
+        return OpeningWatchdogPolicy.boundOrFallback(
+            configured);
+    }
+
+    /** The watchdog's stuck grace: the privilege
+     *  config's connect timeout (privilege_connect_
+     *  timeout_ms, shipped at 15 s), the longest any
+     *  single native network call on the starter road
+     *  may run. A raise thread the interrupt cannot
+     *  clear within it is in a call with no timeout of
+     *  its own. The literal mirrors the setting's
+     *  shipped default for an unreadable config. */
+    private static long stuckGraceMs(Context ctx) {
+        long grace = 15_000L;
+        try {
+            String text = Core.nativePrivilegeConfigJson();
+            if (text != null) {
+                grace = new JSONObject(text).optLong(
+                    "connect_timeout_ms", grace);
+            }
+        } catch (Throwable ignored) {}
+        return grace > 0 ? grace : 15_000L;
+    }
+
+    /** The restart switch: the named setting
+     *  opening_gate_restart_enabled through the same
+     *  wire, defaulting on when unreadable, the
+     *  policy's fallback. */
+    private static boolean restartEnabledSetting(
+            Context ctx) {
+        try {
+            String text = Core.nativeMultimodalConfigJson();
+            if (text != null) {
+                return new JSONObject(text).optBoolean(
+                    "openingGateRestartEnabled",
+                    OpeningWatchdogPolicy
+                        .FALLBACK_RESTART_ENABLED);
+            }
+        } catch (Throwable ignored) {}
+        return OpeningWatchdogPolicy.FALLBACK_RESTART_ENABLED;
+    }
+
+    /**
+     * The shell's half of the watchdog ladder
+     * (0.36.129): the writes and process acts behind
+     * LaunchRaiseWatchdog.Actions. Each method runs on
+     * the watchdog thread, at most once per incident,
+     * in the ladder's order.
+     */
+    private static final class WatchdogActions
+            implements LaunchRaiseWatchdog.Actions {
+        private final Context app;
+        private final java.util.concurrent.CountDownLatch
+            latch;
+        private final Thread raiseThread;
+
+        WatchdogActions(Context app,
+                java.util.concurrent.CountDownLatch latch,
+                Thread raiseThread) {
+            this.app = app;
+            this.latch = latch;
+            this.raiseThread = raiseThread;
+        }
+
+        @Override
+        public void recordTimeout() {
+            recordRaise(app,
+                OpeningWatchdogPolicy
+                    .RAISE_WORD_WATCHDOG_TIMEOUT,
+                "The privilege raise did not land within"
+                + " the opening gate watchdog bound, so"
+                + " the opening was released without it."
+                + " The bridge keeps its own automatic"
+                + " retries after entry.");
+            PrivilegeFlow.step(app, "verified_down");
+            pulse("privilege_gate_watchdog");
+        }
+
+        @Override
+        public void interruptRaise() {
+            raiseThread.interrupt();
+            diag("privilege bridge: watchdog interrupted"
+                + " the launch raise thread");
+        }
+
+        @Override
+        public void destroyChildProcess() {
+            boolean destroyed =
+                PrivilegeStarter.destroyInFlightStarter();
+            diag(destroyed
+                ? "privilege bridge: watchdog destroyed"
+                    + " the in-flight starter process"
+                : "privilege bridge: watchdog found no"
+                    + " child process handle to destroy"
+                    + " (the wireless road starts the"
+                    + " server detached, under the shell"
+                    + " identity, and holds none)");
+        }
+
+        @Override
+        public void releaseGate() {
+            latch.countDown();
+            diag("privilege bridge: watchdog released the"
+                + " opening gate; the app enters without"
+                + " waiting for the raise");
+        }
+
+        @Override
+        public boolean restartEnabled() {
+            return restartEnabledSetting(app);
+        }
+
+        @Override
+        public boolean restartUsedThisBoot() {
+            return Alpha83PrivilegeAutoStart
+                .restartUsedThisBoot(app);
+        }
+
+        @Override
+        public void restartAppProcess() {
+            // The marker lands first, synchronously:
+            // the restarted process must find this boot's
+            // restart already spent, or the recovery
+            // would loop.
+            markBoot(app, KEY_GATE_RESTART_BOOT);
+            diag("privilege bridge: watchdog is restarting"
+                + " the app process once for this boot;"
+                + " the stuck raise call lives in this"
+                + " process and dies with it");
+            try {
+                Intent intent = new Intent(app,
+                    OpeningActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                android.app.PendingIntent pending =
+                    android.app.PendingIntent.getActivity(
+                        app, 0, intent,
+                        android.app.PendingIntent
+                            .FLAG_ONE_SHOT
+                            | android.app.PendingIntent
+                                .FLAG_IMMUTABLE);
+                android.app.AlarmManager alarms =
+                    (android.app.AlarmManager)
+                        app.getSystemService(
+                            Context.ALARM_SERVICE);
+                if (alarms != null) {
+                    alarms.set(
+                        android.app.AlarmManager.RTC,
+                        System.currentTimeMillis()
+                            + RESTART_DELAY_MS,
+                        pending);
+                }
+            } catch (Throwable t) {
+                diag("privilege bridge: watchdog could not"
+                    + " schedule the relaunch ("
+                    + t.getClass().getSimpleName()
+                    + "); killing the process anyway, the"
+                    + " launcher icon restarts the app");
+            }
+            android.os.Process.killProcess(
+                android.os.Process.myPid());
+        }
+
+        @Override
+        public void failOpenForBoot() {
+            markBoot(app, KEY_GATE_FAIL_OPEN_BOOT);
+            diag("privilege bridge: watchdog failed the"
+                + " opening gate open for the rest of this"
+                + " boot; launches enter without waiting"
+                + " on the bridge, and the state rides the"
+                + " recorded raise outcome inside");
+        }
     }
 
     /**
@@ -711,6 +1007,14 @@ public final class Alpha83PrivilegeAutoStart {
      * interrupt flag; the caller treats that as landed
      * rather than holding a screen hostage to a thread
      * that was asked to stop.
+     *
+     * The wait is also bounded by construction since
+     * 0.36.129: the watchdog armed in raiseFromPairing
+     * counts this latch down itself when the raise does
+     * not land within opening_gate_watchdog_ms, and in
+     * a boot whose gate already failed open no latch is
+     * created at all, so this returns at once. No state
+     * of the bridge can hold the splash indefinitely.
      */
     public static void awaitLaunchRaise() {
         java.util.concurrent.CountDownLatch latch =
