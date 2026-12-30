@@ -223,9 +223,7 @@ fn save_privilege_setting(
             JNI_TRUE
         }
         Some(Some(false)) => {
-            state::diag_log(&format!(
-                "privilege bridge: {what} could not be saved"
-            ));
+            state::diag_log(&format!("privilege bridge: {what} could not be saved"));
             JNI_FALSE
         }
         _ => {
