@@ -309,6 +309,16 @@ config JSON the core hands it.
 
 ## Gates
 
-Filled in at landing; see
-docs/campaign/0.36.127-landing-state.md for the
-receipts.
+Full gates on ubuntu-server, 2026-12-29 (tree at
+/mnt/alphaflux-data/lulu/gate-0.36.127, private
+CARGO_TARGET_DIR on the RAID): cargo fmt clean
+(one rustfmt fix in privilege_jni.rs during the
+run, rechecked clean), clippy exit 0, cargo test
+--workspace 2,773 passed and 0 failed (2 ignored,
+191 test binaries), javac exit 0 with 590 classes
+(587 at the pre-expansion commit plus
+PrivilegeSelfGrant, PrivilegeTclAutostart, and the
+network callback class), and the standalone
+PrivilegeNoticePolicyTest 28 passed on the server
+as well as locally. No APK was built or published;
+that is a separate job on David's word.
