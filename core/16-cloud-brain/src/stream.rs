@@ -466,10 +466,11 @@ mod tests {
         // 0.36.132: the output budget on every wire is the
         // `max_tokens` setting's value, under each wire's
         // own field name. The shipped default pins at
-        // 8192, and a changed setting value changes what
-        // every wire emits.
+        // 32768 (raised from 8192 in 0.36.133), and a
+        // changed setting value changes what every wire
+        // emits.
         let shipped = pa_config::Settings::default().max_tokens;
-        assert_eq!(shipped, 8192);
+        assert_eq!(shipped, 32768);
         assert_eq!(shipped, pa_config::DEFAULT_MAX_TOKENS);
         let mut changed = pa_config::Settings::default();
         changed.max_tokens = 4321;

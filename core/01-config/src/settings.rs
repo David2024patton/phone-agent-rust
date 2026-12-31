@@ -63,8 +63,12 @@ fn default_workspace_notes_cap() -> u64 {
 /// builder's no-cap fallback in pa-cloud-brain) reads the
 /// same number the settings ship, never a literal of its
 /// own. Raised from 1024 to 8192 in 0.36.132: at 1024 any
-/// substantial answer died mid-stream at the wall.
-pub const DEFAULT_MAX_TOKENS: u32 = 8192;
+/// substantial answer died mid-stream at the wall. Raised
+/// again to 32768 in 0.36.133, matching the original
+/// AndroidHarness's shipped default (its
+/// `AppSettings.DEFAULT_MAX_OUTPUT`), which David chose
+/// to match after reading the original's number.
+pub const DEFAULT_MAX_TOKENS: u32 = 32_768;
 
 /// Every named setting in the app, with the Java defaults.
 ///
@@ -6473,7 +6477,7 @@ mod tests {
         assert_eq!(s.pulse_key, "phone-agent-pulse-v1");
         assert_eq!(s.heartbeat_ms, 60_000);
         assert_eq!(s.run_heartbeat_ms, 5_000);
-        assert_eq!(s.max_tokens, 8192);
+        assert_eq!(s.max_tokens, 32768);
         assert_eq!(s.diag_tail_lines, 10);
         assert_eq!(s.diag_tail_chars, 1500);
         assert_eq!(s.queue_cap, 100);
