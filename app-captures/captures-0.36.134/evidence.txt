@@ -1,0 +1,15 @@
+== Activity stack after all switches (dumpsys activity activities)
+    topResumedActivity=ActivityRecord{240a789 u0 net.itak.phoneagent/.HomeActivity t8}
+    * Hist  #0: ActivityRecord{240a789 u0 net.itak.phoneagent/.HomeActivity t8}
+      keysPaused=false inHistory=true idle=true
+      * Hist  #0: ActivityRecord{761e87a u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}
+        keysPaused=false inHistory=true idle=true
+  ResumedActivity: ActivityRecord{240a789 u0 net.itak.phoneagent/.HomeActivity t8}
+
+== Bar subtree instance hashes (last 18 views of HomeActivity hierarchy, dumpsys activity top)
+-- top-home
+1e95d8d 2ebfb42 c144753 f8fd890 39b4589 942898e 91205af ec1edbc a69b145 361b09a 5834dcb 9e29a8 3f91cc1 61a3c66 476fba7 1803854 9b9c3fd 7db8f2 
+-- top-pros
+1e95d8d 2ebfb42 c144753 f8fd890 39b4589 942898e 91205af ec1edbc a69b145 361b09a 5834dcb 9e29a8 3f91cc1 61a3c66 476fba7 1803854 9b9c3fd 7db8f2 
+-- top-settings
+1e95d8d 2ebfb42 c144753 f8fd890 39b4589 942898e 91205af ec1edbc a69b145 361b09a 5834dcb 9e29a8 3f91cc1 61a3c66 476fba7 1803854 9b9c3fd 7db8f2 

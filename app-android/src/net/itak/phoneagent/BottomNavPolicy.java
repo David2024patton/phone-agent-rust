@@ -39,15 +39,21 @@ public final class BottomNavPolicy {
         /** Land on the home surface in the tapped
          *  section's home mode. */
         GO_HOME,
-        /** Open the tapped section's own activity. */
+        /** Open the tapped section's destination. Since
+         *  0.36.134 the destination lives in the static
+         *  frame's socket, so the Android half routes the
+         *  tap to the frame (AppShell in HomeActivity);
+         *  the name is kept from when it opened an
+         *  activity of its own. */
         OPEN_ACTIVITY
     }
 
     /** Decide a tap. A tap on the active section is no
      *  move at all; Assistant and Code are home modes and
      *  land on the home surface; Pros, Crews, and
-     *  Settings each own an activity. An unknown section
-     *  name is no move, never a guess. */
+     *  Settings each name a destination (in the frame's
+     *  socket since 0.36.134). An unknown section name is
+     *  no move, never a guess. */
     public static Decision decide(String tapped, String active) {
         if (tapped == null || tapped.equals(active)) {
             return Decision.NONE;
