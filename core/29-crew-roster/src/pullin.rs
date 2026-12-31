@@ -21,7 +21,11 @@
 //! Pull-ins are the Pros' road, not a limit on David: he
 //! adds and removes members in the crew editor any time,
 //! whatever the setting says, and that road does not pass
-//! through here. A pull-in changes the crew record only;
+//! through here. Since 0.36.138 his @mention of an
+//! outside Pro in a crew conversation also raises a
+//! request through here, with David himself as the
+//! requester (see [`DAVID_REQUESTER_ID`]); the settle
+//! follows the mode setting exactly, ask included. A pull-in changes the crew record only;
 //! it never opens, copies, or alters the Pro itself. A
 //! seated Pro joins under the same crew rules from that
 //! point, and its memory of the crew reaches from the
@@ -47,6 +51,15 @@ use crate::crew::{CrewEvent, CrewStore, CrewThreadLog};
 /// Thread event kind for a pull-in request (ask mode,
 /// waiting for David's tap).
 pub const KIND_REQUEST: &str = "pull_in_request";
+
+/// The requester id a pull-in raised by David himself
+/// carries (0.36.138: his @mention of an outside Pro in
+/// a crew conversation raises the request). David owns
+/// the crew and is unbound by crew isolation, so his id
+/// is a valid requester beside the members; the settle
+/// still follows `crew_pull_in_mode` exactly, ask
+/// waiting for his tap like any other request.
+pub const DAVID_REQUESTER_ID: &str = "david";
 /// Thread event kind for a recorded pull-in refusal.
 pub const KIND_REFUSED: &str = "pull_in_refused";
 /// Thread event kind for a Pro joining a crew. The join
@@ -161,6 +174,9 @@ impl PullInOutcome {
 }
 
 fn roster_name(roster: &[RosterEntry], pro_id: &str) -> String {
+    if pro_id == DAVID_REQUESTER_ID {
+        return "David".to_owned();
+    }
     roster
         .iter()
         .find(|e| e.id == pro_id)
@@ -267,7 +283,7 @@ pub fn request_pull_in<S: CrewStore + CrewThreadLog>(
             notes,
         );
     };
-    if !crew.is_member(requester_id) {
+    if requester_id != DAVID_REQUESTER_ID && !crew.is_member(requester_id) {
         return (
             refused(
                 &mut notes,
@@ -613,6 +629,46 @@ mod tests {
             events[0].text
         );
         assert_eq!(pending_requests(&events).len(), 1);
+    }
+
+    #[test]
+    fn david_can_raise_a_request_by_mention() {
+        // 0.36.138: David's @mention of an outside Pro
+        // raises the request with David as the requester,
+        // even though he is not a crew member. Ask mode
+        // still waits for his tap, and the note names
+        // him in plain words.
+        let mut store = seeded("david-ask");
+        let (outcome, _) = request_pull_in(
+            &mut store,
+            &ask_settings(),
+            &roster(),
+            "c1",
+            "t1",
+            DAVID_REQUESTER_ID,
+            "sarge",
+            "Mentioned by name in the crew conversation.",
+            10,
+        );
+        let PullInOutcome::Pending(request) = outcome else {
+            panic!("expected pending, got {outcome:?}");
+        };
+        assert_eq!(request.requester_id, DAVID_REQUESTER_ID);
+        let events = store.events("t1").0;
+        assert_eq!(events.len(), 1);
+        assert!(
+            events[0].text.contains("David asked to pull sarge"),
+            "{}",
+            events[0].text
+        );
+        // His tap seats Sarge, and the join note names
+        // David as the one who asked.
+        let (outcome, _) = settle_pull_in(&mut store, &roster(), "c1", "t1", "sarge", true, 20);
+        let PullInOutcome::Seated(join) = outcome else {
+            panic!("expected seated, got {outcome:?}");
+        };
+        assert!(join.text.contains("David asked"), "{}", join.text);
+        assert!(store.crew("c1").0.expect("crew").is_member("sarge"));
     }
 
     #[test]

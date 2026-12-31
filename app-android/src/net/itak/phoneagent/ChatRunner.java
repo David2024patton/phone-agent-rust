@@ -116,6 +116,14 @@ public class ChatRunner {
      */
     private String turnSpeaker = "";
     private java.util.Map<String, String> crewNames;
+    /** The crew table rules block for the next crew
+     *  turn (0.36.138), set by the crew exchange driver
+     *  beside the names map: the mention policy's own
+     *  words for the table and the @mention road, built
+     *  by the core per speaking Pro. Appended to the
+     *  lead of a crew turn's history; empty in a solo
+     *  chat, which never reads it. */
+    private String crewRulesBlock = "";
 
     /** The plain compaction note of the turn now settling
      *  (U9): set when a fallback trim landed ahead of the
@@ -317,6 +325,17 @@ public class ChatRunner {
                 Core.nativeDiag("chat: roster block "
                     + "skipped: " + t.getClass().getSimpleName());
             }
+        }
+        // The crew table rules (0.36.138): on a crew turn
+        // the speaking Pro's lead closes with the mention
+        // policy's block, the table's names and the
+        // @mention road in the core's words, so the model
+        // knows a reply hands the conversation on only by
+        // @naming the next Pro. Solo turns never carry it:
+        // the names map is null there.
+        if (crewNames != null && !crewRulesBlock.isEmpty()) {
+            lead = lead == null ? crewRulesBlock.trim()
+                : lead + crewRulesBlock;
         }
         if (lead != null) {
             history.add(new String[]{"system", lead});
@@ -1072,6 +1091,19 @@ public class ChatRunner {
      */
     public void setCrewNames(java.util.Map<String, String> names) {
         crewNames = names;
+    }
+
+    /**
+     * Set the crew table rules block for the turns that
+     * follow (0.36.138): the core's mention-policy words
+     * naming the table and the @mention road, built per
+     * speaking Pro (the Orchestrator reads its own
+     * exemption). The driver sets it beside the names
+     * map before each crew turn. An empty or null block
+     * clears it (solo behavior).
+     */
+    public void setCrewRulesBlock(String block) {
+        crewRulesBlock = block == null ? "" : block;
     }
 
     /**

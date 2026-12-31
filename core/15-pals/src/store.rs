@@ -292,13 +292,15 @@ mod tests {
         assert!(save(&path, &state).0);
         let (text, _) = state_json(&path, 0);
         let v: Value = serde_json::from_str::<Value>(&text).expect("state parses");
-        assert_eq!(v["builtins"].as_array().expect("builtins").len(), 3);
+        assert_eq!(v["builtins"].as_array().expect("builtins").len(), 4);
         assert_eq!(v["user"].as_array().expect("user").len(), 1);
         assert_eq!(v["activeId"], json!("coder"));
         // Ladder 0, the user Pal strictness 1: effective is 1.
         assert_eq!(v["user"][0]["effectiveStrictness"], json!(1));
         // The researcher built-in at strictness 0 stays 0.
         assert_eq!(v["builtins"][2]["effectiveStrictness"], json!(0));
+        // The orchestrator built-in (0.36.138) rides last.
+        assert_eq!(v["builtins"][3]["id"], json!("orchestrator"));
     }
 
     #[test]

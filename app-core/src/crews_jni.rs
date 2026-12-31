@@ -170,7 +170,8 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSaveCrewsData(
 /// needs, read live from the loaded settings so no crew
 /// value is hard coded in the shell: the switch, the
 /// exchange turn cap, the cap note, the composer labels,
-/// and the pull-in and Pro creation modes the follow-on
+/// the mention chain cap and no-address note, and the
+/// pull-in and Pro creation modes the follow-on
 /// releases ride. Before setup, the shipped defaults.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCrewConfigJson<'local>(
@@ -184,6 +185,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCrewConfigJson<'local
             "capNote": s.settings.crew_cap_note,
             "davidLabel": s.settings.crew_david_label,
             "addressAllLabel": s.settings.crew_address_all_label,
+            "mentionChainMaxTurns": s.settings.crew_mention_chain_max_turns,
+            "noAddressNote": s.settings.crew_mention_no_address_note,
+            "mentionReason": s.settings.crew_mention_pull_in_reason,
             "pullInMode": s.settings.crew_pull_in_mode,
             "proCreationMode": s.settings.pro_creation_mode,
             "minMembers": s.settings.crew_min_members,
@@ -199,6 +203,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCrewConfigJson<'local
             "capNote": s.crew_cap_note,
             "davidLabel": s.crew_david_label,
             "addressAllLabel": s.crew_address_all_label,
+            "mentionChainMaxTurns": s.crew_mention_chain_max_turns,
+            "noAddressNote": s.crew_mention_no_address_note,
+            "mentionReason": s.crew_mention_pull_in_reason,
             "pullInMode": s.crew_pull_in_mode,
             "proCreationMode": s.pro_creation_mode,
             "minMembers": s.crew_min_members,
@@ -209,45 +216,10 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCrewConfigJson<'local
     string_to_jstring(&mut env, &json)
 }
 
-/// `nativeCrewNextSpeaker(String crewJson, String
-/// spokenJson, String lastText, String lastSpeaker)`:
-/// the exchange rules as a wire seam for the shell
-/// driver. `spokenJson` is a JSON array of the Pro ids
-/// that have spoken since the last David message, and
-/// `lastSpeaker` is the Pro who authored `lastText`
-/// ("" when the last text is David's own message): a
-/// Pro naming itself is not an address, and the author
-/// is passed in, never guessed from the spoken list.
-/// Answers the next speaker's Pro id, or "" at the
-/// natural close. Member names ride in on the crew
-/// JSON's companion field `memberNames` (an object of
-/// id to display name) because the crew record itself
-/// carries ids only. Isolation is by construction:
-/// only crew members are seats, so a name outside the
-/// crew can never resolve.
-#[no_mangle]
-pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCrewNextSpeaker<'local>(
-    mut env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    crew_json: JString<'local>,
-    spoken_json: JString<'local>,
-    last_text: JString<'local>,
-    last_speaker: JString<'local>,
-) -> JString<'local> {
-    let crew_text = jstring_to_string(&mut env, &crew_json);
-    let spoken_text = jstring_to_string(&mut env, &spoken_json);
-    let last = jstring_to_string(&mut env, &last_text);
-    let author = jstring_to_string(&mut env, &last_speaker);
-    let answer = crew_next_speaker(&crew_text, &spoken_text, &last, &author).unwrap_or_default();
-    string_to_jstring(&mut env, &answer)
-}
-
-fn crew_next_speaker(
-    crew_text: &str,
-    spoken_text: &str,
-    last_text: &str,
-    last_speaker: &str,
-) -> Option<String> {
+/// The seats of one crew JSON (the record plus its
+/// companion `memberNames` object, which the shell
+/// builds because the record itself carries ids only).
+fn seats_of(crew_text: &str) -> Option<(pa_crews::Crew, Vec<pa_crews::Seat>)> {
     let value: serde_json::Value = serde_json::from_str(crew_text).ok()?;
     let crew = pa_crews::Crew::from_json(&value)?;
     let names = value.get("memberNames");
@@ -263,23 +235,112 @@ fn crew_next_speaker(
                 .to_owned(),
         })
         .collect();
-    let spoken: Vec<String> = serde_json::from_str::<Vec<String>>(spoken_text).unwrap_or_default();
-    let author = if last_speaker.is_empty() {
-        None
+    Some((crew, seats))
+}
+
+/// `nativeCrewMentionPlan(String crewJson, String
+/// libraryJson, String text, String authorId)`: the
+/// mention policy (pa-crews `mentions`, 0.36.138) as a
+/// wire seam for the shell driver. `libraryJson` is
+/// every Pro on the phone as `{"roster":[{"id","name"}]}`
+/// (the shell builds it from the Pro state); `authorId`
+/// is "david" for David's own message or the speaking
+/// Pro's id for a reply. Answers a JSON plan:
+/// `{"addressed":[{"id","member"}], "orchestratorId"}`.
+/// Members in the plan are run once more through
+/// pa-crew-roster's addressee rule, the stated-twice
+/// isolation guard: the seats are the crew's members by
+/// construction, and a name outside the crew can never
+/// resolve to a speaker here (an outsider rides the
+/// plan only as a pull-in trigger, never as a member).
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCrewMentionPlan<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    crew_json: JString<'local>,
+    library_json: JString<'local>,
+    text: JString<'local>,
+    author_id: JString<'local>,
+) -> JString<'local> {
+    let crew_text = jstring_to_string(&mut env, &crew_json);
+    let library_text = jstring_to_string(&mut env, &library_json);
+    let text = jstring_to_string(&mut env, &text);
+    let author = jstring_to_string(&mut env, &author_id);
+    let answer = crew_mention_plan(&crew_text, &library_text, &text, &author)
+        .unwrap_or_else(|| "{\"addressed\":[],\"orchestratorId\":\"\"}".to_owned());
+    string_to_jstring(&mut env, &answer)
+}
+
+fn crew_mention_plan(
+    crew_text: &str,
+    library_text: &str,
+    text: &str,
+    author_id: &str,
+) -> Option<String> {
+    let (crew, seats) = seats_of(crew_text)?;
+    let library_value: serde_json::Value =
+        serde_json::from_str(library_text).unwrap_or(serde_json::Value::Null);
+    let mut library: Vec<pa_crews::Seat> = Vec::new();
+    if let Some(rows) = library_value.get("roster").and_then(|v| v.as_array()) {
+        for row in rows {
+            let id = row.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            if id.is_empty() {
+                continue;
+            }
+            let name = row.get("name").and_then(|v| v.as_str()).unwrap_or(id);
+            library.push(pa_crews::Seat {
+                pro_id: id.to_owned(),
+                name: name.to_owned(),
+            });
+        }
+    }
+    let author = if author_id.is_empty() || author_id == pa_crew_roster::DAVID_REQUESTER_ID {
+        pa_crews::Author::David
     } else {
-        Some(last_speaker)
+        pa_crews::Author::Pro(author_id.to_owned())
     };
-    let next = pa_crews::next_speaker(&seats, &spoken, last_text, author)?;
-    // The 0.36.56 isolation join: the settled speaker is
-    // passed through pa-crew-roster's addressee rule, so
-    // a name outside this crew can never resolve to a
-    // speaker here. The seats are the crew's members by
-    // construction, so this guard holds by the same fact
-    // stated twice, on purpose.
+    let plan = pa_crews::mention_plan(text, &author, &seats, &library, pa_pals::ORCHESTRATOR_ID);
     let record = pa_crew_roster::CrewRecord {
         id: crew.id.clone(),
         name: crew.name.clone(),
         member_ids: crew.member_ids.clone(),
     };
-    pa_crew_roster::resolve_addressee(&record, &next).map(str::to_owned)
+    let addressed: Vec<serde_json::Value> = plan
+        .addressed
+        .iter()
+        .filter(|a| !a.member || pa_crew_roster::resolve_addressee(&record, &a.pro_id).is_some())
+        .map(|a| {
+            serde_json::json!({
+                "id": a.pro_id,
+                "member": a.member,
+            })
+        })
+        .collect();
+    Some(
+        serde_json::json!({
+            "addressed": addressed,
+            "orchestratorId": plan.orchestrator_id,
+        })
+        .to_string(),
+    )
+}
+
+/// `nativeCrewRulesBlock(String crewJson, String
+/// speakerId)`: the crew table rules as a prompt block
+/// for one speaking Pro's turn, built by the mention
+/// policy from the crew's seats. "" when the crew JSON
+/// does not parse.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeCrewRulesBlock<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    crew_json: JString<'local>,
+    speaker_id: JString<'local>,
+) -> JString<'local> {
+    let crew_text = jstring_to_string(&mut env, &crew_json);
+    let speaker = jstring_to_string(&mut env, &speaker_id);
+    let block = seats_of(&crew_text)
+        .map(|(_, seats)| pa_crews::rules_block(&seats, pa_pals::ORCHESTRATOR_ID, &speaker))
+        .unwrap_or_default();
+    string_to_jstring(&mut env, &block)
 }

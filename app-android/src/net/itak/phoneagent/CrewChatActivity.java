@@ -1,6 +1,7 @@
 package net.itak.phoneagent;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
@@ -18,15 +19,26 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The crew thread surface (Phase 22 Step 3): watch the
- * exchange, address one Pro or the whole crew, and
- * interject. Every message renders with its speaker's
- * name: David's own under the crew config's David
- * label, each Pro's reply under that Pro's name, and
- * system notes (like the turn cap note) as plain notes.
- * The composer carries the address pick: the whole crew
- * or one named Pro. Sending runs the exchange through
- * CrewExchangeDriver; Stop ends it between turns.
+ * The crew thread surface (Phase 22 Step 3, mention
+ * rules 0.36.138): watch the exchange, @name a Pro to
+ * give it the floor, and interject. Every message
+ * renders with its speaker's name: David's own under
+ * the crew config's David label, each Pro's reply under
+ * that Pro's name, and system notes (like the turn cap
+ * note) as plain notes. The composer carries the
+ * address pick (the whole crew or one named Pro) and
+ * an @ button that lists the crew's members and drops
+ * the picked @name into the composer, so the mention
+ * rule is usable without typing names exactly. Sending
+ * runs the exchange through CrewExchangeDriver; Stop
+ * ends it between turns.
+ *
+ * Pull-in requests waiting for David's tap (raised by
+ * an @mention of an outside Pro under ask mode) show
+ * above the thread with Approve and Refuse buttons;
+ * the settle rides the crew roster road, and an
+ * approval hands the driver the turn the Pro was
+ * mentioned for.
  *
  * The thread is a crew thread in the same thread store
  * every chat uses, so it reads back exactly, speakers
@@ -42,6 +54,8 @@ public class CrewChatActivity extends Activity {
     private ChatStore.ThreadData thread;
     private CrewExchangeDriver driver;
     private LinearLayout messagesHost;
+    private LinearLayout pullInHost;
+    private TextView tableLine;
     private ScrollView scroll;
     private EditText composer;
     private Spinner addressPick;
@@ -88,20 +102,17 @@ public class CrewChatActivity extends Activity {
         root.addView(BackBar.build(this, crew.name,
             UiTheme.COLOR_TEXT));
 
-        StringBuilder table = new StringBuilder("At the table: ");
-        for (int i = 0; i < crew.memberIds.size(); i++) {
-            if (i > 0) table.append(", ");
-            Pals.Pal p = pros.find(crew.memberIds.get(i));
-            table.append(p == null ? crew.memberIds.get(i) : p.name);
-        }
-        TextView tableLine = UiTheme.text(this, UiTheme.TEXT_SMALL,
+        tableLine = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
-        tableLine.setText(table.toString());
         root.addView(withGap(tableLine));
 
         statusLine = UiTheme.text(this, UiTheme.TEXT_SMALL,
             UiTheme.COLOR_MUTED, false);
         root.addView(withGap(statusLine));
+
+        pullInHost = new LinearLayout(this);
+        pullInHost.setOrientation(LinearLayout.VERTICAL);
+        root.addView(pullInHost);
 
         scroll = new ScrollView(this);
         messagesHost = new LinearLayout(this);
@@ -117,25 +128,20 @@ public class CrewChatActivity extends Activity {
         pickLabel.setText("Speak to:");
         pickRow.addView(pickLabel);
         addressPick = new Spinner(this);
-        List<String> pickLabels = new ArrayList<>();
-        pickLabels.add(addressAllLabel);
-        pickIds.add("");
-        for (String id : crew.memberIds) {
-            Pals.Pal p = pros.find(id);
-            pickLabels.add(p == null ? id : p.name);
-            pickIds.add(id);
-        }
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-            android.R.layout.simple_spinner_item, pickLabels);
-        adapter.setDropDownViewResource(
-            android.R.layout.simple_spinner_dropdown_item);
-        addressPick.setAdapter(adapter);
         pickRow.addView(addressPick, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button mentionButton = UiTheme.secondaryButton(this, "@");
+        mentionButton.setOnClickListener(v -> showMentionPicker());
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        mlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+        pickRow.addView(mentionButton, mlp);
         root.addView(withGap(pickRow));
+        fillTableAndPick();
 
         composer = new EditText(this);
-        composer.setHint("Message the crew, or name one Pro");
+        composer.setHint("Message the crew: @name a Pro to have them answer");
         composer.setMaxLines(4);
         root.addView(withGap(composer));
 
@@ -194,6 +200,131 @@ public class CrewChatActivity extends Activity {
             String a = o.optString("addressAllLabel", "");
             if (!a.isEmpty()) addressAllLabel = a;
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * (Re)build the table line and the address pick from
+     * the current crew record: once at open, and again
+     * after a pull-in seats a new member, so the new
+     * member shows at the table and in the pick at once.
+     */
+    private void fillTableAndPick() {
+        StringBuilder table = new StringBuilder("At the table: ");
+        for (int i = 0; i < crew.memberIds.size(); i++) {
+            if (i > 0) table.append(", ");
+            Pals.Pal p = pros.find(crew.memberIds.get(i));
+            table.append(p == null ? crew.memberIds.get(i) : p.name);
+        }
+        tableLine.setText(table.toString());
+        pickIds.clear();
+        List<String> pickLabels = new ArrayList<>();
+        pickLabels.add(addressAllLabel);
+        pickIds.add("");
+        for (String id : crew.memberIds) {
+            Pals.Pal p = pros.find(id);
+            pickLabels.add(p == null ? id : p.name);
+            pickIds.add(id);
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+            android.R.layout.simple_spinner_item, pickLabels);
+        adapter.setDropDownViewResource(
+            android.R.layout.simple_spinner_dropdown_item);
+        addressPick.setAdapter(adapter);
+    }
+
+    /** The @ button's sheet: the crew's members by name;
+     *  a tap drops the @name into the composer. */
+    private void showMentionPicker() {
+        final List<String> names = new ArrayList<>();
+        for (String id : crew.memberIds) {
+            Pals.Pal p = pros.find(id);
+            names.add(p == null ? id : p.name);
+        }
+        if (names.isEmpty()) return;
+        new AlertDialog.Builder(this)
+            .setTitle("Name a Pro")
+            .setItems(names.toArray(new String[0]),
+                (d, which) -> insertMention(names.get(which)))
+            .show();
+    }
+
+    /** Insert "@Name " at the composer's cursor,
+     *  replacing any selection, and leave the cursor
+     *  right after it so David can keep typing. */
+    private void insertMention(String name) {
+        if (composer == null || composer.getText() == null) return;
+        String insert = "@" + name + " ";
+        int start = Math.max(composer.getSelectionStart(), 0);
+        int end = Math.max(composer.getSelectionEnd(), 0);
+        int from = Math.min(start, end);
+        int to = Math.max(start, end);
+        composer.getText().replace(from, to, insert);
+        composer.setSelection(from + insert.length());
+        composer.requestFocus();
+    }
+
+    /**
+     * The pull-in requests waiting for David's tap in
+     * this thread, each with its Approve and Refuse
+     * buttons. The settle rides the crew roster road;
+     * an approval also refreshes the table and hands
+     * the driver the owed turn, a refusal drops it.
+     * Rebuilt on every render, so a request raised by
+     * the exchange shows as soon as the thread does.
+     */
+    private void refreshPullIns() {
+        if (pullInHost == null || thread == null) return;
+        pullInHost.removeAllViews();
+        List<JSONObject> pending = Crews.pendingPullIns(thread.id);
+        for (JSONObject row : pending) {
+            final String targetId = row.optString("targetId", "");
+            if (targetId.isEmpty()) continue;
+            Pals.Pal target = pros.find(targetId);
+            String targetName = target == null ? targetId : target.name;
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            TextView label = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_TEXT, false);
+            label.setText(targetName
+                + " was asked to join this crew.");
+            bar.addView(label, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            Button approve = UiTheme.primaryButton(this, "Approve");
+            approve.setOnClickListener(v -> settlePullIn(targetId, true));
+            bar.addView(approve);
+            Button refuse = UiTheme.secondaryButton(this, "Refuse");
+            refuse.setOnClickListener(v -> settlePullIn(targetId, false));
+            LinearLayout.LayoutParams rlp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
+            bar.addView(refuse, rlp);
+            pullInHost.addView(withGap(bar));
+        }
+    }
+
+    /** David's tap on a waiting pull-in: settle it
+     *  through the crew roster road and follow through
+     *  on the outcome. */
+    private void settlePullIn(String targetId, boolean approve) {
+        Crews.PullInOutcome o = Crews.settlePullIn(crew.id,
+            thread.id, targetId, approve);
+        if (approve && "seated".equals(o.outcome)) {
+            Crews.Crew fresh = Crews.load(this).find(crew.id);
+            if (fresh != null) crew = fresh;
+            fillTableAndPick();
+            if (driver != null) driver.onPullInSeated(targetId);
+        } else if (!approve
+                && "refusalRecorded".equals(o.outcome)) {
+            if (driver != null) driver.onPullInRefused(targetId);
+        } else {
+            Core.nativeDiag("crews: pull-in settle answered "
+                + o.outcome
+                + (o.message == null || o.message.isEmpty()
+                    ? "" : ": " + o.message));
+        }
+        render();
     }
 
     private ChatStore.ThreadData findOrCreateThread(String threadId) {
@@ -258,6 +389,7 @@ public class CrewChatActivity extends Activity {
 
     private void render() {
         if (messagesHost == null || thread == null) return;
+        refreshPullIns();
         messagesHost.removeAllViews();
         // Re-read the thread so a reply stored by the
         // driver shows with its speaker, exactly as it

@@ -548,12 +548,16 @@ public final class Core {
     public static native String nativePalsData(int ladderRung);
     public static native boolean nativeSavePalsData(String json);
     /** Crews (Phase 22): the full Crews state JSON, the
-     *  save for it, and the exchange next-speaker seam. */
+     *  save for it, and the mention policy seams
+     *  (0.36.138): the who-speaks plan for one message
+     *  and the crew table rules prompt block. */
     public static native String nativeCrewsData();
     public static native boolean nativeSaveCrewsData(String json);
-    public static native String nativeCrewNextSpeaker(
-        String crewJson, String spokenJson, String lastText,
-        String lastSpeaker);
+    public static native String nativeCrewMentionPlan(
+        String crewJson, String libraryJson, String text,
+        String authorId);
+    public static native String nativeCrewRulesBlock(
+        String crewJson, String speakerId);
     public static native String nativeCrewConfigJson();
     public static native String nativeResolveSelection(String savedFileName);
     public static native String nativeDownload(String url, String fileName,
