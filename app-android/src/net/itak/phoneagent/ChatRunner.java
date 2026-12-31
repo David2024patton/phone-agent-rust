@@ -335,6 +335,13 @@ public class ChatRunner {
                     && m.tsMs < thread.contextAfterMs) {
                 continue;
             }
+            // A mode switch divider (0.36.131) is a thread
+            // record for the reader, never a turn for the
+            // model: it is skipped here so no provider ever
+            // receives it as a message.
+            if (ModeSwitchPolicy.isDivider(m.role)) {
+                continue;
+            }
             String t = m.text == null ? "" : m.text;
             if (ROLE_ASSISTANT.equals(m.role)
                     && t.endsWith(FAILED_SUFFIX)) {

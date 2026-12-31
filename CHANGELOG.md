@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 0.36.131 - 2026-12-30
+- Seamless mode switching (David's decision: keep
+  the Assistant / Code split, make switching
+  seamless). Inside an open conversation, the
+  bottom bar's Assistant and Code stops now switch
+  that conversation's own mode in place, one tap,
+  instead of navigating away to the home surface.
+  The thread, the scroll position, and any unsent
+  composer text stand exactly as they were; the new
+  mode governs from the next turn onward, and a
+  plain divider line in the thread ("Switched to
+  Code mode" / "Switched to Assistant mode") marks
+  where the hat changed. The per-thread mode record
+  is the existing RunStore code thread flag, now
+  writable both ways through setCodeThread; the
+  divider is a stored message with its own role,
+  rendered as a line and never sent to a model as
+  a turn. The switch grants nothing by itself: the
+  approvals ladder still governs every Code turn,
+  and Assistant turns run the plain chat path with
+  no workspace tools. A switch while a reply or a
+  run is in flight is refused with a plain status
+  line, so a settling turn is never reclassified
+  mid-flight. Decisions live in the pure
+  ModeSwitchPolicy, pinned by the standalone
+  ModeSwitchPolicyTest suite. Full diagnosis and
+  shape in docs/DRIFT-0.36.131.md.
+
 ## 0.36.130 - 2026-12-30
 - The bottom navigation bar, reshaped (David's
   order): the Chats stop is gone, and a Crews stop

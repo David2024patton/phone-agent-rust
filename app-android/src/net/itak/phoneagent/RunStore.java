@@ -259,17 +259,34 @@ public final class RunStore {
     }
 
     public static void markCodeThread(Context ctx, String threadId) {
+        setCodeThread(ctx, threadId, true);
+    }
+
+    /** Set or clear a thread's Code mode (0.36.131: the
+     *  per-conversation mode switch writes through this
+     *  one path, so a thread's mode can move both ways).
+     *  One write of the codeThreads array: the id is
+     *  present exactly when the thread is a Code thread.
+     *  A call that would change nothing writes nothing. */
+    public static void setCodeThread(Context ctx, String threadId,
+                                     boolean code) {
         if (threadId == null || threadId.isEmpty()) return;
-        if (isCodeThread(ctx, threadId)) return;
+        if (isCodeThread(ctx, threadId) == code) return;
         JSONObject root = readAll(ctx);
         try {
             JSONArray ids = root.optJSONArray("codeThreads");
-            if (ids == null) ids = new JSONArray();
-            ids.put(threadId);
-            root.put("codeThreads", ids);
+            JSONArray next = new JSONArray();
+            if (ids != null) {
+                for (int i = 0; i < ids.length(); i++) {
+                    String id = ids.optString(i, "");
+                    if (!threadId.equals(id)) next.put(id);
+                }
+            }
+            if (code) next.put(threadId);
+            root.put("codeThreads", next);
             writeAll(ctx, root);
         } catch (Exception e) {
-            diag("run store: mark code thread failed");
+            diag("run store: set code thread failed");
         }
     }
 

@@ -41,6 +41,13 @@ import java.util.List;
  * activity stays on the stack under the section opened,
  * and Back returns to it with its input intact.
  *
+ * One host switches in place instead of navigating
+ * (0.36.131): MainActivity sets a ModeTapHandler, so a
+ * tap on the other mode's stop flips the open
+ * conversation's own mode where it stands, with its
+ * thread, scroll, and composer untouched. See
+ * ModeTapHandler.
+ *
  * Icons are the app's existing drawn set (the same PNG
  * glyphs the home segment and doors use); no emoji.
  * Telemetry is Beacon names and counts only: one pulse
@@ -74,6 +81,28 @@ public final class BottomNav {
     private static final int CELL_MARGIN_H_DP = 4;
     private static final int CELL_RADIUS_DP = 12;
     private static final int DIVIDER_DP = 1;
+
+    /** A host that can switch its own mode in place
+     *  (0.36.131: MainActivity switching the open
+     *  conversation between Assistant and Code). When a
+     *  host sets a handler, a tap that BottomNavPolicy
+     *  decides is GO_HOME is offered to it first; the
+     *  handler answering true consumes the tap and the
+     *  bar moves its mark to the tapped section. A host
+     *  that sets no handler keeps the plain go-home
+     *  navigation exactly as before. */
+    public interface ModeTapHandler {
+        /** True when the host took the mode tap itself. */
+        boolean onModeTap(boolean codeMode);
+    }
+
+    private ModeTapHandler modeTapHandler;
+
+    /** Set (or clear, with null) the in-place mode tap
+     *  handler. See ModeTapHandler. */
+    public void setModeTapHandler(ModeTapHandler handler) {
+        modeTapHandler = handler;
+    }
 
     private final Activity act;
     private final LinearLayout bar;
@@ -199,6 +228,17 @@ public final class BottomNav {
             case NONE:
                 return;
             case GO_HOME:
+                // A host that switches mode in place
+                // (0.36.131) gets the tap first; its yes
+                // consumes the tap and the mark moves
+                // here, so the bar and the host's mode
+                // never disagree.
+                if (modeTapHandler != null
+                        && modeTapHandler.onModeTap(
+                            section == Section.CODE)) {
+                    setActive(section);
+                    return;
+                }
                 goHome(section, section == Section.CODE
                     ? UiSettings.MODE_CODE : UiSettings.MODE_CHAT);
                 return;
