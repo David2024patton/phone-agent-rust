@@ -58,6 +58,8 @@ public final class UiSettings {
     public static final String KEY_THINKING_THREAD_PREFIX =
         "thinking_thread_";
     public static final String KEY_LAST_OPENED_THREAD = "last_opened_thread";
+    public static final String KEY_LAST_THREAD_CHAT = "last_thread_chat";
+    public static final String KEY_LAST_THREAD_CODE = "last_thread_code";
     public static final String KEY_WORKSPACE_NAME = "workspace_name";
     public static final String KEY_PLAN_MODE = "plan_mode";
     public static final String KEY_DUAL_PLANNING = "dual_planning";
@@ -423,6 +425,60 @@ public final class UiSettings {
     public static void setLastOpenedThread(Context ctx, String id) {
         prefs(ctx).edit()
             .putString(KEY_LAST_OPENED_THREAD, id == null ? "" : id).apply();
+    }
+
+    // ---- Per-room remembered conversations (0.36.135) -----
+    // The two rooms (Assistant and Code) each remember the
+    // conversation last open in them, on this same prefs
+    // road, beside the one global last-opened record the
+    // cold start reopen (0.36.114) reads. Before this
+    // release the global record was the only one, so the
+    // last conversation opened anywhere overwrote the
+    // other's room, and no room return could honor "the
+    // conversation I was in, in this room". Writers record
+    // a thread under the room its own mode names at the
+    // moment of the write; ReopenLast's room road reads
+    // one room's record back on a room entry. Ids only,
+    // never titles or content, like the global record.
+
+    /** The conversation the named room remembers, or ""
+     *  when that room has never held one. */
+    public static String lastThreadForRoom(Context ctx, boolean codeRoom) {
+        String id = prefs(ctx).getString(
+            codeRoom ? KEY_LAST_THREAD_CODE : KEY_LAST_THREAD_CHAT, "");
+        return id == null ? "" : id;
+    }
+
+    public static void setLastThreadForRoom(Context ctx, boolean codeRoom,
+                                            String id) {
+        prefs(ctx).edit()
+            .putString(codeRoom ? KEY_LAST_THREAD_CODE
+                                : KEY_LAST_THREAD_CHAT,
+                id == null ? "" : id).apply();
+    }
+
+    /** Forget a thread in one named room, when that room
+     *  remembers it: the mode-flip bookkeeping, so the
+     *  room a conversation left never restores it. The
+     *  other room's record is untouched; it may hold the
+     *  same thread on purpose. */
+    public static void clearRoomThread(Context ctx, boolean codeRoom,
+                                       String id) {
+        if (id == null || id.isEmpty()) return;
+        if (id.equals(lastThreadForRoom(ctx, codeRoom))) {
+            setLastThreadForRoom(ctx, codeRoom, "");
+        }
+    }
+
+    /** Forget a thread in both rooms: the delete
+     *  bookkeeping, so no room restores a conversation
+     *  that no longer exists. (The restore also checks
+     *  existence itself; this only keeps the records
+     *  honest.) The global record is left alone; the
+     *  cold start decision checks existence itself. */
+    public static void clearRoomThreadEverywhere(Context ctx, String id) {
+        clearRoomThread(ctx, false, id);
+        clearRoomThread(ctx, true, id);
     }
 
     // ---- The onboarding marks (0.36.16) -----------------------

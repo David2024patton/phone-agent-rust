@@ -127,6 +127,10 @@ public class MainActivity extends Activity {
      *  host can name the open thread before (and if) the
      *  runner holds one. */
     private ChatStore.ThreadData openThreadData;
+    /** The thread id this screen stands registered under
+     *  in App's live conversation registry (0.36.135), so
+     *  onDestroy removes exactly its own entry. */
+    private String registeredThreadId;
     /** Attachments picked for the next message, copied into the
      *  draft media folder and shown as chips above the composer
      *  until the send moves them into the thread's folder. */
@@ -822,6 +826,12 @@ public class MainActivity extends Activity {
             return true;
         }
         RunStore.setCodeThread(this, t.id, toCode);
+        // The room records follow the flip (0.36.135):
+        // the conversation now belongs to the room it
+        // flipped into, and the room it left forgets it,
+        // so each room restores only its own.
+        UiSettings.setLastThreadForRoom(this, toCode, t.id);
+        UiSettings.clearRoomThread(this, !toCode, t.id);
         String divider = ModeSwitchPolicy.dividerText(toCode);
         t.messages.add(new ChatStore.Msg(
             ModeSwitchPolicy.DIVIDER_ROLE, divider,
@@ -1435,8 +1445,13 @@ public class MainActivity extends Activity {
         // Remember this conversation as the last one open
         // (0.36.114), on the same UiSettings road the home
         // open paths write, so a cold start can reopen it.
+        // The room record (0.36.135) rides the same write:
+        // the conversation is remembered under the room
+        // its resolved mode names.
         if (thread != null) {
             UiSettings.setLastOpenedThread(this, thread.id);
+            UiSettings.setLastThreadForRoom(this, codeThread,
+                thread.id);
         }
         // Carried B: resolve the thread's own model pick
         // before the runner is constructed and the thread is
@@ -1605,13 +1620,39 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // The room return's live-instance record (0.36.135):
+        // this screen, keyed by the conversation it holds,
+        // is how a room entry knows the remembered
+        // conversation is still alive to be brought forward
+        // untouched, and that it is the conversation the
+        // user last stood in. The thread resolution is the
+        // onPause chain below: the runner's thread first
+        // (a fresh chat gains its thread on first send),
+        // then the agent runner's, then the opened thread.
+        ChatStore.ThreadData t = runner != null ? runner.thread() : null;
+        if (t == null && agentRunner != null) {
+            t = agentRunner.thread();
+        }
+        if (t == null) t = openThreadData;
+        if (t != null && t.id != null && !t.id.isEmpty()) {
+            registeredThreadId = t.id;
+            App.registerConversation(t.id, this);
+        }
+        App.noteConversationResumed(this);
+    }
+
+    @Override
     protected void onPause() {
         // Remember the conversation in front of the user
         // (0.36.114): a fresh chat only gains its thread when
         // the runner creates it on first send, after every
         // onCreate write has passed, so the pause records
         // the runner's thread too. The id only, never any
-        // content, on the UiSettings road.
+        // content, on the UiSettings road. The room record
+        // (0.36.135) rides the same write, under the room
+        // the conversation's current mode names.
         ChatStore.ThreadData t = runner != null ? runner.thread() : null;
         if (t == null && agentRunner != null) {
             t = agentRunner.thread();
@@ -1619,6 +1660,7 @@ public class MainActivity extends Activity {
         if (t == null) t = openThreadData;
         if (t != null && t.id != null && !t.id.isEmpty()) {
             UiSettings.setLastOpenedThread(this, t.id);
+            UiSettings.setLastThreadForRoom(this, codeThread, t.id);
             // Seamless switching settle (0.36.131): a mode
             // flip made before this thread existed (a fresh
             // chat's first send created it under the flipped
@@ -1638,6 +1680,9 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         // The engine lives in App now; destroying this screen does
         // not free the loaded model.
+        if (registeredThreadId != null) {
+            App.clearConversation(registeredThreadId, this);
+        }
         try { unregisterReceiver(handsStopReceiver); }
         catch (Throwable ignored) {}
         if (voiceController != null && voiceController.isRecording()) {

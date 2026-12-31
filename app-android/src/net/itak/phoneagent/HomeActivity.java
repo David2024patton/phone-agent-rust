@@ -455,6 +455,8 @@ public class HomeActivity extends Activity {
                 mode == UiSettings.MODE_CODE),
             codeMode -> bottomNavGoMode(codeMode
                 ? UiSettings.MODE_CODE : UiSettings.MODE_CHAT),
+            codeMode -> ReopenLast.maybeRestoreRoom(
+                HomeActivity.this, codeMode),
             destination -> createDestination(destination));
         shell = (LinearLayout) appShell.view();
         bottomNav = appShell.nav();
@@ -741,6 +743,8 @@ public class HomeActivity extends Activity {
                 ChatStore.save(HomeActivity.this, t);
                 RunStore.markCodeThread(HomeActivity.this, t.id);
                 UiSettings.setLastOpenedThread(HomeActivity.this, t.id);
+                UiSettings.setLastThreadForRoom(HomeActivity.this,
+                    true, t.id);
                 Intent i = new Intent(HomeActivity.this, MainActivity.class);
                 i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
                 i.putExtra(MainActivity.EXTRA_CODE_THREAD, true);
@@ -836,6 +840,9 @@ public class HomeActivity extends Activity {
     private HomeRows.MessageHitListener hitListener() {
         return hit -> {
             UiSettings.setLastOpenedThread(HomeActivity.this, hit.threadId);
+            UiSettings.setLastThreadForRoom(HomeActivity.this,
+                RunStore.isCodeThread(HomeActivity.this, hit.threadId),
+                hit.threadId);
             Intent i = new Intent(HomeActivity.this, MainActivity.class);
             i.putExtra(MainActivity.EXTRA_THREAD_ID, hit.threadId);
             i.putExtra(MainActivity.EXTRA_MESSAGE_INDEX, hit.index);
@@ -901,11 +908,25 @@ public class HomeActivity extends Activity {
         return new HomeRows.ChatListener() {
             @Override public void onOpen(ChatStore.ThreadData t) {
                 UiSettings.setLastOpenedThread(HomeActivity.this, t.id);
+                // The room record (0.36.135): the thread is
+                // remembered under the room its own mode
+                // names, beside the global record.
+                UiSettings.setLastThreadForRoom(HomeActivity.this,
+                    RunStore.isCodeThread(HomeActivity.this, t.id),
+                    t.id);
                 Intent i = new Intent(HomeActivity.this, MainActivity.class);
                 i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
                 startActivity(i);
             }
-            @Override public void onDeleted(ChatStore.ThreadData t) { rebuildBody(); }
+            @Override public void onDeleted(ChatStore.ThreadData t) {
+                // A deleted conversation is remembered by
+                // no room (0.36.135); the restore's own
+                // existence check covers deletes that
+                // arrive by other roads.
+                UiSettings.clearRoomThreadEverywhere(
+                    HomeActivity.this, t.id);
+                rebuildBody();
+            }
             @Override public void onArchived(ChatStore.ThreadData t) { rebuildBody(); }
             @Override public void onChanged() { rebuildBody(); }
         };
@@ -1156,6 +1177,7 @@ public class HomeActivity extends Activity {
             RunStore.markCodeThread(HomeActivity.this, t.id);
         }
         UiSettings.setLastOpenedThread(HomeActivity.this, t.id);
+        UiSettings.setLastThreadForRoom(HomeActivity.this, code, t.id);
         Intent i = new Intent(HomeActivity.this, MainActivity.class);
         i.putExtra(MainActivity.EXTRA_THREAD_ID, t.id);
         if (code) {

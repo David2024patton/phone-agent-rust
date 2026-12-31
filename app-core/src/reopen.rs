@@ -1,12 +1,16 @@
-//! The cold start reopen decision (0.36.114): where a cold
-//! start lands, decided once from three facts and nothing
-//! else: the named switch
-//! (`reopen_last_conversation_enabled` in core/01-config,
-//! default on), the remembered last thread id (the shell's
-//! UiSettings prefs road, written whenever a conversation
-//! is opened), and whether that thread still exists in the
-//! thread store (the shell checks; a deleted conversation
-//! is a fact, not an error).
+//! The reopen decision (0.36.114): where an arrival
+//! lands, decided from three facts and nothing else: the
+//! named switch (`reopen_last_conversation_enabled` in
+//! core/01-config, default on), a remembered thread id
+//! (the shell's UiSettings prefs road, written whenever a
+//! conversation is opened), and whether that thread still
+//! exists in the thread store (the shell checks; a deleted
+//! conversation is a fact, not an error). Two arrivals ask
+//! the same decision: a cold start, with the one global
+//! remembered id, and a room entry (0.36.135), with the
+//! entered room's own remembered id and a store check
+//! that also names the room. The decision does not know
+//! which arrival is asking, and does not need to.
 //!
 //! The decision is pure so the whole table is unit tested
 //! here; the JNI seam in `reopen_jni` only carries the
@@ -49,7 +53,7 @@ impl ReopenReason {
     }
 }
 
-/// Decide the cold start route. `last_thread_id` is the
+/// Decide the arrival's route. `last_thread_id` is the
 /// remembered id ("" when none was ever stored) and
 /// `thread_exists` is the shell's store check for that id;
 /// it is only consulted when the switch is on and an id is
