@@ -109,9 +109,17 @@ public final class AppShell {
         this.roomHost = roomHost;
         this.roomEntryHost = roomEntryHost;
         this.factory = factory;
-        this.currentSection = initialSection;
         this.lastHomeSection = ShellPolicy.isHomeSection(initialHomeSection)
             ? initialHomeSection : BottomNavPolicy.ASSISTANT;
+        // The socket starts on the home screen, so the
+        // bookkeeping starts there too, whatever section
+        // the arrival named; the landing on the named
+        // section happens by the showSection call at the
+        // end of this constructor. (Naming the arrival in
+        // currentSection here instead short-circuited
+        // that landing on its same-section guard: the bar
+        // marked a module the socket never showed.)
+        this.currentSection = this.lastHomeSection;
         this.currentDestination =
             ShellPolicy.destinationForSection(this.lastHomeSection);
 
@@ -134,6 +142,12 @@ public final class AppShell {
             return true;
         });
         shell.addView(nav.view());
+        // The first landing: an arrival naming a section
+        // shows it from the first frame, a module arrival
+        // included; a home arrival shows that room's
+        // screen and counts as a room entry, the way a
+        // section navigation landing does.
+        showSection(initialSection);
     }
 
     /** The frame's root view: socket above, bar below. */
@@ -182,6 +196,7 @@ public final class AppShell {
         lastHomeSection = section;
         currentSection = section;
         nav.setActive(BottomNav.Section.valueOf(section));
+        Core.nativeDiag("shell: home " + section);
         roomHost.showRoom(codeMode);
         if (roomEntry && roomEntryHost != null) {
             roomEntryHost.onRoomEntered(codeMode);

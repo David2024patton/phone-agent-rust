@@ -478,9 +478,9 @@ public class HomeActivity extends Activity {
             destination -> createDestination(destination));
         shell = (LinearLayout) appShell.view();
         bottomNav = appShell.nav();
-        if (!ShellPolicy.isHomeSection(navSection.name())) {
-            appShell.showSection(navSection.name());
-        }
+        // The shell's constructor lands on the arrival's
+        // named section itself; there is no second call
+        // here, so the landing has exactly one road.
     }
 
     /** The shell's module factory: each destination name
