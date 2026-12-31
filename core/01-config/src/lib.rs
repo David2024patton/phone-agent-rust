@@ -24,4 +24,4 @@ mod store;
 pub use custom_sections::{CustomEntry, CustomSection};
 pub use local_limits::{LocalBackend, LocalLimits, LocalSpeculativeMode, LocalThinkingMode};
 pub use model_visibility::ModelVisibilityState;
-pub use settings::{ContextCaps, Settings};
+pub use settings::{ContextCaps, Settings, DEFAULT_MAX_TOKENS};

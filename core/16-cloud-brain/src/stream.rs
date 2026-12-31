@@ -462,6 +462,63 @@ mod tests {
     }
 
     #[test]
+    fn wire_body_emits_the_settings_output_budget_on_every_wire() {
+        // 0.36.132: the output budget on every wire is the
+        // `max_tokens` setting's value, under each wire's
+        // own field name. The shipped default pins at
+        // 8192, and a changed setting value changes what
+        // every wire emits.
+        let shipped = pa_config::Settings::default().max_tokens;
+        assert_eq!(shipped, 8192);
+        assert_eq!(shipped, pa_config::DEFAULT_MAX_TOKENS);
+        let mut changed = pa_config::Settings::default();
+        changed.max_tokens = 4321;
+        for budget in [shipped, changed.max_tokens] {
+            let chat = build_wire_body_from_json(
+                WIRE_MESSAGES_JSON,
+                "m",
+                budget,
+                "",
+                Wire::ChatCompletions,
+                "",
+            )
+            .expect("messages parse");
+            let v: serde_json::Value = serde_json::from_str(&chat).expect("body is JSON");
+            assert_eq!(v["max_tokens"], budget);
+
+            let anthropic = build_wire_body_from_json(
+                WIRE_MESSAGES_JSON,
+                "m",
+                budget,
+                "",
+                Wire::AnthropicMessages,
+                "",
+            )
+            .expect("messages parse");
+            let v: serde_json::Value = serde_json::from_str(&anthropic).expect("body is JSON");
+            assert_eq!(v["max_tokens"], budget);
+
+            let responses = build_wire_body_from_json(
+                WIRE_MESSAGES_JSON,
+                "m",
+                budget,
+                "",
+                Wire::OpenAiResponses,
+                "",
+            )
+            .expect("messages parse");
+            let v: serde_json::Value = serde_json::from_str(&responses).expect("body is JSON");
+            assert_eq!(v["max_output_tokens"], budget);
+
+            let gemini =
+                build_wire_body_from_json(WIRE_MESSAGES_JSON, "m", budget, "", Wire::Gemini, "")
+                    .expect("messages parse");
+            let v: serde_json::Value = serde_json::from_str(&gemini).expect("body is JSON");
+            assert_eq!(v["generationConfig"]["maxOutputTokens"], budget);
+        }
+    }
+
+    #[test]
     fn wire_body_anthropic_shape() {
         let body = build_wire_body_from_json(
             WIRE_MESSAGES_JSON,

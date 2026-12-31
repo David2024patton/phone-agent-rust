@@ -24,8 +24,12 @@ use crate::request::{tool_function_parts, ChatMessage};
 
 /// The `max_tokens` used when the caller passes no cap.
 /// Anthropic requires the field; this is the floor a
-/// cap-less request rides on, not a tuned limit.
-pub const ANTHROPIC_DEFAULT_MAX_TOKENS: u32 = 1024;
+/// cap-less request rides on, and it is the config
+/// default itself (`pa_config::DEFAULT_MAX_TOKENS`, the
+/// shipped value of the `max_tokens` setting), not a
+/// tuned limit of this builder's own. Before 0.36.132
+/// this constant carried its own hard-coded 1024.
+pub const ANTHROPIC_DEFAULT_MAX_TOKENS: u32 = pa_config::DEFAULT_MAX_TOKENS;
 
 /// Serialize one Anthropic messages request body for the
 /// conversation. `tools` rides along only when it is
@@ -207,6 +211,10 @@ pub(crate) mod tests {
         let body = build_body_anthropic(&sample_conversation(), "m", 0, None);
         let v: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
         assert_eq!(v["max_tokens"], ANTHROPIC_DEFAULT_MAX_TOKENS);
+        // The floor is the config default itself (0.36.132),
+        // never a number of this builder's own.
+        assert_eq!(ANTHROPIC_DEFAULT_MAX_TOKENS, pa_config::DEFAULT_MAX_TOKENS);
+        assert_eq!(v["max_tokens"], pa_config::Settings::default().max_tokens);
     }
 
     #[test]

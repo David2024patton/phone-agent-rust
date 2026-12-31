@@ -1,5 +1,35 @@
 # CHANGELOG
 
+## 0.36.132 - 2026-12-30
+- Raised the per-reply output budget (David's order:
+  replies kept getting cut off). The `max_tokens`
+  setting in core/01-config, the one value every chat
+  request builder sends as the output budget and the
+  local engine generates against, shipped at 1024;
+  any substantial answer died mid-stream at that
+  wall (proven at the front door: traces finishing
+  at exactly 1024 with finish_reason length). The
+  shipped default is now 8192, named once as
+  `DEFAULT_MAX_TOKENS` in pa-config. All four wires
+  carry the setting's value under their own field
+  names (chat completions and Anthropic
+  `max_tokens`, Responses `max_output_tokens`,
+  Gemini `maxOutputTokens`), and the local engine
+  reads the same value through `Core.nativeMaxTokens`.
+  The one sibling literal, the Anthropic builder's
+  no-cap fallback of 1024, now aliases the config
+  default instead of carrying its own number. A
+  settings file written by an earlier build carries
+  the old 1024 written out, so the store upgrades a
+  stored 1024 to the new default on load, following
+  the existing untouched-default pattern (the
+  pre-0.36.8 feed address); any other stored value
+  stands as set. Deliberately separate budgets are
+  untouched: the compaction summary budget, the
+  connection probe budgets, and the thinking
+  ladder's reasoning budgets are not answer caps.
+  Full diagnosis in docs/DRIFT-0.36.132.md.
+
 ## 0.36.131 - 2026-12-30
 - Seamless mode switching (David's decision: keep
   the Assistant / Code split, make switching
