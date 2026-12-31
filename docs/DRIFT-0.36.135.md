@@ -153,4 +153,30 @@ and AnswerVersionSwitch suites.
 
 ## Proof
 
-PROOF-TBD
+Emulator proof on a fresh harness135 AVD (Pixel 6
+profile, Android 14) with a proof APK built from the
+gated tree (badging 0.36.135 / 126, permanent signer);
+captures in app-captures/captures-0.36.135/ with the
+full write-up in its evidence.txt. Onboarding was
+walked with skips; the first conversation detoured
+through the model step (the standing no-model road),
+where the Qwen 3.5 0.8B was downloaded so conversations
+could open directly after. Conversation A (Assistant,
+thread t1798733526035) was opened and given an unsent
+composer draft ("Unsent draft alpha"); leaving to Pros
+and tapping Assistant restored the SAME MainActivity
+instance (activity record d72d4f0 before and after)
+with the draft intact and the run still Thinking.
+Conversation B (Code, thread t1798734139576) was opened
+from the Code home, which on first entry restored
+nothing and borrowed nothing from the Assistant room;
+given its own draft ("Unsent draft bravo"), leaving to
+Crews and tapping Code restored the same instance
+(a7db732) with the draft intact. Finally, from B,
+Assistant restored A from the store (new record
+1cf8372, A's message and finished reply state) while
+B's instance stayed alive underneath, and the device's
+own ui_settings.xml held last_thread_chat =
+t1798733526035 and last_thread_code = t1798734139576:
+two rooms, two different conversations, remembered at
+the same time.
