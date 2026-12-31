@@ -53,6 +53,12 @@ public class HomeActivity extends Activity {
 
     private FrameLayout root;
     private LinearLayout shell;
+    // The static frame (0.36.134): this activity hosts
+    // AppShell, which owns the content socket and the one
+    // BottomNav. The home surface below is the frame's
+    // home destination; Pros, Crews, and Settings are
+    // modules the shell pulls into the socket.
+    private AppShell appShell;
     private BottomNav bottomNav;
     private BottomNav.Section navSection = BottomNav.Section.ASSISTANT;
     private LinearLayout surfaceView;
@@ -165,7 +171,8 @@ public class HomeActivity extends Activity {
         // preempted. When the named switch is off, nothing
         // was remembered, or the conversation is gone, this
         // is a no-op and the home list stands.
-        if (!onboardingLaunched) {
+        if (!onboardingLaunched
+                && ShellPolicy.isHomeSection(navSection.name())) {
             ReopenLast.maybeReopen(this);
         }
         Core.nativePulse("app_start");
@@ -392,6 +399,9 @@ public class HomeActivity extends Activity {
         // the next resume.
         Automations.advanceIfAny(this);
         Automations.launchDueIfAny(this);
+        // The visible destination refreshes with the host
+        // (0.36.134), the way its own onResume used to.
+        if (appShell != null) appShell.onHostResume();
     }
 
     @Override
@@ -399,6 +409,9 @@ public class HomeActivity extends Activity {
         // A resume that never matured into a run leaves no
         // delayed check behind to fire into the background.
         fgCheckHandler.removeCallbacks(fgCheckRunnable);
+        // The visible destination pauses with the host
+        // (0.36.134), the way its own onPause used to.
+        if (appShell != null) appShell.onHostPause();
         super.onPause();
     }
 
@@ -428,17 +441,70 @@ public class HomeActivity extends Activity {
             Gravity.LEFT));
         drawer.setTranslationX(-drawerWidthPx);
         drawer.setVisibility(View.INVISIBLE);
-        // The bottom navigation bar (0.36.116) is a sibling
-        // under the whole home frame, never an overlay: the
-        // frame takes the space above it, so the bar cannot
-        // cover the workspace surface or its composer.
-        shell = new LinearLayout(this);
-        shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(UiTheme.COLOR_BG);
-        shell.addView(root, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        bottomNav = BottomNav.attach(this, navSection);
-        shell.addView(bottomNav.view());
+        // The static frame (0.36.134): AppShell is built
+        // once around the home frame. Its content socket
+        // holds the home surface (root, with the drawer
+        // over it) as the home destination, and its one
+        // BottomNav stands under the socket. A section tap
+        // swaps the socket's destination in place; neither
+        // the frame nor the bar is ever rebuilt. An arrival
+        // naming a swapped-in section shows that module
+        // from the first frame.
+        appShell = new AppShell(this, root, navSection.name(),
+            BottomNavPolicy.homeSectionForMode(
+                mode == UiSettings.MODE_CODE),
+            codeMode -> bottomNavGoMode(codeMode
+                ? UiSettings.MODE_CODE : UiSettings.MODE_CHAT),
+            destination -> createDestination(destination));
+        shell = (LinearLayout) appShell.view();
+        bottomNav = appShell.nav();
+        if (!ShellPolicy.isHomeSection(navSection.name())) {
+            appShell.showSection(navSection.name());
+        }
+    }
+
+    /** The shell's module factory: each destination name
+     *  builds its module, once, on first use. The Settings
+     *  module built here carries no title extra, so it
+     *  opens under its plain "Settings" title; the titled
+     *  sign-in open still goes through the standalone
+     *  SettingsActivity wrapper. */
+    private DestinationModule createDestination(String destination) {
+        switch (destination) {
+            case ShellPolicy.PROS:
+                return new ProsModule(this);
+            case ShellPolicy.CREWS:
+                return new CrewsModule(this);
+            case ShellPolicy.SETTINGS:
+                return new SettingsModule(this, null);
+            default:
+                return null;
+        }
+    }
+
+    /** Bottom navigation: a section named from outside the
+     *  frame (a wrapper screen's bar, a door) lands in the
+     *  shell, which swaps its socket in place. */
+    public void bottomNavGoSection(String section) {
+        if (appShell != null) appShell.showSection(section);
+    }
+
+    /** A section arriving on the standing shell (this
+     *  activity is singleTop): the intent is taken in and
+     *  the named section is shown in place, with no new
+     *  window and no rebuilt bar. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent == null || appShell == null) return;
+        String navName = intent.getStringExtra(EXTRA_NAV_SECTION);
+        if (navName != null && BottomNavPolicy.isSection(navName)) {
+            appShell.showSection(navName);
+        } else if (intent.hasExtra(EXTRA_NAV_MODE)) {
+            appShell.showHome(intent.getIntExtra(
+                EXTRA_NAV_MODE, mode) == UiSettings.MODE_CODE);
+        }
     }
 
     /** Bottom navigation (0.36.116): the Assistant and Code
@@ -526,6 +592,12 @@ public class HomeActivity extends Activity {
     public void onBackPressed() {
         if (drawerOpen) {
             closeDrawer();
+            return;
+        }
+        // Back inside the frame (0.36.134): at a swapped-in
+        // destination, Back returns to the home destination
+        // in place instead of leaving the app.
+        if (appShell != null && appShell.handleBack()) {
             return;
         }
         super.onBackPressed();
@@ -1108,7 +1180,16 @@ public class HomeActivity extends Activity {
         jobs.setLayoutParams(jlp);
         row.addView(jobs);
         LinearLayout settings = HomeRows.door(this, R.drawable.ic_gear, "Settings",
-            v -> startActivity(new Intent(this, SettingsActivity.class)));
+            v -> {
+                // The drawer's Settings door (0.36.134)
+                // swaps the Settings module into the frame
+                // in place, like a bar tap; it no longer
+                // opens a separate window.
+                closeDrawer();
+                if (appShell != null) {
+                    appShell.showSection(BottomNavPolicy.SETTINGS);
+                }
+            });
         LinearLayout.LayoutParams slp = (LinearLayout.LayoutParams) settings.getLayoutParams();
         slp.leftMargin = UiTheme.dp(this, UiTheme.GAP);
         settings.setLayoutParams(slp);

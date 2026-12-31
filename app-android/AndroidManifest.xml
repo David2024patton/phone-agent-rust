@@ -216,8 +216,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- HomeActivity hosts the static frame (0.36.134,
+             AppShell): singleTop so a section named from
+             another screen reaches the standing shell
+             through onNewIntent and swaps its socket in
+             place, instead of stacking a second frame. -->
         <activity
             android:name=".HomeActivity"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />

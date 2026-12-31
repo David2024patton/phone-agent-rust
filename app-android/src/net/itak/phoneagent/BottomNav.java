@@ -20,13 +20,18 @@ import java.util.List;
  * copies.
  *
  * Sections and their real surfaces (0.36.130, David's
- * order: no Chats stop, a Crews stop added):
- * - Assistant: HomeActivity with the home mode set to
- *   Assistant (the Phase 21 mode segment's plain side).
- * - Code: HomeActivity with the home mode set to Code.
- * - Pros: PalsActivity.
- * - Crews: CrewsActivity, the crews list.
- * - Settings: SettingsActivity.
+ * order: no Chats stop, a Crews stop added; 0.36.134:
+ * every surface is a destination module in the one
+ * static frame, AppShell, hosted by HomeActivity):
+ * - Assistant: the home destination, mode Assistant.
+ * - Code: the home destination, mode Code.
+ * - Pros: the Pros module in the frame's socket.
+ * - Crews: the Crews module in the frame's socket.
+ * - Settings: the Settings module in the frame's socket.
+ * The standalone PalsActivity, CrewsActivity, and
+ * SettingsActivity remain as thin wrappers hosting the
+ * same modules for callers that open them directly;
+ * the bar itself never routes to them any more.
  *
  * The tap decisions and the section order are the pure
  * BottomNavPolicy's, pinned by its standalone suite;
@@ -117,6 +122,28 @@ public final class BottomNav {
      *  handler. See ModeTapHandler. */
     public void setModeTapHandler(ModeTapHandler handler) {
         modeTapHandler = handler;
+    }
+
+    /** A host that owns every tap itself (0.36.134:
+     *  AppShell, the static frame). When a host sets a
+     *  section tap handler, every tap is offered to it
+     *  first, before any navigation decision here; the
+     *  handler answering true consumes the tap and owns
+     *  the active mark (through setActive), and a false
+     *  answer falls through to the plain navigation below.
+     *  The shell answers true always: inside the frame a
+     *  tap is a socket swap, never a new window. */
+    public interface SectionTapHandler {
+        /** True when the host took the tap itself. */
+        boolean onSectionTap(Section section);
+    }
+
+    private SectionTapHandler sectionTapHandler;
+
+    /** Set (or clear, with null) the whole-tap handler.
+     *  See SectionTapHandler. */
+    public void setSectionTapHandler(SectionTapHandler handler) {
+        sectionTapHandler = handler;
     }
 
     private final Activity act;
@@ -237,6 +264,12 @@ public final class BottomNav {
         Core.nativePulse("bottom_nav_tap");
         Core.nativeDiag("bottom nav: tap " + section.label
             + " from " + act.getClass().getSimpleName());
+        // The static frame (0.36.134) gets every tap first;
+        // its yes consumes the tap whole.
+        if (sectionTapHandler != null
+                && sectionTapHandler.onSectionTap(section)) {
+            return;
+        }
         BottomNavPolicy.Decision decision = BottomNavPolicy.decide(
             section.name(), active.name());
         switch (decision) {
@@ -263,29 +296,25 @@ public final class BottomNav {
         }
     }
 
-    /** Open a section that owns an activity. Already
-     *  standing on that activity is no move; every other
-     *  host pushes it, finishing nothing. */
+    /** Open a section whose destination lives in the
+     *  static frame (0.36.134). Every primary destination
+     *  is a module in AppShell's socket now, hosted by
+     *  HomeActivity, so a tap from any screen outside the
+     *  frame (the conversation, a standalone destination
+     *  wrapper) routes to the frame with the section
+     *  named: HomeActivity is singleTop, so the standing
+     *  shell takes the section in onNewIntent and swaps
+     *  its socket in place, and a cold route builds the
+     *  one shell with that section showing. Nothing is
+     *  finished, so a chat left behind keeps its state. */
     private void openSection(Section section) {
-        switch (section) {
-            case PROS:
-                if (!(act instanceof PalsActivity)) {
-                    act.startActivity(new Intent(act, PalsActivity.class));
-                }
-                break;
-            case CREWS:
-                if (!(act instanceof CrewsActivity)) {
-                    CrewsActivity.open(act);
-                }
-                break;
-            case SETTINGS:
-                if (!(act instanceof SettingsActivity)) {
-                    act.startActivity(new Intent(act, SettingsActivity.class));
-                }
-                break;
-            default:
-                break;
+        if (act instanceof HomeActivity) {
+            ((HomeActivity) act).bottomNavGoSection(section.name());
+            return;
         }
+        Intent i = new Intent(act, HomeActivity.class);
+        i.putExtra(HomeActivity.EXTRA_NAV_SECTION, section.name());
+        act.startActivity(i);
     }
 
     /**

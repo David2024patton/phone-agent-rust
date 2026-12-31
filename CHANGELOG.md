@@ -1,5 +1,34 @@
 # CHANGELOG
 
+## 0.36.134 - 2026-12-31
+- The static frame (David's order: the main app
+  static like frames, the bottom bar called from
+  one module, content modules pulled into the
+  sockets). Before this release every primary
+  screen was its own activity building its own
+  BottomNav; 0.36.131 had made the bars identical
+  in size and place, but identical is not the same
+  bar, and every tap rebuilt the window, bar
+  included. New AppShell is built once by
+  HomeActivity and owns the content socket and the
+  one BottomNav instance; Assistant and Code are
+  the home destination's two modes, and Pros,
+  Crews, and Settings are DestinationModules
+  (ProsModule, CrewsModule, SettingsModule: the old
+  activities' surfaces extracted whole) that the
+  shell pulls into the socket and keeps, so a tap
+  swaps only visibility and the bar only moves its
+  mark. Module views are built once, so scroll
+  positions and in-progress state survive switches.
+  Back at a swapped-in destination returns home
+  inside the frame (ShellPolicy, pinned by
+  ShellPolicyTest). The old activities remain as
+  thin wrappers hosting the same modules for direct
+  callers. Named remainder: the conversation screen
+  stays its own activity this release; its bar taps
+  now route into the standing frame (see
+  DRIFT-0.36.134).
+
 ## 0.36.133 - 2026-12-31
 - Raised the per-reply output budget again, to match
   the original AndroidHarness (David's order, after
