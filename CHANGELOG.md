@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 0.36.133 - 2026-12-31
+- Raised the per-reply output budget again, to match
+  the original AndroidHarness (David's order, after
+  the original's number was read in its source: its
+  `AppSettings.DEFAULT_MAX_OUTPUT` is 32768, a user
+  setting validated in the range 1..1,000,000). The
+  `max_tokens` shipped default, named once as
+  `DEFAULT_MAX_TOKENS` in pa-config, goes from the
+  8192 of 0.36.132 to 32768; every road that read
+  the constant follows, and no other budget moves
+  (the compaction summary budget, the probe budgets,
+  and the thinking ladder are untouched). The store
+  load upgrade now covers both old untouched
+  defaults: a stored 1024 (pre-0.36.132) and a stored
+  8192 (0.36.132's own default, written out by any
+  phone that ran it) both load as 32768; any other
+  stored value stands exactly as set. The clamp
+  check found no validation anywhere that caps
+  `max_tokens` below the new default, and no
+  upper-bound concept for the setting exists in our
+  code today, so none was invented (see
+  DRIFT-0.36.133).
+
 ## 0.36.132 - 2026-12-30
 - Raised the per-reply output budget (David's order:
   replies kept getting cut off). The `max_tokens`

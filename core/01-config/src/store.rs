@@ -36,11 +36,21 @@ const PRE_0_36_8_FEED_URL: &str =
 /// 0.36.132 wrote it by default. A settings file written
 /// by an earlier build carries this cap, so on load an
 /// untouched default upgrades to the current default,
-/// the 8192 of 0.36.132. A cap the user set to any other
+/// the 32768 of 0.36.133. A cap the user set to any other
 /// value does not match this number and is left alone;
 /// the one value that cannot be told apart from the old
 /// default is 1024 itself (see DRIFT-0.36.132).
 const PRE_0_36_132_MAX_TOKENS: u32 = 1024;
+
+/// The per-reply token cap exactly as 0.36.132 wrote it
+/// by default. A phone that ran 0.36.132 and saved
+/// settings carries this cap written out, so on load an
+/// untouched 0.36.132 default upgrades to the current
+/// default the same way the older one does. A cap the
+/// user set to any other value is left alone; the one
+/// value that cannot be told apart from the 0.36.132
+/// default is 8192 itself (see DRIFT-0.36.133).
+const PRE_0_36_133_MAX_TOKENS: u32 = 8192;
 
 impl Settings {
     /// Load settings from a JSON override file at `path`.
@@ -63,7 +73,9 @@ impl Settings {
         if loaded.feed_url == PRE_0_36_8_FEED_URL {
             loaded.feed_url = Settings::default().feed_url;
         }
-        if loaded.max_tokens == PRE_0_36_132_MAX_TOKENS {
+        if loaded.max_tokens == PRE_0_36_132_MAX_TOKENS
+            || loaded.max_tokens == PRE_0_36_133_MAX_TOKENS
+        {
             loaded.max_tokens = Settings::default().max_tokens;
         }
         loaded
@@ -177,7 +189,17 @@ mod tests {
         std::fs::write(&path, r#"{"max_tokens": 1024}"#).unwrap();
         let loaded = Settings::load_or_default(&path);
         let _ = std::fs::remove_file(&path);
-        assert_eq!(loaded.max_tokens, 8192);
+        assert_eq!(loaded.max_tokens, 32768);
+        assert_eq!(loaded.max_tokens, Settings::default().max_tokens);
+    }
+
+    #[test]
+    fn load_upgrades_the_0_36_132_default_max_tokens() {
+        let path = temp_path("0-36-132-cap");
+        std::fs::write(&path, r#"{"max_tokens": 8192}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.max_tokens, 32768);
         assert_eq!(loaded.max_tokens, Settings::default().max_tokens);
     }
 
