@@ -35,11 +35,33 @@ import java.util.List;
  * The bar is always a sibling in the host's layout, never
  * an overlay: hosts give their content the space above it,
  * so it never covers a composer or any input, and it sits
- * above the system navigation. Navigation never finishes
+ * above the system navigation.
+ *
+ * One bar, never moving (0.36.131, David's law): this
+ * class is the only bottom bar in the app, and every
+ * host attaches it the same way, as the last child of
+ * an unpadded vertical shell whose content takes the
+ * weighted space above it. No host padding, inset, or
+ * local copy: the bar's bounds, height, order, icons,
+ * and labels are then identical on home, conversation,
+ * Pros, Crews, and Settings, and a tap changes only the
+ * content above the bar and the bar's active mark. The
+ * one host found breaking the shape was MainActivity,
+ * which added the bar inside its padded content column
+ * and so rendered it inset and floated; 0.36.131 moved
+ * it into the shared shell shape. A new host that wants
+ * the bar follows the shell shape or does not get one. Navigation never finishes
  * the current activity, so unsent composer input and any
  * in-flight chat state survive a section switch: the chat
  * activity stays on the stack under the section opened,
  * and Back returns to it with its input intact.
+ *
+ * One host switches in place instead of navigating
+ * (0.36.131): MainActivity sets a ModeTapHandler, so a
+ * tap on the other mode's stop flips the open
+ * conversation's own mode where it stands, with its
+ * thread, scroll, and composer untouched. See
+ * ModeTapHandler.
  *
  * Icons are the app's existing drawn set (the same PNG
  * glyphs the home segment and doors use); no emoji.
@@ -74,6 +96,28 @@ public final class BottomNav {
     private static final int CELL_MARGIN_H_DP = 4;
     private static final int CELL_RADIUS_DP = 12;
     private static final int DIVIDER_DP = 1;
+
+    /** A host that can switch its own mode in place
+     *  (0.36.131: MainActivity switching the open
+     *  conversation between Assistant and Code). When a
+     *  host sets a handler, a tap that BottomNavPolicy
+     *  decides is GO_HOME is offered to it first; the
+     *  handler answering true consumes the tap and the
+     *  bar moves its mark to the tapped section. A host
+     *  that sets no handler keeps the plain go-home
+     *  navigation exactly as before. */
+    public interface ModeTapHandler {
+        /** True when the host took the mode tap itself. */
+        boolean onModeTap(boolean codeMode);
+    }
+
+    private ModeTapHandler modeTapHandler;
+
+    /** Set (or clear, with null) the in-place mode tap
+     *  handler. See ModeTapHandler. */
+    public void setModeTapHandler(ModeTapHandler handler) {
+        modeTapHandler = handler;
+    }
 
     private final Activity act;
     private final LinearLayout bar;
@@ -199,6 +243,17 @@ public final class BottomNav {
             case NONE:
                 return;
             case GO_HOME:
+                // A host that switches mode in place
+                // (0.36.131) gets the tap first; its yes
+                // consumes the tap and the mark moves
+                // here, so the bar and the host's mode
+                // never disagree.
+                if (modeTapHandler != null
+                        && modeTapHandler.onModeTap(
+                            section == Section.CODE)) {
+                    setActive(section);
+                    return;
+                }
                 goHome(section, section == Section.CODE
                     ? UiSettings.MODE_CODE : UiSettings.MODE_CHAT);
                 return;
