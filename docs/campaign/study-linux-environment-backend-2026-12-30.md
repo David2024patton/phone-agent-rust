@@ -189,8 +189,9 @@ b. **Cache line under a finished run** ("Cache hit · 99.83% last
    prices, the cache-read multiplier in settings), but per-request
    cached-token counts are not carried into the thread, there is no
    per-run cache line, and the usage and stats screen is itself an open
-   ledger item (KG44). Disposition: small surface job once usage rows
-   carry the counts; bundled in the presentation release below.
+   ledger item (KG44). Disposition: David called this surface out by
+   name in his third batch (item 8 below), so it is cut as its own
+   release, Release E, not folded into the presentation bundle.
 
 Second batch:
 
@@ -222,9 +223,10 @@ Second batch:
 3. **Cache pill expansion.** In the original the pill opens a card:
    overall percent, "224262 of 234762 input tokens served from cache", the
    last completed request's percent, an estimated cost line, and one bar
-   per request showing its cached share. **Ours: same disposition as 5b.**
-   The expansion is a view over the same per-request usage rows; build the
-   rows once and both the pill and the card follow.
+   per request showing its cached share. **Ours: same disposition as 5b,
+   and cut with it in Release E.** The expansion is a view over the same
+   per-request usage rows; build the rows once and both the pill and the
+   card follow.
 
 4. **Conversation opening awareness.** The original greeted David with the
    open workspace named ("I see you've got the alphaflux-console workspace
@@ -262,9 +264,69 @@ Second batch:
    rules, wired into Code runs). Recorded so the plan does not spend a
    release chasing the original on a surface where we already lead.
 
+Third batch (David, 2026-12-30 23:52 EST, his words: "Ok also that cache
+hit. And it shows how many tokens for thinking etc shows if something
+failed"):
+
+8. **The cache hit surface, called out by name.** A per-reply pill
+   ("Cache hit · 92.32%", "Cache missed" on a miss, "last completed"
+   while a run is live) that expands into the detail card of item 3
+   above. David named this one himself, so it is not polish: **it gets
+   its own release in the cut (Release E below)**, separate from the
+   presentation bundle. The dependency is data, not rendering: per-request
+   usage rows carrying input, cached, and cache-write token counts,
+   recorded where the provider reports them and honestly unavailable
+   where it does not.
+
+9. **Thinking token counts.** Every Thoughts row in the original carries
+   its own time and token count inline ("0s · ~75 tokens", "2s · 587
+   tokens"), per thinking step. **Ours: the shape exists, the numbers are
+   weaker.** Our ThoughtsRow (runui/ThoughtsRow.java) renders exactly
+   that meta line, seconds and tokens, but RunRender builds it once per
+   run record and the token count is estimated from the report text
+   (characters divided by four) and flagged estimated, where the
+   original's counts are the provider's per-step figures. Disposition:
+   carry real per-step reasoning counts from provider usage into the run
+   record and render the row per step; the row itself needs no redesign.
+   Rides in Release D.
+
+10. **Failure visibility in place.** In the original a failed step is
+    marked where it sits: a search row reads "Searched 1... Failed", a
+    shell row reads "Command failed", the Work summary carries "1 failed"
+    with the failed step's segment colored differently, and the failure
+    box shows exit code, stderr, and duration. **Ours: partial.** Our
+    plain-cause wording in replies is covered (the 0.36.62 family: a
+    failed generation names its cause in the thread, never a bare
+    marker), and our tool card carries a proof chip that reads "error"
+    on the card where the call sits. What we do not have: a failed mark
+    in the step's own title line, a failure count on the Work summary,
+    and a structured failure box (exit, stderr, duration) at the step.
+    Disposition: the summary count lands with the segment bar in Release
+    D; the in-place title mark and the failure box land in the same
+    release, fed by the exit and duration data the run record already
+    holds for shell calls.
+
+11. **Expanded tool cards: full call, raw result, duration, guidance.**
+    The original's expanded card shows the complete tool call as JSON
+    (name and arguments) and the raw result under it, each stamped with
+    its duration ("[took 0.2s]", "[took 2.0s]"), and a failed result
+    carries a plain cause plus guidance ("Regex execution timed out
+    after 2s (pathological backtracking). Simplify the pattern or narrow
+    the search."). **Ours: mostly present, two pieces missing.** Our
+    tool card shows the telling input and a three-line result cut, and
+    its tap opens the record sheet (ToolRecordSheet), which already
+    renders the full arguments as pretty JSON and the full result under
+    "Result", with the proof line. Missing: a per-step duration stamp
+    (no duration is shown on the card or the sheet today), and failure
+    guidance as a habit: our tool errors name the cause (and KG16 feeds
+    structured errors back to the model), but cause-plus-next-step
+    guidance in the user's failure view is not a rule. Disposition:
+    duration stamps and guidance wording land in Release D; no new
+    surface is needed.
+
 ## 6. The cut
 
-Four releases, in this order. Numbers assume 0.36.132 (the output budget
+Five releases, in this order. Numbers assume 0.36.132 (the output budget
 setting) lands first; shift by one if it has not.
 
 **Release A (0.36.133): the environment core.** New crate in the grid
@@ -307,18 +369,35 @@ otherwise it is recorded as a named remainder, not silently dropped.
 Proof: emulator, an install approved from the notification with the app
 in the background, and a denial that stops the run with the plain reason.
 
-**Release D (0.36.136): the presentation bundle.** The live write card
-(streaming draft diff with line counter and +N count), the turn footer
-(speed pill from per-turn token timing, cache pill with the expansion
-card over per-request usage rows), and the Work summary segment bar with
-its steps chip. Usage rows gain cached-token counts where the provider
-reports them; providers that do not report get an honest unavailable,
-never an invented number. The AGENTS.md tip card rides here only if the
-release lands light. Proof: emulator captures of a streamed write, a
-finished run's footer and summary bar, set beside the original's
-screenshots from 2026-12-30.
+**Release D (0.36.136): the run surface bundle.** The live write card
+(streaming draft diff with line counter and +N count), the speed pill
+from per-turn token timing, the Work summary segment bar with its steps
+chip and its failure count, per-step thinking rows carrying real
+provider counts instead of text estimates, in-place failure marks and
+the structured failure box (exit, stderr, duration), and per-step
+duration stamps plus cause-and-guidance wording on the tool record
+sheet. The AGENTS.md tip card rides here only if the release lands
+light. Proof: emulator captures of a streamed write, a finished run's
+summary bar with a failed step marked, and an expanded tool record with
+its duration stamp, set beside the original's screenshots from
+2026-12-30.
 
-**Final proof of the series** (part of Release D's gate, not a fifth
+**Release E (0.36.137): the cache surface.** Its own release, because
+David called it out by name. Usage rows gain per-request input, cached,
+and cache-write token counts where the provider reports them; providers
+that do not report get an honest unavailable, never an invented number.
+The thread gains the per-reply pill ("Cache hit · N%", "Cache missed",
+"last completed" while live) and its expansion card: overall percent,
+cached of input tokens in words, the last completed request's percent,
+an estimated cost line, and one cached-share bar per request. This also
+feeds the open usage and stats screen item (KG44) its missing data
+layer, though the screen itself stays its own ledger item. Proof:
+emulator, a multi-request run against a cache-reporting provider door,
+captures of the pill on a hit and a miss and of the expanded card,
+counts reconciled against the provider's own usage figures in the run
+record.
+
+**Final proof of the series** (part of Release E's gate, not a sixth
 release): David's exact job, on the emulator, end to end. Ask for a skill
 file revision and a PDF of it. The harness searches for pandoc through
 pkg_search, asks through the PackageInstall card, installs with live
