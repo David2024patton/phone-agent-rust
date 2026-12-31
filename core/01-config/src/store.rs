@@ -32,6 +32,16 @@ const PRE_0_31_0_AGENT_IDENTITY_CORE: &str = "You are AlphaAide, the assistant i
 const PRE_0_36_8_FEED_URL: &str =
     "https://raw.githubusercontent.com/David2024patton/phone-agent-releases/main/version.json";
 
+/// The per-reply token cap exactly as builds before
+/// 0.36.132 wrote it by default. A settings file written
+/// by an earlier build carries this cap, so on load an
+/// untouched default upgrades to the current default,
+/// the 8192 of 0.36.132. A cap the user set to any other
+/// value does not match this number and is left alone;
+/// the one value that cannot be told apart from the old
+/// default is 1024 itself (see DRIFT-0.36.132).
+const PRE_0_36_132_MAX_TOKENS: u32 = 1024;
+
 impl Settings {
     /// Load settings from a JSON override file at `path`.
     ///
@@ -52,6 +62,9 @@ impl Settings {
         }
         if loaded.feed_url == PRE_0_36_8_FEED_URL {
             loaded.feed_url = Settings::default().feed_url;
+        }
+        if loaded.max_tokens == PRE_0_36_132_MAX_TOKENS {
+            loaded.max_tokens = Settings::default().max_tokens;
         }
         loaded
     }
@@ -156,6 +169,25 @@ mod tests {
         assert_eq!(loaded.sampler_temp, 0.2);
         assert_eq!(loaded.n_ctx, Settings::default().n_ctx);
         assert_eq!(loaded.pulse_url, Settings::default().pulse_url);
+    }
+
+    #[test]
+    fn load_upgrades_the_pre_0_36_132_default_max_tokens() {
+        let path = temp_path("old-cap");
+        std::fs::write(&path, r#"{"max_tokens": 1024}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.max_tokens, 8192);
+        assert_eq!(loaded.max_tokens, Settings::default().max_tokens);
+    }
+
+    #[test]
+    fn load_keeps_a_user_set_max_tokens() {
+        let path = temp_path("user-cap");
+        std::fs::write(&path, r#"{"max_tokens": 3000}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.max_tokens, 3000);
     }
 
     #[test]

@@ -57,6 +57,15 @@ fn default_workspace_notes_cap() -> u64 {
     2000
 }
 
+/// The shipped default for [`Settings::max_tokens`], the
+/// per-reply output token budget. Named once here so a
+/// request path that needs the default (the Anthropic
+/// builder's no-cap fallback in pa-cloud-brain) reads the
+/// same number the settings ship, never a literal of its
+/// own. Raised from 1024 to 8192 in 0.36.132: at 1024 any
+/// substantial answer died mid-stream at the wall.
+pub const DEFAULT_MAX_TOKENS: u32 = 8192;
+
 /// Every named setting in the app, with the Java defaults.
 ///
 /// The container-level `#[serde(default)]` means a JSON override
@@ -82,8 +91,14 @@ pub struct Settings {
     /// quiet run and a dead run stay distinguishable.
     /// Java: read through `Core.nativeRunHeartbeatMs`.
     pub run_heartbeat_ms: u64,
-    /// Cap on tokens generated per reply.
-    /// Java: `AppConfig.MAX_TOKENS`.
+    /// Cap on tokens generated per reply: the output
+    /// token budget every chat request builder sends
+    /// (chat completions `max_tokens`, Anthropic
+    /// `max_tokens`, Responses `max_output_tokens`,
+    /// Gemini `maxOutputTokens`) and the budget the
+    /// local on-device engine generates against. One
+    /// value governs output length on every road.
+    /// Java: read through `Core.nativeMaxTokens`.
     pub max_tokens: u32,
     /// How many diagnostic log lines ride along in a pulse.
     /// Java: `AppConfig.DIAG_TAIL_LINES`.
@@ -5350,7 +5365,7 @@ impl Default for Settings {
             pulse_key: "phone-agent-pulse-v1".to_owned(),
             heartbeat_ms: 60_000,
             run_heartbeat_ms: 5_000,
-            max_tokens: 1024,
+            max_tokens: DEFAULT_MAX_TOKENS,
             diag_tail_lines: 10,
             diag_tail_chars: 1500,
             queue_cap: 100,
@@ -6458,7 +6473,7 @@ mod tests {
         assert_eq!(s.pulse_key, "phone-agent-pulse-v1");
         assert_eq!(s.heartbeat_ms, 60_000);
         assert_eq!(s.run_heartbeat_ms, 5_000);
-        assert_eq!(s.max_tokens, 1024);
+        assert_eq!(s.max_tokens, 8192);
         assert_eq!(s.diag_tail_lines, 10);
         assert_eq!(s.diag_tail_chars, 1500);
         assert_eq!(s.queue_cap, 100);
