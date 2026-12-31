@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## 0.36.137 - 2026-12-31
+- Pros and Crews remade in the app's own language
+  (David's order: "The UI for crews and pros look
+  like AI slop"). Visual and structure only. Gone:
+  the three stacked full-width buttons on Pros (New
+  Pro, Crews, Propose a new Pro), the full-width New
+  Crew button, and the oversized cards each carrying
+  two or three big buttons. In their place: a screen
+  header with the title and a compact add box (inert
+  at the Pro library cap, as the old New Pro button
+  was disabled), Propose a new Pro as a quiet door
+  row, and one list row per Pro or Crew in the home
+  chat-row shape: a drawn mark tile (the Pro's avatar
+  glyph, the nodes glyph for a crew), the name with
+  the Active badge, the description, and a small meta
+  line (brain, tools, strictness for a Pro; members
+  and count for a crew), with the strictness note
+  under it when what is in force differs from the
+  Pro's own rung. Tapping a Pro row starts its chat
+  (the old Start button); the overflow carries Make
+  active (the old card tap, confirmation unchanged),
+  Edit, Duplicate, and Delete. Tapping a crew row
+  opens it (the old Open button); its overflow
+  carries Edit and Delete. The Pros screen's Crews
+  button is gone; Crews is its own bottom bar
+  destination, and CrewsActivity stays for other
+  callers. New ListRows (the drawn half) and
+  ListRowText (the pure words half, pinned by
+  ListRowsTest, 22 checks); three new named sizes in
+  UiTheme. No storage, editor, pull-in, or action
+  behavior changed, and no Rust was touched.
+
 ## 0.36.136 - 2026-12-31
 - Two different screens again (David's order,
   reversing 0.36.131: "I don't like the transition

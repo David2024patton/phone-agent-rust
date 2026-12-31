@@ -332,6 +332,7 @@ Correction (2026-12-31): 0.36.133 was taken by the second output-budget raise (m
 Correction (2026-12-31): 0.36.134 was taken by the static frame release (the one shell, modules in sockets), so this series now runs 0.36.135 to 0.36.139 and the per-release numbers below shift by one again.
 Correction (2026-12-31): 0.36.135 was taken by the rooms-remember release (each room restores its own conversation on return), so this series now runs 0.36.136 to 0.36.140 and the per-release numbers below shift by one again.
 Correction (2026-12-31): 0.36.136 was taken by the two-screens-again release (Assistant and Code as separate screens, reversing 0.36.131), so this series now runs 0.36.137 to 0.36.141 and the per-release numbers below shift by one again.
+Correction (2026-12-31): 0.36.137 was taken by the Pros and Crews visual rebuild (the two screens remade in the home screens' list language), so this series now runs 0.36.138 to 0.36.142 and the per-release numbers below shift by one again.
 
 **Release A (0.36.133): the environment core.** New crate in the grid
 (core/38-linux-env, name settled in the release) porting the manager's
