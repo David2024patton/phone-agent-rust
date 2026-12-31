@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 0.36.136 - 2026-12-31
+- Two different screens again (David's order,
+  reversing 0.36.131: "I don't like the transition
+  for code and assistant. Lets go back to 2
+  different screens", and "When you are on pros and
+  click code it goes to a new screen"). Assistant
+  and Code are separate home screens, each its own
+  destination in the static frame: tapping Code
+  from Pros swaps the Code screen into the shell's
+  socket in place, never a new window, and neither
+  screen is rebuilt on a switch, so each keeps its
+  own state. The in-conversation mode flip is
+  removed whole: MainActivity.switchConversationMode,
+  ModeSwitchPolicy, the BottomNav ModeTapHandler,
+  and ChatLog's divider rendering are gone, and a
+  conversation's mode is fixed at its creation, the
+  way it was before 0.36.131. Mode switch dividers
+  stored in existing threads by 0.36.131 stay in
+  their files untouched and are now skipped by the
+  renderer as well as by both history builders, so
+  they reach neither the eye nor a model (the role
+  word is recognized in ChatStore). Room memory
+  (0.36.135) is unchanged and keeps working on the
+  new shape: a section-navigation landing on a room
+  is still a room entry, and each room restores its
+  own conversation. The Pros and Crews look is
+  untouched; its rebuild is a separate job.
+
 ## 0.36.135 - 2026-12-31
 - The rooms remember their conversation (David's
   order: "The rooms need to remember what chat

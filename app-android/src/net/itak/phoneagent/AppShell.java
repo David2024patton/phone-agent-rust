@@ -17,36 +17,46 @@ import java.util.Map;
  * included; 0.36.131 had made the bars identical in size
  * and place, but identical is not the same bar, and David
  * felt the rebuild on his phone. Here the frame never
- * rebuilds: a tap swaps which destination module sits in
- * the socket, and the bar only moves its active mark.
+ * rebuilds: a tap swaps which destination sits in the
+ * socket, and the bar only moves its active mark.
  *
- * The home surface is the frame's first destination,
- * supplied by the host (HomeActivity) as a ready view.
- * Pros, Crews, and Settings are DestinationModules the
- * factory builds on first use; each module's view is
- * created once, added to the socket once, and afterwards
- * only its visibility changes, so scroll positions and
- * in-progress state survive switches exactly as they
- * were left. Modules are told onShow when they take the
- * socket and onHide when they leave it, which carries
- * the refresh and pause jobs their old activities did in
- * onResume and onPause.
+ * Five destinations (0.36.136, David's order: two
+ * different screens again). Assistant and Code are two
+ * separate home screens, reversing the 0.36.134 shape
+ * where one home destination carried them as two modes
+ * of one surface that was rebuilt on every switch. The
+ * host supplies one home container holding both room
+ * screens and shows the named room inside it (RoomHost);
+ * each room's screen is built once and afterwards only
+ * its visibility changes, so neither screen is rebuilt
+ * when the user moves between the rooms, and a tap on
+ * Code from Pros swaps the Code screen into the socket
+ * in place, never a new window. Pros, Crews, and
+ * Settings are DestinationModules the factory builds on
+ * first use; each module's view is created once, added
+ * to the socket once, and afterwards only its visibility
+ * changes, so scroll positions and in-progress state
+ * survive switches exactly as they were left. Modules
+ * are told onShow when they take the socket and onHide
+ * when they leave it, which carries the refresh and
+ * pause jobs their old activities did in onResume and
+ * onPause.
  *
  * The tap decisions are ShellPolicy's (pure, pinned by
  * ShellPolicyTest); this class is the Android half that
  * carries them out. Telemetry is Beacon names and counts
  * only: one pulse per destination swap, no content.
  *
- * A landing on a home section by section navigation is
+ * A landing on a home screen by section navigation is
  * a room entry (0.36.135): the host is told which room
  * was entered, and the room restores the conversation
  * it remembers (ReopenLast's room road). Back at a
- * destination also lands home inside the frame, but it
- * is not a room entry: the user asked for the room's
- * home surface itself, so no restore fires and no loop
- * can form (Back from a restored conversation lands on
- * the home surface the frame is already showing, which
- * enters nothing).
+ * destination also lands on a home screen inside the
+ * frame, but it is not a room entry: the user asked for
+ * the room's home surface itself, so no restore fires
+ * and no loop can form (Back from a restored
+ * conversation lands on the home surface the frame is
+ * already showing, which enters nothing).
  */
 public final class AppShell {
 
@@ -57,10 +67,11 @@ public final class AppShell {
         DestinationModule create(String destination);
     }
 
-    /** The host's home-mode landing: the shell asks, the
-     *  host applies its own mode switch in place. */
-    public interface HomeModeHost {
-        void applyHomeMode(boolean codeMode);
+    /** The host's home screens: the shell names the room,
+     *  the host shows that room's own screen inside the
+     *  home container it supplied. */
+    public interface RoomHost {
+        void showRoom(boolean codeMode);
     }
 
     /** A room entry (0.36.135): the shell landed the
@@ -77,30 +88,40 @@ public final class AppShell {
     private final FrameLayout socket;
     private final BottomNav nav;
     private final View homeView;
-    private final HomeModeHost modeHost;
+    private final RoomHost roomHost;
     private final RoomEntryHost roomEntryHost;
     private final ModuleFactory factory;
     private final Map<String, DestinationModule> modules =
         new HashMap<>();
-    private String currentDestination = ShellPolicy.HOME;
+    private String currentDestination;
     private String currentSection;
     // The home section the bar last stood on (Assistant or
     // Code), so Back from a destination returns to the home
-    // mode the user actually left, not a default.
+    // screen the user actually left, not a default.
     private String lastHomeSection;
 
     public AppShell(Activity act, View homeView, String initialSection,
                     String initialHomeSection,
-                    HomeModeHost modeHost, RoomEntryHost roomEntryHost,
+                    RoomHost roomHost, RoomEntryHost roomEntryHost,
                     ModuleFactory factory) {
         this.act = act;
         this.homeView = homeView;
-        this.modeHost = modeHost;
+        this.roomHost = roomHost;
         this.roomEntryHost = roomEntryHost;
         this.factory = factory;
-        this.currentSection = initialSection;
         this.lastHomeSection = ShellPolicy.isHomeSection(initialHomeSection)
             ? initialHomeSection : BottomNavPolicy.ASSISTANT;
+        // The socket starts on the home screen, so the
+        // bookkeeping starts there too, whatever section
+        // the arrival named; the landing on the named
+        // section happens by the showSection call at the
+        // end of this constructor. (Naming the arrival in
+        // currentSection here instead short-circuited
+        // that landing on its same-section guard: the bar
+        // marked a module the socket never showed.)
+        this.currentSection = this.lastHomeSection;
+        this.currentDestination =
+            ShellPolicy.destinationForSection(this.lastHomeSection);
 
         socket = new FrameLayout(act);
         socket.setBackgroundColor(UiTheme.COLOR_BG);
@@ -121,6 +142,12 @@ public final class AppShell {
             return true;
         });
         shell.addView(nav.view());
+        // The first landing: an arrival naming a section
+        // shows it from the first frame, a module arrival
+        // included; a home arrival shows that room's
+        // screen and counts as a room entry, the way a
+        // section navigation landing does.
+        showSection(initialSection);
     }
 
     /** The frame's root view: socket above, bar below. */
@@ -144,7 +171,7 @@ public final class AppShell {
             case NONE:
                 return;
             case SHOW_HOME:
-                showHome(section == BottomNav.Section.CODE);
+                showHomeScreen(section == BottomNav.Section.CODE, true);
                 return;
             case SHOW_DESTINATION:
                 showSection(section.name());
@@ -152,33 +179,33 @@ public final class AppShell {
         }
     }
 
-    /** Land on the home destination in the named mode. The
-     *  host applies the mode in place; the socket swap and
-     *  the bar's mark happen here. A landing by section
-     *  navigation is a room entry, so the room's
-     *  remembered conversation is restored over the home
-     *  surface; the Back-driven landing below is not an
-     *  entry and restores nothing. */
-    public void showHome(boolean codeMode) {
-        showHome(codeMode, true);
-    }
-
-    private void showHome(boolean codeMode, boolean roomEntry) {
+    /** Land on the named room's home screen. The host
+     *  shows that room's own screen inside its container;
+     *  the socket swap and the bar's mark happen here. A
+     *  landing by section navigation is a room entry, so
+     *  the room's remembered conversation is restored
+     *  over the home surface; the Back-driven landing
+     *  below is not an entry and restores nothing. */
+    public void showHomeScreen(boolean codeMode, boolean roomEntry) {
         String section = codeMode
             ? BottomNavPolicy.CODE : BottomNavPolicy.ASSISTANT;
-        swapTo(ShellPolicy.HOME);
+        String dest = ShellPolicy.destinationForSection(section);
+        leaveModuleIfAny();
+        homeView.setVisibility(View.VISIBLE);
+        currentDestination = dest;
         lastHomeSection = section;
         currentSection = section;
         nav.setActive(BottomNav.Section.valueOf(section));
-        modeHost.applyHomeMode(codeMode);
+        Core.nativeDiag("shell: home " + section);
+        roomHost.showRoom(codeMode);
         if (roomEntry && roomEntryHost != null) {
             roomEntryHost.onRoomEntered(codeMode);
         }
     }
 
-    /** Swap a section into the socket. A home section lands
-     *  on the home destination in its mode; Pros, Crews,
-     *  and Settings pull their module into the socket,
+    /** Swap a section into the socket. A home section
+     *  lands on that room's home screen; Pros, Crews, and
+     *  Settings pull their module into the socket,
      *  building it on first use. An unknown section is no
      *  move, never a guess. */
     public void showSection(String section) {
@@ -188,21 +215,34 @@ public final class AppShell {
             Core.nativeDiag("shell: unknown section " + section);
             return;
         }
-        if (ShellPolicy.HOME.equals(dest)) {
-            showHome(BottomNavPolicy.CODE.equals(section));
+        if (ShellPolicy.isHomeDestination(dest)) {
+            showHomeScreen(BottomNavPolicy.CODE.equals(section), true);
             return;
         }
         if (section.equals(currentSection)) return;
-        swapTo(dest);
+        swapToModule(dest);
         currentSection = section;
         nav.setActive(BottomNav.Section.valueOf(section));
     }
 
-    /** The one swap: the outgoing destination is hidden
-     *  (and told), the incoming one is shown (and told).
+    /** Hide the module currently in the socket, if any,
+     *  telling it the way its old activity was told on
+     *  pause. Home screens are not modules; leaving one
+     *  hides nothing here, the host's container stays in
+     *  the socket and the incoming side covers it. */
+    private void leaveModuleIfAny() {
+        DestinationModule outgoing = modules.get(currentDestination);
+        if (outgoing != null) {
+            outgoing.onHide();
+            outgoing.view().setVisibility(View.GONE);
+        }
+    }
+
+    /** The module swap: the outgoing side is hidden (and
+     *  told), the incoming module is shown (and told).
      *  Nothing is rebuilt and nothing leaves the socket;
      *  visibility is the whole move. */
-    private void swapTo(String dest) {
+    private void swapToModule(String dest) {
         if (dest.equals(currentDestination)) {
             // Already in the socket: a return to a visible
             // destination still refreshes it, the way
@@ -211,33 +251,27 @@ public final class AppShell {
             if (m != null) m.onShow();
             return;
         }
-        DestinationModule outgoing = modules.get(currentDestination);
-        if (outgoing != null) outgoing.onHide();
-        homeView.setVisibility(ShellPolicy.HOME.equals(dest)
-            ? View.VISIBLE : View.GONE);
-        for (Map.Entry<String, DestinationModule> e : modules.entrySet()) {
-            e.getValue().view().setVisibility(
-                e.getKey().equals(dest) ? View.VISIBLE : View.GONE);
-        }
+        leaveModuleIfAny();
+        homeView.setVisibility(View.GONE);
         DestinationModule incoming = modules.get(dest);
-        if (incoming == null && !ShellPolicy.HOME.equals(dest)) {
+        if (incoming == null) {
             incoming = factory.create(dest);
             modules.put(dest, incoming);
-            incoming.view().setVisibility(View.VISIBLE);
             socket.addView(incoming.view(),
                 new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT));
         }
+        incoming.view().setVisibility(View.VISIBLE);
         currentDestination = dest;
-        if (incoming != null) incoming.onShow();
+        incoming.onShow();
         Core.nativePulse("shell_destination");
         Core.nativeDiag("shell: destination " + dest);
     }
 
     /** Back inside the frame: at a swapped-in destination,
-     *  Back returns to the home destination in the mode
-     *  the user left. True when the frame took the press. */
+     *  Back returns to the home screen the user left, in
+     *  place. True when the frame took the press. */
     public boolean handleBack() {
         if (ShellPolicy.decideBack(currentDestination)
                 != ShellPolicy.BackAction.GO_HOME) {
@@ -246,14 +280,16 @@ public final class AppShell {
         // Back lands on the room's home surface itself:
         // not a room entry, so no conversation is restored
         // over the surface the user just asked for.
-        showHome(BottomNavPolicy.CODE.equals(lastHomeSection), false);
+        showHomeScreen(BottomNavPolicy.CODE.equals(lastHomeSection),
+            false);
         return true;
     }
 
     /** The host came forward again (its onResume): the
      *  visible destination refreshes, the way its own
-     *  activity's onResume used to run. Home refreshes
-     *  itself in the host and is not a module. */
+     *  activity's onResume used to run. Home screens
+     *  refresh themselves in the host and are not
+     *  modules. */
     public void onHostResume() {
         DestinationModule m = modules.get(currentDestination);
         if (m != null) m.onShow();

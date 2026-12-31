@@ -26,9 +26,13 @@ import org.json.JSONObject;
  * banner and Discord link are the other product's content and
  * are not built here.
  *
- * The empty state follows the home mode (UiSettings.homeMode).
- * Code mode keeps the build starters exactly as they have
- * always rendered. Chat mode shows the active Pal's name,
+ * The empty state follows the mode the build is asked
+ * for (0.36.136: each room's screen is built in its own
+ * mode, so both can stand at once; the stored home mode
+ * build remains for callers that only know "the home
+ * surface"). Code mode keeps the build starters exactly
+ * as they have always rendered. Chat mode shows the
+ * active Pal's name,
  * description, avatar, and starters when the Pal carries
  * starters of its own; otherwise it shows the plain Chat
  * headline and four starters that prefill the composer
@@ -135,11 +139,43 @@ public final class HomeSurface {
         return R.drawable.ic_star;
     }
 
-    // The current surface's composer input and starters block,
-    // held so a prefill tap and the hide while typing watcher
-    // can reach them. A rebuild replaces both.
-    private static EditText composerInput;
-    private static View startersBlock;
+    /**
+     * One built surface's live seams: the composer views
+     * and the dictation controller the static entry points
+     * below (refreshLock, forwardPermissionResult) reach.
+     * Since 0.36.136 the two rooms are two screens, both
+     * alive in the home container at once, so each room's
+     * surface registers its own seams at build time; the
+     * live set names the room on screen (the host calls
+     * activate on every room switch), and the static
+     * entry points act on that one. Before 0.36.136 one
+     * surface existed at a time and plain statics held
+     * these; two live surfaces made per-room sets
+     * necessary, or a lock refresh or a microphone grant
+     * could land on the hidden room's surface.
+     */
+    private static final class Seams {
+        EditText input;
+        View lockBtn;
+        ImageView lockIcon;
+        VoiceController voice;
+        ImageView micIcon;
+    }
+
+    private static Seams chatSeams;
+    private static Seams codeSeams;
+    private static Seams liveSeams;
+
+    /** Point the static entry points at the named room's
+     *  surface. Called by the host whenever it shows a
+     *  room, so the seams always name the surface the
+     *  user is looking at. A room whose surface is not
+     *  built yet keeps the previous live set until its
+     *  build registers its own. */
+    public static void activate(boolean chat) {
+        Seams s = chat ? chatSeams : codeSeams;
+        if (s != null) liveSeams = s;
+    }
 
     /**
      * The drawer's Saved collection row, in the harness
@@ -259,16 +295,11 @@ public final class HomeSurface {
         return row;
     }
 
-    private static ImageView lockIcon;
-    private static View lockBtn;
-
-    // The composer's dictation controller (Phase 13 part one),
-    // rebuilt with the surface and bound to its input. Static
-    // because the surface builders are static; a rebuild
-    // replaces it, stopping any dictation the old one was
-    // running first.
-    private static VoiceController voiceController;
-    private static ImageView micIcon;
+    // The composer's dictation controller (Phase 13 part
+    // one) lives in the surface's Seams, rebuilt with the
+    // surface and bound to its input; a rebuild replaces
+    // it, stopping any dictation the old one was running
+    // first.
 
     /**
      * The permission-result seam for the surface's controller:
@@ -280,39 +311,67 @@ public final class HomeSurface {
      */
     public static boolean forwardPermissionResult(int requestCode,
             String[] permissions, int[] grantResults) {
-        return voiceController != null
-            && voiceController.onRequestPermissionsResult(
+        return liveSeams != null && liveSeams.voice != null
+            && liveSeams.voice.onRequestPermissionsResult(
                 requestCode, permissions, grantResults);
     }
 
     /** Rebuild the permission lock face after the sheet changes the rung. */
     public static void refreshLock(Activity act) {
-        if (lockBtn == null || lockIcon == null) return;
+        if (liveSeams == null || liveSeams.lockBtn == null
+                || liveSeams.lockIcon == null) return;
         int rung = UiSettings.rung(act);
-        lockBtn.setBackground(UiTheme.pill(act, UiTheme.COLOR_EDGE));
+        liveSeams.lockBtn.setBackground(UiTheme.pill(act, UiTheme.COLOR_EDGE));
         if (rung == UiSettings.RUNG_FULL_ACCESS) {
-            lockIcon.setImageResource(R.drawable.ic_lock_open);
-            lockIcon.setColorFilter(UiTheme.COLOR_WARNING);
+            liveSeams.lockIcon.setImageResource(R.drawable.ic_lock_open);
+            liveSeams.lockIcon.setColorFilter(UiTheme.COLOR_WARNING);
         } else if (rung == UiSettings.RUNG_FULL_AUTO) {
-            lockIcon.setImageResource(R.drawable.ic_bolt);
-            lockIcon.setColorFilter(UiTheme.COLOR_ACCENT);
+            liveSeams.lockIcon.setImageResource(R.drawable.ic_bolt);
+            liveSeams.lockIcon.setColorFilter(UiTheme.COLOR_ACCENT);
         } else {
-            lockIcon.setImageResource(R.drawable.ic_lock);
-            lockIcon.setColorFilter(UiTheme.COLOR_MUTED);
+            liveSeams.lockIcon.setImageResource(R.drawable.ic_lock);
+            liveSeams.lockIcon.setColorFilter(UiTheme.COLOR_MUTED);
         }
     }
 
+    /** Build the surface for the stored home mode. Kept
+     *  for callers that only know "the home surface"; the
+     *  two-screen host builds each room's screen through
+     *  the mode-named build below. */
     public static LinearLayout build(final Activity act, final Host host) {
-        boolean chat = UiSettings.homeMode(act) == UiSettings.MODE_CHAT;
+        return build(act, host,
+            UiSettings.homeMode(act) == UiSettings.MODE_CHAT);
+    }
+
+    /**
+     * Build one room's home screen (0.36.136: Assistant
+     * and Code are two different screens). The mode is
+     * named by the caller, not read from the stored home
+     * mode, so both rooms' screens can stand built at
+     * once, each in its own shape. The build registers
+     * the surface's seams under its room and makes them
+     * live; the host re-points the live set with
+     * activate whenever it shows the other room.
+     */
+    public static LinearLayout build(final Activity act, final Host host,
+                                     boolean chat) {
         Pals.Pal pal = Pals.active(act);
+        Seams seams = new Seams();
 
         // The composer is built first, ahead of its place in
         // the layout, so the starters grid can reach its input
         // for prefill taps and the hide while typing watcher.
         // The views are still added to the root in their
         // on-screen order below.
-        LinearLayout composerBar = composer(act, host);
-        final EditText input = composerInput;
+        LinearLayout composerBar = composer(act, host, seams,
+            chat ? chatSeams : codeSeams);
+        if (chat) {
+            chatSeams = seams;
+        } else {
+            codeSeams = seams;
+        }
+        liveSeams = seams;
+        final EditText input = seams.input;
 
         String headlineText;
         String subtitleText;
@@ -334,7 +393,6 @@ public final class HomeSurface {
             hero = badge(act);
             starters = starterGrid(act, host, input, codeStarters());
         }
-        startersBlock = starters;
         watchComposerText(input, starters);
 
         LinearLayout root = new LinearLayout(act);
@@ -676,7 +734,13 @@ public final class HomeSurface {
 
     // The bottom composer, in the chat screen's shape: plus sheet,
     // permission lock, text field, the dictation mic, and send.
-    private static LinearLayout composer(final Activity act, final Host host) {
+    // The views and the dictation controller land in the
+    // surface's own Seams; `replaced` is the seams of the
+    // surface this build replaces (the same room rebuilt),
+    // whose dictation stops before the new one takes over.
+    private static LinearLayout composer(final Activity act, final Host host,
+                                         final Seams seams,
+                                         final Seams replaced) {
         LinearLayout bar = new LinearLayout(act);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -686,7 +750,7 @@ public final class HomeSurface {
         bar.setPadding(barPad, barPad, barPad, barPad);
 
         final EditText input = new EditText(act);
-        composerInput = input;
+        seams.input = input;
         input.setHint("Message\u2026");
         input.setTextColor(UiTheme.COLOR_TEXT);
         input.setHintTextColor(UiTheme.COLOR_MUTED);
@@ -701,28 +765,29 @@ public final class HomeSurface {
         plusBtn.setBackground(UiTheme.pill(act, UiTheme.COLOR_ACCENT));
         bar.addView(plusBtn);
 
-        lockBtn = new LinearLayout(act);
-        ((LinearLayout) lockBtn).setGravity(Gravity.CENTER);
+        seams.lockBtn = new LinearLayout(act);
+        ((LinearLayout) seams.lockBtn).setGravity(Gravity.CENTER);
         int lockSize = UiTheme.dp(act, UiTheme.ICON_BTN);
         LinearLayout.LayoutParams lockLp = new LinearLayout.LayoutParams(
             lockSize, lockSize);
         lockLp.leftMargin = UiTheme.dp(act, 4);
-        lockBtn.setLayoutParams(lockLp);
-        lockIcon = new ImageView(act);
+        seams.lockBtn.setLayoutParams(lockLp);
+        seams.lockIcon = new ImageView(act);
         int glyph = UiTheme.dp(act, UiTheme.ICON_GLYPH);
-        lockIcon.setLayoutParams(new LinearLayout.LayoutParams(glyph, glyph));
-        ((LinearLayout) lockBtn).addView(lockIcon);
-        lockBtn.setOnClickListener(v ->
+        seams.lockIcon.setLayoutParams(new LinearLayout.LayoutParams(glyph, glyph));
+        ((LinearLayout) seams.lockBtn).addView(seams.lockIcon);
+        seams.lockBtn.setOnClickListener(v ->
             PermissionsSheet.show(act, () -> refreshLock(act)));
-        bar.addView(lockBtn);
+        bar.addView(seams.lockBtn);
 
         bar.addView(input, new LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        if (voiceController != null && voiceController.isRecording()) {
-            voiceController.toggle();
+        if (replaced != null && replaced.voice != null
+                && replaced.voice.isRecording()) {
+            replaced.voice.toggle();
         }
-        voiceController = new VoiceController(act, input,
+        seams.voice = new VoiceController(act, input,
             new VoiceController.Callbacks() {
                 @Override public void onSendRequested() {
                     // The send button's own route: the settled
@@ -735,8 +800,8 @@ public final class HomeSurface {
                 }
                 @Override public void onRecordingChanged(
                         boolean recording) {
-                    if (micIcon != null) {
-                        micIcon.setColorFilter(recording
+                    if (seams.micIcon != null) {
+                        seams.micIcon.setColorFilter(recording
                             ? UiTheme.COLOR_ACCENT
                             : UiTheme.COLOR_MUTED);
                     }
@@ -744,15 +809,15 @@ public final class HomeSurface {
             });
         View micBtn = iconButton(act, R.drawable.ic_mic,
             UiTheme.COLOR_MUTED, v -> {
-                if (voiceController != null) {
-                    voiceController.toggle();
+                if (seams.voice != null) {
+                    seams.voice.toggle();
                 }
             });
         if (micBtn instanceof LinearLayout
                 && ((LinearLayout) micBtn).getChildCount() > 0
                 && ((LinearLayout) micBtn).getChildAt(0)
                     instanceof ImageView) {
-            micIcon = (ImageView) ((LinearLayout) micBtn).getChildAt(0);
+            seams.micIcon = (ImageView) ((LinearLayout) micBtn).getChildAt(0);
         }
         bar.addView(micBtn);
 

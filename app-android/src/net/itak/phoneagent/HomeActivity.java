@@ -55,13 +55,26 @@ public class HomeActivity extends Activity {
     private LinearLayout shell;
     // The static frame (0.36.134): this activity hosts
     // AppShell, which owns the content socket and the one
-    // BottomNav. The home surface below is the frame's
-    // home destination; Pros, Crews, and Settings are
-    // modules the shell pulls into the socket.
+    // BottomNav. The home container below holds the two
+    // room screens (0.36.136: Assistant and Code are two
+    // different screens, each its own destination in the
+    // frame); Pros, Crews, and Settings are modules the
+    // shell pulls into the socket.
     private AppShell appShell;
     private BottomNav bottomNav;
     private BottomNav.Section navSection = BottomNav.Section.ASSISTANT;
+    // The two room screens and the one on show. Each is
+    // built once, in its own mode, and afterwards only
+    // its visibility changes: a room switch never rebuilds
+    // a surface (the rebuild was what read as "a new
+    // screen" when David tapped Code from Pros).
+    private LinearLayout surfaceChat;
+    private LinearLayout surfaceCode;
     private LinearLayout surfaceView;
+    // Root child slots the room screens occupy, counted
+    // as they are added, so a lazily built second screen
+    // still lands under the scrim and the drawer.
+    private int surfaceSlots;
     private LinearLayout drawer;
     private View scrim;
     private EditText searchBox;
@@ -425,10 +438,11 @@ public class HomeActivity extends Activity {
     private void buildUi() {
         root = new FrameLayout(this);
         root.setBackgroundColor(UiTheme.COLOR_BG);
-        surfaceView = HomeSurface.build(this, surfaceHost);
-        root.addView(surfaceView, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT));
+        // The stored mode's room screen is built now; the
+        // other room's screen is built on its first entry
+        // (showRoomSurface), the way the shell builds its
+        // modules on first use.
+        showRoomSurface(mode == UiSettings.MODE_CODE);
         scrim = new View(this);
         scrim.setBackgroundColor(UiTheme.COLOR_SCRIM);
         scrim.setVisibility(View.GONE);
@@ -443,26 +457,30 @@ public class HomeActivity extends Activity {
         drawer.setVisibility(View.INVISIBLE);
         // The static frame (0.36.134): AppShell is built
         // once around the home frame. Its content socket
-        // holds the home surface (root, with the drawer
-        // over it) as the home destination, and its one
-        // BottomNav stands under the socket. A section tap
-        // swaps the socket's destination in place; neither
-        // the frame nor the bar is ever rebuilt. An arrival
+        // holds the home container (root, holding the two
+        // room screens with the drawer over them) for the
+        // two home destinations, and its one BottomNav
+        // stands under the socket. A section tap swaps
+        // the socket's destination in place; neither the
+        // frame nor the bar is ever rebuilt. An arrival
         // naming a swapped-in section shows that module
         // from the first frame.
         appShell = new AppShell(this, root, navSection.name(),
             BottomNavPolicy.homeSectionForMode(
                 mode == UiSettings.MODE_CODE),
-            codeMode -> bottomNavGoMode(codeMode
-                ? UiSettings.MODE_CODE : UiSettings.MODE_CHAT),
+            codeMode -> {
+                showRoom(codeMode ? UiSettings.MODE_CODE
+                    : UiSettings.MODE_CHAT);
+                closeDrawer();
+            },
             codeMode -> ReopenLast.maybeRestoreRoom(
                 HomeActivity.this, codeMode),
             destination -> createDestination(destination));
         shell = (LinearLayout) appShell.view();
         bottomNav = appShell.nav();
-        if (!ShellPolicy.isHomeSection(navSection.name())) {
-            appShell.showSection(navSection.name());
-        }
+        // The shell's constructor lands on the arrival's
+        // named section itself; there is no second call
+        // here, so the landing has exactly one road.
     }
 
     /** The shell's module factory: each destination name
@@ -504,23 +522,28 @@ public class HomeActivity extends Activity {
         if (navName != null && BottomNavPolicy.isSection(navName)) {
             appShell.showSection(navName);
         } else if (intent.hasExtra(EXTRA_NAV_MODE)) {
-            appShell.showHome(intent.getIntExtra(
-                EXTRA_NAV_MODE, mode) == UiSettings.MODE_CODE);
+            appShell.showSection(BottomNavPolicy.homeSectionForMode(
+                intent.getIntExtra(EXTRA_NAV_MODE, mode)
+                    == UiSettings.MODE_CODE));
         }
     }
 
-    /** Bottom navigation (0.36.116): the Assistant and Code
-     *  sections switch the home mode in place and move the
-     *  bar's active mark to match. */
+    /** Bottom navigation (0.36.116): the Assistant and
+     *  Code sections land on that room's own screen. The
+     *  shell owns the landing now (0.36.136): this entry
+     *  names the room's section and the shell swaps it
+     *  into the socket, marks the bar, and fires the room
+     *  entry, exactly as a tap on the shell's own bar
+     *  does. */
     public void bottomNavGoMode(int newMode) {
-        navSection = newMode == UiSettings.MODE_CODE
-            ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT;
-        if (mode != newMode) {
-            setMode(newMode);
+        if (appShell != null) {
+            appShell.showSection(BottomNavPolicy.homeSectionForMode(
+                newMode == UiSettings.MODE_CODE));
+        } else {
+            showRoom(newMode);
+            closeDrawer();
         }
-        if (bottomNav != null) bottomNav.setActive(navSection);
-        closeDrawer();
-        diag("bottom nav: home mode "
+        diag("bottom nav: home room "
             + (newMode == UiSettings.MODE_CODE ? "Code" : "Assistant"));
     }
 
@@ -673,41 +696,81 @@ public class HomeActivity extends Activity {
         modeSeg.removeAllViews();
         LinearLayout seg = HomeRows.segContainer(this);
         seg.addView(HomeRows.segHalf(this, R.drawable.ic_code, "Code",
-            mode == UiSettings.MODE_CODE, v -> setMode(UiSettings.MODE_CODE)));
+            mode == UiSettings.MODE_CODE, v -> showRoom(UiSettings.MODE_CODE)));
         seg.addView(HomeRows.segHalf(this, R.drawable.ic_chat, "Assistant",
-            mode == UiSettings.MODE_CHAT, v -> setMode(UiSettings.MODE_CHAT)));
+            mode == UiSettings.MODE_CHAT, v -> showRoom(UiSettings.MODE_CHAT)));
         modeSeg.addView(seg, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
-    private void setMode(int newMode) {
-        HomeRows.clearSelection();
-        mode = newMode;
-        // Switching section leaves the archived view, like the
-        // harness sidebar does.
-        showingArchived = false;
-        UiSettings.setHomeMode(this, newMode);
-        primaryLabel.setText(newMode == UiSettings.MODE_CODE ? "New Code chat" : "New chat");
-        buildModeSeg();
-        rebuildBody();
-        // The visible surface follows the mode (0.36.130).
-        // HomeSurface.build reads the home mode at build
-        // time, and before this release setMode never
-        // rebuilt it: a mode switch changed only the
-        // drawer contents and the bar's mark, and
-        // bottomNavGoMode then closed the drawer over
-        // even those, so the Assistant and Code stops on
-        // the bottom bar changed no visible pixel and
-        // read as dead buttons. Rebuilding the surface
-        // here makes every mode switch, from the bar or
-        // the drawer segment alike, land on screen.
-        refreshSurface();
-        // The bottom bar's mark follows the mode segment
+    /**
+     * Show a room (0.36.136: two different screens again).
+     * The room's own screen takes the home container, the
+     * drawer follows the room (its segment, its New chat
+     * button, its list), and the stored home mode records
+     * the room so a cold start lands where the user left.
+     * A call naming the room already on show changes
+     * nothing.
+     *
+     * Before this release one surface served both rooms
+     * and a switch rebuilt it in place (0.36.130, which
+     * had fixed the dead bar stops of the build before
+     * it): the rebuild was the "new screen" David felt
+     * when he tapped Code from Pros. Now each room's
+     * screen is built once and only its visibility
+     * changes, so a room switch is a swap, not a rebuild,
+     * and each screen keeps its own composer text and
+     * state while the other room is on show.
+     */
+    private void showRoom(int newMode) {
+        if (mode != newMode) {
+            HomeRows.clearSelection();
+            mode = newMode;
+            // Switching rooms leaves the archived view,
+            // like the harness sidebar does.
+            showingArchived = false;
+            UiSettings.setHomeMode(this, newMode);
+            primaryLabel.setText(newMode == UiSettings.MODE_CODE
+                ? "New Code chat" : "New chat");
+            buildModeSeg();
+            rebuildBody();
+            showRoomSurface(newMode == UiSettings.MODE_CODE);
+        }
+        // The bottom bar's mark follows the room
         // (0.36.116): the two never disagree about which
         // home section is showing.
         navSection = newMode == UiSettings.MODE_CODE
             ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT;
         if (bottomNav != null) bottomNav.setActive(navSection);
+    }
+
+    /** Put a room's screen on show inside the home
+     *  container, building it on first entry. The other
+     *  room's screen is hidden, never removed or rebuilt,
+     *  so its state stands exactly as it was left. The
+     *  surface's live seams follow the room on show, so
+     *  the lock face and the dictation grant land on the
+     *  surface the user is looking at. */
+    private void showRoomSurface(boolean code) {
+        LinearLayout target = code ? surfaceCode : surfaceChat;
+        if (target == null) {
+            target = HomeSurface.build(this, surfaceHost, !code);
+            if (code) {
+                surfaceCode = target;
+            } else {
+                surfaceChat = target;
+            }
+            root.addView(target, surfaceSlots++,
+                new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+        if (surfaceView != null && surfaceView != target) {
+            surfaceView.setVisibility(View.GONE);
+        }
+        target.setVisibility(View.VISIBLE);
+        surfaceView = target;
+        HomeSurface.activate(!code);
     }
 
     private LinearLayout buildPrimary() {
@@ -1047,13 +1110,42 @@ public class HomeActivity extends Activity {
         return ModelScope.homeEntry(this, models);
     }
 
+    /** Rebuild the room screens in place (the model pick
+     *  is the standing caller: the pill has to name the
+     *  new pick). Each built screen is rebuilt in its own
+     *  slot with its visibility kept, so the room on show
+     *  stays on show and the hidden room's screen names
+     *  the pick correctly when it is next entered. The
+     *  live seams are re-pointed at the room on show
+     *  afterwards, since a build makes its own seams
+     *  live. Room switches never come through here; they
+     *  swap visibility only (showRoomSurface). */
     private void refreshSurface() {
         if (root == null || surfaceView == null) return;
-        root.removeView(surfaceView);
-        surfaceView = HomeSurface.build(this, surfaceHost);
-        root.addView(surfaceView, 0, new FrameLayout.LayoutParams(
+        boolean code = mode == UiSettings.MODE_CODE;
+        rebuildSurface(code);
+        rebuildSurface(!code);
+        HomeSurface.activate(!code);
+    }
+
+    private void rebuildSurface(boolean code) {
+        LinearLayout old = code ? surfaceCode : surfaceChat;
+        if (old == null) return;
+        int idx = root.indexOfChild(old);
+        boolean wasVisible = old == surfaceView;
+        root.removeView(old);
+        LinearLayout fresh = HomeSurface.build(this, surfaceHost, !code);
+        fresh.setVisibility(wasVisible
+            ? View.VISIBLE : View.GONE);
+        root.addView(fresh, idx, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT));
+        if (code) {
+            surfaceCode = fresh;
+        } else {
+            surfaceChat = fresh;
+        }
+        if (wasVisible) surfaceView = fresh;
     }
 
     private final ModelPickerSheet.Callback homePickerCallback =

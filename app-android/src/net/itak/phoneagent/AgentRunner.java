@@ -595,11 +595,11 @@ public class AgentRunner {
                     && m.tsMs < thread.contextAfterMs) {
                 continue;
             }
-            // A mode switch divider (0.36.131) is a thread
-            // record for the reader, never a turn for the
-            // model: skipped, like the plain chat history
-            // builder skips it.
-            if (ModeSwitchPolicy.isDivider(m.role)) {
+            // A mode switch divider (written by 0.36.131,
+            // which 0.36.136 removed) is a stored thread
+            // record, never a turn for the model: skipped,
+            // like the plain chat history builder skips it.
+            if (ChatStore.isModeSwitchDivider(m.role)) {
                 continue;
             }
             String t = m.text == null ? "" : m.text;

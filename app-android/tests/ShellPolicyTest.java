@@ -9,13 +9,15 @@ package net.itak.phoneagent;
  *   javac -d /tmp/spt BottomNavPolicy.java ShellPolicy.java ShellPolicyTest.java
  *   java -cp /tmp/spt net.itak.phoneagent.ShellPolicyTest
  *
- * The shapes pinned (David's frame law, 2026-12-31):
- * the five bar sections map onto four destinations,
- * with Assistant and Code as the home destination's two
- * modes; a tap inside the shell never names an
- * activity, only a socket swap, a home landing, or no
- * move; and Back at a swapped-in destination returns
- * home inside the frame instead of leaving the app.
+ * The shapes pinned (David's frame law, 2026-12-31;
+ * two different screens, 0.36.136): the five bar
+ * sections map onto five destinations, with Assistant
+ * and Code as two separate home screens, not two modes
+ * of one; a tap inside the shell never names an
+ * activity, only a socket swap, a home screen landing,
+ * or no move; and Back at a swapped-in destination
+ * returns to a home screen inside the frame instead of
+ * leaving the app.
  */
 public final class ShellPolicyTest {
 
@@ -30,13 +32,17 @@ public final class ShellPolicyTest {
     }
 
     public static void main(String[] args) {
-        // Section to destination mapping.
-        check("Assistant is the home destination",
-            ShellPolicy.HOME.equals(
+        // Section to destination mapping: five sections,
+        // five destinations, the two rooms apart.
+        check("Assistant is its own destination",
+            ShellPolicy.ASSISTANT.equals(
                 ShellPolicy.destinationForSection("ASSISTANT")));
-        check("Code is the home destination",
-            ShellPolicy.HOME.equals(
+        check("Code is its own destination",
+            ShellPolicy.CODE.equals(
                 ShellPolicy.destinationForSection("CODE")));
+        check("the two rooms are different destinations",
+            !ShellPolicy.destinationForSection("ASSISTANT")
+                .equals(ShellPolicy.destinationForSection("CODE")));
         check("Pros is its own destination",
             ShellPolicy.PROS.equals(
                 ShellPolicy.destinationForSection("PROS")));
@@ -58,6 +64,14 @@ public final class ShellPolicyTest {
             !ShellPolicy.isHomeSection("PROS"));
         check("unknown is not a home section",
             !ShellPolicy.isHomeSection("CHATS"));
+        check("Assistant destination is a home destination",
+            ShellPolicy.isHomeDestination(ShellPolicy.ASSISTANT));
+        check("Code destination is a home destination",
+            ShellPolicy.isHomeDestination(ShellPolicy.CODE));
+        check("Pros destination is not a home destination",
+            !ShellPolicy.isHomeDestination(ShellPolicy.PROS));
+        check("null is not a home destination",
+            !ShellPolicy.isHomeDestination(null));
 
         // Taps inside the shell.
         for (String s : BottomNavPolicy.ORDER) {
@@ -65,7 +79,7 @@ public final class ShellPolicyTest {
                 ShellPolicy.decideTap(s, s)
                     == ShellPolicy.TapAction.NONE);
         }
-        check("Pros from home swaps the destination in",
+        check("Pros from Assistant swaps the destination in",
             ShellPolicy.decideTap("PROS", "ASSISTANT")
                 == ShellPolicy.TapAction.SHOW_DESTINATION);
         check("Settings from Pros swaps the destination in",
@@ -74,16 +88,19 @@ public final class ShellPolicyTest {
         check("Crews from Settings swaps the destination in",
             ShellPolicy.decideTap("CREWS", "SETTINGS")
                 == ShellPolicy.TapAction.SHOW_DESTINATION);
-        check("Assistant from Pros lands home",
+        check("Assistant from Pros lands on the Assistant screen",
             ShellPolicy.decideTap("ASSISTANT", "PROS")
                 == ShellPolicy.TapAction.SHOW_HOME);
-        check("Code from Settings lands home",
+        check("Code from Pros lands on the Code screen",
+            ShellPolicy.decideTap("CODE", "PROS")
+                == ShellPolicy.TapAction.SHOW_HOME);
+        check("Code from Settings lands on the Code screen",
             ShellPolicy.decideTap("CODE", "SETTINGS")
                 == ShellPolicy.TapAction.SHOW_HOME);
-        check("Code from Assistant lands home in Code mode",
+        check("Code from Assistant is a screen swap, not a mode flip",
             ShellPolicy.decideTap("CODE", "ASSISTANT")
                 == ShellPolicy.TapAction.SHOW_HOME);
-        check("Assistant from Code lands home in Assistant mode",
+        check("Assistant from Code is a screen swap, not a mode flip",
             ShellPolicy.decideTap("ASSISTANT", "CODE")
                 == ShellPolicy.TapAction.SHOW_HOME);
         check("unknown tap is no move",
@@ -103,8 +120,11 @@ public final class ShellPolicyTest {
         check("Back at Settings goes home",
             ShellPolicy.decideBack(ShellPolicy.SETTINGS)
                 == ShellPolicy.BackAction.GO_HOME);
-        check("Back at home passes through",
-            ShellPolicy.decideBack(ShellPolicy.HOME)
+        check("Back at the Assistant screen passes through",
+            ShellPolicy.decideBack(ShellPolicy.ASSISTANT)
+                == ShellPolicy.BackAction.PASS_THROUGH);
+        check("Back at the Code screen passes through",
+            ShellPolicy.decideBack(ShellPolicy.CODE)
                 == ShellPolicy.BackAction.PASS_THROUGH);
         check("Back at an unknown destination passes through",
             ShellPolicy.decideBack("CHATS")

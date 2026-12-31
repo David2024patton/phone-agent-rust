@@ -458,10 +458,13 @@ public final class UiSettings {
     }
 
     /** Forget a thread in one named room, when that room
-     *  remembers it: the mode-flip bookkeeping, so the
-     *  room a conversation left never restores it. The
-     *  other room's record is untouched; it may hold the
-     *  same thread on purpose. */
+     *  remembers it: the stale-record bookkeeping, so a
+     *  room never restores a conversation that no longer
+     *  belongs to it (a record written before 0.36.136
+     *  by the removed mode flip, or one naming a thread
+     *  whose stored mode disagrees). The other room's
+     *  record is untouched; it may hold the same thread
+     *  on purpose. */
     public static void clearRoomThread(Context ctx, boolean codeRoom,
                                        String id) {
         if (id == null || id.isEmpty()) return;
