@@ -1,0 +1,48 @@
+== version
+    versionCode=127 minSdk=29 targetSdk=34
+    versionName=0.36.136
+
+== ui_settings.xml (per-room records)
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="onboarding_done" value="true" />
+    <string name="last_thread_code">t1798749812412</string>
+    <int name="home_mode" value="1" />
+    <string name="last_opened_thread">tseed136dividers</string>
+    <string name="last_thread_chat">tseed136dividers</string>
+</map>
+
+== runs.json (code thread record)
+{"codeThreads":["t1798749812412"]}
+== seeded thread file (dividers still stored)
+{"id":"tseed136dividers","title":"Seeded divider thread","createdMs":1798749000000,"updatedMs":1798749900000,"modelFile":"","archived":false,"pinned":false,"providerId":"","projectId":"","folderId":"","modelId":"","systemPrompt":"","thinkingLevel":"","thinkingCustomLevels":"","palSnapshot":"","pins":"","searchDepth":"","imageFrequency":"","summaryOverride":"","forkedFrom":"","forkedFromIndex":-1,"contextAfterMs":0,"taskLimitTokens":0,"taskLimitCostUsd":0,"taskLimitMinutes":0,"messages":[{"role":"user","text":"first question from before the flip","tsMs":1798749001000},{"role":"mode_switch","text":"Code","tsMs":1798749002000},{"role":"assistant","text":"first answer, written in the other mode","tsMs":1798749003000},{"role":"mode_switch","text":"Assistant","tsMs":1798749004000},{"role":"user","text":"second question after flipping back","tsMs":1798749005000}]}
+
+== shell diag lines
+20:21:52 shell: destination PROS
+20:41:08 shell: home ASSISTANT
+20:42:39 shell: destination PROS
+20:42:50 shell: home CODE
+20:43:01 shell: home ASSISTANT
+20:43:07 shell: home CODE
+20:45:35 shell: home ASSISTANT
+20:47:14 shell: destination PROS
+20:47:17 shell: home ASSISTANT
+20:47:30 shell: home CODE
+20:48:42 shell: destination PROS
+20:48:45 shell: home CODE
+
+== final task stack
+    topResumedActivity=ActivityRecord{99d3fa3 u0 net.itak.phoneagent/.MainActivity t9}
+    * Hist  #10: ActivityRecord{99d3fa3 u0 net.itak.phoneagent/.MainActivity t9}
+      keysPaused=false inHistory=true idle=true
+    * Hist  #9: ActivityRecord{4ed7441 u0 net.itak.phoneagent/.MainActivity t9}
+      keysPaused=false inHistory=true idle=true
+    * Hist  #8: ActivityRecord{df15157 u0 net.itak.phoneagent/.HomeActivity t9}
+      keysPaused=false inHistory=true idle=true
+    * Hist  #7: ActivityRecord{deada1a u0 net.itak.phoneagent/.HomeActivity t9}
+      keysPaused=false inHistory=true idle=true
+    * Hist  #6: ActivityRecord{aa54369 u0 net.itak.phoneagent/.MainActivity t9}
+      keysPaused=false inHistory=true idle=true
+    * Hist  #5: ActivityRecord{ae06e3e u0 net.itak.phoneagent/.HomeActivity t9}
+      keysPaused=false inHistory=true idle=true
+    * Hist  #4: ActivityRecord{ebad23b u0 net.itak.phoneagent/.HomeActivity t9}

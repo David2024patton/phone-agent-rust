@@ -94,6 +94,24 @@ needs the Android runtime, so the recognition is
 pinned by the emulator proof's seeded thread rather
 than a standalone JVM suite.
 
+## What the proof caught
+
+The first emulator run caught the arrival landing:
+a fresh shell created with a module section named
+(a conversation's bar tap on Pros) marked the bar
+for Pros but left the home screen in the socket,
+because the shell's constructor recorded the named
+section as its current section and the landing call
+then refused itself on the same-section guard. The
+constructor now starts its bookkeeping on the home
+screen actually in the socket and lands on the
+named section as its last step, the pre-0.36.136
+shape, and the host's compensating second call came
+out, so the landing has exactly one road. The
+before-fix capture is kept in
+app-captures/captures-0.36.136/ beside the after-fix
+set, and the fix is its own commit on the branch.
+
 ## Not in this release
 
 - The Pros and Crews visual rebuild David called
