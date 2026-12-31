@@ -1211,6 +1211,20 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(UiTheme.COLOR_BG);
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
         root.setPadding(pad, pad, pad, pad);
+        // The one bottom bar law (0.36.131): the bar is a
+        // sibling under the content in an unpadded shell,
+        // the exact shape HomeActivity, PalsActivity,
+        // CrewsActivity, and SettingsActivity all use, so
+        // the bar's bounds are identical on every surface.
+        // This screen used to add the bar inside the
+        // padded root above, which inset it by PAD_ROOT on
+        // both sides and floated it over a bottom pad: a
+        // visibly different bar from every other surface.
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(UiTheme.COLOR_BG);
+        shell.addView(root, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         root.addView(buildHeader());
 
@@ -1363,9 +1377,11 @@ public class MainActivity extends Activity {
         root.addView(composerCol);
 
         // The bottom navigation bar (0.36.116) takes its own
-        // space under the composer column: it is the last
-        // child of the root, so it can never cover the
-        // composer. A thread screen belongs to its mode's
+        // space under the composer column in the shell, so
+        // it can never cover the composer, and it stands in
+        // the same bounds as on every other surface
+        // (0.36.131, see the shell note at the root's
+        // creation). A thread screen belongs to its mode's
         // section; the mark is corrected below once the
         // thread's Code flag is resolved. Section switches
         // never finish this activity, so unsent composer
@@ -1379,9 +1395,9 @@ public class MainActivity extends Activity {
         // place instead of navigating to the home surface.
         bottomNav.setModeTapHandler(
             code -> switchConversationMode(code));
-        root.addView(bottomNav.view());
+        shell.addView(bottomNav.view());
 
-        setContentView(root);
+        setContentView(shell);
 
         if (lastStep.startsWith("CRASH")) {
             setStatus("Heads up: last run crashed. " + lastStep + ". The Share debug log item in Settings sends me the details.");

@@ -147,6 +147,72 @@ in place:
   switching to Code exposes a turn to exactly the
   checks a born-Code thread's turns get.
 
+## Scope addition: one bottom bar, never moving
+
+David, 2026-12-30 21:31 EST, with screenshots from his
+phone on 0.36.129: "Also the app bottom nav is not
+working correctly. Its not keeping its [position] and
+once you click code it switches back to the old bottom
+nav bar etc. when you click on an option you should
+never see the bottom nav move. It stays in place and
+everything in the view should change." The addition
+folds into this release, on the same surface.
+
+His law, as built here:
+
+1. One bottom bar: a single shared component and
+   layout on every surface that shows it (home,
+   conversation, Pros, Crews, Settings), same items,
+   same order (Assistant, Code, Pros, Crews, Settings),
+   same height, same label and icon treatment.
+2. The bar never moves: a tap changes only the content
+   above the bar and the active mark. No rebuild,
+   re-layout, shift, or flicker of the bar itself,
+   including across the in-place mode switch above.
+
+What the code actually held, read before changing it:
+the bar component was already single (BottomNav,
+attached by all five surfaces, its order and decisions
+in BottomNavPolicy since 0.36.130), and four of the
+five hosts attach it identically, as the last child of
+an unpadded vertical shell whose content takes the
+weighted space above it. The one outlier was the
+conversation screen: MainActivity added the bar inside
+its content column, which carries PAD_ROOT (16 dp)
+padding on all four sides, so the conversation's bar
+rendered inset on both sides and floated above a
+bottom pad, at different bounds and a different
+baseline from the bar on home, Pros, Crews, and
+Settings. Moving between a conversation and any other
+surface visibly swapped the bar itself, which is the
+defect family in David's screenshots. (His phone runs
+0.36.129, whose bar also still carried the pre-0.36.130
+shape; the geometry split is the part of the family
+that survived into this tree, and the part this
+release closes.)
+
+The fix: MainActivity's layout is now the shared
+shell shape. An unpadded vertical shell holds the
+padded content column at weight 1 and the one
+BottomNav under it, exactly as HomeActivity,
+PalsActivity, CrewsActivity, and SettingsActivity
+build theirs, so the bar's bounds are identical on
+all five surfaces. The contract is written into
+BottomNav's own header: a host attaches the bar in
+the shell shape or does not get one, so the defect
+cannot come back screen by screen. Nothing about the
+bar rebuilds on navigation anywhere: a tap restyles
+the active mark only (BottomNav.setActive touches
+cell backgrounds, tints, and typefaces, never layout),
+and the in-place mode switch does not touch the bar
+beyond that mark.
+
+Proof addition: the capture set gains two stops at
+the same framing, Settings with the bar and Pros with
+the bar, and the bar's pixel bounds in the two frames
+are compared and reported, alongside the switch
+sequence captures.
+
 ## Named settings
 
 No new settings. The switch is a direct user action

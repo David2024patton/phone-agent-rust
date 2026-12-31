@@ -27,6 +27,21 @@
   ModeSwitchPolicy, pinned by the standalone
   ModeSwitchPolicyTest suite. Full diagnosis and
   shape in docs/DRIFT-0.36.131.md.
+- One bottom bar, never moving (David's scope
+  addition, 2026-12-30 21:31 EST). The conversation
+  screen was the one surface that built the shared
+  bar inside its padded content column, so its bar
+  rendered inset and floated at different bounds
+  from the bar on home, Pros, Crews, and Settings,
+  and moving between surfaces visibly swapped the
+  bar. MainActivity now uses the shared shell shape
+  every other host uses (unpadded shell, content at
+  weight 1, the one BottomNav last), so the bar's
+  bounds, height, order, icons, and labels are
+  identical on all five surfaces, and a tap changes
+  only the content above the bar and its active
+  mark. The contract is written into BottomNav's
+  header so a future host cannot drift again.
 
 ## 0.36.130 - 2026-12-30
 - The bottom navigation bar, reshaped (David's
