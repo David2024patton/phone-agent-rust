@@ -96,6 +96,11 @@ public final class UiTheme {
     public static final int DRAWER_ANIM_MS = 240;
     public static final int ICON_TILE = 40;
     public static final int ICON_GLYPH = 22;
+    // List row marks (0.36.137): the square tile at a Pros
+    // or Crews row's left, its glyph, and its corner radius.
+    public static final int LIST_MARK = 44;
+    public static final int LIST_MARK_GLYPH = 22;
+    public static final int LIST_MARK_RADIUS = 14;
     public static final int ROW_PAD_V = 12;
     public static final float TEXT_TITLE = 20f;
     public static final float TEXT_SHEET_TITLE = 17f;
