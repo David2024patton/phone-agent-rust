@@ -328,6 +328,7 @@ failed"):
 
 Five releases, in this order. Numbers assume 0.36.132 (the output budget
 setting) lands first; shift by one if it has not.
+Correction (2026-12-31): 0.36.133 was taken by the second output-budget raise (matching the original's 32768), so this series runs 0.36.134 to 0.36.138 and the per-release numbers below shift by one.
 
 **Release A (0.36.133): the environment core.** New crate in the grid
 (core/38-linux-env, name settled in the release) porting the manager's
