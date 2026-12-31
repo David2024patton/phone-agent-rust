@@ -1,14 +1,18 @@
-//! JNI seam for the cold start reopen decision (0.36.114).
-//! Three doors, all thin: read the named switch
+//! JNI seam for the reopen decision (0.36.114; the room
+//! return of 0.36.135 rides the same doors). Three doors,
+//! all thin: read the named switch
 //! (`reopen_last_conversation_enabled`), save the named
 //! switch (the `save_brief_setting` shape: mutate
 //! `state.settings`, persist to `files_dir/settings.json`,
-//! diag every outcome), and decide the start route from
-//! the facts the shell supplies (the remembered thread id
-//! from its prefs road and its thread store check). The
-//! decision itself lives in `crate::reopen` and is unit
-//! tested there. Diagnostics carry reason names and counts
-//! only, never a thread id, title, or content.
+//! diag every outcome), and decide the route from the
+//! facts the shell supplies (a remembered thread id from
+//! its prefs road and its thread store check). Two
+//! arrivals ask: the cold start (the one global
+//! remembered id) and a room entry (that room's own
+//! remembered id). The decision itself lives in
+//! `crate::reopen` and is unit tested there. Diagnostics
+//! carry reason names and counts only, never a thread
+//! id, title, or content.
 
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, JNI_FALSE, JNI_TRUE};
@@ -66,11 +70,12 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSetReopenLastConversa
 }
 
 /// `nativeReopenDecisionJson(String lastThreadId, boolean
-/// threadExists)`: the cold start route as one JSON object,
+/// threadExists)`: the route as one JSON object,
 /// `{"route":"thread","threadId":...,"reason":"remembered"}`
-/// or `{"route":"home","reason":...}`. Read once at cold
-/// start by the shell's ReopenLast helper. The diag line
-/// names the reason only.
+/// or `{"route":"home","reason":...}`. Read by the shell's
+/// ReopenLast helper at cold start and on a room entry
+/// (0.36.135); the facts differ per arrival, the decision
+/// does not. The diag line names the reason only.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReopenDecisionJson<'local>(
     mut env: JNIEnv<'local>,
@@ -81,7 +86,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeReopenDecisionJson<'l
     let id = jstring_to_string(&mut env, &last_thread_id);
     let enabled = state::settings_or_default().reopen_last_conversation_enabled;
     let (route, reason) = decide_start(enabled, &id, thread_exists == JNI_TRUE);
-    state::diag_log(&format!("reopen: cold start decision {}", reason.name()));
+    state::diag_log(&format!("reopen: decision {}", reason.name()));
     let body = match route {
         StartRoute::Thread(thread_id) => json!({
             "route": "thread",

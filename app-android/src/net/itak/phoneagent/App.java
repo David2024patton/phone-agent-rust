@@ -20,6 +20,16 @@ public class App extends Application {
     private static final java.util.Map<String, AgentRunner> RUNNERS =
         new java.util.HashMap<String, AgentRunner>();
 
+    /** Live conversation screens by thread id (0.36.135):
+     *  the room return asks whether the remembered
+     *  conversation's screen is still alive in the task
+     *  and still the one the user last stood in, so it can
+     *  be brought forward untouched instead of reopened.
+     *  Mirrors the runner registry above. */
+    private static final java.util.Map<String, MainActivity> CONVERSATIONS =
+        new java.util.HashMap<String, MainActivity>();
+    private static MainActivity frontConversation;
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -166,6 +176,44 @@ public class App extends Application {
                                                      AgentRunner runner) {
         if (threadId == null) return;
         if (RUNNERS.get(threadId) == runner) RUNNERS.remove(threadId);
+    }
+
+    /** The live conversation screen for a thread, or null
+     *  when none is alive in this process. */
+    public static synchronized MainActivity conversationFor(String threadId) {
+        if (threadId == null) return null;
+        return CONVERSATIONS.get(threadId);
+    }
+
+    public static synchronized void registerConversation(String threadId,
+                                                         MainActivity act) {
+        if (threadId == null || threadId.isEmpty() || act == null) return;
+        CONVERSATIONS.put(threadId, act);
+    }
+
+    /** Removes the screen only when it is still the
+     *  registered one, and forgets it as the front
+     *  conversation when it was. */
+    public static synchronized void clearConversation(String threadId,
+                                                      MainActivity act) {
+        if (threadId == null) return;
+        if (CONVERSATIONS.get(threadId) == act) {
+            CONVERSATIONS.remove(threadId);
+        }
+        if (frontConversation == act) frontConversation = null;
+    }
+
+    /** Marks a conversation screen as the one the user
+     *  last stood in (its onResume). */
+    public static synchronized void noteConversationResumed(
+            MainActivity act) {
+        if (act != null) frontConversation = act;
+    }
+
+    /** The conversation screen the user last stood in, or
+     *  null when none has been in front in this process. */
+    public static synchronized MainActivity frontConversation() {
+        return frontConversation;
     }
 
     public static App get(Context ctx) {

@@ -1,0 +1,70 @@
+0.36.135 emulator proof: the rooms remember their conversation
+Device: harness135 AVD (Pixel 6 profile, Android 14,
+google_apis x86_64), emulator port 6606 on ubuntu-server.
+Build: proof APK built from the gated tree at the branch
+head (0d79006), badging versionName 0.36.135,
+versionCode 126, permanent signer cert SHA-256
+175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d.
+Setup: fresh install, onboarding walked with skips; the
+first conversation detoured through the model step (the
+standing no-model road: MainActivity launches onboarding
+when no model is chosen), where the Qwen 3.5 0.8B
+Lightweight model was downloaded so conversations could
+open directly after.
+
+Assistant leg (conversation A, thread t1798733526035):
+- 01-home-assistant.png: home, Assistant mode, no model
+  yet.
+- 02-conversation-a.png: conversation A open in
+  MainActivity (activity record d72d4f0), user message
+  "Alpha proof question on" sent (the emulator keyboard
+  autocorrected the last word), the reply under way.
+- 03-a-unsent-typed.png: "Unsent draft alpha" typed in
+  A's composer and left unsent.
+- 04-pros.png and 04c-pros-in-shell.png: Pros tapped in
+  A's bottom bar; the shell stands in front (HomeActivity
+  resumed), Pros module shown settled in 04c (Aide, Coder,
+  Researcher).
+- 05-a-restored.png: Assistant tapped in the shell bar;
+  conversation A is back with "Unsent draft alpha" still
+  in the composer and the run still Thinking, and the
+  resumed activity record is d72d4f0 again: the SAME
+  MainActivity instance brought forward untouched, not a
+  fresh chat.
+
+Code leg (conversation B, thread t1798734139576):
+- 06-code-home.png: Code home ("What do you want to
+  build?"). Entering the Code room restored nothing: it
+  has no remembered conversation yet, and it did not
+  borrow the Assistant room's.
+- 07-conversation-b.png: conversation B open in
+  MainActivity (activity record a7db732), Code marked,
+  engine loading.
+- 08-b-unsent-typed.png: "Unsent draft bravo" typed in
+  B's composer and left unsent.
+- 09-crews.png and 09b-crews-settled.png: Crews tapped in
+  B's bottom bar; the shell stands in front, Crews module
+  shown settled in 09b.
+- 10-b-restored.png: Code tapped in the shell bar;
+  conversation B is back with "Unsent draft bravo" still
+  in the composer, resumed activity record a7db732 again:
+  the same instance, the Code room's own memory.
+
+Both rooms at once:
+- 11-a-again.png: from B, through Pros, Assistant tapped;
+  conversation A opens again (new MainActivity record
+  1cf8372, loaded from the store, showing A's message and
+  its finished reply state) while B's instance a7db732
+  stays alive underneath as the Code room's conversation.
+- The records on the device say the same (read from
+  shared_prefs/ui_settings.xml after the drive):
+  last_thread_chat = t1798733526035 (A),
+  last_thread_code = t1798734139576 (B),
+  last_opened_thread = t1798733526035 (the global record,
+  last written by A's final restore).
+
+Verdict: each room remembers its own conversation
+independently; leaving for another destination and
+returning lands back in that room's conversation with
+unsent composer text intact when that conversation was
+the one last stood in, and from the store otherwise.

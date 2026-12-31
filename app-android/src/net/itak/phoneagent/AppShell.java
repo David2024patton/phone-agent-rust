@@ -36,6 +36,17 @@ import java.util.Map;
  * ShellPolicyTest); this class is the Android half that
  * carries them out. Telemetry is Beacon names and counts
  * only: one pulse per destination swap, no content.
+ *
+ * A landing on a home section by section navigation is
+ * a room entry (0.36.135): the host is told which room
+ * was entered, and the room restores the conversation
+ * it remembers (ReopenLast's room road). Back at a
+ * destination also lands home inside the frame, but it
+ * is not a room entry: the user asked for the room's
+ * home surface itself, so no restore fires and no loop
+ * can form (Back from a restored conversation lands on
+ * the home surface the frame is already showing, which
+ * enters nothing).
  */
 public final class AppShell {
 
@@ -52,12 +63,22 @@ public final class AppShell {
         void applyHomeMode(boolean codeMode);
     }
 
+    /** A room entry (0.36.135): the shell landed the
+     *  user in a home room by section navigation, and
+     *  the host restores the conversation that room
+     *  remembers, if any. Back-driven landings never
+     *  fire this. */
+    public interface RoomEntryHost {
+        void onRoomEntered(boolean codeMode);
+    }
+
     private final Activity act;
     private final LinearLayout shell;
     private final FrameLayout socket;
     private final BottomNav nav;
     private final View homeView;
     private final HomeModeHost modeHost;
+    private final RoomEntryHost roomEntryHost;
     private final ModuleFactory factory;
     private final Map<String, DestinationModule> modules =
         new HashMap<>();
@@ -70,10 +91,12 @@ public final class AppShell {
 
     public AppShell(Activity act, View homeView, String initialSection,
                     String initialHomeSection,
-                    HomeModeHost modeHost, ModuleFactory factory) {
+                    HomeModeHost modeHost, RoomEntryHost roomEntryHost,
+                    ModuleFactory factory) {
         this.act = act;
         this.homeView = homeView;
         this.modeHost = modeHost;
+        this.roomEntryHost = roomEntryHost;
         this.factory = factory;
         this.currentSection = initialSection;
         this.lastHomeSection = ShellPolicy.isHomeSection(initialHomeSection)
@@ -131,8 +154,16 @@ public final class AppShell {
 
     /** Land on the home destination in the named mode. The
      *  host applies the mode in place; the socket swap and
-     *  the bar's mark happen here. */
+     *  the bar's mark happen here. A landing by section
+     *  navigation is a room entry, so the room's
+     *  remembered conversation is restored over the home
+     *  surface; the Back-driven landing below is not an
+     *  entry and restores nothing. */
     public void showHome(boolean codeMode) {
+        showHome(codeMode, true);
+    }
+
+    private void showHome(boolean codeMode, boolean roomEntry) {
         String section = codeMode
             ? BottomNavPolicy.CODE : BottomNavPolicy.ASSISTANT;
         swapTo(ShellPolicy.HOME);
@@ -140,6 +171,9 @@ public final class AppShell {
         currentSection = section;
         nav.setActive(BottomNav.Section.valueOf(section));
         modeHost.applyHomeMode(codeMode);
+        if (roomEntry && roomEntryHost != null) {
+            roomEntryHost.onRoomEntered(codeMode);
+        }
     }
 
     /** Swap a section into the socket. A home section lands
@@ -209,7 +243,10 @@ public final class AppShell {
                 != ShellPolicy.BackAction.GO_HOME) {
             return false;
         }
-        showHome(BottomNavPolicy.CODE.equals(lastHomeSection));
+        // Back lands on the room's home surface itself:
+        // not a room entry, so no conversation is restored
+        // over the surface the user just asked for.
+        showHome(BottomNavPolicy.CODE.equals(lastHomeSection), false);
         return true;
     }
 
