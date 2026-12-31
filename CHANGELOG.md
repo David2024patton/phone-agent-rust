@@ -1,5 +1,34 @@
 # CHANGELOG
 
+## 0.36.135 - 2026-12-31
+- The rooms remember their conversation (David's
+  order: "The rooms need to remember what chat
+  conversation we were currently on. Right now once
+  you click out and go back it gives you a fresh
+  chat"). The reopen mechanism (0.36.114) only ever
+  ran at cold start and remembered one conversation
+  globally; a room return inside a live process never
+  consulted it, and one record could not serve two
+  rooms. Each room now keeps its own remembered
+  conversation on the same UiSettings road (written
+  by the same open paths, classified by the thread's
+  own mode; a mode flip moves the record with the
+  thread, a delete clears it), the shell names a
+  section-navigation landing on a room a room entry,
+  and ReopenLast's room road runs the same core
+  reopen decision under the same switch
+  (reopen_last_conversation_enabled, no new switch).
+  When the remembered conversation's screen is still
+  alive and is the one last stood in, it is brought
+  forward untouched, so unsent composer text and
+  scroll survive the round trip (RoomReturnPolicy,
+  pinned by RoomReturnPolicyTest); otherwise the
+  conversation opens fresh from the store. Back at a
+  destination still lands on the room's home surface
+  itself and restores nothing. Named remainder: crew
+  conversations stay outside this mechanism, on their
+  own surface as before (see DRIFT-0.36.135).
+
 ## 0.36.134 - 2026-12-31
 - The static frame (David's order: the main app
   static like frames, the bottom bar called from
