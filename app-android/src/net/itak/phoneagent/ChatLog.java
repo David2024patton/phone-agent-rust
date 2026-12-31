@@ -183,58 +183,6 @@ public class ChatLog {
      *  counts as sitting at the live edge. */
     private static final int LIVE_EDGE_SLOP_DP = 48;
 
-    /**
-     * Adds a mode switch divider (0.36.131): one centered
-     * muted line of plain words with a rule on each side,
-     * appended at the current end of the thread. It is not
-     * a bubble: it joins neither bubble list, so find,
-     * meta rows, and version actions never see it.
-     *
-     * The scroll is preserved: a reader sitting up in the
-     * history keeps the exact position, and only a reader
-     * already at the live edge follows the divider into
-     * view, the way every chat surface treats its newest
-     * line.
-     */
-    public void addDivider(String text) {
-        if (text == null || text.isEmpty()) return;
-        boolean atBottom = isAtLiveEdge();
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        int gap = UiTheme.dp(ctx, 8);
-        rlp.setMargins(0, gap, 0, gap);
-        row.setLayoutParams(rlp);
-        row.addView(dividerRule(), new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView label = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
-            UiTheme.COLOR_MUTED, false);
-        label.setText(text);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        llp.leftMargin = UiTheme.dp(ctx, UiTheme.GAP);
-        llp.rightMargin = UiTheme.dp(ctx, UiTheme.GAP);
-        label.setLayoutParams(llp);
-        row.addView(label);
-        row.addView(dividerRule(), new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        messages.addView(row);
-        if (atBottom) scrollToBottom();
-    }
-
-    private View dividerRule() {
-        View rule = new View(ctx);
-        rule.setBackgroundColor(UiTheme.COLOR_EDGE);
-        rule.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            UiTheme.dp(ctx, 1)));
-        return rule;
-    }
-
     /** True when the scroll sits at (or within the named
      *  slop of) the bottom of the message list. Measured
      *  against the list's own height, so an empty or short

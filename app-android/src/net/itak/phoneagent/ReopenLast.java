@@ -134,11 +134,12 @@ public final class ReopenLast {
                         restorable = true;
                     } else {
                         // The thread lives in the other
-                        // room now (a record written
-                        // before the flip bookkeeping, or
-                        // a flip this build did not see):
-                        // this room's record is stale, so
-                        // forget it here and land home.
+                        // room (a record written by the
+                        // 0.36.131 mode flip, removed in
+                        // 0.36.136, before modes became
+                        // fixed at creation): this room's
+                        // record is stale, so forget it
+                        // here and land home.
                         UiSettings.clearRoomThread(act, codeRoom,
                             lastId);
                     }

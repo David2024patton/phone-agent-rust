@@ -756,95 +756,6 @@ public class MainActivity extends Activity {
         return tid != null && RunStore.isCodeThread(this, tid);
     }
 
-    /**
-     * Seamless mode switching (0.36.131, David's order:
-     * keep the split, make switching seamless). The
-     * BottomNav ModeTapHandler for this screen: a tap on
-     * the other mode's stop flips the open conversation's
-     * own mode where it stands. Always consumes the tap
-     * (returns true): this screen never answers a mode
-     * tap by navigating away from the conversation.
-     *
-     * The switch loses nothing by construction. The
-     * activity is not recreated and the message list is
-     * not rebuilt, so the thread, the scroll position,
-     * and the composer's unsent text (never read or
-     * written here) all stand exactly as they were. What
-     * changes is the per-thread mode record and one
-     * stored divider message naming the switch; the new
-     * mode governs from the next turn onward through the
-     * same isCodeSend() branch every send already takes,
-     * and earlier replies are untouched.
-     *
-     * The switch grants nothing: it writes one flag and
-     * one divider, changes no approvals rung, and touches
-     * no tool setting. A Code turn after the switch faces
-     * the ladder exactly as a born-Code thread's turns
-     * do, and an Assistant turn runs the plain chat path,
-     * which installs no workspace tools at all.
-     *
-     * Two honest limits. A reply or run in flight refuses
-     * the switch with a plain status line: flipping
-     * mid-turn would change what isCodeSend() answers for
-     * the settling reply's own bookkeeping, so the switch
-     * waits for the turn to settle. And on a fresh chat
-     * with no thread yet, only this screen's codeThread
-     * flag flips (there is no thread record to hold the
-     * flag or a divider); the pause settle writes the
-     * flag into the thread's record once a first send
-     * has created it, so a reopened thread keeps the
-     * mode it was flipped to.
-     */
-    private boolean switchConversationMode(boolean toCode) {
-        boolean current = isCodeSend();
-        if (!ModeSwitchPolicy.shouldSwitch(current, toCode)) {
-            return true;
-        }
-        if (busy || (runner != null && runner.isBusy())
-                || (agentRunner != null
-                    && agentRunner.isActive())) {
-            setStatus("Finish or stop the current reply "
-                + "before switching modes.");
-            diag("mode switch refused: a turn is in flight");
-            return true;
-        }
-        ChatStore.ThreadData t = runner != null
-            ? runner.thread() : null;
-        if (t == null && agentRunner != null) {
-            t = agentRunner.thread();
-        }
-        if (t == null) t = openThreadData;
-        codeThread = toCode;
-        if (bottomNav != null) {
-            bottomNav.setActive(toCode
-                ? BottomNav.Section.CODE
-                : BottomNav.Section.ASSISTANT);
-        }
-        if (t == null || t.id == null || t.id.isEmpty()) {
-            diag("mode switch (no thread yet): "
-                + (toCode ? "Code" : "Assistant"));
-            return true;
-        }
-        RunStore.setCodeThread(this, t.id, toCode);
-        // The room records follow the flip (0.36.135):
-        // the conversation now belongs to the room it
-        // flipped into, and the room it left forgets it,
-        // so each room restores only its own.
-        UiSettings.setLastThreadForRoom(this, toCode, t.id);
-        UiSettings.clearRoomThread(this, !toCode, t.id);
-        String divider = ModeSwitchPolicy.dividerText(toCode);
-        t.messages.add(new ChatStore.Msg(
-            ModeSwitchPolicy.DIVIDER_ROLE, divider,
-            System.currentTimeMillis()));
-        t.updatedMs = System.currentTimeMillis();
-        ChatStore.save(this, t);
-        chatLog.addDivider(divider);
-        Core.nativePulse("mode_switch");
-        diag("mode switch: thread " + t.id + " to "
-            + (toCode ? "Code" : "Assistant"));
-        return true;
-    }
-
     private AgentRunner ensureAgentRunner() {
         ChatStore.ThreadData t = runner != null ? runner.thread() : null;
         if (t != null) {
@@ -1400,11 +1311,13 @@ public class MainActivity extends Activity {
             && getIntent().getBooleanExtra(EXTRA_CODE_THREAD, false);
         bottomNav = BottomNav.attach(this, codeGuess
             ? BottomNav.Section.CODE : BottomNav.Section.ASSISTANT);
-        // Seamless mode switching (0.36.131): a tap on the
-        // other mode's stop switches this conversation in
-        // place instead of navigating to the home surface.
-        bottomNav.setModeTapHandler(
-            code -> switchConversationMode(code));
+        // No in-conversation mode switching (0.36.136,
+        // David's order: two different screens again). A
+        // conversation's mode is fixed at its creation;
+        // the bar's Assistant and Code stops are plain
+        // navigation to that room's screen, exactly as on
+        // every other surface, and a tap on this
+        // conversation's own room is no move at all.
         shell.addView(bottomNav.view());
 
         setContentView(shell);
@@ -1661,14 +1574,17 @@ public class MainActivity extends Activity {
         if (t != null && t.id != null && !t.id.isEmpty()) {
             UiSettings.setLastOpenedThread(this, t.id);
             UiSettings.setLastThreadForRoom(this, codeThread, t.id);
-            // Seamless switching settle (0.36.131): a mode
-            // flip made before this thread existed (a fresh
-            // chat's first send created it under the flipped
-            // flag) lands in the thread's own record here,
-            // so a reopen reads the mode the conversation
-            // was left in. A flip on an existing thread
-            // already wrote the record at the tap; this
-            // writes only when the two disagree.
+            // The creation settle: a thread born on this
+            // screen (a fresh chat's first send created it
+            // here) takes the mode this screen was opened
+            // in, written once when the two disagree. A
+            // conversation's mode is fixed at its creation
+            // (0.36.136: two screens again; the 0.36.131
+            // in-conversation flip that also fed this
+            // write is gone), and an existing thread's
+            // record already names its mode, which is
+            // where this screen's flag was resolved from,
+            // so the write never moves a mode.
             if (RunStore.isCodeThread(this, t.id) != codeThread) {
                 RunStore.setCodeThread(this, t.id, codeThread);
             }
@@ -2127,7 +2043,7 @@ public class MainActivity extends Activity {
         for (int i = thread.messages.size() - 1; i >= 0; i--) {
             ChatStore.Msg mm = thread.messages.get(i);
             if (mm != null && !ChatRunner.ROLE_USER.equals(mm.role)
-                    && !ModeSwitchPolicy.isDivider(mm.role)) {
+                    && !ChatStore.isModeSwitchDivider(mm.role)) {
                 lastReplyIdx = i;
                 break;
             }
@@ -2136,7 +2052,7 @@ public class MainActivity extends Activity {
             for (int i = thread.messages.size() - 1; i >= 0; i--) {
                 ChatStore.Msg mm = thread.messages.get(i);
                 if (mm != null && !ChatRunner.ROLE_USER.equals(mm.role)
-                        && !ModeSwitchPolicy.isDivider(mm.role)) {
+                        && !ChatStore.isModeSwitchDivider(mm.role)) {
                     lastAssistantIdx = i;
                     break;
                 }
@@ -2145,11 +2061,15 @@ public class MainActivity extends Activity {
         for (int idx = 0; idx < thread.messages.size(); idx++) {
             ChatStore.Msg m = thread.messages.get(idx);
             if (m == null) continue;
-            if (ModeSwitchPolicy.isDivider(m.role)) {
-                // A mode switch divider (0.36.131): a plain
-                // line in the thread where the hat changed,
-                // never a reply, never a meta row.
-                chatLog.addDivider(m.text);
+            if (ChatStore.isModeSwitchDivider(m.role)) {
+                // A mode switch divider stored by 0.36.131:
+                // the switching that wrote it was removed
+                // in 0.36.136 (two screens again), and the
+                // stored entries are never rendered. They
+                // stay in the thread's file untouched,
+                // skipped here and by both history
+                // builders, so they reach neither the eye
+                // nor a model.
                 continue;
             }
             if (ChatRunner.ROLE_USER.equals(m.role)) {

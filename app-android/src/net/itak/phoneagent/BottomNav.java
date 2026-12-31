@@ -23,8 +23,10 @@ import java.util.List;
  * order: no Chats stop, a Crews stop added; 0.36.134:
  * every surface is a destination module in the one
  * static frame, AppShell, hosted by HomeActivity):
- * - Assistant: the home destination, mode Assistant.
- * - Code: the home destination, mode Code.
+ * - Assistant: the Assistant home screen, its own
+ *   destination in the frame (0.36.136: two different
+ *   screens again, not one home in two modes).
+ * - Code: the Code home screen, its own destination.
  * - Pros: the Pros module in the frame's socket.
  * - Crews: the Crews module in the frame's socket.
  * - Settings: the Settings module in the frame's socket.
@@ -61,12 +63,14 @@ import java.util.List;
  * activity stays on the stack under the section opened,
  * and Back returns to it with its input intact.
  *
- * One host switches in place instead of navigating
- * (0.36.131): MainActivity sets a ModeTapHandler, so a
- * tap on the other mode's stop flips the open
- * conversation's own mode where it stands, with its
- * thread, scroll, and composer untouched. See
- * ModeTapHandler.
+ * No host switches a conversation's mode in place
+ * (0.36.136, David's order: two different screens
+ * again). 0.36.131's ModeTapHandler, which flipped the
+ * open conversation between Assistant and Code where
+ * it stood, is removed: a conversation's mode is
+ * fixed at its creation, and the bar's Assistant and
+ * Code stops are plain navigation to that room's
+ * screen on every surface, this one included.
  *
  * Icons are the app's existing drawn set (the same PNG
  * glyphs the home segment and doors use); no emoji.
@@ -101,28 +105,6 @@ public final class BottomNav {
     private static final int CELL_MARGIN_H_DP = 4;
     private static final int CELL_RADIUS_DP = 12;
     private static final int DIVIDER_DP = 1;
-
-    /** A host that can switch its own mode in place
-     *  (0.36.131: MainActivity switching the open
-     *  conversation between Assistant and Code). When a
-     *  host sets a handler, a tap that BottomNavPolicy
-     *  decides is GO_HOME is offered to it first; the
-     *  handler answering true consumes the tap and the
-     *  bar moves its mark to the tapped section. A host
-     *  that sets no handler keeps the plain go-home
-     *  navigation exactly as before. */
-    public interface ModeTapHandler {
-        /** True when the host took the mode tap itself. */
-        boolean onModeTap(boolean codeMode);
-    }
-
-    private ModeTapHandler modeTapHandler;
-
-    /** Set (or clear, with null) the in-place mode tap
-     *  handler. See ModeTapHandler. */
-    public void setModeTapHandler(ModeTapHandler handler) {
-        modeTapHandler = handler;
-    }
 
     /** A host that owns every tap itself (0.36.134:
      *  AppShell, the static frame). When a host sets a
@@ -276,17 +258,6 @@ public final class BottomNav {
             case NONE:
                 return;
             case GO_HOME:
-                // A host that switches mode in place
-                // (0.36.131) gets the tap first; its yes
-                // consumes the tap and the mark moves
-                // here, so the bar and the host's mode
-                // never disagree.
-                if (modeTapHandler != null
-                        && modeTapHandler.onModeTap(
-                            section == Section.CODE)) {
-                    setActive(section);
-                    return;
-                }
                 goHome(section, section == Section.CODE
                     ? UiSettings.MODE_CODE : UiSettings.MODE_CHAT);
                 return;

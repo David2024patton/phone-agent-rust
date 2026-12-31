@@ -20,6 +20,29 @@ import java.util.List;
 public final class ChatStore {
     public static final String DEFAULT_TITLE = "New chat";
 
+    /**
+     * The stored role of a mode switch divider, written
+     * into threads by 0.36.131's in-conversation mode
+     * switching. That switching was removed in 0.36.136
+     * (David's order: two different screens again), so no
+     * new divider is ever written. Dividers already
+     * stored in a thread stay in its file, untouched,
+     * and every reader treats the role as a non-message:
+     * both history builders skip it, so it never reaches
+     * a model, and the conversation renderer skips it,
+     * so it never shows. The word itself is part of the
+     * stored record now and cannot be renamed without
+     * orphaning the entries already on phones.
+     */
+    public static final String ROLE_MODE_SWITCH = "mode_switch";
+
+    /** True when a stored message role is a 0.36.131
+     *  mode switch divider. Null and every ordinary role
+     *  are not. */
+    public static boolean isModeSwitchDivider(String role) {
+        return ROLE_MODE_SWITCH.equals(role);
+    }
+
     private ChatStore() {}
 
     /** One message in a thread. */
