@@ -1,0 +1,79 @@
+== version
+    versionCode=128 minSdk=29 targetSdk=34
+    versionName=0.36.137
+    (proof APK built from the gate tree on ubuntu-server,
+     badged by aapt2 before install)
+
+== device
+    harness136 AVD (emulator-6606), the 0.36.136 proof
+    device, upgraded in place: the 0.36.137 proof APK
+    installed over 0.36.136 with its data intact
+    (ui_settings.xml still held the 0.36.136 records).
+
+== before (0.36.136 build, same device, before install)
+    00-before-pros.png   three full-width buttons
+                         (New Pro, Crews, Propose a new
+                         Pro) over cards carrying Start
+                         and Menu button pairs
+    00-before-crews.png  the full-width New Crew button
+                         over the empty list
+
+== after (0.36.137 build)
+    01-after-pros.png    header with the compact add
+                         box, the Propose door row, and
+                         one row per built-in Pro: star
+                         mark tile, name, and the meta
+                         line "Global default brain ·
+                         No tools · Confirm risky
+                         actions" (ellipsized at the
+                         row's edge); the count folded
+                         into "Your Pros: 0 of 24"
+    02-pro-row-chat.png  tapping the Aide row opened a
+                         fresh chat in MainActivity; the
+                         thread file it created
+                         (t1798755373471.json) carries
+                         palSnapshot id "aide" and
+                         Aide's system prompt, so the
+                         row tap is the old Start button
+    03-after-crews-empty.png
+                         header with add box, two-line
+                         intro, the empty note pointing
+                         at the add button
+    04-after-crews.png   a crew made through the new
+                         header add (Test Crew, Aide and
+                         Coder added in the editor, saved)
+                         renders as one row: nodes mark
+                         tile, name, "Aide, Coder"
+                         member line, "2 Pros", overflow
+    05-crew-open.png     tapping the crew row opened
+                         CrewChatActivity on Test Crew
+                         ("At the table: Aide, Coder",
+                         "The crew is ready.")
+    06-pro-menu.png      the Aide row's overflow menu:
+                         Make active and Duplicate, the
+                         built-in action set the old
+                         card tap and Menu button carried
+                         (the switch now rides the menu
+                         because the row tap starts a chat)
+
+== the no-model detour
+    The device held no chosen model, so the first Pro
+    row tap took the standing no-model road into
+    OnboardingActivity (MainActivity's own rule, not
+    this release's doing). The Qwen 3.5 0.8B was
+    downloaded through onboarding (533 MB), onboarding
+    was finished with no provider connected, and the
+    row tap was then driven again for 02. The model
+    file sits at files/model-0.8b-q4_k_m.gguf.
+
+== gates (ubuntu-server, gate-0.36.137 tree)
+    fmt exit 0; clippy exit 0
+    cargo test --workspace: 2,777 passed / 0 failed /
+      2 ignored
+    javac exit 0, 615 classes
+    standalone suites all pass: ListRowsTest 22 (new),
+      RoomReturnPolicyTest 4, ShellPolicyTest 38,
+      BottomNavPolicyTest 27, OpeningGateTest,
+      ServedStampTest, FailureTextTest 16,
+      AnswerVersionSwitchTest, OpeningWatchdogTest,
+      PrivilegeNoticePolicyTest 28
