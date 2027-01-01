@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## 0.36.141 - 2026-12-31
+- Site box hotfix (David's report on 0.36.139:
+  the training-set-builder page showed as a white
+  rectangle in the box, and white again in his
+  browser: "It's not showing up"). The stored page
+  itself was cut off mid-head by the era's token
+  cap: a head whose style element never closes and
+  no body at all, which no renderer can show as
+  anything but blank. The box now says so: a pure
+  check (ContentBoxes.hasRenderableBody) spots a
+  page with no renderable body, and its preview
+  face shows a plain note, "This page arrived cut
+  off, so there is nothing to show. What came
+  through is in the Code view," instead of the
+  white rectangle. The preview, the browser door,
+  and the in-app full view now all render the one
+  written cache file through the share provider,
+  so a page gets a real origin: DOM storage works
+  (a battery page that threw SecurityError on
+  localStorage before now reports both storages
+  working), and the box shows exactly the bytes
+  the browser will get. The cache file's freshness
+  check compared byte length to character count,
+  which never matches for a page with a non-ASCII
+  character in it; the file name now carries the
+  UTF-8 byte length and the check compares bytes
+  to bytes. Named remainder: a fenced page's
+  relative references still cannot reach sibling
+  files, because the siblings are never delivered
+  with it (DRIFT-0.36.141.md).
+
 ## 0.36.140 - 2026-12-31
 - Linux environment part A, the environment core
   (the first of the five-release series, A to E,

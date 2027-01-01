@@ -335,6 +335,7 @@ Correction (2026-12-31): 0.36.136 was taken by the two-screens-again release (As
 Correction (2026-12-31): 0.36.137 was taken by the Pros and Crews visual rebuild (the two screens remade in the home screens' list language), so this series now runs 0.36.138 to 0.36.142 and the per-release numbers below shift by one again.
 Correction (2026-12-31): 0.36.138 was taken by the crew mention rules and the Orchestrator release, so this series now runs 0.36.139 to 0.36.143 and the per-release numbers below shift by one again.
 Correction (2026-12-31): 0.36.139 was taken by the content box family release (every kind of content in its own box in chat), so this series now runs 0.36.140 to 0.36.144 and the per-release numbers below shift by one again.
+Correction (2026-12-31): part A landed at 0.36.140 as planned, but 0.36.141 was taken by the site box hotfix (a page with no renderable body showed as a white rectangle on every surface), so parts B to E now run 0.36.142 to 0.36.145 and the per-release numbers below shift by one again.
 
 **Release A (0.36.133): the environment core.** New crate in the grid
 (core/38-linux-env, name settled in the release) porting the manager's

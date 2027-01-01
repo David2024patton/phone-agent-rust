@@ -1,0 +1,90 @@
+0.36.141 site box hotfix: emulator evidence
+============================================
+
+Rig: fresh harness141 AVD cloned from the harness98 base
+(320x640, density 160), emulator-6454 on ubuntu-server.
+Seed: one stored thread (files/threads/tseed141battery.json)
+carrying twelve assistant messages: the control page,
+David's actual stored reply (pulled from the front-door
+trace store, trace tr_1887a2d99d8c1945679b49027bef64b1,
+2026-12-31T04:42:28Z, finish_reason "length"), and the
+battery pages: JavaScript-built DOM, CDN page, relative
+references, large page (124,529 bytes), storage and
+module scripts, non-ASCII page, and three SVG diagrams.
+
+BEFORE (the unmodified 0.36.139 build, versionCode 130):
+
+01  David's page in the box preview: a pure white
+    rectangle. The reported bug, reproduced.
+02  The same box flipped to Code: the source is there,
+    a head with an unclosed style element, ending
+    mid-CSS ("ul { padding-left: 1.3em; }").
+03  The browser door (preview tap, resolver, Chrome):
+    the content:// page is white in Chrome too.
+04  The in-app full view (browsers disabled so the
+    fallback road runs): full-screen white.
+    The cache file the app wrote for this page was
+    pulled and compared: byte-identical to the stored
+    fence content (949 bytes). The hand-off is exact;
+    the document itself renders as nothing on every
+    correct renderer, because the parser never leaves
+    the unclosed style element and no body exists.
+05  Storage page preview: the page renders, but its
+    own catch reports "Storage failed: SecurityError:
+    Failed to read the 'localStorage' property from
+    'Window': Access is denied for this document."
+    The module script ran. A page that touches storage
+    without a catch would break at that script.
+06  Relative references preview: text renders, the
+    paragraph is not green (relstyle.css never loads),
+    the sibling picture is a broken image, the sibling
+    script never runs. Null base URL: nowhere to
+    resolve against.
+07  Control page preview: renders.
+08  Non-ASCII page through the browser door: renders
+    complete in Chrome, every character, last line
+    present. (Its cache file was byte-identical too,
+    754 bytes; the old length check rewrote it on
+    every open because byte length never equals
+    character count for this page.)
+09  JavaScript-built page preview: renders.
+10  Large page (124,529 bytes) preview: renders.
+11  CDN page preview: renders, CDN stylesheet applied.
+12  Control diagram preview: renders.
+
+AFTER (0.36.141 proof build, versionCode 132, same
+seeded thread, upgraded in place):
+
+13  David's box: the preview face is the note: "This
+    page arrived cut off, so there is nothing to show.
+    What came through is in the Code view."
+14  Flipped to Code: the truncated source, readable.
+15  Flipped back: the note again.
+16  Storage page preview: "localStorage and
+    sessionStorage both worked." The module script
+    ran. The storage class is fixed.
+17  Control page preview: renders (now loaded from
+    the written cache file through the share provider;
+    the cache folder held one byte-length-named file
+    per previewed page, sizes matching the sources:
+    556 control, 780 jsdom, 721 cdn, 469 relative,
+    124529 large, 901 storage, 754 nonascii).
+18  Non-ASCII page through the browser door: renders
+    complete in Chrome.
+19  Relative references preview: unchanged in
+    substance. The references now resolve against the
+    page's cache folder, but a fenced page's sibling
+    files are never delivered, so there is nothing to
+    resolve to. Recorded as the named remainder in
+    DRIFT-0.36.141.md.
+20  In-app full view (browsers disabled): the control
+    page renders full size from the cache file.
+21  CDN page preview: renders.
+22  Large page preview: renders.
+23  viewBox-only diagram preview: renders.
+
+Diagram battery (same WebView road, wrapped page):
+control diagram (12), rich diagram with gradient and
+text, and the viewBox-only diagram (23) all rendered
+before and after. The diagram box needed no change;
+its result is recorded in DRIFT-0.36.141.md.
