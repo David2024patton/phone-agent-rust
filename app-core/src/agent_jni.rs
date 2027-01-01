@@ -1241,7 +1241,8 @@ fn activate_resume_families(
 /// and a thread id and the store holds a checkpoint for
 /// it, the begin messages are replaced by the payload's
 /// messages and a "resume" object (steps_used,
-/// current_step, plan_text, tool_events, plan_claimed,
+/// current_step, plan_text, tool_events, step_records,
+/// plan_claimed,
 /// plan_proof, compaction_no_progress_count) from the
 /// payload rides along. The tool events, plan proof, and
 /// no-progress count are the run survival carry: absent
@@ -1312,6 +1313,7 @@ fn prepare_resume(begin_value: &mut serde_json::Value) {
         "current_step": current_step,
         "plan_text": payload.get("plan_text").cloned().unwrap_or(serde_json::json!("")),
         "tool_events": payload.get("tool_events").cloned().unwrap_or(serde_json::json!([])),
+        "step_records": payload.get("step_records").cloned().unwrap_or(serde_json::json!([])),
         "plan_claimed": payload.get("plan_claimed").cloned().unwrap_or(serde_json::json!([])),
         "plan_proof": payload.get("plan_proof").cloned().unwrap_or(serde_json::json!([])),
         "compaction_no_progress_count": payload

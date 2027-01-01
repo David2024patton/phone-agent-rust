@@ -24,6 +24,11 @@ pub struct ResumeInput {
     /// the same ledger and effecting steps keep their
     /// completion marks. Absent means an empty ledger.
     pub tool_events: Vec<Value>,
+    /// The earlier run's step records, from the
+    /// checkpoint's "step_records" array (0.36.144), so a
+    /// resumed run's surface keeps the earlier steps'
+    /// rows and segments. Absent means none recorded.
+    pub step_records: Vec<Value>,
     /// One bool per plan step from the checkpoint's
     /// "plan_claimed": true when the step's proof was not
     /// open. The fallback proof source when "plan_proof"
@@ -226,6 +231,11 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
                 .and_then(|t| t.as_array())
                 .cloned()
                 .unwrap_or_default(),
+            step_records: r
+                .get("step_records")
+                .and_then(|t| t.as_array())
+                .cloned()
+                .unwrap_or_default(),
             plan_claimed: r
                 .get("plan_claimed")
                 .and_then(|t| t.as_array())
@@ -342,6 +352,23 @@ pub struct Outcome {
     /// usage.cache_write (cache-write tokens inside the
     /// prompt count) when reported, else 0 (NG15 part 2).
     pub usage_cache_write: u64,
+    /// usage.cached as a presence fact: `Some` only when
+    /// the report's usage object carried the key at all.
+    /// The step record renders the split only when it was
+    /// reported; a reported zero and an unreported split
+    /// are different facts (0.36.144).
+    pub usage_cached_reported: Option<u64>,
+    /// usage.cache_write as a presence fact, like the
+    /// cached count.
+    pub usage_cache_write_reported: Option<u64>,
+    /// usage.reasoning (reasoning tokens inside the
+    /// completion count) when the report carried it.
+    pub usage_reasoning: Option<u64>,
+    /// Bytes of reasoning text the step produced, counted
+    /// at the wire and reported as `reasoning_bytes`: the
+    /// estimate basis for a step whose door reported no
+    /// reasoning token split. 0 when none was reported.
+    pub reasoning_bytes: u64,
     /// Step duration in milliseconds, as reported.
     pub duration_ms: u64,
     /// Numeric HTTP status of a failed step, when the door
@@ -432,6 +459,19 @@ pub fn parse_outcome(json: &str) -> Option<Outcome> {
             .get("usage")
             .map(|u| u64_field(u, "cache_write"))
             .unwrap_or(0),
+        usage_cached_reported: v
+            .get("usage")
+            .and_then(|u| u.get("cached"))
+            .and_then(|n| n.as_u64()),
+        usage_cache_write_reported: v
+            .get("usage")
+            .and_then(|u| u.get("cache_write"))
+            .and_then(|n| n.as_u64()),
+        usage_reasoning: v
+            .get("usage")
+            .and_then(|u| u.get("reasoning"))
+            .and_then(|n| n.as_u64()),
+        reasoning_bytes: u64_field(&v, "reasoning_bytes"),
         duration_ms: u64_field(&v, "duration_ms"),
         status_code: v
             .get("status_code")
@@ -607,6 +647,29 @@ mod tests {
         assert_eq!(o.usage_total, 15);
         assert_eq!(o.finish_reason.as_deref(), Some("tool_calls"));
         assert!(parse_outcome("nope").is_none());
+    }
+
+    #[test]
+    fn outcome_keeps_split_presence_apart_from_zero() {
+        // A reported zero is a fact; an absent key is a
+        // different fact. The presence fields keep them
+        // apart while the priced counts read both as 0.
+        let o = parse_outcome(
+            r#"{"ok":true,"text":"","tool_calls":[],"usage":{"prompt":10,"completion":5,"total":15,"cached":0,"reasoning":3},"reasoning_bytes":128,"duration_ms":42}"#,
+        )
+        .unwrap();
+        assert_eq!(o.usage_cached_reported, Some(0));
+        assert_eq!(o.usage_cache_write_reported, None);
+        assert_eq!(o.usage_reasoning, Some(3));
+        assert_eq!(o.reasoning_bytes, 128);
+        let o = parse_outcome(
+            r#"{"ok":true,"text":"","tool_calls":[],"usage":{"prompt":10,"completion":5,"total":15}}"#,
+        )
+        .unwrap();
+        assert_eq!(o.usage_cached_reported, None);
+        assert_eq!(o.usage_cache_write_reported, None);
+        assert_eq!(o.usage_reasoning, None);
+        assert_eq!(o.reasoning_bytes, 0);
     }
 
     #[test]
