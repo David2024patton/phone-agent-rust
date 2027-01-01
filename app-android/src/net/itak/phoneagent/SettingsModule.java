@@ -930,15 +930,23 @@ public final class SettingsModule implements DestinationModule {
     // The deep search index, built once per sections
     // build: page entries from the sections' own rows (the
     // row's title, subtitle, and tap action, read off the
-    // row as built), plus the derived and declared control
+    // row as built, plus a picker row's current value),
+    // plus the derived and declared control
     // entries SettingsSearchIndex adds.
     private SettingsSearchIndex searchIndex() {
         if (searchIndex != null) return searchIndex;
         List<SettingsDestination> pages = new ArrayList<>();
         for (Section section : sections) {
             for (RowData row : section.rows) {
+                // A picker row's searchable text carries its
+                // current value, as it did when the value was
+                // the row's subtitle before 0.36.149: searching
+                // the value's name still finds the row.
+                String searchable = row.pickerValue != null
+                    ? row.subtitle + " \u00b7 " + row.pickerValue
+                    : row.subtitle;
                 pages.add(SettingsDestination.actionEntry(
-                    row.title, row.subtitle, pageKeyFor(row),
+                    row.title, searchable, pageKeyFor(row),
                     row.title, row.action));
             }
         }
