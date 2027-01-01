@@ -22,6 +22,28 @@ pub(crate) fn is_redirect(status: u16) -> bool {
     matches!(status, 301 | 302 | 303 | 307 | 308)
 }
 
+/// The range one request asks for: the single-stream road's
+/// open-ended resume offset, or one bounded part of the
+/// parallel road. Every redirect hop re-issues the same
+/// range, whichever shape it takes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum RangeRequest {
+    /// `Range: bytes=<n>-`, or no header when `None` (the
+    /// transport itself also skips the header for 0).
+    OpenEnded(Option<u64>),
+    /// `Range: bytes=<start>-<end>`, both inclusive.
+    Bounded(u64, u64),
+}
+
+impl RangeRequest {
+    fn issue(self, transport: &dyn Transport, url: &str) -> Result<Response, DlError> {
+        match self {
+            RangeRequest::OpenEnded(from) => transport.get(url, from),
+            RangeRequest::Bounded(start, end) => transport.get_range(url, start, end),
+        }
+    }
+}
+
 /// Issue GETs until a non-redirect response arrives, following
 /// redirects by hand like the Java hop loop.
 ///
@@ -32,16 +54,16 @@ pub(crate) fn is_redirect(status: u16) -> bool {
 /// response is returned as-is; the caller then judges its status,
 /// which is what the Java did when its hop loop ended on a
 /// redirect connection.
-fn get_following_redirects(
+pub(crate) fn get_following_redirects(
     transport: &dyn Transport,
     settings: &Settings,
     url: &str,
-    range_from: Option<u64>,
+    range: RangeRequest,
 ) -> Result<Response, DlError> {
     let mut current_url = url.to_string();
     let mut last_redirect_status = 0u16;
     for _ in 0..settings.max_redirects {
-        let resp = transport.get(&current_url, range_from)?;
+        let resp = range.issue(transport, &current_url)?;
         if is_redirect(resp.status) {
             if let Some(location) = resp.location.clone() {
                 last_redirect_status = resp.status;
@@ -123,7 +145,12 @@ pub fn download_once_with_stop(
     stop: &dyn Fn() -> bool,
 ) -> Result<bool, DlError> {
     let range_from = if have > 0 { Some(have) } else { None };
-    let mut resp = get_following_redirects(transport, settings, url, range_from)?;
+    let mut resp = get_following_redirects(
+        transport,
+        settings,
+        url,
+        RangeRequest::OpenEnded(range_from),
+    )?;
 
     let (append, mut done) = match resp.status {
         206 => (have > 0, have),

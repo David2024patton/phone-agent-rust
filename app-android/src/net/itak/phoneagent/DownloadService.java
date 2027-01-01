@@ -158,11 +158,21 @@ public class DownloadService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, channelId)
             : new Notification.Builder(this);
-        return b.setContentTitle("Alpha83")
+        b.setContentTitle("Alpha83")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setOngoing(true)
-            .build();
+            .setOngoing(true);
+        // The percent on the notification's own bar too
+        // (0.36.146), from the same true byte counts the
+        // in-app bar reads. An unknown total stays an
+        // indeterminate bar: no invented number.
+        int pct = ProgressPercent.percent(doneBytes, totalBytes);
+        if (pct >= 0) {
+            b.setProgress(100, pct, false);
+        } else if (running) {
+            b.setProgress(0, 0, true);
+        }
+        return b.build();
     }
 
     private void notifyProgress() {

@@ -64,10 +64,18 @@
 //!   machine: paused is an explicit phase entered only by a
 //!   real user pause, so no surface can render a Resume
 //!   action for a download that was never paused.
+//! - `parallel` holds the parallel update download
+//!   (0.36.146): the update APK fetched as ranged parts
+//!   into per-part files beside the `.part` file, joined
+//!   into it when every part lands, with the single-stream
+//!   engine as the standing fallback whenever the server
+//!   does not honor ranges or the file is too small to
+//!   split.
 
 mod engine;
 mod error;
 mod fetch;
+mod parallel;
 mod transfer;
 mod transport;
 mod update_state;
@@ -75,6 +83,7 @@ mod update_state;
 pub use engine::{download, download_update, download_update_pausable, Outcome};
 pub use error::DlError;
 pub use fetch::fetch_text;
+pub use parallel::{download_update_parallel, plan_segments, ParallelOutcome, Segment};
 pub use transfer::{download_once, download_once_with_stop};
 pub use transport::{Response, Transport, UreqTransport};
 pub use update_state::{UpdatePhase, UpdateStateMachine};

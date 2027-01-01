@@ -15,7 +15,6 @@ import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -326,7 +325,7 @@ public final class UpdatePrompt {
         private TextView title;
         private TextView body;
         private TextView linkLine;
-        private ProgressBar bar;
+        private PercentBar bar;
         private LinearLayout actions;
 
         Surface(Activity activity, String versionName, String notes,
@@ -427,9 +426,9 @@ public final class UpdatePrompt {
             linkLine.setOnClickListener(v -> openReleasePage());
             content.addView(linkLine);
 
-            bar = new ProgressBar(activity, null,
-                android.R.attr.progressBarStyleHorizontal);
-            bar.setMax(1000);
+            // The percent rides on the bar itself
+            // (0.36.146), not only in the text line.
+            bar = new PercentBar(activity);
             bar.setProgressDrawable(logoProgressDrawable());
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -649,10 +648,7 @@ public final class UpdatePrompt {
                         e.total / BYTES_PER_MB));
                 }
                 bar.setVisibility(View.VISIBLE);
-                bar.setIndeterminate(e.total <= 0);
-                if (e.total > 0) {
-                    bar.setProgress((int) (e.done * 1000 / e.total));
-                }
+                bar.setFraction(e.done, e.total);
                 String key = e.running ? "downloading" : "stopped";
                 if (!shapeKey.equals(key)) {
                     shapeKey = key;
@@ -698,10 +694,7 @@ public final class UpdatePrompt {
                 body.setText(String.format(Locale.US, BODY_PAUSED, name,
                     e.done / BYTES_PER_MB, e.total / BYTES_PER_MB));
                 bar.setVisibility(View.VISIBLE);
-                bar.setIndeterminate(e.total <= 0);
-                if (e.total > 0) {
-                    bar.setProgress((int) (e.done * 1000 / e.total));
-                }
+                bar.setFraction(e.done, e.total);
                 if (!shapeKey.equals("paused")) {
                     shapeKey = "paused";
                     actions.removeAllViews();
@@ -731,8 +724,14 @@ public final class UpdatePrompt {
                 linkLine.setVisibility(View.GONE);
                 body.setText(String.format(BODY_READY_INSTALL, name));
                 bar.setVisibility(View.VISIBLE);
-                bar.setIndeterminate(false);
-                bar.setProgress(1000);
+                if (e.total > 0) {
+                    bar.setFraction(e.total, e.total);
+                } else {
+                    // Ready means the whole verified file
+                    // is on disk: 100% is the true number
+                    // even if the record lost the total.
+                    bar.setPercent(100);
+                }
                 if (!shapeKey.equals("ready")) {
                     shapeKey = "ready";
                     actions.removeAllViews();
