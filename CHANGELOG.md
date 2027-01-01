@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## 0.36.146 - 2027-01-01
+- Updater percent bars and parallel download. The
+  percent now rides on the bar itself wherever a
+  true percent exists: the update dialog and the
+  Settings Updates row, the model download bar and
+  its notification, and the environment install bar
+  while packages download. One PercentBar widget
+  and one pure ProgressPercent math file serve
+  every surface; a surface with no true percent
+  stays indeterminate, and verifying and installing
+  stay indeterminate with no number, because
+  Android reports no install percent. The update
+  APK now downloads in parallel ranged parts: a
+  1-byte range probe decides the road (a 206 answer
+  proceeds in parts; a 200 answer or a probe error
+  falls back to the untouched single-stream
+  engine), each part resumes from its own length,
+  an existing partial file is adopted by splitting,
+  the parts join at completion, and the feed
+  SHA-256 verification runs exactly as before.
+  Part count, part size, minimum part size, and
+  the progress poll are named settings
+  (update_parallel_*). Measured honestly against
+  the live feed: the serving path caps the
+  aggregate at about 1.8 MB/s, so parallel parts
+  gain only about 9 percent there today; the win
+  lands where a network shapes per stream. The
+  emulator proof ran four full downloads with the
+  parallel road engaged on every run; the Pause
+  tap could not be driven on the emulator (the
+  shipped 0.36.142 build ignored the identical tap
+  identically, an emulator-drive miss) and is owed
+  to David's phone, and one pre-existing defect
+  (the download service publishing the paused
+  sentinel as a failure) is flagged in
+  DRIFT-0.36.146.md, untouched.
+
 ## 0.36.145 - 2027-01-01
 - Linux environment part E, the cache surface
   (the last of the five-release series, A to E).
