@@ -61,7 +61,7 @@ pub mod skill_access;
 mod store;
 mod strictness;
 
-pub use builtins::builtins;
+pub use builtins::{builtins, ORCHESTRATOR_ID};
 pub use knowledge::{
     passages, read_knowledge, relevance, search_knowledge, KnowledgeFile, KnowledgeHit,
     SkillSnapshot,

@@ -1,0 +1,96 @@
+== version
+    versionCode=129 minSdk=29 targetSdk=34
+    versionName=0.36.138
+    (proof APK built from the gate tree on ubuntu-server,
+     badged by aapt2 before install; signer cert SHA-256
+     175b1863... matches the permanent key)
+
+== device
+    harness136 AVD (emulator-6606), the 0.36.137 proof
+    device, upgraded in place: the 0.36.138 proof APK
+    installed over 0.36.137 with its data intact. The
+    on-device model is the Qwen 3.5 0.8B from the
+    earlier proofs (files/model-0.8b-q4_k_m.gguf).
+    The Orchestrator was added to the existing Test
+    Crew through the crew editor ("Add Orchestrator"
+    appears in its Add a Pro list, the new built-in
+    live in the app); the crew record then reads
+    memberIds [aide, coder, orchestrator].
+
+== the exchanges (crew thread t1798755470387, speaker
+   tally read from the thread file at the end:
+   david 3, orchestrator 2, coder 2, aide 0)
+    01-crew-open.png
+        the crew chat before any message: "At the
+        table: Aide, Coder, Orchestrator", the @
+        button beside the Speak to pick, and the
+        composer hint "Message the crew: @name a Pro
+        to have them answer"
+    02-no-mention-orchestrator.png
+        David: "Hello everyone. What can each of you
+        do?" (no @mention). Only the Orchestrator
+        answered, under its own name; Aide and Coder
+        stayed silent, and the exchange settled. The
+        Orchestrator exemption, live.
+    03-mention-coder.png
+        David: "@Coder write a one-line Java hello
+        world." Only Coder answered (the long reply
+        whose tail fills this frame); the Orchestrator
+        did not speak, because a mention existed. The
+        reply opens "@Coder, here's the one-line Java
+        hello world:", the model addressing itself;
+        the self-mention did not retrigger it (one
+        Coder turn, then settled), the self-mention
+        rule on the live surface.
+    04-chain-handoff.png
+        David: "@Orchestrator please ask Coder for a
+        one-line Java tip about loops." The
+        Orchestrator answered "Orchestrator: @Coder,
+        what's the one-line Java tip about loops?",
+        and Coder took the next turn on the strength
+        of that Pro-to-Pro @mention alone (David never
+        mentioned Coder in this exchange) and answered
+        with the loop code below the handoff.
+    05-chain-end-settled.png
+        the end of Coder's chained reply: it mentions
+        nobody new, and the status line reads "The
+        exchange has settled." No further turn ran.
+        The chain end, live.
+    06-mention-sheet.png
+        the @ button's "Name a Pro" sheet listing the
+        crew's members: Aide, Coder, Orchestrator
+    07-mention-inserted.png
+        tapping a name (Aide) closed the sheet and
+        left "@Aide " in the composer (verified in the
+        UI tree: the EditText holds "@Aide "); the
+        text was cleared afterwards and never sent
+
+== reply quality, stated plainly
+    The turn machinery did exactly what the rules say
+    in every exchange: who spoke, in what order, and
+    when the table went quiet all match the mention
+    policy. The words themselves are the 0.8B model's:
+    the Orchestrator's first answer echoes David's
+    question back instead of answering it, and Coder
+    answers a one-line ask with a long lecture both
+    times. That is model quality on the small proof
+    model, not the turn rules this release is judged
+    on; the routing behavior (the Orchestrator handing
+    the loops question to Coder by @mention, unprompted
+    by any David mention of Coder) came through even
+    at this size.
+
+== gates (ubuntu-server, gate-0.36.138 tree)
+    fmt exit 0; clippy exit 0
+    cargo test --workspace: 2,786 passed / 0 failed /
+      2 ignored (2,777 at 0.36.137; the mention policy
+      adds 14 tests, the pull-in road 1, the settings
+      defaults 1, and the removed exchange addressing
+      takes its 7 tests with it)
+    javac exit 0, 618 classes
+    standalone suites all pass: ListRowsTest 22,
+      RoomReturnPolicyTest 4, ShellPolicyTest 38,
+      BottomNavPolicyTest 27, OpeningGateTest,
+      ServedStampTest, FailureTextTest 16,
+      AnswerVersionSwitchTest, OpeningWatchdogTest,
+      PrivilegeNoticePolicyTest 28

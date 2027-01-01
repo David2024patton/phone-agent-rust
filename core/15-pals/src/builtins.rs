@@ -18,6 +18,16 @@ use crate::pal::{keep_valid, Pal};
 /// The built-in Pals data, exactly as shipped.
 const BUILTINS_JSON: &str = include_str!("../assets/pals.json");
 
+/// The Orchestrator's built-in id. The Orchestrator is
+/// the one Pro with a wired-in crew rule (0.36.138): in
+/// a crew conversation it may speak without being
+/// @mentioned, and it answers or routes when David
+/// posts with no @mention. The crew mention policy
+/// (pa-crews) takes this id as a parameter; naming it
+/// once here keeps the id from being spelled in two
+/// crates.
+pub const ORCHESTRATOR_ID: &str = "orchestrator";
+
 /// The built-in Pals, validated, plus one plain words reason
 /// per dropped entry (empty on a clean data file).
 pub fn builtins() -> (Vec<Pal>, Vec<String>) {
@@ -53,14 +63,14 @@ mod tests {
         let (pals, reasons) = builtins();
         assert!(reasons.is_empty(), "built-in rejections: {reasons:?}");
         let ids: Vec<&str> = pals.iter().map(|p| p.id.as_str()).collect();
-        assert_eq!(ids, vec!["aide", "coder", "researcher"]);
+        assert_eq!(ids, vec!["aide", "coder", "researcher", "orchestrator"]);
     }
 
     #[test]
     fn builtin_facts_match_the_phase4_spec() {
         let (pals, _) = builtins();
         let by_id = |id: &str| pals.iter().find(|p| p.id == id).expect("built-in exists");
-        // All three ship on the global default brain (empty
+        // All four ship on the global default brain (empty
         // provider and model) with tool set "none".
         for p in &pals {
             assert!(p.provider_id.is_empty(), "{}", p.id);
@@ -74,5 +84,13 @@ mod tests {
         assert_eq!(by_id("coder").strictness, 1);
         assert_eq!(by_id("researcher").name, "Researcher");
         assert_eq!(by_id("researcher").strictness, 0);
+        // The Orchestrator (0.36.138): David's crew host.
+        // Same built-in shape as Aide and Coder, with a
+        // persona and description written for the job.
+        let orch = by_id(ORCHESTRATOR_ID);
+        assert_eq!(orch.name, "Orchestrator");
+        assert_eq!(orch.strictness, 1);
+        assert!(!orch.persona.is_empty());
+        assert!(!orch.description.is_empty());
     }
 }

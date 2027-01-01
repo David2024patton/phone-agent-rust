@@ -5259,6 +5259,37 @@ pub struct Settings {
     /// surface shows ahead of a message addressed to the
     /// whole crew, in the composer.
     pub crew_address_all_label: String,
+    /// Crews (mention rules, 0.36.138): the most turns a
+    /// Pro-to-Pro @mention chain may take on one David
+    /// message. A chain turn is a turn a Pro takes
+    /// because another Pro's reply @mentioned it; turns
+    /// David's own mentions seat do not count. The cap is
+    /// a count, never a clock, and it sits below
+    /// `crew_exchange_max_turns`, which stays the one
+    /// bound that writes its cap note into the thread.
+    /// The default is generous on purpose: a max-size
+    /// crew (16 members) can hand a question all the way
+    /// round the table and back, with room to spare,
+    /// while a mention loop still dies by count. Core:
+    /// read by app-core's crews_jni into the crew config
+    /// JSON the shell driver reads.
+    pub crew_mention_chain_max_turns: u32,
+    /// Crews (mention rules, 0.36.138): the plain words
+    /// note written into a crew thread when David's
+    /// message @mentions nobody and no Orchestrator sits
+    /// in the crew, so no Pro answers. The note teaches
+    /// the rule at the moment it bites, in the thread,
+    /// never silently. Core: read by app-core's
+    /// crews_jni into the crew config JSON.
+    pub crew_mention_no_address_note: String,
+    /// Crews (mention rules, 0.36.138): the reason a
+    /// pull-in raised by an @mention carries, in the
+    /// request and join notes the pull-in road writes
+    /// into the crew thread. A mention gives no other
+    /// reason; the message that named the Pro is the
+    /// context, and this line says so. Core: read by
+    /// app-core's crews_jni into the crew config JSON.
+    pub crew_mention_pull_in_reason: String,
     /// Telegram (KG27): the master switch for the Telegram
     /// remote control bridge (core/32-telegram), with
     /// `telegram_enabled = false` in the settings file as
@@ -6438,6 +6469,9 @@ impl Default for Settings {
             crew_cap_note: "The crew reached the turn cap for one exchange, so the exchange stopped there.".to_owned(),
             crew_david_label: "You".to_owned(),
             crew_address_all_label: "Whole crew".to_owned(),
+            crew_mention_chain_max_turns: 20,
+            crew_mention_no_address_note: "Nobody answered. In a crew, a Pro speaks when you @name it: @name a Pro and it will answer.".to_owned(),
+            crew_mention_pull_in_reason: "Mentioned by name in the crew conversation.".to_owned(),
             telegram_enabled: true,
             telegram_runtime_enabled: false,
             telegram_mode: "ACT".to_owned(),
@@ -6746,6 +6780,20 @@ mod tests {
         assert!(!s.crew_cap_note.is_empty());
         assert_eq!(s.crew_pull_in_mode, "ask");
         assert_eq!(s.pro_creation_mode, "ask");
+    }
+
+    #[test]
+    fn crew_mention_defaults_match_spec() {
+        // Mention rules (0.36.138): a Pro-to-Pro @mention
+        // chain may take 20 turns on one David message,
+        // generous under the 40-turn exchange cap, and
+        // the no-address note that teaches the rule in
+        // the thread ships worded.
+        let s = Settings::default();
+        assert_eq!(s.crew_mention_chain_max_turns, 20);
+        assert!(s.crew_mention_chain_max_turns < s.crew_exchange_max_turns);
+        assert!(!s.crew_mention_no_address_note.is_empty());
+        assert!(!s.crew_mention_pull_in_reason.is_empty());
     }
 
     #[test]

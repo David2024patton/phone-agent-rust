@@ -19,10 +19,13 @@ import java.util.List;
  *
  * A Crew is a named group of two or more Pros. The
  * record holds its name and its member Pro ids in
- * listed order; that order is the table order the
- * exchange driver uses for unaddressed turns. A Pro can
- * belong to several crews at once. Membership is not
- * editing: nothing here ever opens or alters a Pro.
+ * listed order; that order is the table order the crew
+ * surfaces list members in. Who speaks in a crew
+ * conversation is settled by the core's mention policy
+ * (0.36.138, {@link #mentionPlan}): @mentions alone.
+ * A Pro can belong to several crews at once. Membership
+ * is not editing: nothing here ever opens or alters a
+ * Pro.
  *
  * Thin Java face over the Rust crew roster and pull-in
  * core (pa-pals roster plus pa-crew-roster, Phase 22
@@ -381,31 +384,107 @@ public final class Crews {
     }
 
     /**
-     * Who speaks next in a crew exchange, settled by the
-     * core's exchange rules: the Pro addressed by name in
-     * `lastText` speaks next, else the next member in
-     * listed order who has not spoken since the last
-     * David message. An empty string is the natural
-     * close. Names outside the crew never resolve, which
-     * is the isolation rule. Never throws.
+     * The Pro library as the mention policy reads it:
+     * every Pro on the phone (built-ins first, then user
+     * Pros) as `{"roster":[{"id","name"}]}`, built from
+     * the Pro state so the parse can match @names
+     * against the whole library, members and outsiders
+     * alike. Never throws.
      */
-    public static String nextSpeaker(String crewJson,
-                                     List<String> spokenIds,
-                                     String lastText,
-                                     String lastSpeaker) {
+    public static String libraryJson(Pals.State pros) {
         try {
-            JSONArray spoken = new JSONArray();
-            if (spokenIds != null) {
-                for (String id : spokenIds) spoken.put(orEmpty(id));
+            JSONObject o = new JSONObject();
+            JSONArray rows = new JSONArray();
+            if (pros != null) {
+                for (Pals.Pal p : pros.all()) {
+                    JSONObject row = new JSONObject();
+                    row.put("id", orEmpty(p.id));
+                    row.put("name", orEmpty(p.name));
+                    rows.put(row);
+                }
             }
-            String out = Core.nativeCrewNextSpeaker(
+            o.put("roster", rows);
+            return o.toString();
+        } catch (Exception e) {
+            diag("crews: library JSON failed: " + e);
+            return "";
+        }
+    }
+
+    /** One Pro a message addresses, in mention order:
+     *  a member takes a turn; a non-member is a pull-in
+     *  trigger for the driver to route. */
+    public static final class Addressed {
+        public String id = "";
+        public boolean member;
+    }
+
+    /** The mention policy's plan for one message
+     *  (0.36.138): the addressed Pros in mention order,
+     *  and the Orchestrator's id when it answers under
+     *  its exemption (David posted, nobody was
+     *  @mentioned, and an Orchestrator sits in the
+     *  crew); empty otherwise. */
+    public static final class MentionPlan {
+        public final List<Addressed> addressed = new ArrayList<>();
+        public String orchestratorId = "";
+    }
+
+    /**
+     * Who a message gives a turn to, settled by the
+     * core's mention policy: @mentions alone. `authorId`
+     * is {@link #SPEAKER_DAVID} for David's own message
+     * or the speaking Pro's id for a reply (a Pro's
+     * self-mention never comes back). An empty plan on
+     * any failure; never throws.
+     */
+    public static MentionPlan mentionPlan(String crewJson,
+                                          String libraryJson,
+                                          String text,
+                                          String authorId) {
+        MentionPlan plan = new MentionPlan();
+        try {
+            String json = Core.nativeCrewMentionPlan(
                 crewJson == null ? "" : crewJson,
-                spoken.toString(),
-                lastText == null ? "" : lastText,
-                lastSpeaker == null ? "" : lastSpeaker);
+                libraryJson == null ? "" : libraryJson,
+                text == null ? "" : text,
+                authorId == null ? "" : authorId);
+            if (json == null || json.trim().isEmpty()) return plan;
+            JSONObject o = new JSONObject(json.trim());
+            JSONArray arr = o.optJSONArray("addressed");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject row = arr.optJSONObject(i);
+                    if (row == null) continue;
+                    Addressed a = new Addressed();
+                    a.id = row.optString("id", "");
+                    a.member = row.optBoolean("member", false);
+                    if (!a.id.isEmpty()) plan.addressed.add(a);
+                }
+            }
+            plan.orchestratorId = o.optString("orchestratorId", "");
+            return plan;
+        } catch (Throwable t) {
+            diag("crews: mention plan failed: " + t);
+            return new MentionPlan();
+        }
+    }
+
+    /**
+     * The crew table rules as a prompt block for one
+     * speaking Pro's turn, built by the core's mention
+     * policy from the crew JSON. An empty string on any
+     * failure; never throws.
+     */
+    public static String rulesBlock(String crewJson,
+                                    String speakerId) {
+        try {
+            String out = Core.nativeCrewRulesBlock(
+                crewJson == null ? "" : crewJson,
+                speakerId == null ? "" : speakerId);
             return out == null ? "" : out;
         } catch (Throwable t) {
-            diag("crews: next speaker failed: " + t);
+            diag("crews: rules block failed: " + t);
             return "";
         }
     }

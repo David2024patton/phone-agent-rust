@@ -45,6 +45,6 @@ mod scope;
 pub use crew::{CrewEvent, CrewRecord, CrewStore, CrewThreadLog};
 pub use pullin::{
     mode_of, pending_requests, request_pull_in, settle_pull_in, PullInMode, PullInOutcome,
-    PullInRequest, KIND_JOIN, KIND_REFUSED, KIND_REQUEST,
+    PullInRequest, DAVID_REQUESTER_ID, KIND_JOIN, KIND_REFUSED, KIND_REQUEST,
 };
 pub use scope::{recall_floor, recall_slice, resolve_addressee, visible_from};
