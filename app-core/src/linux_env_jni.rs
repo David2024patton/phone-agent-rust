@@ -69,29 +69,15 @@ pub(crate) fn linux_env_config(settings: &Settings) -> LinuxEnvConfig {
     }
 }
 
-/// The shared manager cell: the mapped config it was
-/// built from, and the manager itself.
-type ManagerCell = Mutex<Option<(LinuxEnvConfig, Arc<LinuxEnvManager>)>>;
-
 /// The process-wide manager, rebuilt when the mapped
 /// config changes (a settings edit, a fresh setup).
+/// Since part B (0.36.142) the cell lives in the
+/// environment core (pa_linux_env::shared_manager):
+/// the doors here and the package tools behind the
+/// shell seam hold the one manager, one install lock,
+/// one index cache.
 fn shared_manager(settings: &Settings) -> Arc<LinuxEnvManager> {
-    static MANAGER: OnceLock<ManagerCell> = OnceLock::new();
-    let config = linux_env_config(settings);
-    let cell = MANAGER.get_or_init(|| Mutex::new(None));
-    let mut guard = cell.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((held, manager)) = &*guard {
-        if *held == config {
-            return manager.clone();
-        }
-    }
-    let fetcher = Arc::new(pa_linux_env::UreqFetcher::new(
-        config.connect_timeout_ms,
-        config.read_timeout_ms,
-    ));
-    let manager = Arc::new(LinuxEnvManager::new(config.clone(), fetcher));
-    *guard = Some((config, manager.clone()));
-    manager
+    pa_linux_env::shared_manager(&linux_env_config(settings))
 }
 
 /// The latest install progress snapshot, written by
@@ -139,6 +125,15 @@ pub(crate) fn note_env_not_ready() {
 /// Whether an environment request is standing.
 pub(crate) fn request_pending() -> bool {
     *request_cell().lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Record one install progress value from a tool
+/// install (part B): the shell registry's progress
+/// sink writes here, so a pkg_install run shows on
+/// the same progress line the doors poll
+/// (LinuxEnv.progressLine) while the run card is up.
+pub(crate) fn note_tool_progress(status: &InstallStatus) {
+    *progress_cell().lock().unwrap_or_else(|e| e.into_inner()) = Some(status.clone());
 }
 
 /// Clear the standing environment request.

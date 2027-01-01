@@ -45,9 +45,51 @@ pub(crate) fn provision_config(settings: &Settings) -> ProvisionConfig {
 
 /// The toolchain prefix the provisioning writes under:
 /// the named settings folder under the app files dir.
+/// Since 0.36.142 the named folder is the Linux
+/// environment's prefix (the NG29 reconciliation); the
+/// name of this helper predates that and stays.
 pub(crate) fn toolchain_prefix(settings: &Settings) -> PathBuf {
     state::with_state(|state| state.files_dir.join(&settings.github_provision_prefix_rel))
         .unwrap_or_else(|| PathBuf::from(&settings.github_provision_prefix_rel))
+}
+
+/// The pre-0.36.142 default prefix folder name, when
+/// the auth files lived beside the environment.
+const STALE_PREFIX_REL: &str = "toolchain";
+
+/// Sweep the stale auth copies a pre-0.36.142 build
+/// left in the old toolchain folder (part B's NG29
+/// reconciliation): once the reconciled default is in
+/// force, the token file and the gh hosts file under
+/// files/toolchain are inert duplicates of the live
+/// ones in the environment prefix, and a stale token
+/// copy must not linger. Files only, best effort,
+/// counts on the diag channel; values never read.
+/// A user-named prefix folder is never swept.
+fn sweep_stale_toolchain_auth(settings: &Settings, config: &ProvisionConfig) {
+    if settings.github_provision_prefix_rel
+        != pa_config::Settings::default().github_provision_prefix_rel
+    {
+        return;
+    }
+    let Some(files_dir) = state::with_state(|state| state.files_dir.clone()) else {
+        return;
+    };
+    let stale = files_dir.join(STALE_PREFIX_REL);
+    if stale == toolchain_prefix(settings) {
+        return;
+    }
+    let mut removed = 0usize;
+    for rel in [&config.token_file_rel, &config.gh_hosts_file_rel] {
+        if std::fs::remove_file(stale.join(rel)).is_ok() {
+            removed += 1;
+        }
+    }
+    if removed > 0 {
+        state::diag_log(&format!(
+            "github provision: swept {removed} stale auth file(s) from the pre-0.36.142 toolchain folder"
+        ));
+    }
 }
 
 /// `nativeGithubProvision(String token)`: provision the
@@ -76,6 +118,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeGithubProvision<'loca
             for note in &report.diag_notes {
                 state::diag_log(note);
             }
+            sweep_stale_toolchain_auth(&settings, &config);
             // The strict check runs on the provisioned pass
             // only: it proves the files on disk match the
             // desired bodies before the shell reports success.

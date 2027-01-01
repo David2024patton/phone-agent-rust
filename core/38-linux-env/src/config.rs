@@ -120,10 +120,24 @@ impl LinuxEnvConfig {
         out
     }
 
-    /// The Termux architecture name for the process
-    /// this code was built for, the port of the
-    /// original's abiName over SUPPORTED_ABIS.
+    /// The Termux architecture name for this device,
+    /// the port of the original's abiName over
+    /// SUPPORTED_ABIS: the device's own primary ABI
+    /// (the ro.product.cpu.abi system property, which
+    /// is what SUPPORTED_ABIS[0] reports), mapped to
+    /// the Termux name. Part A read the architecture
+    /// this library was compiled for instead, which
+    /// agrees on a native device and disagrees exactly
+    /// where part B's road proves it: a device running
+    /// the ARM build under translation (the x86_64
+    /// emulator) installed ARM packages whose binaries
+    /// its own linker then refused to load. Off
+    /// Android (host tests) the build architecture is
+    /// the only answer there is.
     pub fn current_abi() -> String {
+        if let Some(abi) = device_abi() {
+            return abi;
+        }
         match std::env::consts::ARCH {
             "aarch64" => "aarch64",
             "x86_64" => "x86_64",
@@ -133,6 +147,39 @@ impl LinuxEnvConfig {
         }
         .to_owned()
     }
+}
+
+/// The device's primary ABI as a Termux name, read
+/// from the Android system property the platform
+/// itself reports (ro.product.cpu.abi). None off
+/// Android, or when the property holds a name this
+/// mapping does not know.
+#[cfg(target_os = "android")]
+fn device_abi() -> Option<String> {
+    let name = std::ffi::CString::new("ro.product.cpu.abi").ok()?;
+    // PROP_VALUE_MAX is 92, NUL included.
+    let mut buf = [0u8; 92];
+    let len = unsafe {
+        libc::__system_property_get(name.as_ptr(), buf.as_mut_ptr() as *mut libc::c_char)
+    };
+    if len <= 0 {
+        return None;
+    }
+    let text = std::str::from_utf8(&buf[..len as usize]).ok()?;
+    let mapped = match text {
+        "arm64-v8a" => "aarch64",
+        "x86_64" => "x86_64",
+        "armeabi-v7a" | "armeabi" => "arm",
+        "x86" => "i686",
+        _ => return None,
+    };
+    Some(mapped.to_owned())
+}
+
+/// Off Android there is no device property to read.
+#[cfg(not(target_os = "android"))]
+fn device_abi() -> Option<String> {
+    None
 }
 
 impl Default for LinuxEnvConfig {

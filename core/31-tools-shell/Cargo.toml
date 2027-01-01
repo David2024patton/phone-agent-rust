@@ -7,3 +7,8 @@ edition.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 pa-linux-env = { path = "../38-linux-env" }
+
+[dev-dependencies]
+sha2 = "0.10"
+flate2 = "1"
+tar = "0.4"

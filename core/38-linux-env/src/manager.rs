@@ -7,12 +7,14 @@
 //! repair, and uninstall.
 //!
 //! Not ported, by the study's own scoping: the
-//! deployed-copy staging and the linker shim (part
-//! B's execution road), the Android build toolchain
-//! repair (a different feature), and the
-//! removal-protection requirement registry (the
-//! study's v1 state is the marker plus the file
-//! records).
+//! Android build toolchain repair (a different
+//! feature) and the removal-protection requirement
+//! registry (the study's v1 state is the marker plus
+//! the file records). Part B added the execution
+//! road beside this manager (crate::exec,
+//! crate::shims, crate::deploy); the manager owns
+//! the staging freshness those modules read (an
+//! install or a repair drops the staging marker).
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -367,6 +369,12 @@ impl LinuxEnvManager {
             p.current_package = None;
         }
         publish(&progress);
+        // The tree changed under any staged copy: the
+        // next stage re-packs instead of trusting the
+        // old tarball (the deploy tag would catch a
+        // set change, but a same-set reinstall changes
+        // bytes too).
+        drop_staging_marker(&self.config);
         Ok(())
     }
 
@@ -469,6 +477,12 @@ impl LinuxEnvManager {
         if report.is_empty() && heal_note.is_none() {
             return None;
         }
+        // The repair changed prefix content without
+        // necessarily changing the package set: drop
+        // the staging marker so the next shell-tier
+        // stage re-packs instead of trusting the stale
+        // tarball, the original's repair behavior.
+        drop_staging_marker(&self.config);
         let mut parts: Vec<String> = Vec::new();
         if report.relinked > 0 {
             parts.push(format!("relinked {} dangling symlinks", report.relinked));
@@ -524,6 +538,36 @@ impl LinuxEnvManager {
     pub fn process_env(&self) -> Vec<(String, String)> {
         envmap::process_env(&self.config)
     }
+
+    /// The execution invocation for one command
+    /// string on the app-uid tier, or None when the
+    /// environment cannot execute (no bash in the
+    /// prefix). The road itself lives in crate::exec;
+    /// this is the manager-shaped door onto it.
+    pub fn invocation_for(&self, command: &str) -> Option<crate::exec::Invocation> {
+        crate::exec::invocation_for(&self.config, command)
+    }
+
+    /// Stage the prefix for the shell tier (the
+    /// deployed copy's tarball), the core's own
+    /// machinery in crate::deploy.
+    pub fn stage_for_shell(&self) -> Result<Option<crate::deploy::StageOutcome>, String> {
+        crate::deploy::stage(&self.config)
+    }
+
+    /// The tag a deployed copy must carry to be
+    /// trusted right now, or None when staging is
+    /// behind the installed set.
+    pub fn deployed_tag(&self) -> Option<String> {
+        crate::deploy::deployed_tag(&self.config)
+    }
+}
+
+/// Drop the staging marker, so the next stage
+/// re-packs the tree: installs and repairs change
+/// bytes the package-set hash cannot see.
+fn drop_staging_marker(config: &LinuxEnvConfig) {
+    let _ = std::fs::remove_file(crate::deploy::staging_marker(config));
 }
 
 /// Run the closure's downloads a bounded number at a

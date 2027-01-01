@@ -168,9 +168,28 @@ pub fn start(config: &ShellToolsConfig, command: &str) -> Result<BgEntry, String
         shell_path_quote(&log),
         shell_path_quote(&exit)
     );
-    let child = Command::new(&config.shell_path)
-        .arg("-c")
-        .arg(&wrapper)
+    // The same road as the foreground runner (part
+    // B): inside the provisioned environment when it
+    // can execute, else the configured shell.
+    let mut spawned = match config
+        .linux_env
+        .as_ref()
+        .filter(|env| env.enabled)
+        .and_then(|env| pa_linux_env::exec::invocation_for(env, &wrapper))
+    {
+        Some(invocation) => {
+            let mut cmd = Command::new(&invocation.program);
+            cmd.args(&invocation.args);
+            cmd.envs(invocation.env.iter().cloned());
+            cmd
+        }
+        None => {
+            let mut cmd = Command::new(&config.shell_path);
+            cmd.arg("-c").arg(&wrapper);
+            cmd
+        }
+    };
+    let child = spawned
         .current_dir(&config.root)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

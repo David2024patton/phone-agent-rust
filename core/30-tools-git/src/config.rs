@@ -59,6 +59,16 @@ pub struct GitConfig {
     /// (NG29): when set, the runner exports it as
     /// GH_CONFIG_DIR.
     pub gh_config_dir: Option<PathBuf>,
+    /// The Linux environment config, when the shell
+    /// wires one in (part B, 0.36.142): when the
+    /// environment is provisioned, git commands run
+    /// inside it through the environment core's
+    /// invocation (the prefix git is the first git
+    /// that survives the app sandbox), with the NG29
+    /// exports above still applied on top. None, or an
+    /// unprovisioned environment, keeps the configured
+    /// shell road.
+    pub linux_env: Option<pa_linux_env::LinuxEnvConfig>,
 }
 
 impl GitConfig {
@@ -93,6 +103,7 @@ impl Default for GitConfig {
             identity_email: "harness@android.local".to_owned(),
             git_config_global: None,
             gh_config_dir: None,
+            linux_env: None,
         }
     }
 }

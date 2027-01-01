@@ -52,6 +52,18 @@ const PRE_0_36_132_MAX_TOKENS: u32 = 1024;
 /// default is 8192 itself (see DRIFT-0.36.133).
 const PRE_0_36_133_MAX_TOKENS: u32 = 8192;
 
+/// The GitHub provisioning prefix exactly as builds
+/// before 0.36.142 wrote it by default, when the NG29
+/// auth files lived in their own folder beside the
+/// Linux environment instead of inside it. A settings
+/// file written by an earlier build carries this
+/// folder name, so on load an untouched default
+/// upgrades to the current default (the environment
+/// prefix itself, the part B reconciliation). A
+/// prefix folder the user named themselves does not
+/// match this text and is left alone.
+const PRE_0_36_142_PROVISION_PREFIX: &str = "toolchain";
+
 impl Settings {
     /// Load settings from a JSON override file at `path`.
     ///
@@ -77,6 +89,9 @@ impl Settings {
             || loaded.max_tokens == PRE_0_36_133_MAX_TOKENS
         {
             loaded.max_tokens = Settings::default().max_tokens;
+        }
+        if loaded.github_provision_prefix_rel == PRE_0_36_142_PROVISION_PREFIX {
+            loaded.github_provision_prefix_rel = Settings::default().github_provision_prefix_rel;
         }
         loaded
     }
@@ -201,6 +216,28 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert_eq!(loaded.max_tokens, 32768);
         assert_eq!(loaded.max_tokens, Settings::default().max_tokens);
+    }
+
+    #[test]
+    fn load_upgrades_the_pre_0_36_142_provision_prefix() {
+        let path = temp_path("old-prefix");
+        std::fs::write(&path, r#"{"github_provision_prefix_rel": "toolchain"}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.github_provision_prefix_rel, "linux");
+        assert_eq!(
+            loaded.github_provision_prefix_rel,
+            Settings::default().github_provision_prefix_rel
+        );
+    }
+
+    #[test]
+    fn load_keeps_a_user_named_provision_prefix() {
+        let path = temp_path("user-prefix");
+        std::fs::write(&path, r#"{"github_provision_prefix_rel": "my-tools"}"#).unwrap();
+        let loaded = Settings::load_or_default(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.github_provision_prefix_rel, "my-tools");
     }
 
     #[test]

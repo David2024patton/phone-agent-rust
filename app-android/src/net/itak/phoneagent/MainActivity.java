@@ -1109,6 +1109,53 @@ public class MainActivity extends Activity {
             }
         }
         if (active) setStatus(runStateLabel(runState, step));
+        if (active) startToolProgressPoll();
+        else {
+            toolProgressPolling = false;
+            toolProgressShown = "";
+        }
+    }
+
+    /** Tool install progress on the run bar (0.36.142):
+     *  while a run is active, poll the environment
+     *  progress line (the same snapshot the doors read)
+     *  and show it on the run state text while a
+     *  pkg_install is running, so the install's phase,
+     *  current package, and counts reach the run card.
+     *  The full run surface is part D of the series;
+     *  this is the progress value's road onto the bar
+     *  that exists. The poll follows the download
+     *  poll's shape and stops with the run. */
+    private boolean toolProgressPolling;
+    private String toolProgressShown = "";
+
+    private void startToolProgressPoll() {
+        if (toolProgressPolling) return;
+        toolProgressPolling = true;
+        poller.postDelayed(this::pollToolProgressTick, 600);
+    }
+
+    private void pollToolProgressTick() {
+        if (!toolProgressPolling) return;
+        boolean active = agentRunner != null && agentRunner.isActive();
+        if (!active) {
+            toolProgressPolling = false;
+            toolProgressShown = "";
+            return;
+        }
+        String line = LinuxEnv.progressLine();
+        if (!line.isEmpty()) {
+            if (!line.equals(toolProgressShown)) {
+                toolProgressShown = line;
+                if (runStateText != null) {
+                    runStateText.setText("Installing packages: " + line);
+                }
+            }
+        } else if (!toolProgressShown.isEmpty()) {
+            toolProgressShown = "";
+            refreshRunControls(0);
+        }
+        poller.postDelayed(this::pollToolProgressTick, 600);
     }
 
     /** The HANDS_STOP broadcast settle: when a run is going,

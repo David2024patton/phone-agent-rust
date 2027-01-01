@@ -45,10 +45,17 @@ pub trait CommandRunner {
 /// The production runner: the configured shell, with the
 /// provisioned git and gh config exports (NG29) applied
 /// exactly as the workspace Bash tool applies them.
+/// Since part B (0.36.142), when the environment is
+/// provisioned the command runs inside it through the
+/// environment core's invocation instead, and the NG29
+/// exports are applied on top of its map (after the
+/// NG29 reconciliation they name the same files the
+/// map already carries).
 pub struct ProcessRunner {
     shell_path: String,
     git_config_global: Option<std::path::PathBuf>,
     gh_config_dir: Option<std::path::PathBuf>,
+    linux_env: Option<pa_linux_env::LinuxEnvConfig>,
 }
 
 impl ProcessRunner {
@@ -58,6 +65,7 @@ impl ProcessRunner {
             shell_path: config.shell_path.clone(),
             git_config_global: config.git_config_global.clone(),
             gh_config_dir: config.gh_config_dir.clone(),
+            linux_env: config.linux_env.clone().filter(|env| env.enabled),
         }
     }
 }
@@ -72,8 +80,24 @@ fn truncate(text: String, max_output: usize) -> String {
 
 impl CommandRunner for ProcessRunner {
     fn run(&self, command: &str, cwd: &Path, timeout_ms: u64, max_output: usize) -> RunResult {
-        let mut builder = Command::new(&self.shell_path);
-        builder.arg("-c").arg(command).current_dir(cwd);
+        let mut builder = match self
+            .linux_env
+            .as_ref()
+            .and_then(|env| pa_linux_env::exec::invocation_for(env, command))
+        {
+            Some(invocation) => {
+                let mut cmd = Command::new(&invocation.program);
+                cmd.args(&invocation.args);
+                cmd.envs(invocation.env.iter().cloned());
+                cmd
+            }
+            None => {
+                let mut cmd = Command::new(&self.shell_path);
+                cmd.arg("-c").arg(command);
+                cmd
+            }
+        };
+        builder.current_dir(cwd);
         if let Some(gitconfig) = &self.git_config_global {
             builder.env("GIT_CONFIG_GLOBAL", gitconfig);
             builder.env("GIT_CONFIG_NOSYSTEM", "1");

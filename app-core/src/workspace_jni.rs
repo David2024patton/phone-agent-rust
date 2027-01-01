@@ -144,6 +144,9 @@ pub(crate) fn workspace_config(settings: &Settings) -> pa_tools_workspace::Works
                 .parent()
                 .map(|parent| parent.to_path_buf())
         },
+        // Part B: Bash runs inside the provisioned
+        // environment when it can execute.
+        linux_env: Some(crate::linux_env_jni::linux_env_config(settings)),
         notes_enabled: settings.workspace_notes_enabled,
         notes_dir: settings.workspace_notes_dir.clone(),
         notes_core_file: settings.workspace_notes_core_file.clone(),

@@ -88,6 +88,9 @@ pub(crate) fn git_config(settings: &Settings) -> pa_tools_git::GitConfig {
                 .parent()
                 .map(|parent| parent.to_path_buf())
         },
+        // Part B: git commands run inside the
+        // provisioned environment when it can execute.
+        linux_env: Some(crate::linux_env_jni::linux_env_config(settings)),
     }
 }
 

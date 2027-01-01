@@ -88,6 +88,19 @@ pub struct WorkspaceConfig {
     /// so the gh CLI in the workspace authenticates with
     /// the signed-in account.
     pub gh_config_dir: Option<PathBuf>,
+    /// The Linux environment config, when the shell
+    /// wires one in (part B, 0.36.142): when the
+    /// environment is provisioned, Bash runs inside it
+    /// through the environment core's invocation (the
+    /// prefix bash launched through the dynamic linker,
+    /// the shim prelude, the fully built environment
+    /// map), with the NG29 exports above still applied
+    /// on top. The escape scan above still reads the
+    /// model's own command text; the prelude is added
+    /// below it by the core and never widens what the
+    /// scan approved. None, or an unprovisioned
+    /// environment, keeps the configured shell road.
+    pub linux_env: Option<pa_linux_env::LinuxEnvConfig>,
     /// Workspace notes master switch: when false, the
     /// four note tools refuse and no notes are recalled.
     /// Mirrors the 01-config `workspace_notes_enabled`
@@ -171,6 +184,7 @@ impl Default for WorkspaceConfig {
             skill_folders: Vec::new(),
             git_config_global: None,
             gh_config_dir: None,
+            linux_env: None,
             notes_enabled: true,
             notes_dir: ".harness".to_string(),
             notes_core_file: "memory.md".to_string(),

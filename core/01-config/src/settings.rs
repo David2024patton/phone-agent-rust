@@ -2223,10 +2223,23 @@ pub struct Settings {
     /// module 29-github-provision through app-core.
     pub github_provision_enabled: bool,
     /// GitHub provisioning: the toolchain prefix folder,
-    /// relative to the app files dir. The provisioned
-    /// files hang off this prefix exactly like the
-    /// original's Linux prefix. Core: read by app-core's
-    /// provisioning JNI wire.
+    /// relative to the app files dir. Since 0.36.142
+    /// (environment series part B) this is the Linux
+    /// environment's own prefix, "linux": the NG29
+    /// reconciliation. The provisioned files hang off
+    /// the environment prefix exactly as they hung off
+    /// the original's one prefix (etc/gitconfig,
+    /// home/.gh-token, home/.config/gh/hosts.yml are
+    /// the environment's own paths), so the environment
+    /// map's GIT_CONFIG_GLOBAL and the provisioned
+    /// gitconfig are one file, written by the
+    /// provisioning and only seeded by the environment
+    /// core. Builds before 0.36.142 defaulted to
+    /// "toolchain"; a stored settings file carrying
+    /// that old default upgrades on load (see the
+    /// store), a folder the user named themselves
+    /// stands. Core: read by app-core's provisioning
+    /// JNI wire.
     pub github_provision_prefix_rel: String,
     /// GitHub provisioning: the token file path, relative
     /// to the toolchain prefix: the file agents and shell
@@ -5948,7 +5961,7 @@ impl Default for Settings {
             github_workspace_commit_name: String::new(),
             github_workspace_commit_email: String::new(),
             github_provision_enabled: true,
-            github_provision_prefix_rel: "toolchain".to_owned(),
+            github_provision_prefix_rel: "linux".to_owned(),
             github_provision_token_file_rel: "home/.gh-token".to_owned(),
             github_provision_gh_hosts_file_rel: "home/.config/gh/hosts.yml".to_owned(),
             github_provision_gitconfig_file_rel: "etc/gitconfig".to_owned(),

@@ -43,18 +43,18 @@ pub fn backend_missing() -> ShellToolOutcome {
     outcome
 }
 
-/// Build the Linux environment manager when the shell
+/// The Linux environment manager when the shell
 /// handed an environment config in and it is enabled.
-/// The manager is built per call, so its index cache
-/// lives for one tool call; a process-wide shared
-/// manager is part B's wiring concern.
-pub fn linux_env_manager(config: &ShellToolsConfig) -> Option<pa_linux_env::LinuxEnvManager> {
+/// Part B (0.36.142): the manager is the environment
+/// core's shared process-wide one, the same instance
+/// the doors drive, so its index cache, its install
+/// lock, and its progress state are one process-wide
+/// truth instead of a fresh manager per tool call.
+pub fn linux_env_manager(
+    config: &ShellToolsConfig,
+) -> Option<std::sync::Arc<pa_linux_env::LinuxEnvManager>> {
     let env = config.linux_env.as_ref().filter(|env| env.enabled)?;
-    let fetcher = std::sync::Arc::new(pa_linux_env::UreqFetcher::new(
-        env.connect_timeout_ms,
-        env.read_timeout_ms,
-    ));
-    Some(pa_linux_env::LinuxEnvManager::new(env.clone(), fetcher))
+    Some(pa_linux_env::shared_manager(env))
 }
 
 /// Shape search matches the original PkgTools way:

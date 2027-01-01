@@ -4,6 +4,17 @@
 //! a fake. The runner returns raw output split by
 //! stream, the shape the original's ShellRunResult
 //! carried.
+//!
+//! Since part B (0.36.142), when the config carries a
+//! provisioned Linux environment, the production runner
+//! runs the command inside it instead: the environment
+//! core builds the invocation (the prefix bash launched
+//! through the dynamic linker, the shim prelude, the
+//! fully built environment map) and this runner only
+//! spawns it, under the same timeout and output
+//! contract. When the environment is not provisioned
+//! the configured shell answers, so a command never
+//! silently changes meaning.
 
 use std::io::Read;
 use std::path::Path;
@@ -49,9 +60,12 @@ pub trait CommandRunner {
     fn run(&self, command: &str, cwd: &Path, timeout_ms: u64, max_output: usize) -> RunResult;
 }
 
-/// The production runner: the configured shell.
+/// The production runner: the configured shell, or
+/// the environment's invocation when one is
+/// provisioned.
 pub struct ProcessRunner {
     shell_path: String,
+    linux_env: Option<pa_linux_env::LinuxEnvConfig>,
 }
 
 impl ProcessRunner {
@@ -59,7 +73,25 @@ impl ProcessRunner {
     pub fn from_config(config: &ShellToolsConfig) -> Self {
         Self {
             shell_path: config.shell_path.clone(),
+            linux_env: config.linux_env.clone().filter(|env| env.enabled),
         }
+    }
+
+    /// The command for one call: the environment's
+    /// invocation when it can execute, else the
+    /// configured shell.
+    fn command_for(&self, command: &str) -> Command {
+        if let Some(env) = &self.linux_env {
+            if let Some(invocation) = pa_linux_env::exec::invocation_for(env, command) {
+                let mut cmd = Command::new(&invocation.program);
+                cmd.args(&invocation.args);
+                cmd.envs(invocation.env.iter().cloned());
+                return cmd;
+            }
+        }
+        let mut cmd = Command::new(&self.shell_path);
+        cmd.arg("-c").arg(command);
+        cmd
     }
 }
 
@@ -73,9 +105,8 @@ fn truncate(text: String, max_output: usize) -> String {
 
 impl CommandRunner for ProcessRunner {
     fn run(&self, command: &str, cwd: &Path, timeout_ms: u64, max_output: usize) -> RunResult {
-        let mut child = match Command::new(&self.shell_path)
-            .arg("-c")
-            .arg(command)
+        let mut spawned = self.command_for(command);
+        let mut child = match spawned
             .current_dir(cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -157,6 +188,23 @@ mod tests {
         assert_eq!(res.exit_code, 3);
         assert!(res.stdout.contains("out"));
         assert!(res.stderr.contains("err"));
+    }
+
+    #[test]
+    fn an_unprovisioned_environment_keeps_the_shell_road() {
+        // The env config is set but no prefix bash
+        // exists: the runner must not pretend, the
+        // configured shell answers as before.
+        let mut config = ShellToolsConfig::default();
+        config.linux_env = Some(pa_linux_env::LinuxEnvConfig {
+            files_root: std::env::temp_dir().join("pa-runner-no-env-here"),
+            ..pa_linux_env::LinuxEnvConfig::default()
+        });
+        let runner = ProcessRunner::from_config(&config);
+        let dir = std::env::temp_dir();
+        let res = runner.run("echo plain-road", &dir, 10_000, 1_000);
+        assert_eq!(res.exit_code, 0);
+        assert!(res.stdout.contains("plain-road"));
     }
 
     #[test]
