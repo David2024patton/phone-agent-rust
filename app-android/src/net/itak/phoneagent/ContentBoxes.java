@@ -67,6 +67,123 @@ public final class ContentBoxes {
         return t.startsWith("<?xml") && t.contains("<svg");
     }
 
+    // ---- Page body facts --------------------------------
+
+    /**
+     * True when a page has a body a browser can render
+     * something from (0.36.141). The separating case is
+     * the cut-off page: a reply that ran out of room
+     * mid-head, so the document is a head whose style
+     * element never closes and no body ever starts. An
+     * HTML parser never leaves an unclosed raw-text
+     * element (style, script, title), so the body stays
+     * empty and every renderer, the box preview, the
+     * in-app full view, and the phone's browser alike,
+     * shows a blank white rectangle for a page that is
+     * not there. The site box asks this before offering
+     * a preview, and says the page arrived cut off
+     * instead of presenting the white rectangle as the
+     * page.
+     *
+     * The rule follows the parser: a body tag means a
+     * body exists, even when a script is what fills it;
+     * content after a closed head is body content; with
+     * neither, only text the parser would move out of
+     * the head counts, and an unclosed raw-text element
+     * swallows everything after it.
+     */
+    public static boolean hasRenderableBody(String html) {
+        if (html == null) return false;
+        String t = html.toLowerCase(Locale.US);
+        if (t.trim().isEmpty()) return false;
+        if (hasTagOpen(t, "body")) return true;
+        int headEnd = t.indexOf("</head>");
+        if (headEnd >= 0) {
+            return !t.substring(headEnd + "</head>".length())
+                .trim().isEmpty();
+        }
+        return headTextRenders(t);
+    }
+
+    /** True when the tag opens at a word boundary:
+     *  "<body" followed by whitespace, a slash, or the
+     *  tag's own close angle, so "<bodytext" does not
+     *  count. */
+    private static boolean hasTagOpen(String t, String name) {
+        String needle = "<" + name;
+        int i = t.indexOf(needle);
+        while (i >= 0) {
+            int after = i + needle.length();
+            if (after >= t.length()) return true;
+            char c = t.charAt(after);
+            if (c == '>' || c == '/' || Character.isWhitespace(c)) {
+                return true;
+            }
+            i = t.indexOf(needle, i + 1);
+        }
+        return false;
+    }
+
+    /**
+     * The no-body, no-head-close road of
+     * hasRenderableBody: walk the document the way the
+     * parser would. Whole elements the head can hold
+     * (title, style, script) are stepped over, tags are
+     * stepped over, and any real text left over is what
+     * the parser would move into the body and render.
+     * An unclosed title, style, or script ends the
+     * walk: everything after it is that element's raw
+     * text and never renders.
+     */
+    private static boolean headTextRenders(String t) {
+        StringBuilder text = new StringBuilder();
+        int i = 0;
+        int n = t.length();
+        while (i < n) {
+            if (t.charAt(i) != '<') {
+                text.append(t.charAt(i));
+                i++;
+                continue;
+            }
+            if (t.startsWith("<!--", i)) {
+                int endComment = t.indexOf("-->", i + 4);
+                if (endComment < 0) break;
+                i = endComment + 3;
+                continue;
+            }
+            String raw = rawTextTagAt(t, i);
+            if (raw != null) {
+                int close = t.indexOf("</" + raw, i + 1);
+                if (close < 0) break;
+                int gt = t.indexOf('>', close);
+                i = gt < 0 ? n : gt + 1;
+                continue;
+            }
+            int gt = t.indexOf('>', i);
+            if (gt < 0) break;
+            i = gt + 1;
+        }
+        return !text.toString().trim().isEmpty();
+    }
+
+    /** The raw-text element name (title, style, script)
+     *  whose open tag starts at i, or null. */
+    private static String rawTextTagAt(String t, int i) {
+        String[] names = {"title", "style", "script"};
+        for (String name : names) {
+            String needle = "<" + name;
+            if (t.startsWith(needle, i)) {
+                int after = i + needle.length();
+                if (after >= t.length()) return name;
+                char c = t.charAt(after);
+                if (c == '>' || c == '/' || Character.isWhitespace(c)) {
+                    return name;
+                }
+            }
+        }
+        return null;
+    }
+
     // ---- Code preview facts --------------------------------
 
     /** The number of lines in a block of code, counting
