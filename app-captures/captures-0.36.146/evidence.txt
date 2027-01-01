@@ -1,0 +1,105 @@
+0.36.146 emulator proof (harness146, fresh AVD cloned from
+harness141, emulator-5652 on ubuntu-server)
+
+Builds
+- Installed build: the branch tree (release/0.36.146 at
+  e7c4bf7 + fmt fix 686f209) built on the server by the
+  established proof route. versionCode 137, versionName
+  0.36.146 (dumpsys verified), 153,622,937 bytes, sha256
+  eeb3fd7995e1c299c5798976a324b059a01f3b80e2f74aeb9c1ca
+  b6f9f95da5, signer the permanent key (cert SHA-256
+  175b1863...).
+- Feed build: the same tree repackaged at versionCode 138
+  (packaging only; same classes and libraries), 153,622,937
+  bytes, sha256
+  b4538b3e3ae53f073a90fe2e93d22c94eed237c458f5387d5c8f64
+  8091c85683, served by a local nginx proof feed at
+  http://10.0.2.2:18946/ with a per-connection rate limit
+  (700k, then 250k, then 120k across runs) so the captures
+  have a window. The app's feed_url was overridden through
+  a settings.json in the app files dir, the established
+  proof route. Range support on the feed verified by curl
+  first (206 with Content-Range).
+
+The parallel road engaged on every run
+Feed access log, one run (the same shape repeated for all
+four runs of the new build):
+  GET /phone-agent.apk 206 1          (the range probe)
+  GET /phone-agent.apk 206 38405735   (part 1)
+  GET /phone-agent.apk 206 38405732   (part 2)
+  GET /phone-agent.apk 206 38405735   (part 3)
+  GET /phone-agent.apk 206 38405735   (part 4)
+Four parts of 38,405,735 / 38,405,732 bytes sum to the
+file's 153,622,937. On disk during the downloads the four
+part files (update-138-153622937.apk.part.seg0..seg3)
+grew in lockstep; at completion they joined into
+update.apk at the full byte count and were deleted, and
+the persisted record (shared_prefs/update_checks.xml)
+reached phase "ready" with the feed's sha256, which the
+record only does after Updater.verifyFile matches it.
+Four full downloads completed this way (two through the
+background service road, one through it again after a
+state reset, one through the in-activity road with the
+service switched off in settings).
+
+Captures
+- 01-downloading-22.png: the downloading card mid-download
+  at 22%, the percent printed ON the bar itself (white
+  label centered on the gradient fill) as well as in the
+  text line ("22% downloaded: 33.4 / 146.5 MB").
+- 02-downloading-17.png: the same card at 17% on the
+  slowest feed setting.
+- 03-downloading-62.png: the same card at 62%.
+- 04-ab-0.36.142-old-bar.png: the A/B contrast, the
+  shipped 0.36.142 build (code 133) downloading the same
+  feed's update: its bar at 3% carries no number; the
+  percent lives only in its text line.
+- 05-activity-road-downloading.png: the card during the
+  in-activity-road run.
+- 06-run1-crossed-to-install.png: run 1 after completion,
+  the flow crossed from ready into the install-method's
+  unknown-sources permission step on its own (install
+  method Automatic), proving the download-verify-ready
+  chain end to end.
+
+Pause and resume: what was proven and what was not
+- In code and in the Rust suites, the pause seam is
+  proven: pause_keeps_every_part_and_resume_finishes
+  (core/03-downloader/tests/parallel_tests.rs) pauses a
+  four-part download mid-flight, keeps every part file,
+  and the resume completes byte for byte. The JNI wiring
+  hands the parallel road the same stop flag the
+  single-stream engine has always used.
+- On the emulator, driving the card's Pause button with
+  adb input taps did not land a pause in five attempts
+  across both download roads (coordinates grounded from
+  the screenshots three times; tap, swipe-press, and
+  motionevent variants). The A/B control: the shipped
+  0.36.142 build, installed on the same AVD against the
+  same feed, ignored the identical Pause tap in the
+  identical way (its record stayed "downloading" while
+  its single .part file kept growing). The button, its
+  handler, and the pause state machinery are code this
+  release did not touch, and the shipped build behaves
+  the same under this drive method, so the miss is in
+  the emulator drive, not in this release. uiautomator
+  dumps also fail throughout a download ("could not get
+  idle state": the surface polls every 600 ms), which is
+  why the pause attempts were aimed from screenshots.
+  The on-device Pause tap remains David's to confirm on
+  his phone, where it was already the shipped behavior.
+
+Live feed measurements (for the DRIFT)
+Against https://pulse.itak.live/feed/phone-agent.apk
+(153,573,785 bytes), curl, 2027-01-01:
+- single stream from ubuntu-server: 93.1 s (1,648,679 B/s)
+- single stream from this VM: about 85 s (1,804,976 B/s)
+- 4 parallel ranged streams from ubuntu-server: 85.3 s
+- 4 parallel ranged streams from this VM: 87 s
+- 8 parallel ranged streams from ubuntu-server: 85 s
+The serving path caps the aggregate at about 1.8 MB/s
+from both test networks, so parallel parts gain only
+about 9 percent there today; the win appears on paths
+that shape per stream. Range support on the live feed
+verified first: Range bytes=0-99 answered 206 with
+Content-Range bytes 0-99/153573785.
