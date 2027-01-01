@@ -478,6 +478,19 @@
             android:enabled="true"
             android:exported="true"
             android:multiprocess="false" />
+        <!-- Share file provider (0.36.139): the content
+             box family's open and share doors. Serves
+             read-only descriptors for files under the
+             app's own files and cache folders, and
+             nothing else; not exported, and each open
+             still needs the per-URI read grant the
+             doors hand out with their intents. -->
+        <provider
+            android:name=".ShareFileProvider"
+            android:authorities="net.itak.phoneagent.share"
+            android:enabled="true"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <!-- Alpha83 privilege service (0.36.59): the local
              binder carriage in its own process. It runs at
              app level and is reported as app level; the
