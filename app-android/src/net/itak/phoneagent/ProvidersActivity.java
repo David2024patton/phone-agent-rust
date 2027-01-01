@@ -378,7 +378,15 @@ public class ProvidersActivity extends Activity {
             "Bulk actions on the provider list are not built yet. "
                 + "Providers are added and edited one at a time "
                 + "today; multi select arrives in a later phase."));
-        row.addView(select);
+        row.addView(select, new LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // The Discover door (0.36.150): the connectors
+        // and skills surface, reached from here until
+        // the nav rebuild carries its own door.
+        TextView discover = link("Discover");
+        discover.setOnClickListener(v ->
+            DiscoverActivity.open(this, "connectors"));
+        row.addView(discover);
         return row;
     }
 

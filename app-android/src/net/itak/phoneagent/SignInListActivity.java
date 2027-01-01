@@ -29,7 +29,7 @@ import android.widget.TextView;
 public class SignInListActivity extends Activity {
 
     /** One sign-in row, as data. The list is the screen. */
-    private static final class RowData {
+    static final class RowData {
         final int iconRes;
         final String title;
         final String subtitle;
@@ -42,6 +42,14 @@ public class SignInListActivity extends Activity {
             this.subtitle = subtitle;
             this.target = target;
         }
+    }
+
+    /** The sign-in rows, shared with the Discover
+     *  surface (0.36.150), whose forge catalog is
+     *  generated from this same list so the two can
+     *  never disagree about which forges exist. */
+    static RowData[] rows() {
+        return ROWS;
     }
 
     private static final RowData[] ROWS = {
