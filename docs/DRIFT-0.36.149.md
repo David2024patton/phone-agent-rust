@@ -131,3 +131,29 @@ Deliberately not matched:
   across a relaunch, a chevron row opening its page
   and coming back, and the settings search finding a
   setting by name.
+
+## Rebase onto 0.36.146 (landing, 2027-01-01)
+
+This branch was built on 0.36.142. Landing rebased it
+onto main 79272bb (0.36.146 records), across .143,
+.144, .145 and .146. Two conflicts in shape, one in
+fact:
+
+- VERSION: main sat at 137 / 0.36.146; this branch
+  keeps its own 140 / 0.36.149.
+- SettingsModule.java auto-merged with no manual
+  resolution, and the merge is the correct union:
+  this release's menu shape (grouped cards, hairlines,
+  rowIcon, real Switches, picker rows with the value
+  in the deep-search index) governs the screen, and
+  0.36.146's updater row survives inside it intact.
+  The Updates row's bar is 0.36.146's PercentBar, not
+  the old ProgressBar: the field type, the PercentBar
+  construction with its "percent rides on the bar
+  itself (0.36.146)" comment, and refreshUpdatesRow's
+  setFraction / setPercent calls all carried through
+  the merge unchanged, verified line by line against
+  main's version. The verifying phase keeps its
+  indeterminate bar, as on main. No hand adaptation
+  was needed beyond the VERSION pick; nothing in
+  .143, .144 or .145 touched this menu's rows.
