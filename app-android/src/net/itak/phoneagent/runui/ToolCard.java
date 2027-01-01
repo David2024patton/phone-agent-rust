@@ -104,7 +104,8 @@ public final class ToolCard {
             if (FailureGuidance.isFailure(
                     event.optBoolean("is_error", false),
                     event.optString("proof", ""),
-                    event.optString("approval", ""))) {
+                    event.optString("approval", ""),
+                    event.optString("result", ""))) {
                 FailureGuidance.Box box = FailureGuidance.box(
                     name, result,
                     event.optString("proof", ""),

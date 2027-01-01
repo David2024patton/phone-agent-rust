@@ -41,18 +41,23 @@ public final class FailureGuidance {
     /**
      * True when an event is a failure the box speaks for:
      * the error flag is set, or the proof word is one of
-     * the failure words. The words match ToolCard's proof
-     * vocabulary; this class stays free of that dependency
-     * so it compiles standalone.
+     * the failure words, or the result is a shell result
+     * ending in a nonzero exit code (a command that ran
+     * and failed carries its failure in its exit code, not
+     * in the error flag: the tool executed, the command
+     * failed). The words match ToolCard's proof vocabulary;
+     * this class stays free of that dependency so it
+     * compiles standalone.
      */
     public static boolean isFailure(boolean isError, String proof,
-                                    String approval) {
+                                    String approval, String result) {
         if (isError) return true;
         if ("error".equals(proof) || "refused".equals(proof)
                 || "denied".equals(proof)) {
             return true;
         }
-        return "blocked".equals(approval);
+        if ("blocked".equals(approval)) return true;
+        return exitCode(result == null ? "" : result) > 0;
     }
 
     /**

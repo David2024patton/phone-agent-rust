@@ -32,12 +32,25 @@ public final class FailureGuidanceTest {
     public static void main(String[] args) {
         // Not failures: no box.
         check("a success is not a failure",
-            !FailureGuidance.isFailure(false, "executed", "not_asked"),
+            !FailureGuidance.isFailure(false, "executed", "not_asked",
+                "all good"),
             "");
         check("an error flag is a failure",
-            FailureGuidance.isFailure(true, "", ""), "");
+            FailureGuidance.isFailure(true, "", "", ""), "");
         check("a refused proof is a failure",
-            FailureGuidance.isFailure(false, "refused", "blocked"), "");
+            FailureGuidance.isFailure(false, "refused", "blocked", ""),
+            "");
+        // A shell result's failure lives in its exit code:
+        // the tool executed, the command failed, and the
+        // box speaks for it even with no error flag set.
+        check("a nonzero exit code is a failure",
+            FailureGuidance.isFailure(false, "executed", "allowed_once",
+                "boom\n[exit code 3]"),
+            "");
+        check("a zero exit code is not a failure",
+            !FailureGuidance.isFailure(false, "executed", "allowed_once",
+                "fine\n[exit code 0]"),
+            "");
 
         // A shell failure with an exit code: the headline
         // names the code, the cause reads the output, the

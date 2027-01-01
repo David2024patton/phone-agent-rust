@@ -540,6 +540,14 @@ public class RemoteProvider implements Provider {
             boolean done = false;
             cancelled = false;
             lastToolCallsJson = "";
+            // The last-generate facts describe THIS generate
+            // only (0.36.144): a generate that fails before
+            // its stream settles must not leave the previous
+            // generate's usage or thought signal standing for
+            // the engine's snapshot to pick up as this turn's.
+            lastThought = false;
+            lastUsageJson = "";
+            parseUsage(null);
             try {
                 if (rec == null || appCtx == null) {
                     lastErrorCode = "no_provider";
