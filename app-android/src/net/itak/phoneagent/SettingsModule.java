@@ -11,6 +11,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -41,6 +42,17 @@ import java.util.Locale;
  * it), or runs a real action (update check, pulse switch, log
  * share).
  *
+ * Since 0.36.149 the list wears the Gemini app's settings
+ * shape, at David's order: one rounded card per section
+ * under a muted heading, each row a plain drawn icon at the
+ * left, its label, a hairline between rows, and the row's
+ * control at the right (a real switch for the two switch
+ * rows, the current value for the installation method
+ * picker, a chevron for rows that open a page). The change
+ * is presentation and grouping only: no setting's storage,
+ * key, default, or behavior moved, and every row's action
+ * is the one it always ran.
+ *
  * Two deliberate deviations from the reference, kept by
  * standing rule: the "Auto pulse" row stays reachable in
  * Device & privacy because the telemetry pulse opt-out is
@@ -48,9 +60,9 @@ import java.util.Locale;
  * in Help & about. The guide card headline is "Learn
  * AlphaAide", our name, not the reference's.
  *
- * The light palette and blob tile shapes for this screen
- * live in SettingsPalette; sizes shared with the rest of the
- * app come from UiTheme.
+ * The palette and the menu's shape values for this screen
+ * live in SettingsPalette; sizes shared with the rest of
+ * the app come from UiTheme.
  */
 public final class SettingsModule implements DestinationModule {
 
@@ -70,7 +82,11 @@ public final class SettingsModule implements DestinationModule {
      *  SignInListActivity instead. */
     public static final String EXTRA_TITLE = "extra_title";
 
-    /** One settings row, as data. The list is the screen. */
+    /** One settings row, as data. The list is the screen.
+     *  A row with a pickerValue is a picker: the value shows
+     *  at the row's right in muted text, the way the Gemini
+     *  settings show a picker's current pick, and the
+     *  subtitle stays a plain description. */
     private static final class RowData {
         final int iconRes;
         final String title;
@@ -79,26 +95,42 @@ public final class SettingsModule implements DestinationModule {
         final boolean isPulse;
         final boolean isUpdates;
         final boolean isReopen;
+        final String pickerValue;
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action) {
-            this(iconRes, title, subtitle, action, false, false, false);
+            this(iconRes, title, subtitle, action, false, false, false,
+                null);
         }
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action, boolean isPulse) {
-            this(iconRes, title, subtitle, action, isPulse, false, false);
+            this(iconRes, title, subtitle, action, isPulse, false, false,
+                null);
         }
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action, boolean isPulse, boolean isUpdates) {
             this(iconRes, title, subtitle, action, isPulse, isUpdates,
-                false);
+                false, null);
         }
 
         RowData(int iconRes, String title, String subtitle,
                 Runnable action, boolean isPulse, boolean isUpdates,
                 boolean isReopen) {
+            this(iconRes, title, subtitle, action, isPulse, isUpdates,
+                isReopen, null);
+        }
+
+        RowData(int iconRes, String title, String subtitle,
+                Runnable action, String pickerValue) {
+            this(iconRes, title, subtitle, action, false, false, false,
+                pickerValue);
+        }
+
+        RowData(int iconRes, String title, String subtitle,
+                Runnable action, boolean isPulse, boolean isUpdates,
+                boolean isReopen, String pickerValue) {
             this.iconRes = iconRes;
             this.title = title;
             this.subtitle = subtitle;
@@ -106,39 +138,34 @@ public final class SettingsModule implements DestinationModule {
             this.isPulse = isPulse;
             this.isUpdates = isUpdates;
             this.isReopen = isReopen;
+            this.pickerValue = pickerValue;
         }
 
         boolean matches(String query) {
             if (query.isEmpty()) return true;
             String q = query.toLowerCase(Locale.US);
             return title.toLowerCase(Locale.US).contains(q)
-                || subtitle.toLowerCase(Locale.US).contains(q);
+                || subtitle.toLowerCase(Locale.US).contains(q)
+                || (pickerValue != null
+                    && pickerValue.toLowerCase(Locale.US).contains(q));
         }
     }
 
-    /** One named section: a header plus its rows. An empty
-     *  header means the rows stand alone with no header above
-     *  them. Pink sections get pale pink icon tiles; the rest
-     *  get pale blue, as in the reference. */
+    /** One named section: a muted header plus its rows,
+     *  rendered as one rounded card. An empty header means
+     *  the card stands alone with no header above it. */
     private static final class Section {
         final String header;
-        final boolean pinkTiles;
         final List<RowData> rows = new ArrayList<>();
 
-        Section(String header, boolean pinkTiles) {
+        Section(String header) {
             this.header = header;
-            this.pinkTiles = pinkTiles;
         }
 
         boolean headerMatches(String query) {
             if (query.isEmpty()) return true;
             return header.toLowerCase(Locale.US)
                 .contains(query.toLowerCase(Locale.US));
-        }
-
-        int tileColor() {
-            return pinkTiles ? SettingsPalette.COLOR_TILE_PINK
-                : SettingsPalette.COLOR_TILE_BLUE;
         }
     }
 
@@ -149,8 +176,8 @@ public final class SettingsModule implements DestinationModule {
     // whenever the sections are rebuilt.
     private SettingsSearchIndex searchIndex;
     private LinearLayout listHost;
-    private TextView pulseState;
-    private TextView reopenState;
+    private Switch pulseSwitch;
+    private Switch reopenSwitch;
     private Updater updater;
     // The Updates row's live state views, held as fields the
     // way the pulse row holds its state view, so the row can be
@@ -410,7 +437,7 @@ public final class SettingsModule implements DestinationModule {
     }
 
     private void buildSections() {
-        Section standalone = new Section("", false);
+        Section standalone = new Section("");
         standalone.rows.add(new RowData(R.drawable.ic_hand,
             "Assistant over other apps",
             "The floating panel, its availability check, and Live Mode",
@@ -418,7 +445,7 @@ public final class SettingsModule implements DestinationModule {
                 LiveActivity.class))));
         sections.add(standalone);
 
-        Section ai = new Section("AI & models", false);
+        Section ai = new Section("AI & models");
         ai.rows.add(new RowData(R.drawable.ic_nodes,
             "Models & providers",
             "Connections, models and fallback routing",
@@ -449,7 +476,7 @@ public final class SettingsModule implements DestinationModule {
                     + "providers.")));
         sections.add(ai);
 
-        Section assistant = new Section("Your assistant", true);
+        Section assistant = new Section("Your assistant");
         assistant.rows.add(new RowData(R.drawable.ic_chat,
             "Assistant settings",
             "Instructions, memory, and image settings, and "
@@ -556,7 +583,7 @@ public final class SettingsModule implements DestinationModule {
                 LiveActivity.class))));
         sections.add(assistant);
 
-        Section integrations = new Section("Integrations", false);
+        Section integrations = new Section("Integrations");
         integrations.rows.add(new RowData(R.drawable.ic_globe,
             "Web search",
             "Search switch and endpoint, in Chat tools",
@@ -628,7 +655,7 @@ public final class SettingsModule implements DestinationModule {
                     + "row is a slot until it is picked.")));
         sections.add(integrations);
 
-        Section look = new Section("Look & feel", false);
+        Section look = new Section("Look & feel");
         look.rows.add(new RowData(R.drawable.ic_image,
             "Appearance",
             "Workspace layout, theme and colors",
@@ -655,7 +682,7 @@ public final class SettingsModule implements DestinationModule {
                     + "switch in Device & privacy.")));
         sections.add(look);
 
-        Section device = new Section("Device & privacy", true);
+        Section device = new Section("Device & privacy");
         device.rows.add(new RowData(R.drawable.ic_shield,
             "Approvals and blocked apps",
             "The permission rung, standing answers and the "
@@ -709,7 +736,7 @@ public final class SettingsModule implements DestinationModule {
             this::togglePulse, true));
         sections.add(device);
 
-        Section data = new Section("Data & sync", false);
+        Section data = new Section("Data & sync");
         data.rows.add(new RowData(R.drawable.ic_archive,
             "Backups",
             "Settings and chat backup and restore",
@@ -736,7 +763,7 @@ public final class SettingsModule implements DestinationModule {
                 host, UsageActivity.class))));
         sections.add(data);
 
-        Section help = new Section("Help & about", false);
+        Section help = new Section("Help & about");
         help.rows.add(new RowData(R.drawable.ic_gear,
             "Troubleshooting",
             "Check connections, permissions and device tools",
@@ -770,11 +797,14 @@ public final class SettingsModule implements DestinationModule {
             this::checkForUpdates, false, true));
         // The install-method choice (NG35): the original's
         // dropdown under the update surface, with its four
-        // values and labels. The subtitle is the current pick.
+        // values and labels. Since 0.36.149 the row is a
+        // picker in the Gemini shape: the subtitle describes
+        // it and the current pick shows at the right.
         help.rows.add(new RowData(R.drawable.ic_download,
             UpdateInstallMethod.HEADER,
-            UpdateInstallMethod.get(host).label,
-            this::chooseInstallMethod));
+            "How updates are installed on this phone",
+            this::chooseInstallMethod,
+            UpdateInstallMethod.get(host).label));
         help.rows.add(new RowData(R.drawable.ic_star,
             "About",
             "Version, license, credits and links",
@@ -795,7 +825,7 @@ public final class SettingsModule implements DestinationModule {
                 Core.nativeCustomSectionsJson());
             org.json.JSONArray arr = all.optJSONArray("sections");
             if (arr != null && arr.length() > 0) {
-                Section yours = new Section("Your sections", true);
+                Section yours = new Section("Your sections");
                 for (int i = 0; i < arr.length(); i++) {
                     org.json.JSONObject s = arr.getJSONObject(i);
                     final String id = s.optString("id");
@@ -834,8 +864,8 @@ public final class SettingsModule implements DestinationModule {
     private void rebuildList(String query) {
         if (listHost == null) return;
         listHost.removeAllViews();
-        pulseState = null;
-        reopenState = null;
+        pulseSwitch = null;
+        reopenSwitch = null;
         updatesSub = null;
         updatesState = null;
         updatesBar = null;
@@ -861,16 +891,18 @@ public final class SettingsModule implements DestinationModule {
             if (visible.isEmpty()) continue;
             if (!section.header.isEmpty()) {
                 TextView header = UiTheme.text(host,
-                    UiTheme.TEXT_BODY,
-                    SettingsPalette.COLOR_HEADER, false);
+                    UiTheme.TEXT_NOTE,
+                    SettingsPalette.COLOR_MUTED, false);
                 header.setText(section.header);
                 LinearLayout.LayoutParams hlp =
                     new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT);
-                hlp.setMargins(UiTheme.dp(host, UiTheme.GAP),
-                    UiTheme.dp(host, UiTheme.GAP + 6),
-                    0, UiTheme.dp(host, UiTheme.GAP));
+                hlp.setMargins(UiTheme.dp(host, UiTheme.PAD_CARD),
+                    UiTheme.dp(host,
+                        SettingsPalette.SECTION_HEAD_TOP),
+                    0, UiTheme.dp(host,
+                        SettingsPalette.SECTION_HEAD_BOTTOM));
                 header.setLayoutParams(hlp);
                 listHost.addView(header);
             }
@@ -879,8 +911,6 @@ public final class SettingsModule implements DestinationModule {
             group.setBackground(UiTheme.rounded(host,
                 SettingsPalette.COLOR_GROUP,
                 SettingsPalette.GROUP_RADIUS));
-            int gp = UiTheme.dp(host, SettingsPalette.GROUP_PAD);
-            group.setPadding(gp, gp, gp, gp);
             LinearLayout.LayoutParams glp =
                 new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -889,8 +919,9 @@ public final class SettingsModule implements DestinationModule {
                     ? UiTheme.dp(host, UiTheme.GAP) : 0,
                 0, UiTheme.dp(host, UiTheme.GAP));
             group.setLayoutParams(glp);
-            for (RowData row : visible) {
-                group.addView(buildRow(row, section.tileColor()));
+            for (int i = 0; i < visible.size(); i++) {
+                if (i > 0) group.addView(hairline());
+                group.addView(buildRow(visible.get(i)));
             }
             listHost.addView(group);
         }
@@ -899,15 +930,23 @@ public final class SettingsModule implements DestinationModule {
     // The deep search index, built once per sections
     // build: page entries from the sections' own rows (the
     // row's title, subtitle, and tap action, read off the
-    // row as built), plus the derived and declared control
+    // row as built, plus a picker row's current value),
+    // plus the derived and declared control
     // entries SettingsSearchIndex adds.
     private SettingsSearchIndex searchIndex() {
         if (searchIndex != null) return searchIndex;
         List<SettingsDestination> pages = new ArrayList<>();
         for (Section section : sections) {
             for (RowData row : section.rows) {
+                // A picker row's searchable text carries its
+                // current value, as it did when the value was
+                // the row's subtitle before 0.36.149: searching
+                // the value's name still finds the row.
+                String searchable = row.pickerValue != null
+                    ? row.subtitle + " \u00b7 " + row.pickerValue
+                    : row.subtitle;
                 pages.add(SettingsDestination.actionEntry(
-                    row.title, row.subtitle, pageKeyFor(row),
+                    row.title, searchable, pageKeyFor(row),
                     row.title, row.action));
             }
         }
@@ -994,8 +1033,6 @@ public final class SettingsModule implements DestinationModule {
         group.setBackground(UiTheme.rounded(host,
             SettingsPalette.COLOR_GROUP,
             SettingsPalette.GROUP_RADIUS));
-        int gp = UiTheme.dp(host, SettingsPalette.GROUP_PAD);
-        group.setPadding(gp, gp, gp, gp);
         LinearLayout.LayoutParams glp =
             new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1003,13 +1040,54 @@ public final class SettingsModule implements DestinationModule {
         glp.setMargins(0, UiTheme.dp(host, UiTheme.GAP), 0,
             UiTheme.dp(host, UiTheme.GAP));
         group.setLayoutParams(glp);
-        for (SettingsDestination dest : results) {
-            group.addView(buildSearchRow(dest));
+        for (int i = 0; i < results.size(); i++) {
+            if (i > 0) group.addView(hairline());
+            group.addView(buildSearchRow(results.get(i)));
         }
         listHost.addView(group);
     }
 
-    // One search result row: search icon tile, title and
+    // One hairline between two rows inside a card: a single
+    // pixel line in the palette's hairline color, starting
+    // under the labels so the icons keep a clean column.
+    private View hairline() {
+        View line = new View(host);
+        line.setBackgroundColor(SettingsPalette.COLOR_HAIRLINE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 1);
+        lp.setMargins(UiTheme.dp(host,
+            SettingsPalette.HAIRLINE_LEFT), 0, 0, 0);
+        line.setLayoutParams(lp);
+        return line;
+    }
+
+    // A row's leading icon: the plain drawn glyph, no tile
+    // behind it, in the menu's text color, the Gemini shape.
+    private ImageView rowIcon(int iconRes) {
+        ImageView icon = UiTheme.iconView(host, iconRes,
+            UiTheme.ICON_GLYPH, SettingsPalette.COLOR_TEXT);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+            UiTheme.dp(host, UiTheme.ICON_GLYPH),
+            UiTheme.dp(host, UiTheme.ICON_GLYPH));
+        ilp.setMargins(0, 0, UiTheme.dp(host, UiTheme.GAP), 0);
+        icon.setLayoutParams(ilp);
+        return icon;
+    }
+
+    // A switch row's switch: it shows the setting's state
+    // and nothing more. The row itself takes the tap and
+    // runs the toggle, so the switch is not clickable; its
+    // state is set from the core value when the row is built
+    // and again by the toggle when the value changes.
+    private Switch switchFor(boolean on) {
+        Switch sw = new Switch(host);
+        sw.setChecked(on);
+        sw.setClickable(false);
+        sw.setFocusable(false);
+        return sw;
+    }
+
+    // One search result row: plain search icon, title and
     // subtitle (the path for a control), chevron.
     private View buildSearchRow(final SettingsDestination dest) {
         LinearLayout card = new LinearLayout(host);
@@ -1022,18 +1100,7 @@ public final class SettingsModule implements DestinationModule {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout tile = new LinearLayout(host);
-        tile.setGravity(Gravity.CENTER);
-        tile.setBackground(SettingsPalette.blob(
-            SettingsPalette.COLOR_TILE_BLUE, dest.title.hashCode()));
-        int tileSize = UiTheme.dp(host, UiTheme.ICON_TILE);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-            tileSize, tileSize);
-        tlp.setMargins(0, 0, UiTheme.dp(host, UiTheme.GAP), 0);
-        tile.setLayoutParams(tlp);
-        tile.addView(UiTheme.iconView(host, R.drawable.ic_search,
-            UiTheme.ICON_GLYPH, SettingsPalette.COLOR_TILE_GLYPH));
-        card.addView(tile);
+        card.addView(rowIcon(R.drawable.ic_search));
 
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -1060,11 +1127,13 @@ public final class SettingsModule implements DestinationModule {
         return card;
     }
 
-    // One row inside its section's grouped block: blob icon
-    // tile in the section color, title and subtitle column,
-    // and a chevron on the right. The pulse row swaps the
-    // chevron for its live ON or OFF state text.
-    private View buildRow(final RowData row, int tileColor) {
+    // One row inside its section's card, in the Gemini
+    // shape: plain drawn icon at the left, title and
+    // subtitle column, and the row's control at the right:
+    // a switch for the two switch rows, the current value
+    // and a chevron for a picker row, a chevron for a row
+    // that opens a page.
+    private View buildRow(final RowData row) {
         LinearLayout card = new LinearLayout(host);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -1075,18 +1144,7 @@ public final class SettingsModule implements DestinationModule {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout tile = new LinearLayout(host);
-        tile.setGravity(Gravity.CENTER);
-        tile.setBackground(SettingsPalette.blob(tileColor,
-            row.title.hashCode()));
-        int tileSize = UiTheme.dp(host, UiTheme.ICON_TILE);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-            tileSize, tileSize);
-        tlp.setMargins(0, 0, UiTheme.dp(host, UiTheme.GAP), 0);
-        tile.setLayoutParams(tlp);
-        tile.addView(UiTheme.iconView(host, row.iconRes,
-            UiTheme.ICON_GLYPH, SettingsPalette.COLOR_TILE_GLYPH));
-        card.addView(tile);
+        card.addView(rowIcon(row.iconRes));
 
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -1129,17 +1187,27 @@ public final class SettingsModule implements DestinationModule {
         card.addView(col);
 
         if (row.isPulse) {
-            pulseState = UiTheme.text(host, UiTheme.TEXT_SMALL,
-                SettingsPalette.COLOR_TEXT, true);
-            pulseState.setText(Core.nativePulseIsOn() ? "ON" : "OFF");
-            card.addView(pulseState);
+            pulseSwitch = switchFor(Core.nativePulseIsOn());
+            card.addView(pulseSwitch);
         } else if (row.isReopen) {
-            reopenState = UiTheme.text(host, UiTheme.TEXT_SMALL,
-                SettingsPalette.COLOR_TEXT, true);
-            reopenState.setText(
-                Core.nativeReopenLastConversationEnabled()
-                    ? "ON" : "OFF");
-            card.addView(reopenState);
+            reopenSwitch = switchFor(
+                Core.nativeReopenLastConversationEnabled());
+            card.addView(reopenSwitch);
+        } else if (row.pickerValue != null) {
+            TextView value = UiTheme.text(host, UiTheme.TEXT_BODY,
+                SettingsPalette.COLOR_MUTED, false);
+            value.setText(row.pickerValue);
+            card.addView(value);
+            ImageView chev = UiTheme.iconView(host,
+                R.drawable.ic_chev_right, UiTheme.ICON_GLYPH,
+                SettingsPalette.COLOR_MUTED);
+            LinearLayout.LayoutParams clp =
+                new LinearLayout.LayoutParams(
+                    UiTheme.dp(host, UiTheme.ICON_GLYPH),
+                    UiTheme.dp(host, UiTheme.ICON_GLYPH));
+            clp.setMargins(UiTheme.dp(host, 4), 0, 0, 0);
+            chev.setLayoutParams(clp);
+            card.addView(chev);
         } else {
             card.addView(UiTheme.iconView(host,
                 R.drawable.ic_chev_right, UiTheme.ICON_GLYPH,
@@ -1162,8 +1230,8 @@ public final class SettingsModule implements DestinationModule {
         boolean on = Core.nativeReopenLastConversationEnabled();
         Core.nativeDiag("reopen switch set to " + on
             + (saved ? "" : " (save refused)"));
-        if (reopenState != null) {
-            reopenState.setText(on ? "ON" : "OFF");
+        if (reopenSwitch != null) {
+            reopenSwitch.setChecked(on);
         }
         Toast.makeText(host,
             "Reopen last conversation: " + (on ? "ON" : "OFF"),
@@ -1175,8 +1243,8 @@ public final class SettingsModule implements DestinationModule {
         Core.nativePulseSetOn(on);
         Core.nativeDiag("pulse switch set to " + on);
         if (on) Core.nativePulse("pulse_on");
-        if (pulseState != null) {
-            pulseState.setText(on ? "ON" : "OFF");
+        if (pulseSwitch != null) {
+            pulseSwitch.setChecked(on);
         }
         Toast.makeText(host, "Auto pulse: " + (on ? "ON" : "OFF"),
             Toast.LENGTH_SHORT).show();
