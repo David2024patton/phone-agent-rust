@@ -250,10 +250,22 @@ fn loop_tool_calls_feed_back_and_finish_with_groups() {
     );
     // NG15 part 2: the final step's priced usage emits
     // its telemetry pulse ahead of the done pulse.
+    // 0.36.145: the step's usage row records between
+    // them, with its own pulse.
     assert_eq!(
         d["pulses"],
-        serde_json::json!(["task_cost_priced", "agent_run_done"])
+        serde_json::json!(["task_cost_priced", "usage_row_recorded", "agent_run_done"])
     );
+    // The recorded rows ride the finished action: both
+    // scripted steps reported a usage split (prompt 10,
+    // no cache figures), so both rows stand, their
+    // cache side unreported.
+    let rows = d["usage_rows"].as_array().expect("usage rows ride");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["input"], 10);
+    assert_eq!(rows[0]["cached"], 0);
+    assert_eq!(rows[0]["cache_write"], 0);
+    assert_eq!(rows[0]["reported"], false);
 }
 
 #[test]
@@ -4434,6 +4446,71 @@ fn task_cost_budget_pauses_from_priced_usage() {
     let first2 = parse(&first2);
     assert_eq!(first2["action"], "paused", "begin: {first2}");
     assert_eq!(first2["reason"], "Estimated cost limit reached");
+}
+
+#[test]
+fn usage_rows_record_the_cache_split_and_a_resume_keeps_them() {
+    // 0.36.145: a step whose report carries the cache
+    // split records one priced row. The row rides the
+    // action and the checkpoint, and a resume seeded
+    // with the checkpoint's rows continues the same
+    // list instead of starting over.
+    let st = settings();
+    let mut begin = serde_json::json!({
+        "mode": "act",
+        "brain_class": "cloud",
+        "window_tokens": 4096,
+        "messages": [{"role": "user", "content": "do the job"}],
+        "identity": "You are AlphaAide.",
+        "environment": "Phone, chat section.",
+        "skills_index": "",
+        "tool_families": [],
+        "plan_auto_approved": false,
+        "thread_id": "thread-cache-rows",
+        "provider_id": "openai",
+        "model": "gpt-4o",
+    });
+    let (mut s, _) = AgentSession::begin(&begin.to_string(), &st);
+    let outcome = serde_json::json!({
+        "ok": true,
+        "text": "the answer",
+        "thought": false,
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "error_code": "",
+        "error_message": "",
+        "usage": {"prompt": 1000, "completion": 50, "total": 1050,
+                  "cached": 900, "cache_write": 25,
+                  "cache_reported": true},
+        "duration_ms": 5,
+    })
+    .to_string();
+    let a = parse(&s.report(&outcome));
+    let rows = a["usage_rows"].as_array().expect("rows ride the action");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["input"], 1000);
+    assert_eq!(rows[0]["cached"], 900);
+    assert_eq!(rows[0]["cache_write"], 25);
+    assert_eq!(rows[0]["reported"], true);
+    let read_cost = rows[0]["cache_read_cost"].as_f64().expect("read priced");
+    assert!(read_cost > 0.0, "read cost was {read_cost}");
+    assert!(rows[0]["input_cost"].as_f64().expect("input priced") > 0.0);
+    assert_eq!(a["checkpoint"]["usage_rows"], a["usage_rows"]);
+
+    // A resume seeded with the checkpoint's rows keeps
+    // them: one more reported step makes two rows, the
+    // first one untouched.
+    begin["resume"] = serde_json::json!({
+        "steps_used": 1,
+        "current_step": 2,
+        "usage_rows": a["checkpoint"]["usage_rows"],
+    });
+    let (mut s2, _) = AgentSession::begin(&begin.to_string(), &st);
+    let a2 = parse(&s2.report(&outcome));
+    let rows2 = a2["usage_rows"].as_array().expect("rows after resume");
+    assert_eq!(rows2.len(), 2);
+    assert_eq!(rows2[0], rows[0]);
+    assert_eq!(rows2[1]["input"], 1000);
 }
 
 #[test]

@@ -71,10 +71,7 @@ impl UsageRow {
             input: count("input"),
             cached: count("cached"),
             cache_write: count("cache_write"),
-            reported: v
-                .get("reported")
-                .and_then(|b| b.as_bool())
-                .unwrap_or(false),
+            reported: v.get("reported").and_then(|b| b.as_bool()).unwrap_or(false),
             read_cost: cost("cache_read_cost"),
             input_cost: cost("input_cost"),
         })
