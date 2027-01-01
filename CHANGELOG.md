@@ -1,5 +1,40 @@
 # CHANGELOG
 
+## 0.36.150 - 2027-01-01
+- The Discover surface. Three tabs in the Gemini
+  shape: Discover, Connectors, and Skills, with
+  doors on the chat details sheet and the Providers
+  screen. The catalog is generated from the app's
+  real registries, never typed: connector rows are
+  the names the provider sheet actually resolves
+  (forge sign-ins, managed providers, the free
+  Harness pool as one built-in entry, custom
+  endpoints, MCP doors), so a row exists only when
+  its plus opens a real connect form, and skills
+  come from the one marketplace store door and the
+  installed registry, with badges only from the
+  store's own pin states. The plus does the real
+  connect or install; connected rows open the
+  existing management screens; installed state
+  reads the same stores those screens read. The
+  Connectors and Skills tabs use the Installed (N)
+  / All (N) page shape with overflow menus, search
+  runs across all three tabs, and the Skills tab
+  carries a create door (with the assistant, or
+  manually in the skill editor). Real logos where
+  assets exist, drawn letter tiles otherwise;
+  images are never fetched at runtime. Two fixes
+  the emulator proof caught: both Discover screens
+  use the app's scroll-root chrome shape (a
+  weighted scroll root let the header bar swallow
+  the screen), and the Use my server preset carries
+  its catalog description. Rebased over 0.36.143
+  to 0.36.149 at landing: VERSION was the only
+  conflict (141 / 0.36.150); the Discover doors
+  stand beside the 0.36.149 settings shape and
+  the 0.36.145 and 0.36.146 surfaces are
+  untouched.
+
 ## 0.36.149 - 2027-01-01
 - The settings menu in the Gemini shape. The menu
   renders from the same registry it always did, now
