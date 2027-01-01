@@ -29,32 +29,39 @@
 //! start self-heals: relinks, re-patches, and
 //! reinstalls the broken.
 //!
-//! Honest limits, in the open: this crate provisions
-//! and reports the environment; it does not run
-//! commands inside it. The execution road (the
-//! linker shim, the deployed copies, pkg_install's
-//! wiring to this backend) is part B of the series,
-//! the approval ask class that guards installs is
-//! part C, and the run and cache surfaces are parts
-//! D and E.
+//! Part B (0.36.142) adds the execution road: the
+//! linker shims and the app-uid invocation builder
+//! (shims, exec), the deployed-copy machinery for
+//! the shell tier (deploy), the shell tier's own
+//! environment map (envmap::tmp_process_env), and
+//! the one process-wide manager every consumer
+//! shares (shared). The approval ask class that
+//! guards installs is part C, and the run and cache
+//! surfaces are parts D and E.
 
 pub mod closure;
 pub mod config;
 pub mod deb;
+pub mod deploy;
 pub mod diag;
 pub mod download;
 pub mod envmap;
+pub mod exec;
 pub mod extract;
 pub mod http;
 pub mod index;
 pub mod manager;
 pub mod mirrors;
 pub mod repairs;
+pub mod shared;
+pub mod shims;
 pub mod status;
 pub mod store;
 
 pub use config::LinuxEnvConfig;
+pub use exec::Invocation;
 pub use http::{Fetcher, UreqFetcher};
 pub use index::PkgMeta;
 pub use manager::{InstallPhase, InstallStatus, LinuxEnvManager};
+pub use shared::shared_manager;
 pub use status::{EnvState, EnvStatus};

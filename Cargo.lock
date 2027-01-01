@@ -2024,6 +2024,7 @@ name = "pa-linux-env"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "libc",
  "lzma-rust2",
  "ruzstd",
  "serde",

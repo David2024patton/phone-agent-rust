@@ -49,6 +49,26 @@ pub fn broken_line(broken: usize) -> String {
     format!("linux_env: {broken} installed package(s) have files missing")
 }
 
+/// Pulse event: a command ran inside the environment
+/// on the app-uid tier (part B).
+pub const PULSE_EXEC_RAN: &str = "linux_env.exec_ran";
+/// Pulse event: the prefix was staged for the shell
+/// tier (part B).
+pub const PULSE_DEPLOY_STAGED: &str = "linux_env.deploy_staged";
+
+/// The diag line for one staged deploy: whether the
+/// tarball was rewritten, and its size in bytes. The
+/// tag itself never rides a diag line (it is a pair
+/// of hashes, and hashes stay off the channel like
+/// every other value).
+pub fn staged_line(restaged: bool, tarball_bytes: u64) -> String {
+    if restaged {
+        format!("linux_env: staged the shell-tier copy, {tarball_bytes} bytes")
+    } else {
+        "linux_env: the staged shell-tier copy is current".to_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
