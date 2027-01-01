@@ -172,8 +172,76 @@ reported.
 
 ## Gates
 
-(filled at gate time.)
+On the pre-rebase head (ubuntu-server, private
+CARGO_TARGET_DIR on the RAID, tree hash-verified:
+2,110 files, key files sha256-matched): cargo test
+--workspace 2,851 passed / 0 failed / 2 ignored
+(the 0.36.142 baseline was 2,842; the nine new
+tests are the five parser cache tests (chat wire,
+two Anthropic, Gemini, Responses), the three
+usage_rows tests, and the session row-and-resume
+test), clippy exit 0, fmt
+exit 0, javac exit 0 with 647 classes (642 at
+0.36.142; the five new ones are CacheUsage, its
+Row and Summary, CacheFooter, and its click
+listener), and all 14 standalone Java suites pass,
+including the new CacheUsageTest (37 checks). One
+flake on the way: pa-mcp-client's stub_roundtrip
+test took a connection reset against its own
+localhost stub while three lanes gated at once and
+stopped the fail-fast run at 1,628 passed; the
+test passes in isolation (4 passed) and the full
+no-fail-fast pass above is clean, so it is
+recorded here as a load flake, not a defect. Three
+defects of this lane's own were caught and fixed
+on the way: a session test's pinned pulse list
+learned the row-recorded pulse, CacheUsage's
+duplicated unavailable constant (the value is
+VALUE_UNAVAILABLE now), and the new parser tests'
+literal backslash-n stream endings, replaced with
+real newlines.
 
 ## Proof
 
-(filled at proof time.)
+Emulator proof on AVD harness145 (Pixel 6, android-34,
+x86_64) with a proof APK built from the gate tree
+(153,590,169 bytes, permanent key). Three local stub
+doors over adb reverse (the app refuses plain http to
+non-loopback addresses): StubCache reports full cache
+usage on the chat wire, StubPlain reports usage with
+no cache fields, StubNone sends no usage object at
+all. Full narrative in
+app-captures/captures-0.36.145/evidence.txt.
+
+David's PDF job ran three times against StubCache.
+Every run's record reconciles exactly with the door's
+usage table: 7 usage rows, input 149,770, cached
+103,216. Run 1 (Package install switch still off):
+pkg_install refused as not in the active tool set,
+the first Bash hit the known x86_64 emulator linker
+wall (the ARM exec proof stays owed to David's
+phone, as in part B), the duplicate Bash refused by
+the once-per-request rule, MakePdf produced the PDF
+(5,268 bytes, verified on disk), and the reply showed
+the pill "Cache hit · 68.92%" with the expansion card
+carrying the big percent, the served-from-cache line,
+"Cache-hit cost this turn: est. $0.0129", the
+estimated-reads note, and all 7 per-request rows.
+Run 2 (switch on): pkg_install executed and pandoc
+landed on disk (bin/pandoc, 280,758,960 bytes, plus
+its package record) - the healed missing-tool moment;
+MakePdf was then refused by the shipped per-request
+action cap of 3, a named setting raised to 8 on the
+proof device only. Run 3 ran the full arc in one run
+at that cap, PDF produced again, and its pill was
+captured in the restored thread, proving the pill
+renders from the stored record on reopen, not only
+in the live finish path.
+
+StubPlain's run stored 2 rows, both reported=false;
+its pill reads "Cache unavailable" - usage arrived,
+the cache split never did, and no number is invented.
+StubNone's run stored no usageRows at all and its
+reply shows no pill. Captures 00-14 in
+app-captures/captures-0.36.145/, each read by the
+builder before this was written.

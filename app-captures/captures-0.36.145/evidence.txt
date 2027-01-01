@@ -1,0 +1,99 @@
+Alpha83 0.36.145 (Linux environment part E, the cache surface) emulator proof
+AVD harness145 (Pixel 6, google_apis android-34, x86_64) on ubuntu-server,
+adb serial emulator-6451. Proof APK built from the gate tree, versionCode 136,
+versionName 0.36.145, 153,590,169 bytes, permanent signing key (cert SHA-256
+175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d).
+Proof only; nothing published.
+
+DOORS (local stub providers on the server, reached through adb reverse
+because the app refuses plain http to non-loopback addresses):
+- StubCache, http://127.0.0.1:18745/v1, model stub-cache-1. OpenAI chat
+  wire. Every reply carries a usage object with prompt_tokens_details
+  .cached_tokens. Script keyed on tool-result count: Read, Edit, Bash
+  (pandoc check), pkg_install pandoc, Bash again, MakePdf, final text.
+  Usage table (prompt, cached): (18420,0) (19080,17904) (21340,20110)
+  (21890,20480) (22410,0) (22980,21742) (23650,22980). Expected totals:
+  input 149,770, cached 103,216, pill "Cache hit · 68.92%".
+- StubPlain, http://127.0.0.1:18746/v1, model stub-plain-1. Usage objects
+  carry prompt/completion/total only, no cache fields anywhere.
+- StubNone, http://127.0.0.1:18747/v1, model stub-none-1. No usage object
+  on any chunk at all.
+
+SETUP: onboarding driven through; Linux environment provisioned with the
+Power-ups Install core set (55 packages, 91,203,759 bytes in 4,231 files,
+prefix files/linux). Workspace seeded with training-set-builder/SKILL.md.
+Settings switches turned on: Write, Edit, Bash, Make PDF, Package install.
+Run task (David's PDF job shape): "Revise the Training Set Builder skill
+in the workspace, file training-set-builder/SKILL.md: add the five-critic
+pass to its rule section. Then check for pandoc with Bash; if pandoc is
+missing, install it with the package installer, and use it to produce a
+PDF of the revised skill at training-set-builder.pdf."
+
+RUN 1 (record r1798792635849-1) - the pill and the card.
+Approvals allowed once each: Edit, Bash, Bash, MakePdf.
+- pkg_install was REFUSED: "unknown tool pkg_install: it is not in the
+  active tool set" (the Package install switch was still off at that
+  point in the setup; the switch was turned on after this run).
+- The first Bash hit the known x86_64 emulator wall: in-app payload
+  binaries cannot link under ARM translation on this AVD ("CANNOT LINK
+  EXECUTABLE .../bin/bash: library libandroid-support.so not found"
+  family). The exec proof on real ARM hardware stays owed to David's
+  phone, as recorded for part B.
+- The duplicate Bash was refused by the once-per-request rule.
+- MakePdf EXECUTED: "Wrote 5268 bytes to training-set-builder.pdf",
+  verified on disk in the workspace root. SKILL.md revised (393 bytes,
+  five-critic sentence present).
+- Run finished "Worked for 115s · 7/7 steps · Checks passed".
+- The reply shows the pill "Cache hit · 68.92%" (04-pill.png). The
+  expansion card (05-card-top.png, 06-card-rows.png) shows big "68.92%",
+  "103,216 of 149,770 input tokens served from cache", the meter bar,
+  "Cache-hit cost this turn: est. $0.0129" (the tree's price source
+  priced the stub model, so the line carries the estimate; with no
+  price it reads Unavailable), the note "Estimated cached reads only,
+  excluding output and cache writes.", and all 7 request rows with
+  their cached counts and bars.
+- Record reconciliation exact: 7 usageRows, input sum 149,770, cached
+  sum 103,216.
+
+RUN 2 (record r1798792978993-2) - the missing-tool heal.
+Same script, Package install switch ON, SKILL.md re-seeded, PDF deleted.
+- pkg_install asked on its own card, allowed once, EXECUTED:
+  "Successfully installed: pandoc." Verified on disk:
+  files/linux/bin/pandoc (280,758,960 bytes) and the package record
+  files/linux/.alpha83-env/records/pandoc.json. A transient
+  "Alpha83 isn't responding" ANR appeared during extraction under
+  server load; Wait dismissed it and the install completed.
+- MakePdf was REFUSED by the per-request action cap: Edit, Bash and
+  pkg_install were the 3 executed action tools, reaching the shipped
+  default approval_max_action_tools_per_request = 3, so run 2 left no
+  PDF. The cap is a named setting; it was raised to 8 in the proof
+  device's settings.json only for run 3.
+- Record reconciliation exact again: 7 rows, 149,770 / 103,216.
+
+RUN 3 (record r1798793294677-1) - one clean full arc.
+Fresh chat, cap at 8. Read executed; Edit executed; Bash executed (the
+emulator linker wall again, its result text carries the linker error);
+pkg_install executed ("Already installed, files checked on disk:
+pandoc."); duplicate Bash refused by the once-per-request rule;
+MakePdf executed ("Wrote 5268 bytes to training-set-builder.pdf",
+verified on disk). Rows: the same 7, totals 149,770 / 103,216.
+10-run3-pill.png shows the pill on the reply's stamp row in the
+RESTORED thread (reopened from the drawer), proving the pill renders
+from the stored run record, not only in the live finish path.
+
+USAGE WITHOUT THE CACHE SPLIT (StubPlain, record r1798793824366-2).
+Read-only run, finished 2/2 steps. The record stores 2 usageRows, both
+reported=false. The reply's pill reads "Cache unavailable"
+(12-nocache-unavailable.png): the door reported usage but never the
+cache split, so no number is shown and none is invented. This is the
+original's unknown-rows case.
+
+NO USAGE AT ALL (StubNone, record r1798794097251-3).
+Read-only run, finished 2/2 steps. The record has NO usageRows key.
+The reply shows no cache pill of any kind (14-nousage-reply.png).
+
+Captures in this folder: 00-launch, 01-provider-test, 02-provider-saved,
+03-composer, 04-pill, 05-card-top, 06-card-rows, 07-run2-composer,
+08-run2-pill (run view at the MakePdf refusal; run 2's pill is proven
+by its identical record), 09-run3-composer, 10-run3-pill,
+11-nocache-composer, 12-nocache-unavailable, 14-nousage-reply.
