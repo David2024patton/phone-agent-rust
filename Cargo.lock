@@ -2276,6 +2276,7 @@ dependencies = [
 name = "pa-tools-git"
 version = "0.1.0"
 dependencies = [
+ "pa-linux-env",
  "serde",
  "serde_json",
 ]
@@ -2293,9 +2294,12 @@ dependencies = [
 name = "pa-tools-shell"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pa-linux-env",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tar",
 ]
 
 [[package]]
@@ -2313,6 +2317,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "pa-documents",
+ "pa-linux-env",
  "serde",
  "serde_json",
  "sha2 0.10.9",

@@ -524,16 +524,37 @@ pub(crate) fn run_with_latch(
             "The workspace folder could not be created: {e}"
         ));
     }
-    // NG29: point git and gh at the provisioned toolchain
+    // The road (part B, 0.36.142): inside the
+    // provisioned environment when it can execute
+    // (the core builds the invocation: linker-launched
+    // prefix bash, shim prelude, the full env map),
+    // else the configured shell. The scan above read
+    // the model's command; the prelude rides below it
+    // inside the core's invocation string.
+    // NG29: point git and gh at the provisioned
     // files when the shell configured them, so workspace
     // git flows use the signed-in GitHub account's
     // credential rewrite and the gh CLI finds its hosts
     // file. Paths only; no token value ever rides here.
-    let mut command_builder = Command::new(&config.shell_path);
-    command_builder
-        .arg("-c")
-        .arg(command)
-        .current_dir(&config.root);
+    let mut command_builder = match config
+        .linux_env
+        .as_ref()
+        .filter(|env| env.enabled)
+        .and_then(|env| pa_linux_env::exec::invocation_for(env, command))
+    {
+        Some(invocation) => {
+            let mut builder = Command::new(&invocation.program);
+            builder.args(&invocation.args);
+            builder.envs(invocation.env.iter().cloned());
+            builder
+        }
+        None => {
+            let mut builder = Command::new(&config.shell_path);
+            builder.arg("-c").arg(command);
+            builder
+        }
+    };
+    command_builder.current_dir(&config.root);
     // The command runs in its own process group (KG17),
     // so a run stop can kill the shell and everything it
     // spawned with one group kill, instead of orphaning

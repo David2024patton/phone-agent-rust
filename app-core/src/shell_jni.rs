@@ -95,6 +95,13 @@ pub(crate) fn shell_tools_config(settings: &Settings) -> pa_tools_shell::ShellTo
         sdk_api_default: settings.shell_sdk_api_default,
         device_owner_route: settings.shell_device_owner_route.clone(),
         linux_env: Some(crate::linux_env_jni::linux_env_config(settings)),
+        // Part B: tool installs report their progress
+        // into the environment doors' progress cell,
+        // so the run surface shows the same line the
+        // doors poll.
+        pkg_progress: Some(pa_tools_shell::PkgProgressSink::new(|status| {
+            crate::linux_env_jni::note_tool_progress(status);
+        })),
         ..pa_tools_shell::ShellToolsConfig::default()
     }
 }
