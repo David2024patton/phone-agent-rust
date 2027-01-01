@@ -758,7 +758,14 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamThought
 /// `nativeProviderStreamUsageJson(long handle)`: token
 /// counts as `{"promptTokens":..,"completionTokens":..,
 /// "totalTokens":..}`, or "" when the door has not
-/// reported any yet.
+/// reported any yet. The splits the door reported ride
+/// along under `cachedTokens`, `cacheWriteTokens`, and
+/// `reasoningTokens`, each present only when the door
+/// reported it (absent is not zero), and `reasoningBytes`
+/// carries the byte count of reasoning text the stream
+/// produced (counted at the wire, never the text), so a
+/// door with no reasoning split still leaves an honest
+/// basis for an estimate.
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamUsageJson<'local>(
     mut env: JNIEnv<'local>,
@@ -767,14 +774,25 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeProviderStreamUsageJs
 ) -> JString<'local> {
     let json = streams()
         .get(&handle)
-        .and_then(|session| session.usage())
-        .map(|(prompt, completion, total)| {
-            serde_json::json!({
-                "promptTokens": prompt,
-                "completionTokens": completion,
-                "totalTokens": total,
+        .and_then(|session| {
+            session.usage_full().map(|usage| {
+                let mut obj = serde_json::json!({
+                    "promptTokens": usage.prompt_tokens,
+                    "completionTokens": usage.completion_tokens,
+                    "totalTokens": usage.total_tokens,
+                    "reasoningBytes": session.reasoning_bytes(),
+                });
+                if let Some(cached) = usage.cached_tokens {
+                    obj["cachedTokens"] = serde_json::json!(cached);
+                }
+                if let Some(write) = usage.cache_write_tokens {
+                    obj["cacheWriteTokens"] = serde_json::json!(write);
+                }
+                if let Some(reasoning) = usage.reasoning_tokens {
+                    obj["reasoningTokens"] = serde_json::json!(reasoning);
+                }
+                obj.to_string()
             })
-            .to_string()
         })
         .unwrap_or_default();
     string_to_jstring(&mut env, &json)

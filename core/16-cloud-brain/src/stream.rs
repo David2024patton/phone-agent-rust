@@ -92,6 +92,11 @@ pub struct StreamSession {
     filter: ThinkFilter,
     thought: bool,
     usage: Option<Usage>,
+    /// Reasoning bytes counted at the wire parsers (the
+    /// reasoning channel's text, counted and dropped). The
+    /// in-content think blocks are counted by the think
+    /// filter instead; `reasoning_bytes` adds both.
+    wire_reasoning_bytes: usize,
     finish_reason: Option<String>,
     done: bool,
     tool_calls: BTreeMap<u64, ToolCall>,
@@ -200,6 +205,24 @@ impl StreamSession {
             .map(|u| (u.prompt_tokens, u.completion_tokens, u.total_tokens))
     }
 
+    /// The full reported usage, splits included, when the
+    /// door reported counts. The splits ride along so a
+    /// caller can render what the door actually said (the
+    /// cached share of the prompt, the reasoning share of
+    /// the completion) instead of only the three totals.
+    pub fn usage_full(&self) -> Option<Usage> {
+        self.usage
+    }
+
+    /// Bytes of reasoning this reply produced, counted at
+    /// the wire and in the think filter and never kept as
+    /// text: the wire reasoning channel's bytes plus any
+    /// in-content think blocks the filter dropped. Zero
+    /// when the reply carried no reasoning at all.
+    pub fn reasoning_bytes(&self) -> usize {
+        self.wire_reasoning_bytes + self.filter.thought_bytes()
+    }
+
     /// The finish reason ("stop", "length", ...), when a
     /// chunk carried one.
     pub fn finish_reason(&self) -> Option<&str> {
@@ -231,6 +254,7 @@ impl StreamSession {
             if fact.reasoning_present {
                 self.thought = true;
             }
+            self.wire_reasoning_bytes += fact.reasoning_bytes;
             if fact.usage.is_some() {
                 self.usage = fact.usage;
             }
@@ -366,6 +390,25 @@ mod tests {
         assert!(s.done());
         assert_eq!(s.finish_reason(), Some("stop"));
         assert_eq!(s.usage(), Some((1, 2, 3)));
+    }
+
+    #[test]
+    fn session_carries_full_usage_and_reasoning_bytes() {
+        // Wire reasoning ("secret plan", 11 bytes) plus an
+        // in-content think block ("inner", 5 bytes) both
+        // count toward the session's reasoning byte total,
+        // and the full usage keeps its reported splits.
+        let mut s = StreamSession::new();
+        s.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"\",\"reasoning\":\"secret plan\"}}]}\n\n");
+        s.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"<think>inner</think>done\"}}]}\n\n");
+        s.feed(b"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":40,\"total_tokens\":140,\"prompt_tokens_details\":{\"cached_tokens\":80},\"completion_tokens_details\":{\"reasoning_tokens\":25}}}\n\n");
+        s.finish();
+        assert!(s.thought());
+        assert_eq!(s.reasoning_bytes(), 16);
+        let usage = s.usage_full().expect("usage lands");
+        assert_eq!(usage.cached_tokens, Some(80));
+        assert_eq!(usage.cache_write_tokens, None);
+        assert_eq!(usage.reasoning_tokens, Some(25));
     }
 
     #[test]

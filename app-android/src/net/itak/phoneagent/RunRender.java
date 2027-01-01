@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import net.itak.phoneagent.runui.RunFacts;
 import net.itak.phoneagent.runui.RunSummaryLine;
 import net.itak.phoneagent.runui.RunUi;
 import net.itak.phoneagent.runui.ThoughtsRow;
@@ -247,7 +248,57 @@ public final class RunRender {
             }
         }
         String ver = record.optString("verification", "");
-        View line = RunSummaryLine.build(ctx, secs, done, total, ver);
+        // The step records (0.36.144) outrank the plan and
+        // the step counter when they exist: they are the
+        // run's own per-step account, so the summary's
+        // counts, failure count, and segments all come
+        // from them. Records without them keep the plan
+        // and counter reading, with plan segments marked
+        // done or todo and no failure count shown.
+        int failed = 0;
+        int[] segments;
+        JSONArray stepRecords = record.optJSONArray("stepRecords");
+        if (stepRecords != null && stepRecords.length() > 0) {
+            // Segments and counts speak of steps, not
+            // attempts: a retried step reports once per
+            // attempt, and RunFacts collapses the attempts
+            // to one segment per step number.
+            int[] stepNumbers = new int[stepRecords.length()];
+            boolean[] attemptOks = new boolean[stepRecords.length()];
+            for (int i = 0; i < stepRecords.length(); i++) {
+                JSONObject sr = stepRecords.optJSONObject(i);
+                stepNumbers[i] = sr == null
+                    ? i + 1 : sr.optInt("step", i + 1);
+                attemptOks[i] = sr != null
+                    && sr.optBoolean("ok", false);
+            }
+            segments = RunFacts.collapseSegments(stepNumbers,
+                attemptOks);
+            total = segments.length;
+            done = 0;
+            failed = 0;
+            for (int seg : segments) {
+                if (seg == RunFacts.SEG_DONE) done++;
+                if (seg == RunFacts.SEG_FAILED) failed++;
+            }
+        } else if (plan != null && plan.length() > 0) {
+            segments = new int[plan.length()];
+            for (int i = 0; i < plan.length(); i++) {
+                JSONObject s = plan.optJSONObject(i);
+                String proof = s == null ? "open"
+                    : s.optString("proof", "open");
+                segments[i] = ("proven".equals(proof)
+                    || "claimed".equals(proof))
+                    ? RunFacts.SEG_DONE : RunFacts.SEG_TODO;
+            }
+        } else {
+            segments = new int[Math.max(0, stepsUsed)];
+            for (int i = 0; i < segments.length; i++) {
+                segments[i] = RunFacts.SEG_DONE;
+            }
+        }
+        View line = RunSummaryLine.buildSummary(ctx, secs, done, total,
+            failed, ver, segments);
         col.addView(line);
         // Tap the line to see the plan steps and the verification
         // text; a run with neither has nothing to expand.
@@ -334,14 +385,60 @@ public final class RunRender {
     }
 
     /**
-     * The Thoughts row for a record whose thought flag is set:
-     * the run's duration in seconds and an estimated token
-     * count from the report text at chars per token, marked
-     * estimated through the builder's own flag. Null when the
-     * record carries no thought, so callers add nothing.
+     * The Thoughts rows for a record (0.36.144). With step
+     * records, one row per step that thought: the door's
+     * reported reasoning count when it reported one (exact,
+     * no estimate mark), an estimate from the counted
+     * reasoning bytes when it did not (marked estimated),
+     * and a seconds-only row when neither exists. A record
+     * with no step records keeps the older single row: the
+     * run's duration and a count estimated from the report
+     * text, marked estimated. Null when nothing thought, so
+     * callers add nothing.
      */
     public static View thoughtsRow(Context ctx, JSONObject record) {
-        if (record == null || !record.optBoolean("thought", false)) {
+        if (record == null) return null;
+        JSONArray stepRecords = record.optJSONArray("stepRecords");
+        if (stepRecords != null && stepRecords.length() > 0) {
+            // One row per step: a retried step reports once
+            // per attempt, and the last attempt's record
+            // stands for the step.
+            java.util.LinkedHashMap<Integer, JSONObject> byStep =
+                new java.util.LinkedHashMap<Integer, JSONObject>();
+            for (int i = 0; i < stepRecords.length(); i++) {
+                JSONObject sr = stepRecords.optJSONObject(i);
+                if (sr != null) {
+                    byStep.put(sr.optInt("step", i + 1), sr);
+                }
+            }
+            LinearLayout col = new LinearLayout(ctx);
+            col.setOrientation(LinearLayout.VERTICAL);
+            boolean any = false;
+            for (JSONObject sr : byStep.values()) {
+                if (!sr.optBoolean("thought", false)) {
+                    continue;
+                }
+                any = true;
+                long secs = Math.round(
+                    sr.optLong("duration_ms", 0) / 1000.0);
+                JSONObject usage = sr.optJSONObject("usage");
+                long reasoning = usage != null && usage.has("reasoning")
+                    ? usage.optLong("reasoning", -1) : -1;
+                long reasoningBytes = sr.optLong("reasoning_bytes", 0);
+                int kind = RunFacts.thoughtFigureKind(reasoning,
+                    reasoningBytes);
+                if (kind == RunFacts.FIGURE_NONE) {
+                    col.addView(ThoughtsRow.buildBare(ctx, secs));
+                } else {
+                    long tokens = RunFacts.thoughtTokens(kind, reasoning,
+                        reasoningBytes, CHARS_PER_TOKEN_ESTIMATE);
+                    col.addView(ThoughtsRow.build(ctx, secs, tokens,
+                        kind == RunFacts.FIGURE_ESTIMATED));
+                }
+            }
+            return any ? col : null;
+        }
+        if (!record.optBoolean("thought", false)) {
             return null;
         }
         long secs = Math.round(record.optLong("durationMs", 0) / 1000.0);

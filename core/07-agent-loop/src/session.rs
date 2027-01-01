@@ -272,6 +272,19 @@ pub struct AgentSession {
     /// ledger is the source the Jarvis caps count from;
     /// each output carries only the events past this mark.
     tool_events_sent: usize,
+    /// One record per reported step (0.36.144): the step's
+    /// number, its outcome, whether it thought, its model
+    /// call duration, and the usage the door reported for
+    /// it (splits included, each present only when the
+    /// door reported it). The run surface renders its
+    /// per-step rows, its segmented bar, and its failure
+    /// marks from these; they ride the actions as a delta
+    /// and the checkpoint whole, exactly like the tool
+    /// events.
+    step_records: Vec<Value>,
+    /// How many step records earlier outputs already
+    /// carried.
+    step_records_sent: usize,
     registry: Box<dyn ToolRegistry + Send>,
     /// The app tier book the approvals policy reads. The
     /// default is a bundled-only book (floor, category,
@@ -446,6 +459,8 @@ impl AgentSession {
             pulses: Vec::new(),
             tool_events: Vec::new(),
             tool_events_sent: 0,
+            step_records: Vec::new(),
+            step_records_sent: 0,
             registry: Box::new(EmptyRegistry),
             tier_book: TierBook::new(),
             standing_answers: StandingAnswers::new(),
@@ -683,6 +698,18 @@ impl AgentSession {
             // rebuilt from the whole seeded ledger, so a
             // re-read of pre-kill content is still not
             // progress.
+            if !resume.step_records.is_empty() {
+                // The earlier run's step records seed the
+                // resumed session's list whole (0.36.144):
+                // the surface keeps the earlier steps, and
+                // the delta mark starts past them so only
+                // new steps ride the next outputs. (The run
+                // record itself is rebuilt by the shell from
+                // the resumed run's own actions; the records
+                // also ride the new run's checkpoints.)
+                session.step_records = resume.step_records.clone();
+                session.step_records_sent = session.step_records.len();
+            }
             if !resume.tool_events.is_empty() {
                 session.tool_events = resume.tool_events.clone();
                 session.tool_names = resume
@@ -1075,6 +1102,10 @@ impl AgentSession {
                     usage_completion: 0,
                     usage_cached: 0,
                     usage_cache_write: 0,
+                    usage_cached_reported: None,
+                    usage_cache_write_reported: None,
+                    usage_reasoning: None,
+                    reasoning_bytes: 0,
                     duration_ms: 0,
                     status_code: None,
                     retry_after_seconds: None,
@@ -1113,6 +1144,49 @@ impl AgentSession {
         self.log(&format!(
             "task budget usage: {used_tokens} tokens, ${used_cost:.4} cost, {used_ms} ms active"
         ));
+
+        // The step record (0.36.144): one per reported
+        // step, appended in step order. The usage object
+        // rides only when the door reported a total, and
+        // each split key rides only when the door reported
+        // that split: the surface must be able to tell a
+        // reported zero from an unreported split.
+        let mut record = serde_json::json!({
+            "step": self.steps_used,
+            "ok": outcome.ok,
+            "thought": outcome.thought,
+            "duration_ms": outcome.duration_ms,
+        });
+        if outcome.usage_total > 0 {
+            let mut usage = serde_json::json!({
+                "prompt": outcome.usage_prompt,
+                "completion": outcome.usage_completion,
+                "total": outcome.usage_total,
+            });
+            if let Some(cached) = outcome.usage_cached_reported {
+                usage["cached"] = serde_json::json!(cached);
+            }
+            if let Some(write) = outcome.usage_cache_write_reported {
+                usage["cache_write"] = serde_json::json!(write);
+            }
+            if let Some(reasoning) = outcome.usage_reasoning {
+                usage["reasoning"] = serde_json::json!(reasoning);
+            }
+            record["usage"] = usage;
+        }
+        if outcome.reasoning_bytes > 0 {
+            record["reasoning_bytes"] = serde_json::json!(outcome.reasoning_bytes);
+        }
+        if let Some(reason) = &outcome.finish_reason {
+            record["finish_reason"] = serde_json::json!(reason);
+        }
+        if !outcome.ok && !outcome.error_message.is_empty() {
+            record["error"] = serde_json::json!(outcome.error_message);
+        }
+        if !outcome.ok && !outcome.error_code.is_empty() {
+            record["error_code"] = serde_json::json!(outcome.error_code);
+        }
+        self.step_records.push(record);
 
         let next = self.advance(&outcome);
         self.deliver(next)
@@ -1192,6 +1266,10 @@ impl AgentSession {
                     usage_completion: 0,
                     usage_cached: 0,
                     usage_cache_write: 0,
+                    usage_cached_reported: None,
+                    usage_cache_write_reported: None,
+                    usage_reasoning: None,
+                    reasoning_bytes: 0,
                     duration_ms: 0,
                     status_code: o.status_code,
                     retry_after_seconds: o.retry_after_seconds,
@@ -2942,11 +3020,13 @@ impl AgentSession {
         // with no session at all, which this path cannot
         // be reached from.
         let in_chat = true;
+        let started = std::time::Instant::now();
         let outcome =
             match hygiene::read_tool_output(&self.messages, in_chat, arguments, &self.settings) {
                 Ok(text) => crate::registry::ToolOutcome::ok(text),
                 Err(text) => crate::registry::ToolOutcome::error(text),
             };
+        let duration_ms = started.elapsed().as_millis() as u64;
         self.pulse("agent_tool_call");
         self.tool_events.push(serde_json::json!({
             "name": call.name,
@@ -2957,6 +3037,7 @@ impl AgentSession {
             "rung": self.approval_rung,
             "class": crate::registry::ToolClass::ReadOnly.as_str(),
             "approval": "not_asked",
+            "duration_ms": duration_ms,
         }));
         self.tool_names.push(call.name.clone());
         self.messages.push(serde_json::json!({
@@ -2987,7 +3068,12 @@ impl AgentSession {
                 }
             }
         }
+        // The call's own duration (0.36.144): timed around
+        // the registry execution, so the event's stamp is
+        // the tool's real run time, not the step's.
+        let started = std::time::Instant::now();
         let result = self.registry.lookup(&call.name, arguments);
+        let duration_ms = started.elapsed().as_millis() as u64;
         self.last_batch
             .push((call.name.clone(), result.text.clone()));
         self.pulse("agent_tool_call");
@@ -3000,6 +3086,7 @@ impl AgentSession {
             "rung": self.approval_rung,
             "class": class_word,
             "approval": approval,
+            "duration_ms": duration_ms,
         }));
         self.tool_names.push(call.name.clone());
         self.messages.push(serde_json::json!({
@@ -3164,6 +3251,10 @@ impl AgentSession {
         proof: &str,
         approval: &str,
     ) {
+        // No duration_ms on a stopped call's event
+        // (0.36.144): the call never ran, so it has no run
+        // time to stamp; the surface reads the absent key
+        // as no stamp, the same as an older record.
         let class_word = self
             .registry
             .tool_info(&call.name)
@@ -4066,6 +4157,15 @@ impl AgentSession {
             let new_events: Vec<Value> = self.tool_events[self.tool_events_sent..].to_vec();
             self.tool_events_sent = self.tool_events.len();
             obj.insert("tool_events".to_owned(), Value::Array(new_events));
+            // The step records since the last output ride
+            // the same way (0.36.144); the key is absent
+            // when no step settled since, so older shells
+            // see exactly the actions they always saw.
+            if self.step_records_sent < self.step_records.len() {
+                let new_records: Vec<Value> = self.step_records[self.step_records_sent..].to_vec();
+                self.step_records_sent = self.step_records.len();
+                obj.insert("step_records".to_owned(), Value::Array(new_records));
+            }
             if let Some(update) = self.standing_update.take() {
                 obj.insert("standing_update".to_owned(), update);
             }
@@ -4128,6 +4228,7 @@ impl AgentSession {
                         "plan_claimed": plan_claimed,
                         "plan_proof": plan_proof,
                         "tool_events": self.tool_events,
+                        "step_records": self.step_records,
                         "compaction_no_progress_count": self.compaction_no_progress_count,
                         "task_budget": self.task_budget.record_json(),
                         "messages": self.messages,

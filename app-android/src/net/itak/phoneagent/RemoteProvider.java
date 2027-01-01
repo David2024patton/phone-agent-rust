@@ -130,6 +130,18 @@ public class RemoteProvider implements Provider {
     public volatile long lastCompletionTokens = -1;
     public volatile long lastTotalTokens = -1;
 
+    /** The usage splits from the last successful generate
+     *  (0.36.144), each -1 when the door did not report it:
+     *  cache-read and cache-write tokens inside the prompt
+     *  count, reasoning tokens inside the completion count,
+     *  and the counted bytes of reasoning text (the basis
+     *  for an honest estimate when no reasoning split was
+     *  reported). */
+    public volatile long lastCachedTokens = -1;
+    public volatile long lastCacheWriteTokens = -1;
+    public volatile long lastReasoningTokens = -1;
+    public volatile long lastReasoningBytes = -1;
+
     public RemoteProvider(Context ctx, ProviderStore.Record rec,
                           String modelId) {
         this.appCtx = ctx != null ? ctx.getApplicationContext() : null;
@@ -528,6 +540,14 @@ public class RemoteProvider implements Provider {
             boolean done = false;
             cancelled = false;
             lastToolCallsJson = "";
+            // The last-generate facts describe THIS generate
+            // only (0.36.144): a generate that fails before
+            // its stream settles must not leave the previous
+            // generate's usage or thought signal standing for
+            // the engine's snapshot to pick up as this turn's.
+            lastThought = false;
+            lastUsageJson = "";
+            parseUsage(null);
             try {
                 if (rec == null || appCtx == null) {
                     lastErrorCode = "no_provider";
@@ -1163,6 +1183,11 @@ public class RemoteProvider implements Provider {
         StreamStallGuard guard = StreamStallGuard.start(conn, handle,
             rec == null ? "" : rec.baseUrl, streamThinkingActive,
             modelId == null ? "" : modelId);
+        // The live polls (0.36.144): the last tool-call and
+        // usage JSON fired to the listener, so a change is
+        // fired once, not per chunk.
+        String liveCallsFired = "";
+        String liveUsageFired = "";
         try {
             InputStream in = conn.getInputStream();
             byte[] buf = new byte[CHUNK_BYTES];
@@ -1186,6 +1211,28 @@ public class RemoteProvider implements Provider {
                     if (visible != null && !visible.isEmpty()
                             && l != null) {
                         l.onPiece(visible);
+                    }
+                    // The live surfaces ride the same beat:
+                    // the calls assembled so far and the
+                    // usage reported so far, each fired only
+                    // when it changed. A door that reports
+                    // neither simply never fires.
+                    if (l != null) {
+                        String callsNow =
+                            Core.nativeProviderStreamToolCallsJson(handle);
+                        if (callsNow != null && !callsNow.isEmpty()
+                                && !"[]".equals(callsNow.trim())
+                                && !callsNow.equals(liveCallsFired)) {
+                            liveCallsFired = callsNow;
+                            l.onToolCallsLive(callsNow);
+                        }
+                        String usageNow =
+                            Core.nativeProviderStreamUsageJson(handle);
+                        if (usageNow != null && !usageNow.isEmpty()
+                                && !usageNow.equals(liveUsageFired)) {
+                            liveUsageFired = usageNow;
+                            l.onUsageLive(usageNow);
+                        }
                     }
                 }
             } catch (IOException e) {
@@ -1224,6 +1271,10 @@ public class RemoteProvider implements Provider {
         lastPromptTokens = -1;
         lastCompletionTokens = -1;
         lastTotalTokens = -1;
+        lastCachedTokens = -1;
+        lastCacheWriteTokens = -1;
+        lastReasoningTokens = -1;
+        lastReasoningBytes = -1;
         if (usageJson == null || usageJson.isEmpty()) return;
         try {
             JSONObject o = new JSONObject(usageJson);
@@ -1233,6 +1284,22 @@ public class RemoteProvider implements Provider {
                 o.optLong("completionTokens", -1));
             lastTotalTokens = o.optLong("total_tokens",
                 o.optLong("totalTokens", -1));
+            // The splits (0.36.144): each key is present in
+            // the stream JSON only when the door reported
+            // it, so an absent key keeps the -1 (not
+            // reported), never a guessed zero.
+            if (o.has("cachedTokens")) {
+                lastCachedTokens = o.optLong("cachedTokens", -1);
+            }
+            if (o.has("cacheWriteTokens")) {
+                lastCacheWriteTokens = o.optLong("cacheWriteTokens", -1);
+            }
+            if (o.has("reasoningTokens")) {
+                lastReasoningTokens = o.optLong("reasoningTokens", -1);
+            }
+            if (o.has("reasoningBytes")) {
+                lastReasoningBytes = o.optLong("reasoningBytes", -1);
+            }
         } catch (Exception e) {
             Core.nativeDiag("remote usage parse failed");
         }

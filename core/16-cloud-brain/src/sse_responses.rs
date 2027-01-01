@@ -13,6 +13,9 @@
 //!   `output_index`, with its call id and name.
 //! - `response.function_call_arguments.delta`: a tool
 //!   call arguments fragment at its `output_index`.
+//! - `response.reasoning_summary_text.delta`: reasoning
+//!   summary text, reported as presence and a byte count
+//!   only, never carried as text.
 //! - `response.completed`: the final usage counts, a
 //!   "stop" finish, and done.
 //!
@@ -116,6 +119,16 @@ fn parse_line(line: &[u8]) -> Option<ChunkFact> {
             }],
             ..ChunkFact::default()
         }),
+        Some("response.reasoning_summary_text.delta") => {
+            // Reasoning summary text: presence and byte
+            // count only, never carried as text.
+            let delta = v.get("delta").and_then(|d| d.as_str()).unwrap_or("");
+            Some(ChunkFact {
+                reasoning_present: !delta.is_empty(),
+                reasoning_bytes: delta.len(),
+                ..ChunkFact::default()
+            })
+        }
         Some("response.completed") => {
             let usage = v.pointer("/response/usage");
             Some(ChunkFact {
@@ -123,6 +136,13 @@ fn parse_line(line: &[u8]) -> Option<ChunkFact> {
                     prompt_tokens: u.get("input_tokens").and_then(|n| n.as_u64()).unwrap_or(0),
                     completion_tokens: u.get("output_tokens").and_then(|n| n.as_u64()).unwrap_or(0),
                     total_tokens: u.get("total_tokens").and_then(|n| n.as_u64()).unwrap_or(0),
+                    cached_tokens: u
+                        .pointer("/input_tokens_details/cached_tokens")
+                        .and_then(|n| n.as_u64()),
+                    cache_write_tokens: None,
+                    reasoning_tokens: u
+                        .pointer("/output_tokens_details/reasoning_tokens")
+                        .and_then(|n| n.as_u64()),
                 }),
                 finish_reason: Some("stop".to_owned()),
                 done: true,
@@ -180,8 +200,24 @@ pub(crate) mod tests {
                 prompt_tokens: 11,
                 completion_tokens: 7,
                 total_tokens: 18,
+                ..Usage::default()
             })
         );
+    }
+
+    #[test]
+    fn completed_usage_carries_the_splits_and_summary_deltas_count_bytes() {
+        let facts = feed_all(&[
+            b"data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"plan\"}\n\n",
+            b"data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":100,\"output_tokens\":40,\"total_tokens\":140,\"input_tokens_details\":{\"cached_tokens\":70},\"output_tokens_details\":{\"reasoning_tokens\":22}}}}\n\n",
+        ]);
+        assert!(facts[0].reasoning_present);
+        assert_eq!(facts[0].reasoning_bytes, 4);
+        assert!(facts[0].content.is_empty());
+        let usage = facts[1].usage.expect("usage lands");
+        assert_eq!(usage.cached_tokens, Some(70));
+        assert_eq!(usage.cache_write_tokens, None);
+        assert_eq!(usage.reasoning_tokens, Some(22));
     }
 
     #[test]

@@ -124,6 +124,16 @@ impl GeminiSseParser {
                 prompt_tokens: prompt,
                 completion_tokens: completion,
                 total_tokens: prompt + completion,
+                // This wire reports cache reads only (its
+                // implicit caching has no write count), and
+                // its thoughts count is the reasoning split
+                // of the completion. Each split is Some only
+                // when its key rode this chunk.
+                cached_tokens: usage
+                    .get("cachedContentTokenCount")
+                    .and_then(|v| v.as_u64()),
+                cache_write_tokens: None,
+                reasoning_tokens: usage.get("thoughtsTokenCount").and_then(|v| v.as_u64()),
             });
             if thoughts > 0 {
                 fact.reasoning_present = true;
@@ -180,8 +190,10 @@ impl GeminiSseParser {
                     continue;
                 };
                 if part.get("thought").and_then(|t| t.as_bool()) == Some(true) {
-                    // Reasoning: presence only, never text.
+                    // Reasoning: presence and byte count only,
+                    // never text.
                     fact.reasoning_present = true;
+                    fact.reasoning_bytes += text.len();
                 } else if !text.is_empty() {
                     fact.content.extend_from_slice(text.as_bytes());
                 }
@@ -229,6 +241,24 @@ mod tests {
         assert_eq!(facts.len(), 1);
         assert!(facts[0].reasoning_present);
         assert_eq!(facts[0].content, b"Answer");
+        // "secret chain" is 12 bytes of reasoning, counted
+        // and dropped like every other wire.
+        assert_eq!(facts[0].reasoning_bytes, 12);
+    }
+
+    #[test]
+    fn usage_splits_ride_the_metadata() {
+        let mut parser = GeminiSseParser::new();
+        let facts = feed_all(
+            &mut parser,
+            "data: {\"usageMetadata\":{\"promptTokenCount\":100,\"candidatesTokenCount\":10,\"thoughtsTokenCount\":30,\"cachedContentTokenCount\":64,\"totalTokenCount\":140}}\n\n",
+        );
+        let usage = facts[0].usage.expect("usage");
+        assert_eq!(usage.prompt_tokens, 100);
+        assert_eq!(usage.completion_tokens, 40);
+        assert_eq!(usage.cached_tokens, Some(64));
+        assert_eq!(usage.cache_write_tokens, None);
+        assert_eq!(usage.reasoning_tokens, Some(30));
     }
 
     #[test]

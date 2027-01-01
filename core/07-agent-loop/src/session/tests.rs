@@ -4766,6 +4766,101 @@ fn answer_nudge_carries_a_thinking_only_reply_as_a_user_message() {
 }
 
 #[test]
+fn step_records_ride_the_action_with_reported_usage_and_splits() {
+    // 0.36.144: one step record per reported step, on the
+    // action the report answers with. The usage object
+    // carries the door's real counts; each split key is
+    // present only when the report carried it.
+    let settings = settings();
+    let (mut s, _first) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    );
+    let rich = serde_json::json!({
+        "ok": true,
+        "text": "",
+        "thought": true,
+        "tool_calls": [call("c1", "read", "{}")],
+        "finish_reason": "tool_calls",
+        "error_code": "",
+        "error_message": "",
+        "usage": {"prompt": 100, "completion": 40, "total": 140,
+                  "cached": 80, "cache_write": 5, "reasoning": 25},
+        "reasoning_bytes": 96,
+        "duration_ms": 1234,
+    })
+    .to_string();
+    let mut script = Script::new(vec![rich, text_outcome("the answer")]);
+    let d = script.report(&mut s);
+    let records = d["step_records"].as_array().expect("step records ride");
+    assert_eq!(records.len(), 1);
+    let rec = &records[0];
+    assert_eq!(rec["step"], 1);
+    assert_eq!(rec["ok"], true);
+    assert_eq!(rec["thought"], true);
+    assert_eq!(rec["duration_ms"], 1234);
+    assert_eq!(rec["usage"]["prompt"], 100);
+    assert_eq!(rec["usage"]["completion"], 40);
+    assert_eq!(rec["usage"]["total"], 140);
+    assert_eq!(rec["usage"]["cached"], 80);
+    assert_eq!(rec["usage"]["cache_write"], 5);
+    assert_eq!(rec["usage"]["reasoning"], 25);
+    assert_eq!(rec["reasoning_bytes"], 96);
+    // The tool event from the same step carries its own
+    // measured duration.
+    let events = d["tool_events"].as_array().expect("tool events ride");
+    assert_eq!(events.len(), 1);
+    assert!(events[0]["duration_ms"].is_number());
+    // The next action carries only the new step's record:
+    // the delta mark moved past the first.
+    let d = script.report(&mut s);
+    let records = d["step_records"].as_array().expect("step records ride");
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["step"], 2);
+    // The plain canned outcome reports a total with no
+    // splits: the usage object has no split keys at all.
+    assert_eq!(records[0]["usage"]["total"], 15);
+    assert!(records[0]["usage"].get("cached").is_none());
+    assert!(records[0]["usage"].get("reasoning").is_none());
+    assert!(records[0].get("reasoning_bytes").is_none());
+}
+
+#[test]
+fn a_step_with_no_reported_usage_records_no_usage_object() {
+    // A door that reports nothing (the local engine's
+    // shape): the record keeps the outcome facts and no
+    // usage object, so the surface estimates honestly
+    // instead of rendering invented counts. A failed step
+    // records its error words.
+    let settings = settings();
+    let (mut s, _first) = begin(
+        &settings,
+        "act",
+        serde_json::json!([{ "role": "user", "content": "do the job" }]),
+    );
+    let bare = serde_json::json!({
+        "ok": false,
+        "text": "",
+        "thought": false,
+        "tool_calls": [],
+        "finish_reason": "",
+        "error_code": "unreachable",
+        "error_message": "the door did not answer",
+        "duration_ms": 30,
+    })
+    .to_string();
+    let mut script = Script::new(vec![bare]);
+    let d = script.report(&mut s);
+    let records = d["step_records"].as_array().expect("step records ride");
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["ok"], false);
+    assert!(records[0].get("usage").is_none());
+    assert_eq!(records[0]["error"], "the door did not answer");
+    assert_eq!(records[0]["error_code"], "unreachable");
+}
+
+#[test]
 fn code_turns_get_no_nudges_and_no_hidden_notes() {
     let mut st = settings();
     st.chat_image_frequency = "always".to_owned();

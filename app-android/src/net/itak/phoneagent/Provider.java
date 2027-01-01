@@ -26,6 +26,25 @@ public interface Provider {
          * providers that never produce tool calls never call it.
          */
         default void onToolCalls(String toolCallsJson) {}
+
+        /**
+         * The tool calls assembled SO FAR, mid-stream, in
+         * the same JSON shape onToolCalls reports at the
+         * end (0.36.144). Fires when the assembled calls
+         * change, so a listener can show a live card (the
+         * write card) while a call's arguments are still
+         * arriving. The default is a no-op.
+         */
+        default void onToolCallsLive(String toolCallsJson) {}
+
+        /**
+         * The usage the door has reported SO FAR, mid-stream,
+         * as the stream usage JSON (0.36.144). Fires when the
+         * reported counts change, so a listener can show a
+         * live rate (the speed pill) from real counts. The
+         * default is a no-op.
+         */
+        default void onUsageLive(String usageJson) {}
     }
 
     /** Stable provider id, e.g. "local". */

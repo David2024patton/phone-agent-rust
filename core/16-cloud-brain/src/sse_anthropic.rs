@@ -37,10 +37,24 @@ pub struct AnthropicSseParser {
     /// The name on the last `event:` line, used when a
     /// data payload does not repeat it.
     pending_event: String,
-    /// Prompt tokens from `message_start`, held so the
+    /// Raw input tokens from `message_start`, held so the
     /// `message_delta` usage fact can carry the full
-    /// count, not just the completion half.
+    /// count, not just the completion half. Raw means this
+    /// wire's own count, which excludes the cache reads
+    /// and writes; `folded_prompt` adds those back for the
+    /// counts the session reports.
     prompt_tokens: u64,
+    /// The cache split from the stream's usage objects,
+    /// held with the prompt count for the same reason:
+    /// cache reads and cache writes from `message_start`
+    /// (or a later usage object that repeats them). This
+    /// wire counts its input tokens EXCLUDING the cache
+    /// reads and writes, so the prompt total the session
+    /// reports folds all three together, the convention
+    /// the NG15 pricing reads (cached inside the prompt).
+    cached_tokens: Option<u64>,
+    /// Cache-write tokens, held like the reads.
+    cache_write_tokens: Option<u64>,
 }
 
 impl AnthropicSseParser {
@@ -73,6 +87,35 @@ impl AnthropicSseParser {
         self.parse_line(&line).into_iter().collect()
     }
 
+    /// Record the cache split a usage object carries:
+    /// `cache_read_input_tokens` and
+    /// `cache_creation_input_tokens`, each only when the
+    /// object names it, so an object that reports neither
+    /// leaves the held split untouched.
+    fn absorb_cache_split(&mut self, usage: Option<&serde_json::Value>) {
+        let Some(usage) = usage else { return };
+        if let Some(read) = usage
+            .get("cache_read_input_tokens")
+            .and_then(|n| n.as_u64())
+        {
+            self.cached_tokens = Some(read);
+        }
+        if let Some(write) = usage
+            .get("cache_creation_input_tokens")
+            .and_then(|n| n.as_u64())
+        {
+            self.cache_write_tokens = Some(write);
+        }
+    }
+
+    /// The prompt total the session reports: this wire's
+    /// raw input count plus the cache reads and writes it
+    /// excludes, so the cached counts sit inside the
+    /// prompt total (the NG15 pricing convention).
+    fn folded_prompt(&self) -> u64 {
+        self.prompt_tokens + self.cached_tokens.unwrap_or(0) + self.cache_write_tokens.unwrap_or(0)
+    }
+
     /// Parse one complete line into a fact, or `None` for
     /// lines that carry no chunk: blanks, `event:` lines
     /// (recorded for the data line after them), unknown
@@ -99,16 +142,22 @@ impl AnthropicSseParser {
             .to_owned();
         match kind.as_str() {
             "message_start" => {
-                let input = v
-                    .pointer("/message/usage/input_tokens")
+                let usage = v.pointer("/message/usage");
+                let input = usage
+                    .and_then(|u| u.get("input_tokens"))
                     .and_then(|n| n.as_u64())
                     .unwrap_or(0);
+                self.absorb_cache_split(usage);
                 self.prompt_tokens = input;
+                let prompt = self.folded_prompt();
                 Some(ChunkFact {
                     usage: Some(Usage {
-                        prompt_tokens: input,
+                        prompt_tokens: prompt,
                         completion_tokens: 0,
-                        total_tokens: input,
+                        total_tokens: prompt,
+                        cached_tokens: self.cached_tokens,
+                        cache_write_tokens: self.cache_write_tokens,
+                        reasoning_tokens: None,
                     }),
                     ..ChunkFact::default()
                 })
@@ -156,6 +205,11 @@ impl AnthropicSseParser {
                     }),
                     Some("thinking_delta") => Some(ChunkFact {
                         reasoning_present: true,
+                        reasoning_bytes: delta
+                            .get("thinking")
+                            .and_then(|t| t.as_str())
+                            .map(|t| t.len())
+                            .unwrap_or(0),
                         ..ChunkFact::default()
                     }),
                     _ => None,
@@ -167,10 +221,26 @@ impl AnthropicSseParser {
                     fact.finish_reason = Some(reason.to_owned());
                 }
                 if let Some(output) = v.pointer("/usage/output_tokens").and_then(|n| n.as_u64()) {
+                    // A message_delta usage object can repeat
+                    // the input side (newer shapes carry the
+                    // cache split here too); absorb it before
+                    // folding the counts together.
+                    let usage = v.pointer("/usage");
+                    if let Some(input) = usage
+                        .and_then(|u| u.get("input_tokens"))
+                        .and_then(|n| n.as_u64())
+                    {
+                        self.prompt_tokens = input;
+                    }
+                    self.absorb_cache_split(usage);
+                    let prompt = self.folded_prompt();
                     fact.usage = Some(Usage {
-                        prompt_tokens: self.prompt_tokens,
+                        prompt_tokens: prompt,
                         completion_tokens: output,
-                        total_tokens: self.prompt_tokens + output,
+                        total_tokens: prompt + output,
+                        cached_tokens: self.cached_tokens,
+                        cache_write_tokens: self.cache_write_tokens,
+                        reasoning_tokens: None,
                     });
                 }
                 Some(fact)
@@ -239,6 +309,7 @@ pub(crate) mod tests {
                 prompt_tokens: 11,
                 completion_tokens: 7,
                 total_tokens: 18,
+                ..Usage::default()
             })
         );
         assert!(facts.iter().any(|f| f.done));
@@ -252,6 +323,45 @@ pub(crate) mod tests {
         assert_eq!(facts.len(), 1);
         assert!(facts[0].reasoning_present);
         assert!(facts[0].content.is_empty());
+        // The byte count rides along ("secret plan" is 11
+        // bytes); the text itself never does.
+        assert_eq!(facts[0].reasoning_bytes, 11);
+    }
+
+    #[test]
+    fn cache_split_folds_into_the_prompt_total() {
+        // This wire's input_tokens excludes cache reads and
+        // writes: 100 input + 900 read + 50 written is a
+        // 1,050-token prompt with a 900/50 split, and the
+        // message_delta completion completes the count.
+        let facts = feed_all(&[
+            b"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":100,\"cache_read_input_tokens\":900,\"cache_creation_input_tokens\":50,\"output_tokens\":1}}}\n\n",
+            b"event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":42}}\n\n",
+        ]);
+        let usage = facts
+            .iter()
+            .filter_map(|f| f.usage)
+            .next_back()
+            .expect("usage lands");
+        assert_eq!(usage.prompt_tokens, 1050);
+        assert_eq!(usage.completion_tokens, 42);
+        assert_eq!(usage.total_tokens, 1092);
+        assert_eq!(usage.cached_tokens, Some(900));
+        assert_eq!(usage.cache_write_tokens, Some(50));
+        // No cache keys anywhere: the split stays
+        // unreported, and the prompt is the raw input.
+        let facts = feed_all(&[
+            b"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":11,\"output_tokens\":1}}}\n\n",
+            b"event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":7}}\n\n",
+        ]);
+        let usage = facts
+            .iter()
+            .filter_map(|f| f.usage)
+            .next_back()
+            .expect("usage lands");
+        assert_eq!(usage.prompt_tokens, 11);
+        assert_eq!(usage.cached_tokens, None);
+        assert_eq!(usage.cache_write_tokens, None);
     }
 
     #[test]

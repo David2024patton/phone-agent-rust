@@ -24,7 +24,7 @@
 //! accident.
 
 /// Token counts reported by the door, when it reports them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Usage {
     /// Tokens in the prompt.
     pub prompt_tokens: u64,
@@ -32,6 +32,21 @@ pub struct Usage {
     pub completion_tokens: u64,
     /// Prompt plus completion, as the door counted it.
     pub total_tokens: u64,
+    /// Of the prompt tokens, how many were read from the
+    /// prompt cache, when the door reports the split. The
+    /// count is part of `prompt_tokens`, never added to it
+    /// (the NG15 pricing convention). `None` when the door
+    /// reported no cached split at all, which is a different
+    /// fact from a reported zero.
+    pub cached_tokens: Option<u64>,
+    /// Of the prompt tokens, how many were written to the
+    /// prompt cache, when the door reports the split. Part
+    /// of `prompt_tokens`, like the cached count.
+    pub cache_write_tokens: Option<u64>,
+    /// Of the completion tokens, how many were reasoning,
+    /// when the door reports the split. Part of
+    /// `completion_tokens`, never added to it.
+    pub reasoning_tokens: Option<u64>,
 }
 
 /// One tool call fragment from a single chunk's delta.
@@ -68,6 +83,14 @@ pub struct ChunkFact {
     /// True when any delta in this chunk carried reasoning
     /// text. The reasoning text itself is never carried here.
     pub reasoning_present: bool,
+    /// Bytes of reasoning text this chunk carried, counted
+    /// at the parser and then dropped with the text: a
+    /// length only, so a caller whose door reports no
+    /// reasoning token split can still size an honest
+    /// estimate of the thinking. Zero when the chunk
+    /// carried no reasoning text (a `reasoning_details`
+    /// array with no text counts as present, zero bytes).
+    pub reasoning_bytes: usize,
     /// The finish reason ("stop", "length", ...) when a
     /// choice in this chunk finished.
     pub finish_reason: Option<String>,
@@ -138,6 +161,7 @@ fn parse_line(line: &[u8]) -> Option<ChunkFact> {
                 if let Some(content) = delta.get("content").and_then(|c| c.as_str()) {
                     fact.content.extend_from_slice(content.as_bytes());
                 }
+                fact.reasoning_bytes += delta_reasoning_bytes(delta);
                 if delta_has_reasoning(delta) {
                     fact.reasoning_present = true;
                 }
@@ -153,22 +177,56 @@ fn parse_line(line: &[u8]) -> Option<ChunkFact> {
         }
     }
     if let Some(usage) = v.get("usage").filter(|u| u.is_object()) {
-        fact.usage = Some(Usage {
-            prompt_tokens: usage
-                .get("prompt_tokens")
-                .and_then(|n| n.as_u64())
-                .unwrap_or(0),
-            completion_tokens: usage
-                .get("completion_tokens")
-                .and_then(|n| n.as_u64())
-                .unwrap_or(0),
-            total_tokens: usage
-                .get("total_tokens")
-                .and_then(|n| n.as_u64())
-                .unwrap_or(0),
-        });
+        fact.usage = Some(usage_from_chat(usage));
     }
     Some(fact)
+}
+
+/// The usage counts from one chat-wire usage object,
+/// including the cached and reasoning splits when the
+/// object carries them (the `prompt_tokens_details` and
+/// `completion_tokens_details` sub-objects). A split the
+/// object does not carry stays `None`: not reported is
+/// never read as zero.
+fn usage_from_chat(usage: &serde_json::Value) -> Usage {
+    let detail = |parent: &str, key: &str| -> Option<u64> {
+        usage
+            .get(parent)
+            .and_then(|d| d.get(key))
+            .and_then(|n| n.as_u64())
+    };
+    Usage {
+        prompt_tokens: usage
+            .get("prompt_tokens")
+            .and_then(|n| n.as_u64())
+            .unwrap_or(0),
+        completion_tokens: usage
+            .get("completion_tokens")
+            .and_then(|n| n.as_u64())
+            .unwrap_or(0),
+        total_tokens: usage
+            .get("total_tokens")
+            .and_then(|n| n.as_u64())
+            .unwrap_or(0),
+        cached_tokens: detail("prompt_tokens_details", "cached_tokens"),
+        cache_write_tokens: detail("prompt_tokens_details", "cache_write_tokens"),
+        reasoning_tokens: detail("completion_tokens_details", "reasoning_tokens"),
+    }
+}
+
+/// Bytes of reasoning text in one delta: the `reasoning`
+/// and `reasoning_content` strings, counted and dropped.
+/// A `reasoning_details` array carries no plain text here,
+/// so it counts zero bytes (its presence is the separate
+/// `delta_has_reasoning` fact).
+fn delta_reasoning_bytes(delta: &serde_json::Value) -> usize {
+    let mut bytes = 0;
+    for key in ["reasoning", "reasoning_content"] {
+        if let Some(text) = delta.get(key).and_then(|r| r.as_str()) {
+            bytes += text.len();
+        }
+    }
+    bytes
 }
 
 /// Read one `tool_calls` entry from a delta into a
@@ -324,8 +382,46 @@ mod tests {
                 prompt_tokens: 3,
                 completion_tokens: 4,
                 total_tokens: 7,
+                ..Usage::default()
             })
         );
+    }
+
+    #[test]
+    fn usage_splits_are_read_when_present_and_absent_otherwise() {
+        // The details sub-objects ride the usage object;
+        // each split is Some only when its key is there.
+        let facts = feed_all(&[b"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":40,\"total_tokens\":140,\"prompt_tokens_details\":{\"cached_tokens\":80,\"cache_write_tokens\":5},\"completion_tokens_details\":{\"reasoning_tokens\":25}}}\n\n"]);
+        assert_eq!(
+            facts[0].usage,
+            Some(Usage {
+                prompt_tokens: 100,
+                completion_tokens: 40,
+                total_tokens: 140,
+                cached_tokens: Some(80),
+                cache_write_tokens: Some(5),
+                reasoning_tokens: Some(25),
+            })
+        );
+        // No details objects: the splits stay unreported,
+        // never read as zero.
+        let facts = feed_all(&[b"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":4,\"total_tokens\":7}}\n\n"]);
+        let usage = facts[0].usage.expect("usage read");
+        assert_eq!(usage.cached_tokens, None);
+        assert_eq!(usage.cache_write_tokens, None);
+        assert_eq!(usage.reasoning_tokens, None);
+    }
+
+    #[test]
+    fn reasoning_bytes_are_counted_and_the_text_dropped() {
+        let facts = feed_all(&[
+            b"data: {\"choices\":[{\"delta\":{\"reasoning\":\"four five\"}}]}\n\n",
+            b"data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"six\"}}]}\n\n",
+        ]);
+        assert!(facts[0].reasoning_present);
+        assert_eq!(facts[0].reasoning_bytes, 9);
+        assert_eq!(facts[1].reasoning_bytes, 3);
+        assert!(facts.iter().all(|f| f.content.is_empty()));
     }
 
     #[test]

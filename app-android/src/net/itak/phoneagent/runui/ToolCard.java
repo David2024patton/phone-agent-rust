@@ -85,6 +85,56 @@ public final class ToolCard {
                 View thumb = CaptureThumb.build(ctx, result);
                 if (thumb != null) card.addView(thumb);
             }
+            // The duration stamp (0.36.144): shown only when
+            // the event carries a measured duration, which
+            // refused and stopped calls never do.
+            if (event.has("duration_ms")) {
+                String stamp = RunFacts.durationStamp(
+                    event.optLong("duration_ms", -1));
+                if (!stamp.isEmpty()) {
+                    card.addView(bodyLine(ctx, "Took " + stamp,
+                        1, UiTheme.COLOR_MUTED));
+                }
+            }
+            // The failure box (0.36.144): a failed call says
+            // what failed, the cause in plain words, and
+            // what fixes it, in place on its own card. The
+            // wording is FailureGuidance's, the same the
+            // record sheet shows.
+            if (FailureGuidance.isFailure(
+                    event.optBoolean("is_error", false),
+                    event.optString("proof", ""),
+                    event.optString("approval", ""),
+                    event.optString("result", ""))) {
+                FailureGuidance.Box box = FailureGuidance.box(
+                    name, result,
+                    event.optString("proof", ""),
+                    event.optString("approval", ""));
+                LinearLayout boxView = new LinearLayout(ctx);
+                boxView.setOrientation(LinearLayout.VERTICAL);
+                boxView.setBackground(UiTheme.pill(ctx,
+                    UiTheme.COLOR_WARNING_BG));
+                int bp = UiTheme.dp(ctx, 8);
+                boxView.setPadding(bp, bp, bp, bp);
+                boxView.setLayoutParams(RunUi.belowGap(ctx));
+                TextView head = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+                    UiTheme.COLOR_PALE_RED, true);
+                head.setText(box.headline);
+                boxView.addView(head);
+                if (!box.cause.isEmpty()) {
+                    TextView cause = UiTheme.text(ctx,
+                        UiTheme.TEXT_SMALL, UiTheme.COLOR_TEXT, false);
+                    cause.setText(box.cause);
+                    boxView.addView(cause);
+                }
+                if (!box.guidance.isEmpty()) {
+                    TextView guide = UiTheme.text(ctx,
+                        UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+                    guide.setText(box.guidance);
+                    boxView.addView(guide);
+                }
+                card.addView(boxView);
+            }
             final JSONObject held = event;
             final String heldTitle = title;
             card.setOnClickListener(v -> {

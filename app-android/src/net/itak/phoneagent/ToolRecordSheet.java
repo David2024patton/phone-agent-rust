@@ -10,6 +10,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import net.itak.phoneagent.runui.CaptureThumb;
+import net.itak.phoneagent.runui.FailureGuidance;
+import net.itak.phoneagent.runui.RunFacts;
 import net.itak.phoneagent.runui.ToolCard;
 
 import org.json.JSONArray;
@@ -68,6 +70,20 @@ public final class ToolRecordSheet {
                 approvalView.setText(approvalLine);
                 root.addView(approvalView, gapLp(act));
             }
+            // The duration stamp (0.36.144): the measured
+            // time the call itself took, shown only when the
+            // record carries one. Refused and stopped calls
+            // never ran, so they carry none.
+            if (event.has("duration_ms")) {
+                String stamp = RunFacts.durationStamp(
+                    event.optLong("duration_ms", -1));
+                if (!stamp.isEmpty()) {
+                    TextView durView = UiTheme.text(act,
+                        UiTheme.TEXT_SMALL, UiTheme.COLOR_MUTED, false);
+                    durView.setText("Duration: " + stamp);
+                    root.addView(durView, gapLp(act));
+                }
+            }
 
             String resultText = event.optString("result", "");
             if (!resultText.isEmpty()) {
@@ -109,6 +125,42 @@ public final class ToolRecordSheet {
                     forgetBtn.setOnClickListener(v ->
                         confirmForget(act, forgetId));
                     root.addView(forgetBtn, gapLp(act));
+                }
+            }
+
+            // The failure section (0.36.144): what failed,
+            // the cause in plain words, and the guidance for
+            // what fixes it, in FailureGuidance's wording,
+            // the same the tool card's failure box shows.
+            if (FailureGuidance.isFailure(
+                    event.optBoolean("is_error", false),
+                    event.optString("proof", ""),
+                    event.optString("approval", ""),
+                    event.optString("result", ""))) {
+                FailureGuidance.Box box = FailureGuidance.box(
+                    event.optString("name", ""),
+                    event.optString("result", ""),
+                    event.optString("proof", ""),
+                    event.optString("approval", ""));
+                root.addView(sectionLabel(act, "What went wrong"),
+                    gapLp(act));
+                TextView headView = UiTheme.text(act, UiTheme.TEXT_BODY,
+                    UiTheme.COLOR_PALE_RED, true);
+                headView.setText(box.headline);
+                root.addView(headView);
+                if (!box.cause.isEmpty()) {
+                    TextView causeView = UiTheme.text(act,
+                        UiTheme.TEXT_BODY, UiTheme.COLOR_TEXT, false);
+                    causeView.setText(box.cause);
+                    causeView.setLineSpacing(0, 1.3f);
+                    root.addView(causeView, gapLp(act));
+                }
+                if (!box.guidance.isEmpty()) {
+                    TextView guideView = UiTheme.text(act,
+                        UiTheme.TEXT_BODY, UiTheme.COLOR_MUTED, false);
+                    guideView.setText(box.guidance);
+                    guideView.setLineSpacing(0, 1.3f);
+                    root.addView(guideView, gapLp(act));
                 }
             }
 

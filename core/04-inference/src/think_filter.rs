@@ -31,6 +31,12 @@ pub struct ThinkFilter {
     pending: Vec<u8>,
     in_think: bool,
     ever_thought: bool,
+    /// Bytes of think-block content dropped so far (the
+    /// tags themselves are not counted). A length only:
+    /// the text is never kept, so a caller can size an
+    /// honest estimate of the thinking without ever
+    /// holding the thinking itself.
+    thought_bytes: usize,
 }
 
 impl ThinkFilter {
@@ -62,6 +68,12 @@ impl ThinkFilter {
         self.ever_thought
     }
 
+    /// Bytes of think-block content dropped so far, tags
+    /// excluded. See the field note: a length, never text.
+    pub fn thought_bytes(&self) -> usize {
+        self.thought_bytes
+    }
+
     /// Feed one streamed piece (raw bytes). Returns answer bytes
     /// that became visible (possibly empty). The returned bytes
     /// never end inside a multi-byte character, so the caller can
@@ -86,12 +98,14 @@ impl ThinkFilter {
                     break;
                 }
             } else if let Some(idx) = find_subslice(&self.buf, CLOSE) {
+                self.thought_bytes += idx;
                 self.buf.drain(..idx + CLOSE.len());
                 self.in_think = false;
             } else if self.buf.len() > CLOSE.len() {
                 // Drop all but a tail that could be the start of a
                 // split closing tag.
                 let cut = self.buf.len() - CLOSE.len();
+                self.thought_bytes += cut;
                 self.buf.drain(..cut);
             } else {
                 break;
@@ -112,6 +126,10 @@ impl ThinkFilter {
         let mut out = std::mem::take(&mut self.pending);
         if !self.in_think {
             out.extend_from_slice(&self.buf);
+        } else {
+            // A think block the stream ended inside: its
+            // remaining bytes are thought content too.
+            self.thought_bytes += self.buf.len();
         }
         self.buf.clear();
         out
@@ -166,6 +184,27 @@ mod tests {
         let (out, thought) = run(&[b"Hello there."]);
         assert_eq!(out, "Hello there.");
         assert!(!thought);
+    }
+
+    #[test]
+    fn thought_bytes_count_content_not_tags() {
+        // "hidden words" is 12 bytes; the tags add nothing,
+        // and a block split across feeds counts whole.
+        let mut f = ThinkFilter::new();
+        f.feed(b"<think>hidden");
+        f.feed(b" words</think>Answer");
+        f.flush();
+        assert_eq!(f.thought_bytes(), 12);
+        // An unclosed block counts what arrived by flush.
+        let mut g = ThinkFilter::new();
+        g.feed(b"<think>abc");
+        g.flush();
+        assert_eq!(g.thought_bytes(), 3);
+        // No thinking, no count.
+        let mut h = ThinkFilter::new();
+        h.feed(b"plain");
+        h.flush();
+        assert_eq!(h.thought_bytes(), 0);
     }
 
     #[test]

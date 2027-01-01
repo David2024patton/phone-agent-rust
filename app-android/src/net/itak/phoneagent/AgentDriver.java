@@ -208,6 +208,11 @@ final class AgentDriver {
     private static final class StepOut {
         boolean ok; String text = ""; String calls = "";
         String finish = ""; long durationMs = 0;
+        /** This step's own thought signal, from the engine's
+         *  snapshot of the serving provider (0.36.144): the
+         *  step record's thought fact, no longer the run's
+         *  cumulative flag. */
+        boolean thought;
     }
 
     private StepOut runStep(String messagesJson, int maxTokens) {
@@ -242,12 +247,33 @@ final class AgentDriver {
             Core.nativeDiag("agent run: step tools offered on the "
                 + "local provider, using the local tool-call path");
         }
+        final long stepStartMs = System.currentTimeMillis();
         r.engine.executeStep(messagesJson, maxTokens, toolsJson,
             new ChatEngine.StepListener() {
                 @Override public void onPiece(String piece) {
                     if (piece == null) return;
                     full.append(piece);
                     r.fireLive(full.toString());
+                }
+                @Override public void onToolCallsLive(
+                        String toolCallsJson) {
+                    r.fireLiveToolCalls(toolCallsJson);
+                }
+                @Override public void onUsageLive(String usageJson) {
+                    // The live speed pill: the door's real
+                    // completion count over the step's
+                    // elapsed time, computed by the runner
+                    // only when both are real.
+                    try {
+                        JSONObject u = new JSONObject(usageJson);
+                        long completion = u.optLong(
+                            "completionTokens", -1);
+                        if (completion >= 0) {
+                            r.fireSpeed(completion,
+                                System.currentTimeMillis()
+                                    - stepStartMs);
+                        }
+                    } catch (Exception ignored) {}
                 }
                 @Override public void onDone(boolean ok, String finalText,
                         String toolCallsJson, String finishReason,
@@ -257,24 +283,28 @@ final class AgentDriver {
                     out.calls = toolCallsJson == null ? "" : toolCallsJson;
                     out.finish = finishReason == null ? "" : finishReason;
                     out.durationMs = durationMs;
+                    // The engine snapshot landed before this
+                    // callback (its own onDone snapshots
+                    // first): this step's own thought signal.
+                    out.thought = r.engine.lastTurnThought();
                     latch.countDown();
                 }
             });
         try { latch.await(); } catch (InterruptedException ignored) {}
         r.stepInFlight = false;
-        noteThought();
+        if (out.thought) r.thoughtSeen = true;
         return out;
     }
 
-    /** Thought is recorded only where a real signal is reachable:
-     *  the local engine's last-generate flag. Remote steps expose
-     *  no reachable thought signal through ChatEngine in this
-     *  build, so none is recorded for them. */
+    /** The run's cumulative thought flag, from the engine's
+     *  snapshot of the serving provider's own signal (the
+     *  remote stream's thought flag or the local engine's
+     *  last-generate flag, 0.36.144). The per-step fact
+     *  rides StepOut.thought; this flag is the record's
+     *  any-step-thought summary the settle writes. */
     private void noteThought() {
         try {
-            ModelEntry cur = r.engine.current();
-            if (cur != null && !cur.isRemote()
-                    && Core.nativeLastGenerateThought()) {
+            if (r.engine.lastTurnThought()) {
                 r.thoughtSeen = true;
             }
         } catch (Throwable ignored) {}
@@ -313,13 +343,34 @@ final class AgentDriver {
                 JSONObject usage = new JSONObject();
                 usage.put("prompt", in);
                 usage.put("completion", outTok);
-                usage.put("total", in + outTok);
+                // The door's own total when it reported one;
+                // the split's sum only when it did not.
+                long total = r.engine.lastTurnTotalTokens();
+                usage.put("total", total >= 0 ? total : in + outTok);
+                // The splits (0.36.144), each present only
+                // when the door reported it, so the session
+                // record can tell a reported split from an
+                // unreported one.
+                long cached = r.engine.lastTurnCachedTokens();
+                if (cached >= 0) usage.put("cached", cached);
+                long cacheWrite = r.engine.lastTurnCacheWriteTokens();
+                if (cacheWrite >= 0) {
+                    usage.put("cache_write", cacheWrite);
+                }
+                long reasoning = r.engine.lastTurnReasoningTokens();
+                if (reasoning >= 0) usage.put("reasoning", reasoning);
                 rep.put("usage", usage);
             }
+            long reasoningBytes = r.engine.lastTurnReasoningBytes();
+            if (reasoningBytes > 0) {
+                rep.put("reasoning_bytes", reasoningBytes);
+            }
             rep.put("duration_ms", out.durationMs);
-            // The session reads a thought flag when present; only
-            // a reachable local signal sets it (see noteThought).
-            rep.put("thought", r.thoughtSeen);
+            // This step's own thought fact (0.36.144): the
+            // session's step record and its thinking checks
+            // read the step that actually thought, not the
+            // run's cumulative flag.
+            rep.put("thought", out.thought);
             return rep;
         } catch (Exception e) {
             Core.nativeDiag("agent run: report build failed: " + e);
@@ -731,10 +782,27 @@ final class AgentDriver {
                 // so that entry's stamp is recorded on the
                 // message the same way a chat turn records
                 // its producing model.
+                // The reply also carries the last step's
+                // turn facts (0.36.144): the engine snapshot
+                // still holds the final step's reported
+                // usage at settle, and the run's effective
+                // entry names the door and its window, so
+                // the details sheet shows the run's real
+                // numbers on restore too.
+                ModelEntry eff = r.effectiveEntry();
                 r.thread.messages.add(new ChatStore.Msg(
                     ChatRunner.ROLE_ASSISTANT, stored,
                     System.currentTimeMillis(), "",
-                    ServedStamp.ofEntry(r.effectiveEntry())));
+                    ServedStamp.ofEntry(eff), "", "", "", "",
+                    r.engine.lastTurnInTokens(),
+                    r.engine.lastTurnOutTokens(),
+                    r.engine.lastTurnTotalTokens(),
+                    r.engine.lastTurnCachedTokens(),
+                    r.engine.lastTurnCacheWriteTokens(),
+                    r.engine.lastTurnReasoningTokens(),
+                    eff == null ? 0 : eff.contextTokens,
+                    -1,
+                    eff != null && eff.isRemote()));
             }
             ChatStore.save(r.ctx, r.thread);
         }
