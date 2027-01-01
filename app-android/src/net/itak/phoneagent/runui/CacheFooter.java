@@ -205,7 +205,7 @@ public final class CacheFooter {
             UiTheme.COLOR_TEXT, false);
         costLine.setText((hit ? CacheUsage.LABEL_COST_HIT
                 : CacheUsage.LABEL_COST_INPUT) + ": "
-            + (cost == null ? CacheUsage.LABEL_UNAVAILABLE
+            + (cost == null ? CacheUsage.VALUE_UNAVAILABLE
                 : CacheUsage.EST_PREFIX + CacheUsage.formatMoney(cost)));
         card.addView(spaced(ctx, costLine));
         TextView note = UiTheme.text(ctx, UiTheme.TEXT_CHIP,
@@ -250,7 +250,7 @@ public final class CacheFooter {
             UiTheme.COLOR_MUTED, false);
         value.setText(CacheUsage.rowValid(row)
             ? CacheUsage.grouped(row.cached) + CacheUsage.CACHED_SUFFIX
-            : CacheUsage.LABEL_UNAVAILABLE);
+            : CacheUsage.VALUE_UNAVAILABLE);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         vlp.leftMargin = UiTheme.dp(ctx, PILL_TEXT_GAP_DP);

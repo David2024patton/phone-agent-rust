@@ -4471,21 +4471,24 @@ fn usage_rows_record_the_cache_split_and_a_resume_keeps_them() {
         "model": "gpt-4o",
     });
     let (mut s, _) = AgentSession::begin(&begin.to_string(), &st);
-    let outcome = serde_json::json!({
+    let usage = serde_json::json!({"prompt": 1000, "completion": 50,
+        "total": 1050, "cached": 900, "cache_write": 25,
+        "cache_reported": true});
+    let tool_step = serde_json::json!({
         "ok": true,
-        "text": "the answer",
+        "text": "",
         "thought": false,
-        "tool_calls": [],
-        "finish_reason": "stop",
+        "tool_calls": [call("c1", "read", "{}")],
+        "finish_reason": "tool_calls",
         "error_code": "",
         "error_message": "",
-        "usage": {"prompt": 1000, "completion": 50, "total": 1050,
-                  "cached": 900, "cache_write": 25,
-                  "cache_reported": true},
+        "usage": usage,
         "duration_ms": 5,
     })
     .to_string();
-    let a = parse(&s.report(&outcome));
+    // A mid-run action carries the full checkpoint, and
+    // the checkpoint carries the rows beside the action.
+    let a = parse(&s.report(&tool_step));
     let rows = a["usage_rows"].as_array().expect("rows ride the action");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["input"], 1000);
@@ -4496,6 +4499,25 @@ fn usage_rows_record_the_cache_split_and_a_resume_keeps_them() {
     assert!(read_cost > 0.0, "read cost was {read_cost}");
     assert!(rows[0]["input_cost"].as_f64().expect("input priced") > 0.0);
     assert_eq!(a["checkpoint"]["usage_rows"], a["usage_rows"]);
+    let checkpoint_rows = a["checkpoint"]["usage_rows"].clone();
+
+    // The finishing step adds its own row on the final
+    // action (whose checkpoint is the clear marker, so
+    // the rows there ride the action alone).
+    let text_step = serde_json::json!({
+        "ok": true,
+        "text": "the answer",
+        "thought": false,
+        "tool_calls": [],
+        "finish_reason": "stop",
+        "error_code": "",
+        "error_message": "",
+        "usage": usage,
+        "duration_ms": 5,
+    })
+    .to_string();
+    let a = parse(&s.report(&text_step));
+    assert_eq!(a["usage_rows"].as_array().expect("final rows").len(), 2);
 
     // A resume seeded with the checkpoint's rows keeps
     // them: one more reported step makes two rows, the
@@ -4503,10 +4525,10 @@ fn usage_rows_record_the_cache_split_and_a_resume_keeps_them() {
     begin["resume"] = serde_json::json!({
         "steps_used": 1,
         "current_step": 2,
-        "usage_rows": a["checkpoint"]["usage_rows"],
+        "usage_rows": checkpoint_rows,
     });
     let (mut s2, _) = AgentSession::begin(&begin.to_string(), &st);
-    let a2 = parse(&s2.report(&outcome));
+    let a2 = parse(&s2.report(&text_step));
     let rows2 = a2["usage_rows"].as_array().expect("rows after resume");
     assert_eq!(rows2.len(), 2);
     assert_eq!(rows2[0], rows[0]);

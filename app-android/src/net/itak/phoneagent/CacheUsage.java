@@ -33,7 +33,7 @@ public final class CacheUsage {
         "Last completed request";
     public static final String LABEL_COST_HIT = "Cache-hit cost this turn";
     public static final String LABEL_COST_INPUT = "Input cost this turn";
-    public static final String LABEL_UNAVAILABLE = "Unavailable";
+    public static final String VALUE_UNAVAILABLE = "Unavailable";
     public static final String NOTE_HIT =
         "Estimated cached reads only, excluding output and cache writes.";
     public static final String NOTE_MISS =
