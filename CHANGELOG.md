@@ -1,5 +1,39 @@
 # CHANGELOG
 
+## 0.36.139 - 2026-12-31
+- The content box family for chat (David's order:
+  "I don't like raw code put in the chat. It needs
+  to get its own box", and "Pics or diagrams, PDFs,
+  spreadsheets, etc everything should have its own
+  unique box with features etc"). Nothing lands in
+  a conversation as a raw dump now. A fenced block
+  becomes the box of its kind: code gets the code
+  box (language, copy button, expand arrow, its own
+  scroll area, long lines scrolling sideways); an
+  HTML page gets the site box (a small live rendered
+  preview of the page, a Preview/Code toggle whose
+  Code face is the code box, and a preview tap that
+  opens the page full size in the browser, with a
+  full-screen in-app preview when no browser takes
+  it); an SVG gets the diagram box (rendered, tap
+  to zoom). Files get their boxes too: a picture
+  box (thumbnail, tap for the full view), a PDF box
+  (page count and a first-page preview, tap to open
+  in the system viewer), a spreadsheet box (the
+  first rows as a small table for CSV and TSV), and
+  a generic file box (name, kind, size), every file
+  box with Open and Share doors. The boxes hook the
+  roads that carry content today: replies (streaming
+  pieces grow their boxes live in the chat, and an
+  unclosed fence renders as a box in progress
+  instead of flooding the chat as raw text), user
+  attachments (boxes in place of the old chips), and
+  files a reply names that are really on disk (a
+  reference to nothing stays plain text). Mermaid
+  stays in the code box until a renderer ships, and
+  binary spreadsheets land in the generic file box;
+  both calls are recorded in DRIFT-0.36.139.md.
+
 ## 0.36.138 - 2026-12-31
 - Crew mention rules and the Orchestrator (David's
   order: "You should have to @ the pro to get them to

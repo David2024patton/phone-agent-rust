@@ -334,6 +334,7 @@ Correction (2026-12-31): 0.36.135 was taken by the rooms-remember release (each 
 Correction (2026-12-31): 0.36.136 was taken by the two-screens-again release (Assistant and Code as separate screens, reversing 0.36.131), so this series now runs 0.36.137 to 0.36.141 and the per-release numbers below shift by one again.
 Correction (2026-12-31): 0.36.137 was taken by the Pros and Crews visual rebuild (the two screens remade in the home screens' list language), so this series now runs 0.36.138 to 0.36.142 and the per-release numbers below shift by one again.
 Correction (2026-12-31): 0.36.138 was taken by the crew mention rules and the Orchestrator release, so this series now runs 0.36.139 to 0.36.143 and the per-release numbers below shift by one again.
+Correction (2026-12-31): 0.36.139 was taken by the content box family release (every kind of content in its own box in chat), so this series now runs 0.36.140 to 0.36.144 and the per-release numbers below shift by one again.
 
 **Release A (0.36.133): the environment core.** New crate in the grid
 (core/38-linux-env, name settled in the release) porting the manager's

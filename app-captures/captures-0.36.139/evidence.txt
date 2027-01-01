@@ -1,0 +1,85 @@
+0.36.139 emulator proof: the content box family
+================================================
+
+Build: the proof APK was built on ubuntu-server from the
+release/0.36.139 tree (a5870a5) with the established
+build script (build-0.36.139-proof.sh), 153,029,017 bytes.
+Installed on a fresh AVD (harness139, cloned from the
+harness98 base, emulator-6439, 320x640):
+
+    versionCode=130 minSdk=29 targetSdk=34
+    versionName=0.36.139
+
+Seed: one stored thread (tseed139boxes, "Content boxes
+proof") written straight into files/threads/, five files
+into files/workspace/ (report.pdf, routes.csv, flow.svg,
+sunset.png, notes.txt), and sunset.png into
+files/chat-media/ as the user message's attachment. The
+thread was restored through the normal reopen road after
+first-run onboarding was walked once (the fresh install
+had no model, and MainActivity's no-model gate launches
+onboarding regardless of the seeded done mark; the walk
+is the app's own flow, skipped at every step it offers).
+
+The thread's messages:
+  1. user: text + the sunset.png attachment
+  2. assistant: a 17-line python fence
+  3. assistant: an html fence (a small page)
+  4. assistant: an svg fence (a two-box flow diagram)
+  5. assistant: one sentence naming all five workspace
+     files, the PDF as a markdown link
+
+Captures (all read by the lane before filing):
+  01  the thread top: the user bubble, and under it the
+      attachment picture box (sunset.png, "Picture ·
+      10 KB", the thumbnail, sampled from the real file)
+  02  the code box collapsed: header (python, copy,
+      expand arrow), the first code lines in monospace
+      in the box's own scroll area
+  03  the same box expanded by its arrow: the whole
+      script visible, the closing text run under it
+  04  the site box on its preview face: header (globe,
+      Site, Code pill) and the page itself rendered in
+      the small preview (dark page, green heading)
+  05  the site box flipped to its Code face: the pill
+      now reads Preview, the embedded code box shows
+      the raw HTML with its own copy button
+  06  tapping the preview: the system "Open with"
+      resolver offering Chrome and HTML Viewer for the
+      provider-served page file
+  07  the page open full size in Chrome, address bar
+      showing the content://net.itak.phoneagent.share
+      URI, the page rendered
+  08  the diagram box: header (Diagram, Source pill)
+      and the SVG rendered (Phone box, line, Server box)
+  09  the diagram tapped open full screen, with its
+      Diagram title bar and close control
+  10  the PDF box: "Quarterly report" (the link label),
+      "PDF · 1 page · 591 B", the first page rendered
+      by PdfRenderer, Open and Share doors
+  11  the PDF box tapped: the system PDF viewer
+      (Google Drive viewer) showing report.pdf served
+      through the provider
+  12  the spreadsheet box: routes.csv as a small table,
+      bold header row, all five data rows
+  13  the diagram box built from the workspace SVG
+      file the reply named (same box as 08, file road)
+  14  the picture box built from the workspace PNG the
+      reply named (thumbnail, name, kind line)
+  15  the picture tapped open full screen
+  16  the generic file box: notes.txt, "Text · 68 B",
+      Open and Share doors
+
+Not driven in this proof: a reply streaming live. The
+emulator carries no model and no provider key, so no
+generation could run; the in-progress box (Writing
+state, growing code) rides the same parts machinery
+these captures prove in its finished form, and the
+split decisions behind it are pinned by
+ReplySegmentsTest. The live road is named as the
+remainder in DRIFT-0.36.139.md.
+
+Small print: two captures (the c6/c11 originals, not
+filed) showed a thin system strip at the top of the
+screen; it is the emulator's notification shade
+peeking after a swipe, not app UI.
