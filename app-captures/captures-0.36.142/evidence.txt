@@ -1,0 +1,122 @@
+0.36.142 (Linux environment part B, the execution road) emulator proof
+=====================================================================
+Proof build: versionCode 133, versionName 0.36.142, 153,573,785 bytes,
+built on ubuntu-server from the release tree (proof only, not published).
+Surfaces: AVD harness140 (x86_64, google_apis android-34, port 6441) with
+the environment provisioned, and AVD harness142fresh (fresh x86_64 AVD,
+port 6445) with nothing provisioned. Model for the runs: the built-in
+free pool model kilo-auto/free (the local 0.8B proof model cannot make
+real tool calls; it answers with tool-call-shaped JSON text, recorded in
+02-python-starter-run.png and in the thread file).
+
+What the road did, leg by leg
+-----------------------------
+1. Upgrade in place: the .142 APK installed over the .140 build on
+   harness140; the part A environment (55 packages) survived.
+   00-home-after-upgrade.png, 01-code-home.png.
+
+2. Environment re-provisioned after the abi fix (see "Two defects the
+   road exposed" below): the core set installed again through the
+   Settings door and reports Ready: 55 packages, 91,203,759 bytes in
+   4,231 files. bin/bash and bin/git verified X86-64 with readelf.
+   04-env-ready-x86_64.png.
+
+3. pkg_install is the real backend: in a live run the model called
+   pkg_install for jq; the approval card named the tool
+   (05-pkg-install-approval.png); the tool card in the finished run
+   reads "Successfully installed: jq." (06-pkg-install-success.png).
+   On disk after the run: files/linux/bin/jq exists (23,608 bytes) and
+   jq is in the .alpha83-installed marker. The install finished in
+   seconds (index warm from provisioning), too fast to catch the
+   transient "Installing packages: ..." run-bar line on camera; the
+   progress value itself rides the tool-context sink this release
+   wires into LinuxEnv.progressLine(), the same line the run bar
+   polls every 600 ms while a run is active.
+
+4. The PDF-job shape (David's job that opened this series): one run
+   did web_search and read_url over the pandoc releases pages, wrote
+   plan.md into the workspace (1,528 bytes; content verified on disk:
+   newest pandoc 3.15 with the steps to make a PDF), then called Bash
+   for git --version. 5/5 steps, checks passed, 123 s.
+   07-pdf-shape-write-approval.png, 08-pdf-shape-settled.png.
+   The Bash step itself hit the emulator wall described below.
+
+5. Not provisioned, fresh AVD: with no environment installed, a live
+   pkg_install call answered in plain words, "Linux environment is not
+   ready or not installed. The environment must be installed first.",
+   and the run raised the EnvironmentRequest card: "This run needs the
+   Linux environment (bash, git, and tools), which is not installed
+   yet." with Install / Not now.
+   09-fresh-pkg-approval.png, 10-fresh-not-provisioned.png.
+   (The fresh AVD's display density was lowered to 120 during setup so
+   the onboarding sheet's footer was reachable on the 320x640 screen;
+   reset afterwards. The captures are at the stock density.)
+
+Two defects the road exposed, and what was done
+-----------------------------------------------
+A. Wrong-architecture packages (fixed in this release). Part A's
+   current_abi() read the architecture the app library was compiled
+   for (aarch64). The proof AVD runs the ARM build under translation,
+   so the environment held AARCH64 binaries and the linker refused
+   them: "error: .../bin/bash is for EM_AARCH64 (183) instead of
+   EM_X86_64 (62)". Part A never executed a binary, so presence-only
+   proofs passed. The fix follows the original: the device ABI
+   (ro.product.cpu.abi, what Build.SUPPORTED_ABIS[0] reports) mapped
+   to the Termux name, with the build architecture as the off-Android
+   fallback. After the fix the re-provisioned prefix is X86-64 and
+   every binary matches the device. On a native ARM phone the old and
+   new picks agree (aarch64); only translated or cross-arch installs
+   were affected.
+
+B. The translated-exec wall on this emulator (not fixed; emulator
+   artifact, stated plainly). With the right architecture in place,
+   the in-app Bash call still fails on harness140:
+   CANNOT LINK EXECUTABLE ".../files/linux/bin/bash": library
+   "libandroid-support.so" not found: needed by main executable.
+   The file exists in files/linux/lib and LD_LIBRARY_PATH names that
+   directory (envmap, same map the original builds). The identical
+   invocation, run by hand as the app uid (u0_a194) outside the app
+   process, works: it printed "hello-from-bash" and "git version
+   2.98.0". The difference is the caller: the app process on this
+   x86_64 emulator runs under ARM translation (libndk_translation.so
+   is in the app process maps), and a translated process's exec of
+   the native linker loses the app-data library path. A native ARM
+   AVD cannot be used to confirm on this host: the emulator refuses
+   it ("Avd's CPU Architecture 'arm64' is not supported by the QEMU2
+   emulator on x86_64 host"). The launch shape itself (argv =
+   linker + prefix bash, shim prelude, the full env map) is the
+   original's own app-tier shape, read line by line from
+   LinuxEnvironment.shellProcessBuilder and InteractiveTerminalManager
+   in the study clone, and is the shape the original runs on David's
+   phone. The on-device execution proof is therefore still owed on
+   real ARM hardware; everything upstream of the exec (invocation
+   built, env map applied, linker launches the prefix bash, both
+   failure records name the prefix bash as the executed program) is
+   proven here, and the git-operation and script legs that depend on
+   the payload running are owed with it.
+
+Run records quoted (files/runs.json on harness140)
+--------------------------------------------------
+- Bash, executed: "[stderr] error: ... EM_AARCH64 (183) instead of
+  EM_X86_64 (62) [exit code 1]" (pre-fix prefix)
+- Bash, executed: "[stderr] CANNOT LINK EXECUTABLE
+  "/data/user/0/net.itak.phoneagent/files/linux/bin/bash": library
+  "libandroid-support.so" not found ... [exit code 1]" (post-fix
+  prefix, translated exec)
+- pkg_install, executed: "Successfully installed: jq."
+- PDF-shape run: web_search executed, read_url executed, Write
+  executed ("Wrote 1528 bytes to plan.md."), Bash executed (the link
+  error above).
+- Fresh AVD pkg_install: "Linux environment is not ready or not
+  installed. The environment must be installed first."
+
+Gates (final tree, ubuntu-server, private target dir on the RAID)
+-----------------------------------------------------------------
+cargo test --workspace: 2,842 passed / 0 failed / 2 ignored.
+clippy exit 0, cargo fmt --check exit 0, javac exit 0 (642 classes).
+All 13 standalone Java suites green: LinuxEnvCardPolicyTest 16,
+ListRowsTest 22, RoomReturnPolicyTest 4, ShellPolicyTest 38,
+BottomNavPolicyTest 27, OpeningGateTest, ServedStampTest,
+FailureTextTest 16, AnswerVersionSwitchTest, OpeningWatchdogTest,
+PrivilegeNoticePolicyTest 28, ReplySegmentsTest 18,
+ContentBoxesTest 36.

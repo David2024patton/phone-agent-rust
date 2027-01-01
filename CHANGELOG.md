@@ -1,5 +1,43 @@
 # CHANGELOG
 
+## 0.36.142 - 2027-01-01
+- Linux environment part B, the execution road
+  (the second of the five-release series, A to E).
+  Shell tool calls, the git tools, and the
+  workspace Bash now run inside the provisioned
+  environment: the core builds the invocation
+  (the dynamic linker launching the prefix bash,
+  the generated shim file as a prelude so plain
+  command names resolve to the environment's own
+  binaries, the termux-exec LD_PRELOAD, and the
+  full environment map), and every runner takes
+  that road when the environment is ready and
+  keeps the legacy shell when it is not. The
+  deployed-copy staging for the shell tier is
+  built and tested in the core; driving it from
+  the bridge is part C's road. pkg_install is the
+  real backend now: it runs the core's resolve,
+  download, verify, and extract routine and
+  streams the install progress (phase, current
+  package, completed list, byte counts) to the
+  run card; before the environment exists it
+  answers in plain words and raises the install
+  request card. One shared process-wide
+  environment manager sits behind every seam.
+  The NG29 prefix reconciliation lands with it:
+  provisioning's files move from files/toolchain
+  into the files/linux prefix, and the stale
+  auth copies in the old folder are swept after
+  a successful provision. One fix the road
+  exposed: the environment's architecture is the
+  device's own ABI, not the architecture the app
+  library was compiled for; on a device running
+  the ARM build under translation the old pick
+  installed packages the device could not run.
+  The PackageInstall approval class and the
+  pending-approval notification are part C
+  (DRIFT-0.36.142.md).
+
 ## 0.36.141 - 2026-12-31
 - Site box hotfix (David's report on 0.36.139:
   the training-set-builder page showed as a white
