@@ -187,6 +187,14 @@ public class ChatLog {
         scrollToBottom();
     }
 
+    /** Removes a run view added with addRunView (0.36.144):
+     *  the live surfaces (the speed pill, the write card)
+     *  leave the flow when their moment ends. */
+    public void removeRunView(View v) {
+        if (v == null) return;
+        messages.removeView(v);
+    }
+
     /** The bottom slop, in dp, inside which the scroll
      *  counts as sitting at the live edge. */
     private static final int LIVE_EDGE_SLOP_DP = 48;

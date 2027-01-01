@@ -60,4 +60,41 @@ public final class ThoughtsRow {
 
         return row;
     }
+
+    /**
+     * A Thoughts row with no token figure at all (0.36.144):
+     * the step thought, but its door reported no reasoning
+     * split and no reasoning bytes were counted, so there is
+     * nothing honest to count from. The row shows only the
+     * step's seconds; no number is invented.
+     */
+    public static View buildBare(Context ctx, long seconds) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int v = UiTheme.dp(ctx, RunUi.ROW_PAD_V_DP);
+        row.setPadding(0, v, 0, v);
+
+        row.addView(RunGlyphs.sparkle(ctx, 14, UiTheme.COLOR_MUTED));
+
+        TextView label = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        label.setText(LABEL);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        llp.leftMargin = UiTheme.dp(ctx, 6);
+        label.setLayoutParams(llp);
+        row.addView(label);
+
+        row.addView(RunUi.chevron(ctx));
+        row.addView(RunUi.spacer(ctx));
+
+        TextView metaView = UiTheme.text(ctx, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_MUTED, false);
+        metaView.setText(seconds + "s");
+        row.addView(metaView);
+
+        return row;
+    }
 }

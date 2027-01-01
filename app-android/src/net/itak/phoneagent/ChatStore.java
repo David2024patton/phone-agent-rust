@@ -92,6 +92,32 @@ public final class ChatStore {
          */
         public final String modelLine;
 
+        /**
+         * The reply's own turn facts (0.36.144), recorded by
+         * the run layer at the moment the reply was
+         * appended: the usage the serving door reported
+         * (prompt, completion, its own total, and the
+         * cached, cache-write, and reasoning splits), the
+         * door's context window, the measured duration,
+         * and whether the serving door was a remote one.
+         * Every count is -1 and the window 0 when the door
+         * reported nothing for it, so the details sheet can
+         * show the real numbers where they exist and keep
+         * the honest estimate wording where they do not.
+         * The fields are written only when they carry a
+         * reported value, exactly like modelLine, and the
+         * thread store round-trips them untouched.
+         */
+        public final long usageIn;
+        public final long usageOut;
+        public final long usageTotal;
+        public final long usageCached;
+        public final long usageCacheWrite;
+        public final long usageReasoning;
+        public final long contextTokens;
+        public final long durationMs;
+        public final boolean remoteDoor;
+
         public Msg(String role, String text, long tsMs) {
             this(role, text, tsMs, "", "");
         }
@@ -121,6 +147,23 @@ public final class ChatStore {
         public Msg(String role, String text, long tsMs, String mediaJson,
                    String speaker, String eventKind, String eventTarget,
                    String eventReason, String modelLine) {
+            this(role, text, tsMs, mediaJson, speaker, eventKind,
+                eventTarget, eventReason, modelLine, -1, -1, -1, -1,
+                -1, -1, 0, -1, false);
+        }
+
+        /** The full form, with the reply's turn facts
+         *  (0.36.144): usage counts, the door's context
+         *  window, the measured duration, and the remote
+         *  flag. Every older constructor leaves them at
+         *  their unreported defaults. */
+        public Msg(String role, String text, long tsMs, String mediaJson,
+                   String speaker, String eventKind, String eventTarget,
+                   String eventReason, String modelLine,
+                   long usageIn, long usageOut, long usageTotal,
+                   long usageCached, long usageCacheWrite,
+                   long usageReasoning, long contextTokens,
+                   long durationMs, boolean remoteDoor) {
             this.role = role;
             this.text = text;
             this.tsMs = tsMs;
@@ -130,6 +173,15 @@ public final class ChatStore {
             this.eventTarget = eventTarget == null ? "" : eventTarget;
             this.eventReason = eventReason == null ? "" : eventReason;
             this.modelLine = modelLine == null ? "" : modelLine;
+            this.usageIn = usageIn;
+            this.usageOut = usageOut;
+            this.usageTotal = usageTotal;
+            this.usageCached = usageCached;
+            this.usageCacheWrite = usageCacheWrite;
+            this.usageReasoning = usageReasoning;
+            this.contextTokens = contextTokens;
+            this.durationMs = durationMs;
+            this.remoteDoor = remoteDoor;
         }
 
         public boolean hasMedia() {
@@ -449,7 +501,16 @@ public final class ChatStore {
                     m.optString("kind", ""),
                     m.optString("targetId", ""),
                     m.optString("reason", ""),
-                    m.optString("modelLine", "")));
+                    m.optString("modelLine", ""),
+                    m.optLong("usageIn", -1),
+                    m.optLong("usageOut", -1),
+                    m.optLong("usageTotal", -1),
+                    m.optLong("usageCached", -1),
+                    m.optLong("usageCacheWrite", -1),
+                    m.optLong("usageReasoning", -1),
+                    m.optLong("contextTokens", 0),
+                    m.optLong("durationMs", -1),
+                    m.optBoolean("remoteDoor", false)));
             }
         }
         t.messageCount = t.messages.size();
@@ -528,6 +589,29 @@ public final class ChatStore {
             if (m.modelLine != null && !m.modelLine.isEmpty()) {
                 mo.put("modelLine", m.modelLine);
             }
+            // The turn facts (0.36.144), written only when
+            // they carry a reported value, like modelLine.
+            if (m.usageIn >= 0) mo.put("usageIn", m.usageIn);
+            if (m.usageOut >= 0) mo.put("usageOut", m.usageOut);
+            if (m.usageTotal >= 0) {
+                mo.put("usageTotal", m.usageTotal);
+            }
+            if (m.usageCached >= 0) {
+                mo.put("usageCached", m.usageCached);
+            }
+            if (m.usageCacheWrite >= 0) {
+                mo.put("usageCacheWrite", m.usageCacheWrite);
+            }
+            if (m.usageReasoning >= 0) {
+                mo.put("usageReasoning", m.usageReasoning);
+            }
+            if (m.contextTokens > 0) {
+                mo.put("contextTokens", m.contextTokens);
+            }
+            if (m.durationMs >= 0) {
+                mo.put("durationMs", m.durationMs);
+            }
+            if (m.remoteDoor) mo.put("remoteDoor", true);
             if (m.hasMedia()) {
                 mo.put("media", new JSONArray(m.mediaJson));
             }

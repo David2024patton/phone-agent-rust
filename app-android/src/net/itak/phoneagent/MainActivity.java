@@ -113,6 +113,17 @@ public class MainActivity extends Activity {
     private ChatLog chatLog;
     private BottomNav bottomNav;
     private TextView currentReply;
+    /** The live speed pill (0.36.144): a small label in the
+     *  message flow showing the current reply's rate from
+     *  the door's real reported counts, updated in place
+     *  while the reply streams and removed when it settles.
+     *  Null whenever no pill is on screen. */
+    private TextView speedPillView;
+    /** The live write card (0.36.144): the card showing a
+     *  file being written while its call's arguments are
+     *  still streaming, removed when the call settles into
+     *  its tool card. Null whenever no card is on screen. */
+    private View writeCardView;
     private EditText input;
     private View sendBtn;
     private View lockBtn;
@@ -411,6 +422,9 @@ public class MainActivity extends Activity {
             refreshSendEnabled();
             currentReply = chatLog.addAssistant();
         }
+        @Override public void onSpeedPill(final String label) {
+            runOnUiThread(() -> showSpeedPill(label));
+        }
         @Override public void onReplyPiece(final String fullTextSoFar) {
             runOnUiThread(() -> {
                 if (currentReply != null) {
@@ -430,6 +444,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 busy = false;
                 stopThinkAnim();
+                hideSpeedPill();
                 if (currentReply != null) {
                     // Finished reply: swap the plain streaming
                     // view for the rich rendering (code chips and
@@ -452,6 +467,7 @@ public class MainActivity extends Activity {
                 // engine's own capture is the fallback when no
                 // stored message carries the stamp.
                 String stamp = "";
+                ChatStore.Msg doneMsg = null;
                 ChatStore.ThreadData doneThread = runner.thread();
                 if (doneThread != null) {
                     info.saveThreadId = doneThread.id;
@@ -462,6 +478,7 @@ public class MainActivity extends Activity {
                             info.saveAnsweredMs = m.tsMs;
                             stamp = m.modelLine == null
                                 ? "" : m.modelLine;
+                            doneMsg = m;
                             break;
                         }
                     }
@@ -496,7 +513,7 @@ public class MainActivity extends Activity {
                         : "Unknown model")
                     : stamp;
                 info.detail = replyDetail(title, finish,
-                    "Took " + secs + "s", finalText, selected);
+                    "Took " + secs + "s", finalText, selected, doneMsg);
                 info.pillLine = "Took " + secs + "s";
                 info.copyText = finalText;
                 // KG3: record the settled reply as its
@@ -838,10 +855,19 @@ public class MainActivity extends Activity {
                 }
             }
             @Override public void onToolEvent(JSONObject event) {
+                // The call settled: its live write card
+                // leaves and the finished tool card lands.
+                hideWriteCard();
                 JSONArray events = new JSONArray();
                 events.put(event);
                 chatLog.addRunView(RunRender.toolRows(
                     MainActivity.this, null, events));
+            }
+            @Override public void onSpeedPill(String label) {
+                showSpeedPill(label);
+            }
+            @Override public void onLiveToolCalls(String toolCallsJson) {
+                showLiveWriteCard(toolCallsJson);
             }
             @Override public void onPlanReady(JSONArray plan, String planText) {
                 showPlanApproval(plan, planText);
@@ -972,11 +998,81 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Show or update the live speed pill (0.36.144): one
+     *  small pill in the flow, its text replaced as the
+     *  door's reported counts grow. */
+    private void showSpeedPill(String label) {
+        if (label == null || label.isEmpty()) return;
+        if (speedPillView == null) {
+            speedPillView = UiTheme.text(this, UiTheme.TEXT_SMALL,
+                UiTheme.COLOR_TEXT, true);
+            speedPillView.setBackground(UiTheme.pill(this,
+                UiTheme.COLOR_SELECT_SLATE));
+            int h = UiTheme.dp(this, 10);
+            int v = UiTheme.dp(this, 4);
+            speedPillView.setPadding(h, v, h, v);
+            chatLog.addRunView(speedPillView);
+        }
+        speedPillView.setText(label);
+    }
+
+    /** Remove the speed pill: its reply has settled. */
+    private void hideSpeedPill() {
+        if (speedPillView != null) {
+            chatLog.removeRunView(speedPillView);
+            speedPillView = null;
+        }
+    }
+
+    /**
+     * Show or refresh the live write card (0.36.144) from
+     * the calls assembled so far: the latest write-family
+     * call's draft is the card. A call set with no write
+     * call leaves the screen as it is.
+     */
+    private void showLiveWriteCard(String toolCallsJson) {
+        if (toolCallsJson == null || toolCallsJson.isEmpty()) return;
+        try {
+            JSONArray calls = new JSONArray(toolCallsJson);
+            net.itak.phoneagent.runui.WritePreview.Draft draft = null;
+            for (int i = calls.length() - 1; i >= 0; i--) {
+                JSONObject call = calls.optJSONObject(i);
+                if (call == null) continue;
+                String name = call.optString("name", "");
+                if (!net.itak.phoneagent.runui.WritePreview
+                        .isWriteTool(name)) {
+                    continue;
+                }
+                draft = net.itak.phoneagent.runui.WritePreview.parse(
+                    name, call.optString("arguments", ""));
+                if (draft != null) break;
+            }
+            if (draft == null) return;
+            View card = net.itak.phoneagent.runui.WriteCard.build(
+                this, draft);
+            if (writeCardView != null) {
+                chatLog.removeRunView(writeCardView);
+            }
+            writeCardView = card;
+            chatLog.addRunView(card);
+        } catch (Exception ignored) {}
+    }
+
+    /** Remove the live write card: its call has settled. */
+    private void hideWriteCard() {
+        if (writeCardView != null) {
+            chatLog.removeRunView(writeCardView);
+            writeCardView = null;
+        }
+    }
+
     /** Settles the run surface: rich final text, run cards from
      *  the record, and the controls back to their idle shape. */
     private void finishRunUi(JSONObject recordSummary, boolean ok) {
         busy = false;
         stopThinkAnim();
+        hideSpeedPill();
+        hideWriteCard();
         ChatStore.ThreadData t = agentRunner != null
             ? agentRunner.thread() : null;
         JSONObject rec = recordSummary;
@@ -2210,6 +2306,71 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * The reply details for a reply whose own turn facts
+     * were recorded on its stored message (0.36.144). When
+     * the serving door reported usage, the sheet shows the
+     * real numbers: the door's own context window, the
+     * prompt and reply counts exactly as reported, the
+     * door's total when it gave one, and the cached,
+     * cache-write, and reasoning splits when it reported
+     * them. A remote door whose window is unknown says so,
+     * never the local engine's window. When the door
+     * reported nothing, the sheet falls back to the
+     * estimate wording, exactly as before.
+     */
+    private String replyDetail(String title, String finish,
+                               String tookLine, String replyText,
+                               ModelEntry entry, ChatStore.Msg msg) {
+        if (msg == null || msg.usageOut < 0) {
+            return replyDetail(title, finish, tookLine, replyText,
+                entry);
+        }
+        StringBuilder sb = new StringBuilder(title);
+        sb.append("\nFinished ").append(finish);
+        if (tookLine != null) sb.append("\n").append(tookLine);
+        if (msg.remoteDoor && msg.contextTokens > 0) {
+            sb.append("\nContext window: ")
+                .append(String.format(Locale.US, "%,d",
+                    msg.contextTokens))
+                .append(" tokens");
+        } else if (msg.remoteDoor) {
+            sb.append("\nContext window: not reported by this provider");
+        } else {
+            sb.append("\nContext window: ")
+                .append(String.format(Locale.US, "%,d",
+                    LocalProvider.CTX_TOKENS))
+                .append(" tokens");
+        }
+        if (msg.usageIn >= 0) {
+            sb.append("\nPrompt tokens: ")
+                .append(String.format(Locale.US, "%,d", msg.usageIn));
+        }
+        sb.append("\nReply tokens: ")
+            .append(String.format(Locale.US, "%,d", msg.usageOut));
+        if (msg.usageTotal >= 0) {
+            sb.append("\nTotal tokens: ")
+                .append(String.format(Locale.US, "%,d",
+                    msg.usageTotal));
+        }
+        if (msg.usageCached >= 0) {
+            sb.append("\nCached prompt tokens: ")
+                .append(String.format(Locale.US, "%,d",
+                    msg.usageCached));
+        }
+        if (msg.usageCacheWrite >= 0) {
+            sb.append("\nCache write tokens: ")
+                .append(String.format(Locale.US, "%,d",
+                    msg.usageCacheWrite));
+        }
+        if (msg.usageReasoning >= 0) {
+            sb.append("\nReasoning tokens: ")
+                .append(String.format(Locale.US, "%,d",
+                    msg.usageReasoning));
+        }
+        return sb.toString();
+    }
+
+    /**
      * The reply details for one entry. A local entry (or a
      * restored thread, which passes no entry) reads exactly as
      * before. A remote entry reports only what its provider
@@ -2419,7 +2580,16 @@ public class MainActivity extends Activity {
                 info.detail = replyDetail(
                     info.modelLine.isEmpty()
                         ? "Unknown model" : info.modelLine,
-                    time, null, m.text);
+                    time,
+                    m.durationMs >= 0
+                        ? "Took " + Math.round(m.durationMs / 1000.0)
+                            + "s"
+                        : null,
+                    m.text, null, m);
+                if (m.durationMs >= 0) {
+                    info.pillLine = "Took "
+                        + Math.round(m.durationMs / 1000.0) + "s";
+                }
                 info.copyText = m.text;
                 info.saveThreadId = thread.id;
                 info.saveThreadTitle = thread.title;

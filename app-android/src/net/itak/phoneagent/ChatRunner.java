@@ -96,6 +96,12 @@ public class ChatRunner {
          *  resent turn's views land. The default does
          *  nothing; the chat screen reloads. */
         default void onThreadReloaded() {}
+        /** The live speed pill's label (0.36.144), from the
+         *  door's real reported counts over the turn's
+         *  elapsed time. Fires only when a rate was
+         *  computable from real counts. The default does
+         *  nothing. */
+        default void onSpeedPill(String label) {}
     }
 
     private final Context ctx;
@@ -599,6 +605,7 @@ public class ChatRunner {
     private ChatEngine.ExecListener newTurnListener() {
         final StringBuilder full = new StringBuilder();
         final boolean[] answering = {false};
+        final long turnStartMs = System.currentTimeMillis();
         return new ChatEngine.ExecListener() {
             @Override
             public void onPiece(String piece) {
@@ -608,6 +615,27 @@ public class ChatRunner {
                     ui.onPhase(PHASE_ANSWERING);
                 }
                 ui.onReplyPiece(full.toString());
+            }
+
+            @Override
+            public void onUsageLive(String usageJson) {
+                // The live speed pill (0.36.144): the door's
+                // real completion count over the turn's
+                // elapsed time. No rate exists when the door
+                // reported no count, and then nothing fires.
+                try {
+                    org.json.JSONObject u =
+                        new org.json.JSONObject(usageJson);
+                    long completion = u.optLong("completionTokens", -1);
+                    long rate = net.itak.phoneagent.runui.SpeedPill
+                        .tokensPerSecond(completion,
+                            System.currentTimeMillis() - turnStartMs);
+                    if (rate >= 0) {
+                        ui.onSpeedPill(
+                            net.itak.phoneagent.runui.SpeedPill
+                                .label(rate));
+                    }
+                } catch (Exception ignored) {}
             }
 
             @Override
@@ -707,10 +735,36 @@ public class ChatRunner {
                         && !finalText.isEmpty());
                     String stamp = produced && engine != null
                         ? engine.lastTurnModelLine() : "";
-                    thread.messages.add(new ChatStore.Msg(
-                        ROLE_ASSISTANT, stored,
-                        System.currentTimeMillis(), "",
-                        turnSpeaker == null ? "" : turnSpeaker, stamp));
+                    if (produced && engine != null) {
+                        // The turn facts (0.36.144): the
+                        // usage the serving door reported, its
+                        // window, and the measured duration,
+                        // recorded on the reply itself so the
+                        // details sheet shows real numbers on
+                        // restore too, not only at settle.
+                        ModelEntry served = engine.current();
+                        thread.messages.add(new ChatStore.Msg(
+                            ROLE_ASSISTANT, stored,
+                            System.currentTimeMillis(), "",
+                            turnSpeaker == null ? "" : turnSpeaker,
+                            "", "", "", stamp,
+                            engine.lastTurnInTokens(),
+                            engine.lastTurnOutTokens(),
+                            engine.lastTurnTotalTokens(),
+                            engine.lastTurnCachedTokens(),
+                            engine.lastTurnCacheWriteTokens(),
+                            engine.lastTurnReasoningTokens(),
+                            served == null ? 0
+                                : served.contextTokens,
+                            durationMs,
+                            served != null && served.isRemote()));
+                    } else {
+                        thread.messages.add(new ChatStore.Msg(
+                            ROLE_ASSISTANT, stored,
+                            System.currentTimeMillis(), "",
+                            turnSpeaker == null ? "" : turnSpeaker,
+                            stamp));
+                    }
                     ChatStore.save(ctx, thread);
                 }
                 busy = false;

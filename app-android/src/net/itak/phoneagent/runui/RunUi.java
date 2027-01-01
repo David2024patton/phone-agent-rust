@@ -46,6 +46,10 @@ public final class RunUi {
     // Segmented work bar.
     public static final int COLOR_SEG_DONE = 0xFF35B558;
     public static final int COLOR_SEG_TODO = UiTheme.COLOR_EDGE;
+    /** A failed step's segment and marks (0.36.144): the
+     *  failure color, used in place on the step bar and the
+     *  summary's failure count. */
+    public static final int COLOR_SEG_FAILED = 0xFFE5534B;
 
     // Sizes, in dp.
     public static final int BLOB_DP = 40;

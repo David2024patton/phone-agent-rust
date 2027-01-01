@@ -22,6 +22,11 @@ public class ChatEngine {
     public interface ExecListener {
         void onPiece(String piece);
         void onDone(boolean ok, long durationMs, String finalText);
+
+        /** The usage the door has reported so far,
+         *  mid-stream (0.36.144): the live speed pill's
+         *  input. Default no-op. */
+        default void onUsageLive(String usageJson) {}
     }
 
     /**
@@ -36,6 +41,16 @@ public class ChatEngine {
         void onPiece(String piece);
         void onDone(boolean ok, String finalText, String toolCallsJson,
                     String finishReason, long durationMs);
+
+        /** The tool calls assembled so far, mid-stream
+         *  (0.36.144): the live write card's input.
+         *  Default no-op. */
+        default void onToolCallsLive(String toolCallsJson) {}
+
+        /** The usage the door has reported so far,
+         *  mid-stream (0.36.144): the live speed pill's
+         *  input. Default no-op. */
+        default void onUsageLive(String usageJson) {}
     }
 
     public static final String DIAG_FILE_NAME = "last-step.txt";
@@ -137,6 +152,20 @@ public class ChatEngine {
     // turns whose stream reported no usage.
     private volatile long lastTurnInTokens = -1;
     private volatile long lastTurnOutTokens = -1;
+    /** The last turn's full reported usage (0.36.144): the
+     *  door's own total, the cached and cache-write splits
+     *  inside the prompt count, the reasoning split inside
+     *  the completion count, and the counted reasoning
+     *  bytes. Each stays -1 when the door reported nothing
+     *  for it, and the thought flag is the serving
+     *  provider's own signal (the remote stream's or the
+     *  local engine's last-generate flag). */
+    private volatile long lastTurnTotalTokens = -1;
+    private volatile long lastTurnCachedTokens = -1;
+    private volatile long lastTurnCacheWriteTokens = -1;
+    private volatile long lastTurnReasoningTokens = -1;
+    private volatile long lastTurnReasoningBytes = -1;
+    private volatile boolean lastTurnThought = false;
     private volatile String lastTurnProviderKey = "";
     private volatile String lastTurnModelId = "";
     /** Media tokens the last media turn consumed, snapshotted
@@ -162,6 +191,71 @@ public class ChatEngine {
 
     public long lastTurnOutTokens() {
         return lastTurnOutTokens;
+    }
+
+    public long lastTurnTotalTokens() {
+        return lastTurnTotalTokens;
+    }
+
+    public long lastTurnCachedTokens() {
+        return lastTurnCachedTokens;
+    }
+
+    public long lastTurnCacheWriteTokens() {
+        return lastTurnCacheWriteTokens;
+    }
+
+    public long lastTurnReasoningTokens() {
+        return lastTurnReasoningTokens;
+    }
+
+    public long lastTurnReasoningBytes() {
+        return lastTurnReasoningBytes;
+    }
+
+    /** True when the last turn or step thought before
+     *  answering, by the serving provider's own signal. */
+    public boolean lastTurnThought() {
+        return lastTurnThought;
+    }
+
+    /** Clear the full usage snapshot: a turn or step whose
+     *  door reports nothing must not inherit an earlier
+     *  turn's counts. Called at every turn and step start. */
+    private void clearUsageSnapshot() {
+        lastTurnInTokens = -1;
+        lastTurnOutTokens = -1;
+        lastTurnTotalTokens = -1;
+        lastTurnCachedTokens = -1;
+        lastTurnCacheWriteTokens = -1;
+        lastTurnReasoningTokens = -1;
+        lastTurnReasoningBytes = -1;
+        lastTurnThought = false;
+    }
+
+    /** Snapshot the serving provider's reported usage and
+     *  thought signal, before the done callback reads
+     *  them. A remote provider fills every field it
+     *  reported; the local engine reports no counts, so
+     *  its snapshot carries only the thought flag. */
+    private void snapshotUsage(Provider p) {
+        if (p instanceof RemoteProvider) {
+            RemoteProvider rp = (RemoteProvider) p;
+            lastTurnInTokens = rp.lastPromptTokens;
+            lastTurnOutTokens = rp.lastCompletionTokens;
+            lastTurnTotalTokens = rp.lastTotalTokens;
+            lastTurnCachedTokens = rp.lastCachedTokens;
+            lastTurnCacheWriteTokens = rp.lastCacheWriteTokens;
+            lastTurnReasoningTokens = rp.lastReasoningTokens;
+            lastTurnReasoningBytes = rp.lastReasoningBytes;
+            lastTurnThought = rp.lastThought();
+            lastTurnProviderKey = rp.providerKey();
+            lastTurnModelId = rp.modelId();
+        } else {
+            try {
+                lastTurnThought = Core.nativeLastGenerateThought();
+            } catch (Throwable ignored) {}
+        }
     }
 
     public String lastTurnProviderKey() {
@@ -434,8 +528,7 @@ public class ChatEngine {
         lastTurnNotice = "";
         routedFailureMessage = "";
         turnFailureMessage = "";
-        lastTurnInTokens = -1;
-        lastTurnOutTokens = -1;
+        clearUsageSnapshot();
         lastTurnProviderKey = "";
         lastTurnModelId = "";
         lastTurnMediaTokens = 0;
@@ -532,6 +625,14 @@ public class ChatEngine {
                 }
 
                 @Override
+                public void onUsageLive(String usageJson) {
+                    if (l != null) {
+                        try { l.onUsageLive(usageJson); }
+                        catch (Throwable ignored) {}
+                    }
+                }
+
+                @Override
                 public void onDone(boolean okIn) {
                     boolean ok = okIn;
                     if (ok && full.length() == 0) {
@@ -548,18 +649,12 @@ public class ChatEngine {
                     }
                     long durationMs =
                         (System.nanoTime() - startNs) / 1_000_000L;
-                    // Snapshot the serving remote provider's
+                    // Snapshot the serving provider's
                     // reported usage before the done callback, so
                     // the meta row can price this exact turn. A
-                    // local provider leaves the snapshot empty.
+                    // local provider leaves the counts empty.
                     Provider p = provider;
-                    if (p instanceof RemoteProvider) {
-                        RemoteProvider rp = (RemoteProvider) p;
-                        lastTurnInTokens = rp.lastPromptTokens;
-                        lastTurnOutTokens = rp.lastCompletionTokens;
-                        lastTurnProviderKey = rp.providerKey();
-                        lastTurnModelId = rp.modelId();
-                    }
+                    snapshotUsage(p);
                     captureTurnStamp(ServedStamp.ofEntry(current));
                     recordTurn(userText.length(), full.length(), durationMs);
                     Core.nativeDiag("generate result ok=" + ok
@@ -606,8 +701,7 @@ public class ChatEngine {
         lastTurnNotice = "";
         routedFailureMessage = "";
         turnFailureMessage = "";
-        lastTurnInTokens = -1;
-        lastTurnOutTokens = -1;
+        clearUsageSnapshot();
         lastTurnProviderKey = "";
         lastTurnModelId = "";
         lastTurnMediaTokens = 0;
@@ -864,8 +958,7 @@ public class ChatEngine {
         // same snapshot the chat path fills (see execute), so
         // clear it at step start: a step whose door reports
         // nothing must not inherit an earlier turn's counts.
-        lastTurnInTokens = -1;
-        lastTurnOutTokens = -1;
+        clearUsageSnapshot();
         lastTurnProviderKey = "";
         lastTurnModelId = "";
         final boolean remote = p instanceof RemoteProvider;
@@ -894,6 +987,22 @@ public class ChatEngine {
                 }
 
                 @Override
+                public void onToolCallsLive(String toolCallsJson) {
+                    if (l != null) {
+                        try { l.onToolCallsLive(toolCallsJson); }
+                        catch (Throwable ignored) {}
+                    }
+                }
+
+                @Override
+                public void onUsageLive(String usageJson) {
+                    if (l != null) {
+                        try { l.onUsageLive(usageJson); }
+                        catch (Throwable ignored) {}
+                    }
+                }
+
+                @Override
                 public void onDone(boolean ok) {
                     long durationMs =
                         (System.nanoTime() - startNs) / 1_000_000L;
@@ -903,21 +1012,15 @@ public class ChatEngine {
                         finishReason = calls.isEmpty()
                             ? "stop" : "tool_calls";
                     }
-                    // Snapshot the serving remote provider's
+                    // Snapshot the serving provider's
                     // reported usage before the done callback,
                     // exactly as execute does for chat turns:
                     // the agent driver's step report reads these
                     // fields to price the step (NG15), and
                     // without them a remote step reports no
                     // usage at all. A local provider leaves
-                    // the snapshot empty.
-                    if (p instanceof RemoteProvider) {
-                        RemoteProvider rp = (RemoteProvider) p;
-                        lastTurnInTokens = rp.lastPromptTokens;
-                        lastTurnOutTokens = rp.lastCompletionTokens;
-                        lastTurnProviderKey = rp.providerKey();
-                        lastTurnModelId = rp.modelId();
-                    }
+                    // the counts empty.
+                    snapshotUsage(p);
                     captureTurnStamp(ServedStamp.ofEntry(current));
                     recordTurn(inputChars, full.length(), durationMs);
                     Core.nativeDiag("step result ok=" + ok);

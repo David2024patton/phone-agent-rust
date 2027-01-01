@@ -84,6 +84,16 @@ public class AgentRunner {
          *  streams. Default is a no-op, so a surface that
          *  does not stream drafts is untouched. */
         default void onDraftDiscarded() {}
+        /** The live speed pill's label (0.36.144), from the
+         *  door's real reported counts over the current
+         *  step's elapsed time. Fires only when a rate was
+         *  computable from real counts. Default is a
+         *  no-op. */
+        default void onSpeedPill(String label) {}
+        /** The tool calls assembled so far in the current
+         *  step (0.36.144), for the live write card.
+         *  Default is a no-op. */
+        default void onLiveToolCalls(String toolCallsJson) {}
         void onRunFinished(JSONObject recordSummary);
         void onRunFailed(String className, String message);
     }
@@ -3552,6 +3562,27 @@ public class AgentRunner {
                 Core.nativeDiag("agent run: tool event store failed: " + e);
             }
         }
+        // The step records (0.36.144) ride the same delta
+        // road into the same record: one per settled step,
+        // appended in order, so the run surface can render
+        // per-step rows, segments, and failure marks from
+        // the record exactly as it does the tool events.
+        JSONArray stepRecords = action.optJSONArray("step_records");
+        if (stepRecords != null && stepRecords.length() > 0) {
+            try {
+                JSONArray storedSteps = record.optJSONArray("stepRecords");
+                if (storedSteps == null) storedSteps = new JSONArray();
+                for (int i = 0; i < stepRecords.length(); i++) {
+                    JSONObject rec = stepRecords.optJSONObject(i);
+                    if (rec != null) storedSteps.put(rec);
+                }
+                record.put("stepRecords", storedSteps);
+                RunStore.update(ctx, record);
+            } catch (Exception e) {
+                Core.nativeDiag("agent run: step record store failed: "
+                    + e);
+            }
+        }
         JSONArray plan = action.optJSONArray("plan");
         if (plan != null && plan.length() > 0) {
             try {
@@ -3689,6 +3720,33 @@ public class AgentRunner {
         if (cb == null) return;
         ui.post(new Runnable() {
             @Override public void run() { cb.onToolEvent(ev); }
+        });
+    }
+
+    /** The live speed pill (0.36.144): the rate from the
+     *  door's real completion count over the step's
+     *  elapsed time. No rate exists when either input is
+     *  not real, and then nothing fires. */
+    void fireSpeed(long completionTokens, long elapsedMs) {
+        if (cb == null) return;
+        long rate = net.itak.phoneagent.runui.SpeedPill
+            .tokensPerSecond(completionTokens, elapsedMs);
+        if (rate < 0) return;
+        final String label =
+            net.itak.phoneagent.runui.SpeedPill.label(rate);
+        ui.post(new Runnable() {
+            @Override public void run() { cb.onSpeedPill(label); }
+        });
+    }
+
+    /** The live write card's input (0.36.144): the calls
+     *  assembled so far in the current step. */
+    void fireLiveToolCalls(final String toolCallsJson) {
+        if (cb == null) return;
+        ui.post(new Runnable() {
+            @Override public void run() {
+                cb.onLiveToolCalls(toolCallsJson);
+            }
         });
     }
 
