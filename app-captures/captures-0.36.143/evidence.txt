@@ -1,0 +1,100 @@
+0.36.143 (Linux environment part C, the approval surface) emulator proof
+=========================================================================
+Proof build: versionCode 134, versionName 0.36.143, 153,639,321 bytes,
+built on ubuntu-server from the release tree (proof only, not
+published), permanent signer (SHA-256 175b1863...). Surface: AVD
+harness140 (x86_64, google_apis android-34, port 6441) with the
+environment provisioned by parts A and B (57 packages). Model for
+the runs: the built-in free pool model kilo-auto/free.
+
+The rung was set to Full access for the whole proof. The picker's
+own road needs the system credential confirm, whose biometric
+sheet cannot complete on this AVD (no enrolled fingerprint, and
+its PIN fallback never accepted input), so the rung value was
+written into the app's settings file directly; the run records
+below read "Rung: Full access" from the live policy, which is the
+behavior under proof.
+
+What the surface did, leg by leg
+--------------------------------
+1. Upgrade in place: the .143 APK installed over the .142 build;
+   the part A/B environment survived. 00-home-after-upgrade.png.
+   The Approvals screen carries the new third card, "Approval
+   notifications" (the switch governs the notification only; its
+   own line says turning it off never waives an ask).
+   01-approvals-screen-notify-toggle.png.
+
+2. The PackageInstall card at Full access: a live run called
+   pkg_install for tmux and the ask fired even at rung 3, with
+   the closure on the card: "Packages to install: tmux",
+   "Dependencies coming with them: libevent, utf8proc",
+   "Download size: about 745 KB", "Files land in:
+   /data/user/0/net.itak.phoneagent/files/linux", and the model's
+   reason. 03-pkg-install-card-full-access.png (full card text
+   read from the UI tree and quoted in the landing note).
+
+3. Refusing installs nothing: "Not now" settled the run with
+   "You said no / The user said no to this call, so it did not
+   run."; the marker held no tmux, libevent, or utf8proc and no
+   bin/tmux existed. 04-refused-nothing-installed.png.
+
+4. Approving installs: the same ask answered "Allow once" ran
+   the install; the record reads "Successfully installed: tmux."
+   at Rung: Full access; the marker gained libevent, tmux,
+   utf8proc; bin/tmux exists (1,249,832 bytes). The marker's
+   first line is now "# abi: x86_64": the marker-abi record was
+   written by this install (the .142-provisioned marker carried
+   no abi line and read as unknown, not broken).
+   05-approved-installed.png.
+
+5. The pending-approval notification: a cowsay run sent and the
+   app backgrounded before the ask parked. Diag log, one second:
+   "approval notification: posted for a waiting ask" and
+   "approval ask held: the conversation is not in front".
+   dumpsys showed NotificationRecord id=8301, channel
+   "approvals", importance 4, title "Approval needed", text
+   "Install Linux package?". The shade capture is
+   06-approval-notification-shade.png. Tapping the notification
+   opened the run's conversation with the waiting card
+   presented (07-notification-tap-lands-on-card.png); "Allow
+   once" installed cowsay (closure libandroid-utimes and perl,
+   about 14.9 MB on its card), the record settled
+   "Successfully installed: cowsay. / Worked for 88s, 2/2 steps"
+   (08-cowsay-installed-after-notification.png), and the
+   notification was gone from dumpsys after the answer.
+
+6. The deployed-copy drive: at app start the drive staged the
+   prefix (files/linux-deploy/prefix.tar.gz, 45,736,390 bytes)
+   and deferred at the bridge check, because this AVD has no
+   paired privilege bridge. The environment screen (Ready, 63
+   packages) states it in plain words: "The privilege bridge is
+   not up yet, so the shell-tier copy was not deployed."
+   09-environment-shell-tier-row.png. The script execution leg
+   is unit-tested (check/deploy/auth scripts) and runs wherever
+   the bridge is up; on-device bridge proof is owed on David's
+   phone, named in DRIFT-0.36.143.md.
+
+Two defects the proof exposed, both fixed in this release
+----------------------------------------------------------
+A. The closure lines reached the card only after the composite
+   registries learned to forward the new ask-detail hook: the
+   first proof build's card carried the title and warning but no
+   closure lines, because MultiRegistry and RootRegistry did not
+   override the hook and the trait default (empty) won. The
+   forwarding is in the shipped tree; legs 2 to 5 above ran on
+   the fixed build.
+B. The notification's "user is looking" test first read the
+   front-conversation record, which names the screen the user
+   last stood in and stays set while the app is backgrounded,
+   so no notification could ever post in the case it exists
+   for. It now reads CurrentActivity (the activity in front
+   right now, cleared on pause); leg 5 ran on the fixed build.
+
+Free-model noise, stated plainly: the kilo-auto/free model
+sometimes answers in text instead of calling the tool (two nano
+attempts settled without a call, one reply even imitated the
+tool-result narration while nothing ran; the marker and diag
+log are the ground truth and show no install and no ask for
+those runs). One ANR dialog appeared during the 14.9 MB cowsay
+install on this small translated emulator; the run's checkpoint
+carried it through an app restart and it settled clean.

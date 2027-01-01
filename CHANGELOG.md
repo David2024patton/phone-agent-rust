@@ -1,5 +1,43 @@
 # CHANGELOG
 
+## 0.36.143 - 2027-01-01
+- Linux environment part C, the approval surface
+  (the third of the five-release series, A to E).
+  PackageInstall is a new non-waivable ask class:
+  a package install asks every time, at every
+  approval rung including Full access, exactly as
+  the original does, and no settings switch can
+  waive it. The ask card is fed by the install
+  closure: the packages being installed, the
+  dependencies coming with them, the download
+  size from the index, and where the files land,
+  computed by a preview that downloads and writes
+  nothing. The pending-approval notification is
+  a general surface now: when a run waits on any
+  approval ask (tool asks and plan approvals) and
+  the user is not looking at the run, a
+  notification carries the ask to them, and
+  tapping it lands on the waiting card; the
+  switch on the Approvals screen governs the
+  notification only, never an ask. Part B's
+  hand-offs land with it: the deployed-copy
+  bridge execution is driven in the production
+  flow (app start, after installs, and from the
+  environment screen), including the shell-tier
+  auth sync that carries the provisioned
+  gitconfig into the deployed copy, and the
+  environment marker records the provisioning
+  device's architecture, so a wrong-architecture
+  prefix reads Broken instead of Ready and is
+  re-provisioned by install and repair. The
+  emulator proof caught two defects in this
+  release's own wiring (the composite registries
+  not forwarding the new ask-detail hook, and
+  the notification's looking test reading the
+  last-stood-in conversation record); both are
+  fixed in this tree and recorded in
+  DRIFT-0.36.143.md.
+
 ## 0.36.142 - 2027-01-01
 - Linux environment part B, the execution road
   (the second of the five-release series, A to E).
