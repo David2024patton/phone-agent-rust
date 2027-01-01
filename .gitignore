@@ -8,3 +8,6 @@ build/
 app-android/build/
 app-android/phone-agent.apk
 app-android/phone-agent.apk.idsig
+
+# Signing keystores: never track; keep local copies out of the repo
+app-android/*.keystore
