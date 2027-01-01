@@ -1,0 +1,68 @@
+0.36.150 Discover surface, emulator proof
+AVD harness150 (fresh, android-34 google_apis x86_64),
+emulator-5580 on ubuntu-server. Proof build from the
+branch tree (build-0.36.150), versionName 0.36.150.
+Marketplace catalog pointed at a local proof catalog
+(http://10.0.2.2:8931/catalog.json, two listings:
+echo-helper, note-taker) through the real settings
+file, the same road MarketplaceActivity reads.
+
+01-discover-top.png
+  The Connectors tab as the Providers door opens it:
+  title, subtitle, Installed (1) (the built-in
+  Alpha83 row with its overflow), All (23).
+02-discover-categories-top.png
+03-discover-categories-mid.png
+04-discover-categories-bottom.png
+  The Discover tab category scroll: Models and
+  endpoints, Code hosts, Accounts, Tools and
+  servers, Messaging, then the closing All heading.
+05-category-code-hosts.png
+  The Code hosts category page: back arrow, the
+  category as title, search door, the six forges
+  alphabetical with real logos.
+06-search-narrows.png
+  Search "git" on that page narrows to GitHub and
+  GitLab.
+07-plus-provider-form.png
+  The Ollama plus opens the real provider form,
+  prefilled (Ollama (local), http://localhost:11434/v1).
+08-plus-after-connected.png
+  After Save: Ollama reads Connected in All and
+  joins Installed (Installed (2)); its installed
+  row carries the host line localhost:11434/v1.
+09-skills-tab.png
+  The Skills tab: create door at the top right,
+  subtitle, Installed (34) real skills with
+  overflow menus.
+10-skill-install.png
+  echo-helper installed through the Skills tab All
+  list reads Installed; the Installed count goes
+  34 to 35 and the skill sits in the real Playbooks
+  registry (seen in the Playbooks screen: "From:
+  Added by you, Ready", its SKILL.md body, Enable
+  switch, Edit and Remove).
+11-skills-create-menu.png
+  The create door's two-row sheet: Create with the
+  assistant / Create manually.
+12-create-manual-editor.png
+  Create manually opens the real skill editor
+  (New skill, SKILL.md template, Save).
+13-create-assistant-dialog.png
+  Create with the assistant opens the goal dialog
+  (What should the skill do? CREATE / CANCEL).
+14-my-server-row.png
+  The Use my server row (the Phase 14 home computer
+  door) with its catalog description on the final
+  build.
+15-discover-final.png
+  The Discover tab top on the final build.
+
+Two defects found and fixed inside this release,
+each its own commit: the first proof build rendered
+only the header bar (a weighted ScrollView child in
+a LinearLayout root let the bar swallow the screen;
+both Discover screens now use the app's proven
+ScrollView-root chrome shape), and the Use my
+server preset shipped without a catalog description
+(added in DiscoverConfig).
