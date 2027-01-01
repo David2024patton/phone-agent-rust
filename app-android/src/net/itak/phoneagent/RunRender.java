@@ -259,17 +259,27 @@ public final class RunRender {
         int[] segments;
         JSONArray stepRecords = record.optJSONArray("stepRecords");
         if (stepRecords != null && stepRecords.length() > 0) {
-            boolean[] oks = new boolean[stepRecords.length()];
+            // Segments and counts speak of steps, not
+            // attempts: a retried step reports once per
+            // attempt, and RunFacts collapses the attempts
+            // to one segment per step number.
+            int[] stepNumbers = new int[stepRecords.length()];
+            boolean[] attemptOks = new boolean[stepRecords.length()];
             for (int i = 0; i < stepRecords.length(); i++) {
                 JSONObject sr = stepRecords.optJSONObject(i);
-                oks[i] = sr != null && sr.optBoolean("ok", false);
+                stepNumbers[i] = sr == null
+                    ? i + 1 : sr.optInt("step", i + 1);
+                attemptOks[i] = sr != null
+                    && sr.optBoolean("ok", false);
             }
-            total = oks.length;
-            done = RunFacts.doneCount(oks);
-            failed = RunFacts.failedCount(oks);
-            segments = new int[oks.length];
-            for (int i = 0; i < oks.length; i++) {
-                segments[i] = RunFacts.segmentFor(oks[i]);
+            segments = RunFacts.collapseSegments(stepNumbers,
+                attemptOks);
+            total = segments.length;
+            done = 0;
+            failed = 0;
+            for (int seg : segments) {
+                if (seg == RunFacts.SEG_DONE) done++;
+                if (seg == RunFacts.SEG_FAILED) failed++;
             }
         } else if (plan != null && plan.length() > 0) {
             segments = new int[plan.length()];
@@ -390,12 +400,22 @@ public final class RunRender {
         if (record == null) return null;
         JSONArray stepRecords = record.optJSONArray("stepRecords");
         if (stepRecords != null && stepRecords.length() > 0) {
+            // One row per step: a retried step reports once
+            // per attempt, and the last attempt's record
+            // stands for the step.
+            java.util.LinkedHashMap<Integer, JSONObject> byStep =
+                new java.util.LinkedHashMap<Integer, JSONObject>();
+            for (int i = 0; i < stepRecords.length(); i++) {
+                JSONObject sr = stepRecords.optJSONObject(i);
+                if (sr != null) {
+                    byStep.put(sr.optInt("step", i + 1), sr);
+                }
+            }
             LinearLayout col = new LinearLayout(ctx);
             col.setOrientation(LinearLayout.VERTICAL);
             boolean any = false;
-            for (int i = 0; i < stepRecords.length(); i++) {
-                JSONObject sr = stepRecords.optJSONObject(i);
-                if (sr == null || !sr.optBoolean("thought", false)) {
+            for (JSONObject sr : byStep.values()) {
+                if (!sr.optBoolean("thought", false)) {
                     continue;
                 }
                 any = true;

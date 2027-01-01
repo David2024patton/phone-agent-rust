@@ -65,6 +65,30 @@ public final class RunFactsTest {
             RunFacts.failedCount(null) == 0
                 && RunFacts.failedCount(new boolean[0]) == 0);
 
+        // Attempt collapse: one segment per step number,
+        // the last attempt standing for the step.
+        int[] retriedSteps = {1, 2, 3, 3, 3, 3};
+        boolean[] retriedOks = {true, true, false, false, false,
+            false};
+        int[] collapsed = RunFacts.collapseSegments(retriedSteps,
+            retriedOks);
+        check("retries collapse to one segment per step",
+            collapsed.length == 3
+                && collapsed[0] == RunFacts.SEG_DONE
+                && collapsed[1] == RunFacts.SEG_DONE
+                && collapsed[2] == RunFacts.SEG_FAILED);
+        int[] recoveredSteps = {1, 2, 2};
+        boolean[] recoveredOks = {true, false, true};
+        int[] recovered = RunFacts.collapseSegments(recoveredSteps,
+            recoveredOks);
+        check("a step that recovers on retry reads done",
+            recovered.length == 2
+                && recovered[1] == RunFacts.SEG_DONE);
+        check("no attempts, no segments",
+            RunFacts.collapseSegments(null, null).length == 0
+                && RunFacts.collapseSegments(new int[0],
+                    new boolean[0]).length == 0);
+
         // Duration stamps.
         check("sub-second stamps read in ms",
             "240ms".equals(RunFacts.durationStamp(240)));

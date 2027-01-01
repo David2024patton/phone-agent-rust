@@ -70,6 +70,49 @@ public final class RunFacts {
         return stepOk ? SEG_DONE : SEG_FAILED;
     }
 
+    /**
+     * The bar's segments from per-attempt step records:
+     * one segment per step NUMBER, in step order, the
+     * last attempt's outcome standing for the step. A
+     * step the loop retried reports once per attempt;
+     * the bar and the failure count speak of steps, not
+     * attempts, so the attempts collapse here.
+     */
+    public static int[] collapseSegments(int[] stepNumbers,
+                                         boolean[] attemptOks) {
+        if (stepNumbers == null || attemptOks == null) {
+            return new int[0];
+        }
+        int n = Math.min(stepNumbers.length, attemptOks.length);
+        // Distinct step numbers, ascending.
+        int[] steps = new int[n];
+        int count = 0;
+        for (int i = 0; i < n; i++) {
+            int s = stepNumbers[i];
+            boolean seen = false;
+            for (int j = 0; j < count; j++) {
+                if (steps[j] == s) { seen = true; break; }
+            }
+            if (!seen) {
+                int k = count++;
+                while (k > 0 && steps[k - 1] > s) {
+                    steps[k] = steps[k - 1];
+                    k--;
+                }
+                steps[k] = s;
+            }
+        }
+        int[] out = new int[count];
+        for (int j = 0; j < count; j++) {
+            boolean ok = true;
+            for (int i = 0; i < n; i++) {
+                if (stepNumbers[i] == steps[j]) ok = attemptOks[i];
+            }
+            out[j] = segmentFor(ok);
+        }
+        return out;
+    }
+
     /** How many of the step outcomes failed. */
     public static int failedCount(boolean[] stepOks) {
         int n = 0;
