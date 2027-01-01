@@ -306,9 +306,8 @@ fn run_update_download(
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let stale_part = name != part_name
-                && name.starts_with("update")
-                && name.ends_with(".apk.part");
+            let stale_part =
+                name != part_name && name.starts_with("update") && name.ends_with(".apk.part");
             let stale_segment = name.starts_with("update")
                 && name.contains(".apk.part.seg")
                 && !name.starts_with(&own_segments_prefix);
