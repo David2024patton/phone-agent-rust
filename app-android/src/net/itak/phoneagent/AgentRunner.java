@@ -3106,6 +3106,7 @@ public class AgentRunner {
 
     public void approvePlan() {
         if (!active || handle == 0) return;
+        clearAskNotice();
         JSONObject ans = sendCommand("approve_plan", "");
         if (ans == null) return;
         onActionPrelude(ans);
@@ -3118,6 +3119,7 @@ public class AgentRunner {
 
     public void rejectPlan(String note) {
         if (!active || handle == 0) return;
+        clearAskNotice();
         JSONObject ans = sendCommand("reject_plan", note == null ? "" : note);
         if (ans == null) return;
         onActionPrelude(ans);
@@ -3146,6 +3148,7 @@ public class AgentRunner {
      *  decision word passes through unchanged. */
     public void answerToolAsk(String decision, long atUnixSeconds) {
         if (!active || handle == 0) return;
+        clearAskNotice();
         // Phase 21 step 4: a refused, expired, or
         // deferred ask for an outward action holds its
         // prepared work as a draft before the decision
@@ -3703,6 +3706,93 @@ public class AgentRunner {
         });
     }
 
+    // ---- Pending-approval notification (0.36.143) ----
+    //
+    // When a run parks on an approval ask and the user
+    // is not looking at the run, a notification carries
+    // the ask to them; tapping it lands on the waiting
+    // card. The surface is general (every tool ask and
+    // plan approvals ride it, the non-waivable asks
+    // included); the decision lives in
+    // ApprovalNoticePolicy and the rendering in
+    // ApprovalNotifier. The notification is cancelled
+    // when the answer lands (answerToolAsk, approvePlan,
+    // rejectPlan) and when the run settles
+    // (endSessionOnce).
+
+    /** True while this runner's posted ask notification
+     *  is standing, so the cancel fires once. */
+    private boolean askNoticePosted = false;
+
+    /** A tool ask just parked (the driver's park path):
+     *  notify when the policy says the user needs
+     *  carrying to the card. */
+    void noteToolAskWaiting(JSONObject action) {
+        JSONObject prompt = action == null
+            ? null : action.optJSONObject("prompt");
+        String title = prompt == null
+            ? "" : prompt.optString("title", "");
+        String tool = action == null
+            ? "" : action.optString("tool", "");
+        maybePostAskNotice(ApprovalNoticePolicy.toolAskText(
+            title, tool));
+    }
+
+    /** A plan approval just parked: notify on the same
+     *  policy as a tool ask. */
+    void notePlanWaiting() {
+        maybePostAskNotice(ApprovalNoticePolicy.planText());
+    }
+
+    private void maybePostAskNotice(String text) {
+        try {
+            JSONObject approvals = UiSettings.approvalsJson();
+            // A failed settings read leaves the switch
+            // at its shipped default, on.
+            boolean enabled = approvals == null
+                || approvals.optBoolean("approval_notify", true);
+            // "Looking" means the activity in front
+            // right now (CurrentActivity, cleared on
+            // pause) IS this thread's conversation
+            // screen. The front-conversation record
+            // alone names the screen the user last
+            // stood in, which stays set while the app
+            // sits in the background, exactly the case
+            // this notification exists for.
+            boolean looking = thread != null && thread.id != null
+                && CurrentActivity.get()
+                    == App.conversationFor(thread.id);
+            boolean interactive = ScreenGate.isInteractive(ctx);
+            if (!ApprovalNoticePolicy.shouldNotify(enabled,
+                    looking, interactive)) {
+                return;
+            }
+            ApprovalNotifier.post(ctx, threadId(), text);
+            askNoticePosted = true;
+            Core.nativeDiag("approval notification: posted "
+                + "for a waiting ask");
+        } catch (Throwable t) {
+            Core.nativeDiag("approval notification: post "
+                + "decision failed: "
+                + t.getClass().getSimpleName());
+        }
+    }
+
+    /** Cancel the standing ask notification, once. */
+    void clearAskNotice() {
+        if (!askNoticePosted) return;
+        askNoticePosted = false;
+        ApprovalNotifier.cancel(ctx);
+    }
+
+    /** Whether `action` is the tool ask this runner is
+     *  still parked on (identity: the parked object
+     *  itself). The conversation screen asks this
+     *  before re-presenting a held ask on return. */
+    boolean isAskWaiting(JSONObject action) {
+        return action != null && pendingToolAsk == action;
+    }
+
     void fireDraftDiscarded() {
         if (cb == null) return;
         ui.post(new Runnable() {
@@ -3736,6 +3826,7 @@ public class AgentRunner {
         if (ended) return;
         ended = true;
         active = false;
+        clearAskNotice();
         stopHeartbeatLoop();
         // Carried D run-level seam: every settle path (finished,
         // failed, stopped) flows through here exactly once, so

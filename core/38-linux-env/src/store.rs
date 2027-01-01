@@ -84,23 +84,74 @@ pub fn downloads_dir(files_root: &Path) -> PathBuf {
     files_root.join("pkg-debs")
 }
 
-/// Read the marker's package names.
+/// The marker's abi line prefix (0.36.143): the marker
+/// also records the device abi the prefix was
+/// provisioned for, as a metadata line starting with
+/// '#'. Package names never start with '#' (the name
+/// validation admits only alphanumerics and +_.-), so
+/// a '#' line is metadata, never a package.
+pub const ABI_LINE_PREFIX: &str = "# abi: ";
+
+/// Read the marker's package names. Metadata lines
+/// (starting with '#') are not package names.
 pub fn read_marker(prefix: &Path) -> BTreeSet<String> {
     let Ok(text) = std::fs::read_to_string(marker_path(prefix)) else {
         return BTreeSet::new();
     };
     text.lines()
         .map(|l| l.trim().to_owned())
-        .filter(|l| !l.is_empty())
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .collect()
 }
 
+/// The device abi the marker records for this prefix,
+/// when one is recorded. Prefixes provisioned before
+/// 0.36.143 carry no abi line and read None here: an
+/// unrecorded abi is unknown, not wrong.
+pub fn marker_abi(prefix: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(marker_path(prefix)).ok()?;
+    text.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix(ABI_LINE_PREFIX)
+            .map(|abi| abi.trim().to_owned())
+            .filter(|abi| !abi.is_empty())
+    })
+}
+
 /// Write the marker from a name set (sorted, one per
-/// line).
+/// line). A recorded abi line survives the rewrite:
+/// every mark and unmark passes through here, and the
+/// abi record must not fall off when a package lands.
 pub fn write_marker(prefix: &Path, names: &BTreeSet<String>) {
+    write_marker_with_abi(prefix, names, marker_abi(prefix).as_deref());
+}
+
+/// Write the marker with an explicit abi record (or
+/// none). The abi line goes first, then the names.
+pub fn write_marker_with_abi(prefix: &Path, names: &BTreeSet<String>, abi: Option<&str>) {
     let _ = std::fs::create_dir_all(prefix);
-    let body: String = names.iter().map(|n| format!("{n}\n")).collect();
+    let mut body = String::new();
+    if let Some(abi) = abi {
+        body.push_str(ABI_LINE_PREFIX);
+        body.push_str(abi);
+        body.push('\n');
+    }
+    for name in names {
+        body.push_str(name);
+        body.push('\n');
+    }
     let _ = std::fs::write(marker_path(prefix), body);
+}
+
+/// Record the device abi this prefix was provisioned
+/// for (0.36.143): called by the install routine when
+/// a provision lands, so a prefix copied or restored
+/// onto a different-architecture device reads broken
+/// instead of Ready (the status math compares the
+/// record against the device's own abi).
+pub fn record_marker_abi(prefix: &Path, abi: &str) {
+    let names = read_marker(prefix);
+    write_marker_with_abi(prefix, &names, Some(abi));
 }
 
 /// Add one package to the marker.
@@ -310,6 +361,25 @@ mod tests {
         assert_eq!(missing_files(&prefix, &record), ["bin/git"]);
         unmark(&prefix, "git");
         assert!(read_marker(&prefix).is_empty());
+        std::fs::remove_dir_all(&prefix).ok();
+    }
+
+    #[test]
+    fn the_abi_record_round_trips_and_survives_mark_and_unmark() {
+        let prefix = temp_prefix("abi");
+        assert_eq!(marker_abi(&prefix), None);
+        mark_installed(&prefix, "bash");
+        record_marker_abi(&prefix, "aarch64");
+        assert_eq!(marker_abi(&prefix), Some("aarch64".to_owned()));
+        // The abi line is metadata, never a package name.
+        assert_eq!(read_marker(&prefix), BTreeSet::from(["bash".to_owned()]));
+        // Marking and unmarking rewrite the marker; the
+        // abi record must survive both.
+        mark_installed(&prefix, "git");
+        assert_eq!(marker_abi(&prefix), Some("aarch64".to_owned()));
+        unmark(&prefix, "git");
+        assert_eq!(marker_abi(&prefix), Some("aarch64".to_owned()));
+        assert_eq!(read_marker(&prefix), BTreeSet::from(["bash".to_owned()]));
         std::fs::remove_dir_all(&prefix).ok();
     }
 }

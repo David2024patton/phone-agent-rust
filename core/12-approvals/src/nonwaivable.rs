@@ -1,7 +1,9 @@
 //! The non-waivable list: the closed set of asks that land
 //! at every rung, Full access included, and never take a
 //! standing answer. The list is closed on purpose; adding a
-//! member is a plan change, not a settings change.
+//! member is a plan change, not a settings change. No
+//! settings switch may waive a member: the floor is a law,
+//! not a setting.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +31,16 @@ pub enum NonWaivable {
     /// module), which is the plan change that orders it.
     #[serde(rename = "screenshot_ask")]
     ScreenshotAsk,
+    /// Installing packages into the Linux environment.
+    /// This member was added by the Linux environment
+    /// series part C (0.36.143), the plan change that
+    /// orders it: the original asks before every package
+    /// install at every permission mode, Full access
+    /// included ("package installation ALWAYS requires
+    /// explicit user confirmation"), and the copy keeps
+    /// that law on the same footing.
+    #[serde(rename = "package_install")]
+    PackageInstall,
 }
 
 impl NonWaivable {
@@ -51,6 +63,9 @@ impl NonWaivable {
             NonWaivable::ScreenshotAsk => {
                 "A screenshot leaving the app: a picture of the screen always needs a real answer from you."
             }
+            NonWaivable::PackageInstall => {
+                "A package install: downloading and installing packages into the Linux environment always needs a real answer from you."
+            }
         }
     }
 
@@ -62,6 +77,7 @@ impl NonWaivable {
             NonWaivable::MemoryConfirm => "memory_confirm",
             NonWaivable::PlaybookInstall => "playbook_install",
             NonWaivable::ScreenshotAsk => "screenshot_ask",
+            NonWaivable::PackageInstall => "package_install",
         }
     }
 }
@@ -78,6 +94,7 @@ mod tests {
             (NonWaivable::MemoryConfirm, "memory_confirm"),
             (NonWaivable::PlaybookInstall, "playbook_install"),
             (NonWaivable::ScreenshotAsk, "screenshot_ask"),
+            (NonWaivable::PackageInstall, "package_install"),
         ] {
             assert_eq!(member.as_str(), word);
             let json = serde_json::to_string(&member).expect("ser");

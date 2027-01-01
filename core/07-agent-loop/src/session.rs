@@ -2854,10 +2854,23 @@ impl AgentSession {
                             recipient,
                         });
                         self.state = RunState::WaitingApproval;
+                        // The family's own detail lines for
+                        // this ask (0.36.143): the registry's
+                        // ask-detail hook. A pkg_install ask
+                        // gains its install closure here (the
+                        // names, the dependencies, the size,
+                        // where the files land); every other
+                        // tool's hook is empty and its card is
+                        // exactly the core's prompt.
+                        let mut what = prompt.what.clone();
+                        for line in self.registry.ask_detail(&call.name, &effective) {
+                            what.push('\n');
+                            what.push_str(&line);
+                        }
                         // The legacy "reason" is the prompt's
                         // what-plus-changes text, so the old
                         // Java rendering still reads sensibly.
-                        let reason = format!("{} {}", prompt.what, prompt.changes);
+                        let reason = format!("{} {}", what, prompt.changes);
                         self.log(&format!(
                             "tool call {} is waiting for the user's answer: {reason}",
                             call.name
@@ -2870,7 +2883,7 @@ impl AgentSession {
                             "class": info.class.as_str(),
                             "prompt": {
                                 "title": prompt.title,
-                                "what": prompt.what,
+                                "what": what,
                                 "app_label": prompt.app_label,
                                 "changes": prompt.changes,
                                 "may_auto_continue": prompt.may_auto_continue,

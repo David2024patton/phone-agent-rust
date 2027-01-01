@@ -2923,6 +2923,19 @@ pub struct Settings {
     /// the settings file. Jarvis pattern. Core: read
     /// by the approvals ladder in core/12-approvals.
     pub approval_action_once_per_request: bool,
+    /// Approvals (0.36.143): switch for the
+    /// pending-approval notification. When on, the
+    /// default, a run waiting on an approval ask while
+    /// the user is not looking at it posts a
+    /// notification that lands on the waiting card
+    /// when tapped. When off, asks wait silently in
+    /// their run. This switch governs the notification
+    /// only: it never waives an ask, and the
+    /// non-waivable asks (the package install ask
+    /// among them) fire regardless. Core: read by the
+    /// shell's approval notifier through the approvals
+    /// settings JSON.
+    pub approval_notify_enabled: bool,
     /// Drafts (Phase 21 step 4): the master switch for
     /// drafts held for a tap, with
     /// `drafts_enabled = false` in the settings file as
@@ -6084,6 +6097,7 @@ impl Default for Settings {
             approval_confirm_expiry_secs: 180,
             approval_max_action_tools_per_request: 3,
             approval_action_once_per_request: true,
+            approval_notify_enabled: true,
             drafts_enabled: true,
             drafts_max_open: 200,
             drafts_content_max_chars: 20_000,
@@ -7593,6 +7607,10 @@ mod tests {
         assert_eq!(s.approval_confirm_expiry_secs, 180);
         assert_eq!(s.approval_max_action_tools_per_request, 3);
         assert!(s.approval_action_once_per_request);
+        // The pending-approval notification ships on;
+        // its named opt-out is
+        // approval_notify_enabled = false.
+        assert!(s.approval_notify_enabled);
     }
 
     #[test]

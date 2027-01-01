@@ -183,6 +183,35 @@ impl ToolRegistry for ShellToolsRegistry {
             class: class_from_word(spec.class),
         })
     }
+
+    /// The ask-detail hook (0.36.143): a pkg_install
+    /// ask carries the install closure's lines from
+    /// the family's preview; every other shell tool's
+    /// card is the core's prompt alone. The preview's
+    /// own diag line (counts only) goes to the log;
+    /// the card lines themselves are the user's
+    /// surface and are not logged here.
+    fn ask_detail(&self, name: &str, arguments: &serde_json::Value) -> Vec<String> {
+        if name != "pkg_install" {
+            return Vec::new();
+        }
+        let names = pa_tools_shell::pkg_install::package_names(arguments);
+        let reason = arguments
+            .get("reason")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        match pa_tools_shell::pkg::linux_env_manager(&self.config) {
+            Some(manager) => {
+                let preview = manager.install_preview(&names);
+                state::diag_log(&pa_linux_env::diag::preview_line(
+                    preview.to_install.len(),
+                    preview.download_bytes,
+                ));
+                pa_linux_env::preview_lines(&preview, reason)
+            }
+            None => pa_tools_shell::pkg_preview::install_ask_lines(&self.config, arguments),
+        }
+    }
 }
 
 // ----------------------------------------------------------------

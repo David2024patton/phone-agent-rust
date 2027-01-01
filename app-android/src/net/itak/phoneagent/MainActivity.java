@@ -69,6 +69,12 @@ public class MainActivity extends Activity {
      *  is scoped to this flag, so typed text that happens to
      *  read the same as the card still runs for real. */
     public static final String EXTRA_FROM_EXPLORE_CARD = "from_explore_card";
+    /** Intent extra: this open came from the
+     *  pending-approval notification's tap (0.36.143):
+     *  a run on the opened thread is waiting on an
+     *  approval ask, and the waiting card is
+     *  re-presented on resume. */
+    public static final String EXTRA_WAITING_ASK = "waiting_ask";
 
     /** The answer given locally, with no model run, when the
      *  explore card is tapped and the workspace is empty: the
@@ -159,6 +165,20 @@ public class MainActivity extends Activity {
      *  composer while a slash word is typed. */
     private SnippetSlashList snippetSlashList;
     private AgentRunner agentRunner;
+    /** The approval ask this screen is holding for its
+     *  run (0.36.143): set when the ask parks, cleared
+     *  when it is answered. An ask that parks while the
+     *  screen is not in front (backgrounded, screen off)
+     *  is held here and re-presented on resume, which
+     *  is also where the pending-approval
+     *  notification's tap lands. */
+    private JSONObject waitingAskAction;
+    /** Whether waitingAskAction's card is on screen
+     *  now, so a resume never stacks a second card. */
+    private boolean waitingAskShown;
+    /** Whether this screen is between onResume and
+     *  onPause: the ask card shows only in front. */
+    private boolean activityResumed;
     /** The hands emergency stop receiver: a HANDS_STOP
      *  broadcast stops the live run through the same path as
      *  the on-screen Stop button. Registered in onCreate,
@@ -827,47 +847,88 @@ public class MainActivity extends Activity {
                 showPlanApproval(plan, planText);
             }
             @Override public void onToolAsk(final JSONObject action) {
-                // Spoken approval is not approval: with the
-                // screen off the ask is held, unanswered, and
-                // shown when the screen comes back on. The
-                // ask's own expiry timer lives in
-                // ApprovalPrompt and starts only when the
-                // prompt shows, and the core acts only on the
-                // decision word this callback sends, so a held
-                // ask cannot expire unseen.
+                // The ask is held on this screen first
+                // (0.36.143): shown at once when the
+                // screen is in front and interactive,
+                // otherwise held and re-presented on
+                // resume, with the pending-approval
+                // notification carrying it to the user
+                // meanwhile (the runner posts it on the
+                // park path). Spoken approval is not
+                // approval: with the screen off the ask
+                // waits, unanswered. The ask's own expiry
+                // timer lives in ApprovalPrompt and starts
+                // only when the prompt shows, and the core
+                // acts only on the decision word this
+                // callback sends, so a held ask cannot
+                // expire unseen.
+                waitingAskAction = action;
+                waitingAskShown = false;
                 if (!ScreenGate.isInteractive(MainActivity.this)) {
                     Core.nativeDiag("approval ask held: screen is"
                         + " off, spoken approval is not approval");
-                    final AgentRunner runnerAtAsk = agentRunner;
                     ScreenGate.whenScreenOn(MainActivity.this, () -> {
                         if (isFinishing() || isDestroyed()) return;
-                        ApprovalPrompt.show(MainActivity.this, action,
-                            decision -> {
-                                if (runnerAtAsk != null) {
-                                    runnerAtAsk.answerToolAsk(decision,
-                                        System.currentTimeMillis()
-                                            / 1000);
-                                }
-                            });
+                        showWaitingAsk();
                     });
                     return;
                 }
-                ApprovalPrompt.show(MainActivity.this, action,
-                    decision -> {
-                        if (agentRunner != null) {
-                            agentRunner.answerToolAsk(decision,
-                                System.currentTimeMillis() / 1000);
-                        }
-                    });
+                if (activityResumed) {
+                    showWaitingAsk();
+                } else {
+                    Core.nativeDiag("approval ask held: the "
+                        + "conversation is not in front");
+                }
             }
             @Override public void onRunFinished(JSONObject recordSummary) {
+                // The run settled: no ask can still be
+                // waiting on it (0.36.143).
+                waitingAskAction = null;
+                waitingAskShown = false;
                 finishRunUi(recordSummary, true);
             }
             @Override public void onRunFailed(String className, String message) {
+                waitingAskAction = null;
+                waitingAskShown = false;
                 finishRunUi(null, false);
                 setStatus("Run failed: " + message);
             }
         };
+
+    /**
+     * Show the held approval ask's card, once (0.36.143).
+     * Called when the ask parks in front of the user,
+     * when the screen comes back on over a held ask, on
+     * resume, and on the pending-approval notification's
+     * tap landing. The runner must still be parked on
+     * this exact ask: an ask answered or settled since
+     * it parked shows nothing. Answering clears the
+     * hold before the decision goes to the runner.
+     */
+    private void showWaitingAsk() {
+        final JSONObject action = waitingAskAction;
+        if (action == null || waitingAskShown) return;
+        if (isFinishing() || isDestroyed()) return;
+        // The card shows only in front: a caller that
+        // fires early (the screen-on hook lands before
+        // the resume) leaves the ask held, and onResume
+        // presents it.
+        if (!activityResumed) return;
+        final AgentRunner runner = agentRunner;
+        if (runner == null || !runner.isAskWaiting(action)) {
+            waitingAskAction = null;
+            return;
+        }
+        waitingAskShown = true;
+        ApprovalPrompt.show(this, action, decision -> {
+            if (waitingAskAction == action) {
+                waitingAskAction = null;
+                waitingAskShown = false;
+            }
+            runner.answerToolAsk(decision,
+                System.currentTimeMillis() / 1000);
+        });
+    }
 
     private void showPlanApproval(JSONArray plan, String planText) {
         LinearLayout card = new LinearLayout(this);
@@ -1759,10 +1820,64 @@ public class MainActivity extends Activity {
         // The environment request card re-decides from
         // live facts on every return (0.36.140).
         refreshEnvCard();
+        // A held approval ask re-presents on return
+        // (0.36.143): one that parked while this screen
+        // was not in front, and the landing of the
+        // pending-approval notification's tap, which
+        // carries the waiting-ask flag and names the
+        // thread. Adopt the runner's parked ask when
+        // this screen holds none (a screen recreated by
+        // the tap has no hold of its own yet).
+        activityResumed = true;
+        AgentRunner live = agentRunner;
+        if (live == null && registeredThreadId != null) {
+            live = App.agentRunnerFor(registeredThreadId);
+        }
+        if (waitingAskAction == null && live != null
+                && getIntent() != null
+                && getIntent().getBooleanExtra(
+                    EXTRA_WAITING_ASK, false)) {
+            waitingAskAction = live.pendingToolAsk;
+            waitingAskShown = false;
+        }
+        if (live != null && live == agentRunner) {
+            showWaitingAsk();
+        }
+    }
+
+    /**
+     * A new intent on the standing screen (0.36.143):
+     * the pending-approval notification's tap lands
+     * here when this screen is already alive. A tap
+     * naming a different conversation reopens on it
+     * (the version-switch pattern), so the tap lands
+     * on the run that waits; a tap for this
+     * conversation falls through to onResume, which
+     * re-presents the waiting ask.
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent == null) return;
+        String target = intent.getStringExtra(EXTRA_THREAD_ID);
+        String current = registeredThreadId;
+        if (current == null && openThreadData != null) {
+            current = openThreadData.id;
+        }
+        if (target != null && !target.isEmpty()
+                && (current == null || !target.equals(current))) {
+            Intent reopen = new Intent(this, MainActivity.class);
+            reopen.putExtras(intent);
+            startActivity(reopen);
+            finish();
+            return;
+        }
+        setIntent(intent);
     }
 
     @Override
     protected void onPause() {
+        activityResumed = false;
         // Remember the conversation in front of the user
         // (0.36.114): a fresh chat only gains its thread when
         // the runner creates it on first send, after every

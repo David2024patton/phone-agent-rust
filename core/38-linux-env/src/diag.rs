@@ -55,6 +55,27 @@ pub const PULSE_EXEC_RAN: &str = "linux_env.exec_ran";
 /// Pulse event: the prefix was staged for the shell
 /// tier (part B).
 pub const PULSE_DEPLOY_STAGED: &str = "linux_env.deploy_staged";
+/// Pulse event: a shell-tier deploy drive finished
+/// with the deployed copy current (part C).
+pub const PULSE_DEPLOY_FINISHED: &str = "linux_env.deploy_finished";
+/// Pulse event: a shell-tier deploy drive failed
+/// (part C).
+pub const PULSE_DEPLOY_FAILED: &str = "linux_env.deploy_failed";
+
+/// Pulse event: an install preview fed a package
+/// install approval ask (part C).
+pub const PULSE_PREVIEW_BUILT: &str = "linux_env.preview_built";
+
+/// The diag line for one install preview: the counts
+/// only (how many packages an install would fetch and
+/// their total download size). Package names stay off
+/// this line; they ride the ask card, which is the
+/// user's surface, not the collector's.
+pub fn preview_line(to_install: usize, download_bytes: u64) -> String {
+    format!(
+        "linux_env: install preview, {to_install} to install, {download_bytes} bytes to download"
+    )
+}
 
 /// The diag line for one staged deploy: whether the
 /// tarball was rewritten, and its size in bytes. The

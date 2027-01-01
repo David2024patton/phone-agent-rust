@@ -141,6 +141,10 @@ final class AgentDriver {
         } catch (Exception ignored) {}
         r.setState(AgentRunner.STATE_WAITING, r.step);
         r.firePlanReady(plan == null ? new JSONArray() : plan, planText);
+        // The pending-approval notification (0.36.143):
+        // carry the ask to the user when they are not
+        // looking at this run.
+        r.notePlanWaiting();
         return waitParked(AgentRunner.PARK_APPROVAL);
     }
 
@@ -168,6 +172,10 @@ final class AgentDriver {
         } catch (Exception ignored) {}
         r.setState(AgentRunner.STATE_WAITING, r.step);
         r.fireToolAsk(action);
+        // The pending-approval notification (0.36.143):
+        // carry the ask to the user when they are not
+        // looking at this run.
+        r.noteToolAskWaiting(action);
         return waitParked(AgentRunner.PARK_TOOL_APPROVAL);
     }
 

@@ -19,8 +19,9 @@
 //! the shell registry's lookup raises the request
 //! here, and the conversation screen polls for it and
 //! shows its install card. The approval ask class
-//! that will guard installs is part C of the series;
-//! the execution road that runs commands inside the
+//! that guards installs and the shell-tier deploy
+//! drive are part C of the series (0.36.143); the
+//! execution road that runs commands inside the
 //! environment is part B.
 //!
 //! Diagnostics carry event names, counts, and plain
@@ -163,6 +164,8 @@ fn status_json(settings: &Settings) -> String {
         "missing_full": status.missing_full,
         "core_ready": status.missing_core.is_empty(),
         "full_ready": status.missing_full.is_empty(),
+        "marker_abi": status.marker_abi,
+        "abi_mismatch": status.abi_mismatch,
     })
     .to_string()
 }
@@ -436,4 +439,86 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeLinuxEnvRequestDismis
     _class: JClass<'local>,
 ) {
     clear_request();
+}
+
+/// `nativeLinuxEnvDeployPlanJson()`: the shell-tier
+/// deploy plan (0.36.143, environment series part C).
+///
+/// Part B built the deployed-copy machinery (stage,
+/// tag, scripts) and left it undriven; this export is
+/// the production drive's first half. It stages the
+/// prefix (re-packing when the tree changed) and
+/// returns the three scripts the shell tier runs
+/// through the privilege bridge, in order: the check
+/// script (answers "current" or "stale"), the deploy
+/// script (replaces the deployed copy whole and
+/// stamps its tag last), and the auth sync script
+/// (carries the app prefix's provisioned gitconfig
+/// body, credential rewrite included, into the
+/// deployed copy). The bridge itself is Java-side, so
+/// the shell runs the scripts through
+/// PrivilegedControl and reports the outcome back
+/// through the diag log.
+///
+/// The plan JSON never rides a diag line or a pulse:
+/// the auth script carries a credential by
+/// construction. Diag here carries the staged line
+/// (counts and bytes only) and the staged pulse, the
+/// same discipline as every other export in this
+/// file. When the environment is not installed, the
+/// plan is `{"state":"not_installed"}` and no script
+/// is built.
+#[no_mangle]
+pub extern "system" fn Java_net_itak_phoneagent_Core_nativeLinuxEnvDeployPlanJson<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let settings = state::settings_or_default();
+    if !settings.linux_env_enabled {
+        return string_to_jstring(&mut env, &json!({"state": "disabled"}).to_string());
+    }
+    let manager = shared_manager(&settings);
+    let config = manager.config().clone();
+    let outcome = match manager.stage_for_shell() {
+        Ok(Some(outcome)) => outcome,
+        Ok(None) => {
+            return string_to_jstring(&mut env, &json!({"state": "not_installed"}).to_string());
+        }
+        Err(detail) => {
+            state::diag_log(&format!("linux_env: shell-tier staging failed: {detail}"));
+            return string_to_jstring(
+                &mut env,
+                &json!({"state": "failed", "detail": detail}).to_string(),
+            );
+        }
+    };
+    state::diag_log(&pa_linux_env::diag::staged_line(
+        outcome.restaged,
+        std::fs::metadata(&outcome.tarball)
+            .map(|m| m.len())
+            .unwrap_or(0),
+    ));
+    if outcome.restaged {
+        state::diag_log(&format!(
+            "telemetry event: {}",
+            pa_linux_env::diag::PULSE_DEPLOY_STAGED
+        ));
+    }
+    // The auth sync body: the app prefix's own
+    // provisioned gitconfig, read at plan time so a
+    // re-provision is picked up. When it cannot be
+    // read, the plain body stands in (the sync then
+    // matches what a deploy alone would write).
+    let provisioned = std::fs::read_to_string(config.prefix().join("etc/gitconfig"))
+        .unwrap_or_else(|_| {
+            pa_linux_env::envmap::gitconfig_body(&config.git_user_name, &config.git_user_email)
+        });
+    let plan = json!({
+        "state": "deploy",
+        "tag": outcome.tag,
+        "check_script": pa_linux_env::deploy::deploy_check_script(&config, &outcome.tag),
+        "deploy_script": pa_linux_env::deploy::deploy_script(&config, &outcome.tag),
+        "auth_script": pa_linux_env::deploy::auth_sync_script(&config, &provisioned),
+    });
+    string_to_jstring(&mut env, &plan.to_string())
 }

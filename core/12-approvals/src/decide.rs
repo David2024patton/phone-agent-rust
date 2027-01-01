@@ -309,6 +309,16 @@ fn rung_allows(rung: Rung, class: ActionClass, source: Option<NetworkSource>) ->
     }
 }
 
+/// The package install ask's title, matching the
+/// original's card ("Install Linux package?").
+pub const PACKAGE_INSTALL_TITLE: &str = "Install Linux package?";
+
+/// The package install ask's warning sentence, the
+/// original's banner in plain words: the agent is about
+/// to download and install packages on the device.
+pub const PACKAGE_INSTALL_WARNING: &str =
+    "Warning: the agent is about to download and install packages on your device. Confirm before proceeding.";
+
 /// Build the prompt text for an ask, in plain words, from
 /// the request fields. The wording lives here so every ask
 /// reads the same way.
@@ -319,6 +329,32 @@ fn build_prompt(
     may_auto_continue: bool,
     non_waivable: Option<NonWaivable>,
 ) -> AskPrompt {
+    if non_waivable == Some(NonWaivable::PackageInstall) {
+        // The package install card has its own shape, the
+        // original's: the install title, the warning
+        // sentence, and the marker's plain-words line. The
+        // closure detail (package names, dependencies,
+        // download size, where the files land) is appended
+        // to `what` by the caller through the registry's
+        // ask-detail hook, because only the tool family
+        // knows the closure.
+        let what = format!(
+            "{} {}",
+            PACKAGE_INSTALL_WARNING,
+            NonWaivable::PackageInstall.label()
+        );
+        return AskPrompt {
+            title: PACKAGE_INSTALL_TITLE.to_owned(),
+            what,
+            app_label: "No app is involved.".to_owned(),
+            changes: request.class.changes_words().to_owned(),
+            rung: config.rung,
+            expires_secs: config.expiry_secs,
+            may_auto_continue,
+            standing_offered,
+            non_waivable,
+        };
+    }
     let mut what = format!(
         "The agent wants to run {} ({}). {}",
         request.tool,
@@ -649,6 +685,42 @@ mod tests {
         assert!(!prompt.may_auto_continue);
         assert_eq!(prompt.non_waivable, Some(NonWaivable::LocationAsk));
         assert!(prompt.what.contains("location ask"), "{}", prompt.what);
+    }
+
+    #[test]
+    fn package_install_asks_at_full_access_with_its_own_card() {
+        let book = TierBook::new();
+        // A standing allow for the exact payload must not
+        // soften the ask: the floor is a law, not a setting.
+        let mut standing = StandingAnswers::new();
+        standing.add(standing_answer(Decision::Allow, None));
+        let mut cfg = config(Rung::FullAccess);
+        cfg.auto_continue = true;
+        let mut req = request(ActionClass::WorldActing);
+        req.tool = "pkg_install".to_owned();
+        req.recipient = "mom@example.com".to_owned();
+        req.non_waivable = Some(NonWaivable::PackageInstall);
+        let prompt = ask_prompt(decide(&cfg, &book, &standing, &req, NOW));
+        assert_eq!(prompt.title, PACKAGE_INSTALL_TITLE);
+        assert!(
+            prompt.what.starts_with(PACKAGE_INSTALL_WARNING),
+            "{}",
+            prompt.what
+        );
+        assert!(prompt.what.contains("package install"), "{}", prompt.what);
+        assert!(!prompt.standing_offered);
+        assert!(!prompt.may_auto_continue);
+        assert_eq!(prompt.non_waivable, Some(NonWaivable::PackageInstall));
+        // And at the strictest rung too: the ask fires at
+        // every rung, by construction of step 3.
+        let prompt = ask_prompt(decide(
+            &config(Rung::ConfirmEverything),
+            &book,
+            &StandingAnswers::new(),
+            &req,
+            NOW,
+        ));
+        assert_eq!(prompt.title, PACKAGE_INSTALL_TITLE);
     }
 
     #[test]

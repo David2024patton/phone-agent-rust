@@ -158,6 +158,23 @@ pub trait ToolRegistry {
         _at_unix: i64,
     ) {
     }
+
+    /// Extra plain-words lines for an approval ask's
+    /// card, computed by the tool's own family at the
+    /// moment the ask parks (0.36.143, environment
+    /// series part C). The package tools are the first
+    /// rider: a pkg_install ask carries the install
+    /// closure (the names, the dependencies coming with
+    /// them, the download size, where the files land),
+    /// which only the family can know. The default is
+    /// no lines: every other tool's card is exactly the
+    /// core's prompt. A family that cannot compute its
+    /// detail (an unreadable index, a missing backend)
+    /// returns fewer lines or none; the ask itself
+    /// never waits on the detail.
+    fn ask_detail(&self, _name: &str, _arguments: &serde_json::Value) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// The default registry: no tools are connected, so

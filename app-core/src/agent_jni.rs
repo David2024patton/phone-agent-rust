@@ -433,6 +433,21 @@ impl ToolRegistry for MultiRegistry {
             .as_ref()
             .and_then(|registry| registry.search_budget_snapshot())
     }
+
+    /// The ask-detail seam (0.36.143): only the shell
+    /// family acts on it (its pkg_install ask carries
+    /// the install closure), so the hook forwards to
+    /// the shell registry when one is installed. Every
+    /// other family ignores it, per the trait's
+    /// default.
+    fn ask_detail(&self, name: &str, arguments: &serde_json::Value) -> Vec<String> {
+        if pa_tools_shell::is_shell_tool(name) {
+            if let Some(registry) = &self.shell_tools {
+                return registry.ask_detail(name, arguments);
+            }
+        }
+        Vec::new()
+    }
 }
 
 /// The subagent family's inner tools seam (KG26): a
@@ -516,6 +531,10 @@ impl ToolRegistry for RootRegistry {
 
     fn search_budget_snapshot(&self) -> Option<serde_json::Value> {
         self.inner.search_budget_snapshot()
+    }
+
+    fn ask_detail(&self, name: &str, arguments: &serde_json::Value) -> Vec<String> {
+        self.inner.ask_detail(name, arguments)
     }
 }
 

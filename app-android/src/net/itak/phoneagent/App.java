@@ -111,6 +111,21 @@ public class App extends Application {
             Core.nativeDiag("linux env: repair start at app start "
                 + "failed: " + t.getClass().getSimpleName());
         }
+        // Drive the shell-tier deploy (0.36.143): keep
+        // the deployed copy of the environment under
+        // /data/local/tmp current with the app prefix,
+        // auth synced, through the privilege bridge.
+        // The drive defers itself when the bridge is
+        // not up yet (the auto raise below fires at
+        // this same start) and the environment screen
+        // can drive it again by hand. Guarded like the
+        // repair above.
+        try {
+            ShellTierDeploy.ensureAsync(this, null);
+        } catch (Throwable t) {
+            Core.nativeDiag("shell tier deploy: start at app "
+                + "start failed: " + t.getClass().getSimpleName());
+        }
         // Auto-start the privilege bridge (0.36.60,
         // David's order of 2026-12-26: the start is
         // auto triggered when Alpha83 starts, with a

@@ -26,8 +26,15 @@
 //! credential rewrite) are excluded at stage time,
 //! the original's rule. The deploy script writes the
 //! plain gitconfig body (identity and safe.directory,
-//! no rewrite) into the copy; syncing auth to the
-//! shell tier is part C's named remainder.
+//! no rewrite) into the copy; the auth sync script
+//! below (part C, 0.36.143) then carries the app
+//! prefix's provisioned gitconfig body into the
+//! deployed copy as a separate bridge step, so the
+//! shell tier's git works with the same credential
+//! rewrite the app tier uses. That script holds a
+//! credential by construction: it is built in memory,
+//! handed to the on-device privilege bridge, and
+//! never written to a file, a diag line, or a pulse.
 //!
 //! A copy is trusted only when its tag matches the
 //! tag computed from the current staging: the
@@ -374,6 +381,30 @@ pub fn deploy_script(config: &LinuxEnvConfig, tag: &str) -> String {
     )
 }
 
+/// The shell script the tier runs after a deploy to
+/// sync auth into the deployed copy (part C): write
+/// `provisioned_gitconfig` (the app prefix's own
+/// etc/gitconfig body, credential rewrite included
+/// when one is provisioned) over the deployed copy's
+/// plain gitconfig. The tarball never carries this
+/// body; the sync is a separate step so a deploy can
+/// land the plain tree first and the auth follows
+/// only over the bridge. The caller reads the body
+/// from the app prefix at sync time, so a re-provision
+/// (a fresh token) is picked up by the next sync.
+pub fn auth_sync_script(config: &LinuxEnvConfig, provisioned_gitconfig: &str) -> String {
+    let deployed = config.deployed_prefix();
+    let mut body = provisioned_gitconfig.to_owned();
+    if !body.ends_with('\n') {
+        body.push('\n');
+    }
+    format!(
+        "mkdir -p {deployed}/etc && cat > {deployed}/etc/gitconfig <<'ALPHA83_AUTH_GITCONFIG'\n{body}ALPHA83_AUTH_GITCONFIG",
+        deployed = shell_quote(&deployed),
+        body = body,
+    )
+}
+
 /// The shell command the tier runs to answer whether
 /// its deployed copy is current: it echoes "current"
 /// when the copy's tag file holds exactly `tag`,
@@ -495,6 +526,30 @@ mod tests {
         let check = deploy_check_script(&config, "abc def");
         assert!(check.contains("echo current"), "{check}");
         assert!(check.contains("echo stale"), "{check}");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn auth_sync_writes_the_provisioned_body_into_the_deployed_copy() {
+        let (config, root) = temp_config("authsync");
+        let body = "[user]\n\tname = Dev\n[url \"https://x-access-token:TOKEN@github.com/\"]\n\tinsteadOf = https://github.com/\n";
+        let script = auth_sync_script(&config, body);
+        // The sync targets the deployed copy's
+        // gitconfig, carries the provisioned body
+        // whole (rewrite included: that is its job),
+        // and ends the heredoc cleanly even when the
+        // body lacks a trailing newline.
+        assert!(script.contains("/etc/gitconfig"), "{script}");
+        assert!(
+            script.contains("insteadOf = https://github.com/"),
+            "{script}"
+        );
+        assert!(script.ends_with("ALPHA83_AUTH_GITCONFIG"), "{script}");
+        let script = auth_sync_script(&config, "[user]\n\tname = Dev");
+        assert!(
+            script.contains("name = Dev\nALPHA83_AUTH_GITCONFIG"),
+            "{script}"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 }

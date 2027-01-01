@@ -186,7 +186,8 @@ pub(crate) fn record_approval(record: &pa_approvals::ApprovalRecord) {
 /// JSON object, read from the live settings: the master
 /// switch, the rung, the auto-continue switch, the ask
 /// expiry, the per-request action cap, the action-once
-/// switch, and the GitHub write tools switch.
+/// switch, the GitHub write tools switch, and the
+/// pending-approval notification switch (0.36.143).
 #[no_mangle]
 pub extern "system" fn Java_net_itak_phoneagent_Core_nativeApprovalsJson<'local>(
     mut env: JNIEnv<'local>,
@@ -201,6 +202,7 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeApprovalsJson<'local>
         "max_action_tools": settings.approval_max_action_tools_per_request,
         "action_once": settings.approval_action_once_per_request,
         "github_write_tools_enabled": settings.github_write_tools_enabled,
+        "approval_notify": settings.approval_notify_enabled,
     })
     .to_string();
     string_to_jstring(&mut env, &json)
@@ -308,6 +310,13 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSaveApprovalsJson<'lo
             return JNI_FALSE;
         }
     };
+    let approval_notify = match save_bool(&parsed, "approval_notify") {
+        Ok(value) => value,
+        Err(()) => {
+            state::diag_log("approvals: settings save refused, approval_notify was not a bool");
+            return JNI_FALSE;
+        }
+    };
     let saved = state::with_state(|state| {
         if let Some(flag) = enabled {
             state.settings.approvals_enabled = flag;
@@ -329,6 +338,9 @@ pub extern "system" fn Java_net_itak_phoneagent_Core_nativeSaveApprovalsJson<'lo
         }
         if let Some(flag) = github_writes {
             state.settings.github_write_tools_enabled = flag;
+        }
+        if let Some(flag) = approval_notify {
+            state.settings.approval_notify_enabled = flag;
         }
         state
             .settings
