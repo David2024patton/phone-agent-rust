@@ -120,6 +120,27 @@ pub fn unmark(prefix: &Path, name: &str) {
 
 /// Record one package's files: stamp every owned
 /// path that exists and write the record.
+/// Add one extra path to a package's record, for a
+/// file the install itself materializes after
+/// extraction (the CA bundle copy). No-op when the
+/// package has no record or the path is already
+/// recorded.
+pub fn note_extra_file(prefix: &Path, name: &str, rel: &str) {
+    let Some(mut record) = read_record(prefix, name) else {
+        return;
+    };
+    if record.installed_paths.iter().any(|p| p == rel) {
+        return;
+    }
+    record.installed_paths.push(rel.to_string());
+    if let Some(stamp) = stamp_path(&prefix.join(rel), rel) {
+        record.files.push(stamp);
+    }
+    record.complete =
+        !record.files.is_empty() && record.files.len() == record.installed_paths.len();
+    write_record(prefix, &record);
+}
+
 pub fn record_package_files(
     prefix: &Path,
     meta: &PkgMeta,

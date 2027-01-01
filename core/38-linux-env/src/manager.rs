@@ -354,6 +354,7 @@ impl LinuxEnvManager {
             }
             publish(&progress);
         }
+        self.ensure_ca_bundle();
         for dir in ["home", "tmp", "etc/termux"] {
             let _ = std::fs::create_dir_all(prefix.join(dir));
         }
@@ -367,6 +368,34 @@ impl LinuxEnvManager {
         }
         publish(&progress);
         Ok(())
+    }
+
+    /// Materialize etc/tls/cacert.pem, the path the
+    /// TLS environment variables point at. The live
+    /// ca-certificates package ships the bundle as
+    /// etc/tls/cert.pem only; the original app
+    /// materialized cacert.pem from a bundled asset,
+    /// this build copies the package's own bundle
+    /// instead, so the bytes still come from the
+    /// repository. The copy joins ca-certificates'
+    /// file record, so the records stay truthful and
+    /// the proof check (which names cacert.pem)
+    /// passes on what is really on disk.
+    fn ensure_ca_bundle(&self) {
+        let prefix = self.prefix();
+        let tls = prefix.join("etc/tls");
+        let cert = tls.join("cert.pem");
+        let bundle = tls.join("cacert.pem");
+        if cert.is_file() && !bundle.exists() && std::fs::copy(&cert, &bundle).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&bundle, std::fs::Permissions::from_mode(0o644));
+            }
+        }
+        if bundle.is_file() {
+            store::note_extra_file(&prefix, "ca-certificates", "etc/tls/cacert.pem");
+        }
     }
 
     /// Update: un-mark the broken packages and install
@@ -779,16 +808,26 @@ mod tests {
             "file",
             b"shared-library-bytes",
         )]);
+        // The live ca-certificates shape: the bundle
+        // ships as cert.pem only, no cacert.pem.
+        let ca_deb = build_deb(&[(
+            "./data/data/com.termux/files/usr/etc/tls/cert.pem",
+            "file",
+            b"-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----\n",
+        )]);
         let index_text = format!(
-            "Package: git\nVersion: 2.0\nDepends: libbase\nFilename: pool/git.deb\nSize: {}\nSHA256: {}\nInstalled-Size: 300\nDescription: the git tool\n\nPackage: libbase\nVersion: 1.0\nFilename: pool/libbase.deb\nSize: {}\nSHA256: {}\nInstalled-Size: 300\nDescription: a base library\n",
+            "Package: git\nVersion: 2.0\nDepends: libbase\nFilename: pool/git.deb\nSize: {}\nSHA256: {}\nInstalled-Size: 300\nDescription: the git tool\n\nPackage: libbase\nVersion: 1.0\nFilename: pool/libbase.deb\nSize: {}\nSHA256: {}\nInstalled-Size: 300\nDescription: a base library\n\nPackage: ca-certificates\nVersion: 1.0\nFilename: pool/ca.deb\nSize: {}\nSHA256: {}\nInstalled-Size: 300\nDescription: the CA bundle\n",
             git_deb.len(),
             sha(&git_deb),
             lib_deb.len(),
             sha(&lib_deb),
+            ca_deb.len(),
+            sha(&ca_deb),
         );
         let mut debs = std::collections::HashMap::new();
         debs.insert("git.deb".to_owned(), git_deb);
         debs.insert("libbase.deb".to_owned(), lib_deb);
+        debs.insert("ca.deb".to_owned(), ca_deb);
         let config = LinuxEnvConfig {
             files_root: root.clone(),
             temp_root: root.join("env-tmp"),
@@ -838,6 +877,32 @@ mod tests {
         assert!(summary.contains("reinstalled git"), "{summary}");
         assert!(prefix.join("bin/git").exists());
         assert_eq!(manager.status().state, crate::status::EnvState::Ready);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn ca_bundle_is_materialized_from_the_package_cert() {
+        let (manager, root) = fixture("cabundle");
+        let prefix = manager.prefix();
+        manager
+            .install(&["ca-certificates".to_owned()], &|_| {})
+            .unwrap();
+        // The package shipped cert.pem only; the
+        // install materialized cacert.pem from it, so
+        // the proof file the status check names is
+        // really on disk and the state reads Ready.
+        let bundle = std::fs::read(prefix.join("etc/tls/cacert.pem")).unwrap();
+        let cert = std::fs::read(prefix.join("etc/tls/cert.pem")).unwrap();
+        assert_eq!(bundle, cert);
+        let status = manager.status();
+        assert_eq!(status.state, crate::status::EnvState::Ready);
+        assert_eq!(status.installed, ["ca-certificates"]);
+        // The copy is on the package's record too.
+        let record = crate::store::read_record(&prefix, "ca-certificates").unwrap();
+        assert!(record
+            .installed_paths
+            .contains(&"etc/tls/cacert.pem".to_owned()));
+        assert!(record.complete);
         std::fs::remove_dir_all(&root).ok();
     }
 
