@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 0.36.149 - 2027-01-01
+- The settings menu in the Gemini shape. The menu
+  renders from the same registry it always did, now
+  as grouped rounded cards under muted headings: a
+  standalone card at the top, then AI & models,
+  Your assistant, Integrations, Look & feel,
+  Device & privacy, Data & sync, Help & about, and
+  the user's own sections under Your sections.
+  Inside a card, each row leads with its drawn icon
+  in the plain text color (the colored blob tiles
+  are gone from the menu), a plain label, hairline
+  separators inset past the icon, and at the right
+  a real Switch, a chevron, or the current value in
+  muted text. The Auto pulse and Reopen last
+  conversation rows carry real Switch widgets; the
+  Installation method row is a picker row whose
+  subtitle says what it does and whose current
+  value shows at the right, and the value stays in
+  the settings deep-search index ("automatic" finds
+  it), a fix the emulator proof caught. Presentation
+  only: no setting's storage, key, default, or
+  behavior changed, and sub-pages keep their shape.
+  Rebased over 0.36.143 to 0.36.146 at landing:
+  0.36.146's PercentBar updater row survives inside
+  the new menu unchanged.
+
 ## 0.36.146 - 2027-01-01
 - Updater percent bars and parallel download. The
   percent now rides on the bar itself wherever a
