@@ -133,9 +133,7 @@ impl GeminiSseParser {
                     .get("cachedContentTokenCount")
                     .and_then(|v| v.as_u64()),
                 cache_write_tokens: None,
-                reasoning_tokens: usage
-                    .get("thoughtsTokenCount")
-                    .and_then(|v| v.as_u64()),
+                reasoning_tokens: usage.get("thoughtsTokenCount").and_then(|v| v.as_u64()),
             });
             if thoughts > 0 {
                 fact.reasoning_present = true;

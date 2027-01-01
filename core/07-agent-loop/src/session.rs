@@ -4162,8 +4162,7 @@ impl AgentSession {
             // when no step settled since, so older shells
             // see exactly the actions they always saw.
             if self.step_records_sent < self.step_records.len() {
-                let new_records: Vec<Value> =
-                    self.step_records[self.step_records_sent..].to_vec();
+                let new_records: Vec<Value> = self.step_records[self.step_records_sent..].to_vec();
                 self.step_records_sent = self.step_records.len();
                 obj.insert("step_records".to_owned(), Value::Array(new_records));
             }

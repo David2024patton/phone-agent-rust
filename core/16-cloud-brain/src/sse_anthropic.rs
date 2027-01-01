@@ -113,9 +113,7 @@ impl AnthropicSseParser {
     /// excludes, so the cached counts sit inside the
     /// prompt total (the NG15 pricing convention).
     fn folded_prompt(&self) -> u64 {
-        self.prompt_tokens
-            + self.cached_tokens.unwrap_or(0)
-            + self.cache_write_tokens.unwrap_or(0)
+        self.prompt_tokens + self.cached_tokens.unwrap_or(0) + self.cache_write_tokens.unwrap_or(0)
     }
 
     /// Parse one complete line into a fact, or `None` for
