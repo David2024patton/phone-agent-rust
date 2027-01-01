@@ -146,7 +146,9 @@ public final class LinuxEnv {
             StringBuilder b = new StringBuilder();
             b.append(phaseWord(phase));
             String current = o.optString("current_package", "");
-            if (!current.isEmpty()) {
+            // org.json words a JSON null as the text
+            // "null"; that is no package name.
+            if (!current.isEmpty() && !"null".equals(current)) {
                 b.append(": ").append(current);
             }
             int completed = o.optJSONArray("completed") == null
