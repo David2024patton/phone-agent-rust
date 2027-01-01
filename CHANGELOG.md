@@ -1,5 +1,57 @@
 # CHANGELOG
 
+## 0.36.140 - 2026-12-31
+- Linux environment part A, the environment core
+  (the first of the five-release series, A to E,
+  cut by the study note of 2026-12-30; David moved
+  the series to the front of the queue: "main
+  functionality first"). The app now provisions a
+  real Termux userspace itself: it downloads the
+  Termux repository's Debian index (the index
+  always from Termux's own hosts), resolves the
+  dependency closure in its own code, downloads the
+  individual .deb files SHA-256-verified against
+  the index (pool files may come from mirrors
+  ranked by a live latency probe; the mirror list
+  lives in named config, never as literals in
+  code), and extracts them itself into
+  filesDir/linux. No proot, no bootstrap archive,
+  no second app. The three extraction repairs ride
+  along: absolute Termux symlinks rewritten
+  relative; Termux shebangs rewritten to the
+  deployed prefix, with the Android-bridge wrappers
+  (pm, am, cmd) dropped so they stop shadowing
+  /system; git's embedded SHELL_PATH string patched
+  in the ELF in place. State is a marker file plus
+  per-package file records: the marker is never
+  trusted alone, and a package whose binaries
+  vanished reads as broken, not installed. App
+  start self-heals (relinks, re-patches, reinstalls
+  packages whose files are gone). Named config
+  carries the sets: core is bash, busybox,
+  ca-certificates, termux-exec, git; the full set
+  adds gh, python, python-pip, nodejs, npm.
+  Four doors into the one install routine: the
+  first-run Power-ups row, a Settings screen
+  (Terminal & environment), the chat details sheet,
+  and the in-run EnvironmentRequest card raised when
+  a shell command needs the environment. Tools:
+  pkg_search and pkg_list answer from the real
+  index, env_status reports the real prefix state
+  including its true size on disk; pkg_install
+  stays behind its existing seam until part B
+  wires it to this backend. Two defects found by
+  the emulator proof were fixed in this release:
+  the CA bundle (the live ca-certificates package
+  ships cert.pem only, so the install materializes
+  etc/tls/cacert.pem from the package's own bundle
+  and records the copy) and the install progress
+  line showing the word "null" while resolving.
+  Proven on the emulator: the core set installed
+  through the first-run door, 55 packages,
+  90,170,127 bytes in 4,228 files; deleting bin/git
+  read Broken and a relaunch healed it.
+
 ## 0.36.139 - 2026-12-31
 - The content box family for chat (David's order:
   "I don't like raw code put in the chat. It needs

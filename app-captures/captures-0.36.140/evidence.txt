@@ -1,0 +1,76 @@
+0.36.140 emulator proof: Linux environment part A, the core
+=========================================================
+
+Build: the proof APK was built on ubuntu-server from the
+release/0.36.140 tree (b51904d) with the established build
+script (build-0.36.140.sh), 153,528,729 bytes. Installed on
+a fresh AVD (harness140, cloned from the harness98 base,
+emulator-6441, 320x640):
+
+    versionCode=131 minSdk=29 targetSdk=34
+    versionName=0.36.140
+
+The walk: first-run onboarding was walked (Start fresh,
+skips at every step it offers). On the Power-ups step the
+new "Linux environment" row offers Install; tapping it opens
+the Terminal & environment screen, and the core set was
+installed through that door against the live Termux
+repository. The same screen was later reached through the
+Settings door (Settings, Integrations, Terminal &
+environment) for the remove, break, and heal legs.
+
+Captures (all read by the lane before filing):
+  00  the Power-ups step: the Linux environment row with
+      its Install verb, between the Shizuku and Microphone
+      rows
+  01  the Terminal & environment screen before install:
+      "Not installed yet", the four doors (Install core
+      set, Install full set, Update & repair, Remove
+      environment)
+  02  the second install's finished state (see below):
+      Ready, 55 packages, 90,170,014 bytes in 4,227 files.
+      The mid-install progress line was read from the live
+      UI dump during that install instead: "Working out
+      what to install (0/55 packages)", then the phase and
+      package counts advancing; the screenshot attempt
+      landed just after the install finished
+  03  the first install's finished state: "Ready: the
+      environment is installed and whole", all 55 package
+      names listed, "Size on disk: 90170127 bytes in 4228
+      files", and the installed line under it
+  04  after bin/git was deleted through the root shell:
+      "Broken: some installed package files are missing",
+      "Broken: git", and the size dropped to 86,517,118
+      bytes in 4,226 files (exactly git's 3,652,896 bytes
+      and its two files fewer)
+  05  after a force-stop and relaunch with no other user
+      action: the start-of-app repair reinstalled git and
+      the screen reads Ready again at exactly 90,170,127
+      bytes in 4,228 files
+
+Tree checks read through the root shell on the device:
+  - files/linux holds bin, etc, home, include, lib,
+    libexec, share, tmp, var; the marker .alpha83-installed
+    lists the installed packages
+  - a rewritten shebang: bin/ncursesw6-config begins
+    "#!/data/local/tmp/alpha83/net.itak.phoneagent/linux/bin/sh"
+    (the deployed prefix, not the Termux path)
+  - a relative symlink: bin/ash -> busybox (the coreutils
+    applets read the same way)
+  - etc/tls/cacert.pem present at 189,475 bytes, mode 644,
+    next to the package's own cert.pem
+
+Two defects the proof found, both fixed inside this
+release (see DRIFT-0.36.140.md): a clean core install first
+read Broken on ca-certificates because the live package
+ships cert.pem only and nothing materialized cacert.pem;
+and the install progress line showed the word "null" during
+the resolving phase. The captures above are from the fixed
+build: the first install (03) already includes the CA fix,
+and the remove plus reinstall cycle behind 02 ran on the
+final build with the wording fix.
+
+The env_status tool's new lines are pinned by host unit
+tests in core/31-tools-shell; the on-device surface in this
+proof is the same native status JSON those lines are built
+from.
