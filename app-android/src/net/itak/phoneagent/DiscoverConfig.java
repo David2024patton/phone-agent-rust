@@ -151,6 +151,9 @@ public final class DiscoverConfig {
             case "provider:server-door":
                 return "AlphaFlux's own model door, "
                     + "run on our servers.";
+            case "provider:my-server":
+                return "Your own computer at home, "
+                    + "working as a model door.";
             case "provider:custom":
                 return "Any endpoint that speaks the "
                     + "standard chat format.";
