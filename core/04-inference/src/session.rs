@@ -107,7 +107,7 @@ impl Session {
         let vocab = unsafe { sys::llama_model_get_vocab(model) };
         let mut cp = unsafe { sys::llama_context_default_params() };
         cp.n_ctx = settings.n_ctx;
-        cp.n_batch = settings.n_batch;
+        cp.n_batch = settings.n_batch.max(1);
         cp.n_threads = settings.n_threads as i32;
         cp.n_threads_batch = settings.n_threads as i32;
         let ctx = unsafe { sys::llama_init_from_model(model, cp) };
@@ -326,8 +326,10 @@ impl Session {
         unsafe { sys::llama_memory_clear(sys::llama_get_memory(self.ctx), true) };
         step("decoding prompt");
 
-        let batch_size = settings.n_batch as usize;
-        let mut batch = unsafe { sys::llama_batch_init(settings.n_batch as i32, 0, 1) };
+        // A zero batch size would never advance the decode
+        // loop below, so clamp it to one token.
+        let batch_size = (settings.n_batch as usize).max(1);
+        let mut batch = unsafe { sys::llama_batch_init(batch_size as i32, 0, 1) };
         let mut pos: sys::LlamaPos = 0;
 
         // Prompt decode in batch-sized chunks; only the last prompt

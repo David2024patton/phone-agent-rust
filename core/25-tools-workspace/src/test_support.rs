@@ -25,6 +25,11 @@ impl TempWorkspace {
             std::process::id()
         ));
         std::fs::create_dir_all(&root).expect("create temp workspace");
+        // Canonicalize so tests compare on one spelling of
+        // the folder: on Android /data/user/0/<pkg>/... and
+        // /data/data/<pkg>/... are the same place through a
+        // symlink, and resolved paths come back canonical.
+        let root = root.canonicalize().expect("canonicalize temp workspace");
         Self { root }
     }
 }

@@ -306,7 +306,7 @@ impl Session {
                         chunk,
                         n_past,
                         0,
-                        settings.n_batch as i32,
+                        (settings.n_batch as i32).max(1),
                         is_last,
                         &mut new_n_past,
                     )
@@ -326,7 +326,7 @@ impl Session {
                             embd,
                             n_past,
                             0,
-                            settings.n_batch as i32,
+                            (settings.n_batch as i32).max(1),
                             &mut new_n_past,
                             None,
                             std::ptr::null_mut(),
@@ -369,7 +369,7 @@ impl Session {
             sys::llama_sampler_chain_add(s, sys::llama_sampler_init_dist(settings.sampler_seed));
             s
         };
-        let mut batch = unsafe { sys::llama_batch_init(settings.n_batch as i32, 0, 1) };
+        let mut batch = unsafe { sys::llama_batch_init((settings.n_batch as i32).max(1), 0, 1) };
         let mut cancelled = false;
         for k in 0..max_tokens {
             if self.cancel_token.is_cancelled() {

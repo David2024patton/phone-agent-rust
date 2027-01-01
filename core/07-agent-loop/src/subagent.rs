@@ -235,9 +235,12 @@ impl SubagentBook {
     }
 
     /// Drop finished runs past the retention cap, oldest
-    /// first. Live runs always stay.
+    /// first. Live runs always stay. The cap is clamped to
+    /// at least one finished run: callers read a run back
+    /// right after `finish` (which prunes), and a zero cap
+    /// would drop the just-finished run out from under them.
     fn prune(&mut self, settings: &Settings) {
-        let keep = settings.loop_subagent_keep_finished as usize;
+        let keep = (settings.loop_subagent_keep_finished as usize).max(1);
         loop {
             let finished = self.runs.iter().filter(|r| !r.status.active()).count();
             if finished <= keep {
@@ -377,6 +380,20 @@ mod tests {
         book.finish("t1", true, "answer a", &settings());
         assert_eq!(book.promote_next(&settings()), Some("t3".to_owned()));
         assert_eq!(book.get("t3").unwrap().status, SubagentStatus::Running);
+    }
+
+    #[test]
+    fn a_zero_retention_cap_never_drops_the_just_finished_run() {
+        let mut book = SubagentBook::new();
+        let mut zero = settings();
+        zero.loop_subagent_keep_finished = 0;
+        book.spawn("t1", "A", "do a", false, 0, &zero).unwrap();
+        book.spawn("t2", "B", "do b", true, 0, &zero).unwrap();
+        book.finish("t1", true, "answer a", &zero);
+        // finish() prunes; the clamp keeps the finished run
+        // readable right after, which the agent loop relies on.
+        assert!(book.get("t1").is_some());
+        assert_eq!(book.get("t1").unwrap().status, SubagentStatus::Completed);
     }
 
     #[test]
