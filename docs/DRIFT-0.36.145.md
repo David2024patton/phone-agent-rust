@@ -12,70 +12,48 @@ reported.
 
 ## What landed
 
-- Wire capture in core/16-cloud-brain. The shared
-  Usage record gains cached_tokens,
-  cache_write_tokens, and a cache_reported flag, and
-  each of the four doors fills them its own way, the
-  original's extraction rules:
-  - Chat wire: the read figure is looked for in the
-    details object (prompt_tokens_details, else
-    input_tokens_details) under cached_tokens,
-    cache_read_input_tokens, cache_read_tokens,
-    cached_prompt_tokens, cached_tokens_count,
-    prompt_cache_hit_tokens, then on the usage
-    object under prompt_cache_hit_tokens,
-    cache_read_input_tokens, cache_read_tokens,
-    cached_tokens, cached_prompt_tokens,
-    prompt_cached_tokens, cache_hit_tokens,
-    cachedContentTokenCount. The write figure
-    likewise under the cache_creation and
-    cache_write names. Reported means a read figure
-    was present at all, even a zero one.
-  - Anthropic: the usage objects on message_start
-    and message_delta fold into held counts, latest
-    value per field, and the prompt total is
-    composed the Anthropic way, uncached plus cache
-    reads plus cache writes (the three never
-    overlap). The ephemeral 5m and 1h creation
-    buckets sum into the write count when the door
-    itemizes them. A side effect worth naming: an
-    Anthropic step's prompt count now includes its
-    cache reads and writes, where before it carried
-    the uncached input only, so the budget's token
-    spend and the context sheet count the whole
-    input the door processed. The pricing was
-    already written for that shape (prices.rs
-    subtracts the cached part from the prompt), so
-    priced totals do not move.
-  - Gemini: promptTokenCount already includes the
-    cached part; cachedContentTokenCount rides
-    beside it, and its presence alone marks the
-    report. Writes read 0.
-  - Responses: the read figure from
-    input_tokens_details (cached_tokens, else
-    cache_read_input_tokens), else the flat
-    prompt_cache_hit_tokens; the write figure from
-    the details or the flat cache_creation name.
-  The stream usage JSON
-  (nativeProviderStreamUsageJson) carries the three
-  new fields, and StreamSession.usage_full exposes
-  the whole record beside the triple.
-- The Java chain: RemoteProvider parses the cache
-  counts and the reported flag beside the token
-  counts; ChatEngine snapshots them with the turn's
-  in and out counts at both generate sites (a local
-  turn leaves them zero and unreported);
-  AgentDriver builds one usage object for both
-  report shapes, adding cached, cache_write, and
-  cache_reported when the door reported cache
-  figures. The compaction report gains the usage
-  object the step report always carried: until now
-  a compaction's reported usage read as zeros in
-  the core, an existing gap this closes on the way
-  through.
-- Outcomes: wire.rs Outcome and CompactionOutcome
-  gain usage_cache_reported, the flag the rows key
-  on.
+- Wire capture: part D's, landed in 0.36.144 (see
+  the comparison under Decisions and divergences).
+  This branch was first built against its own
+  capture (u64 counts plus a cache_reported flag,
+  with wide fallback name chains in the four
+  parsers: many alias spellings in the details
+  objects and flat on the usage object, Anthropic
+  message_start and message_delta folding with the
+  ephemeral creation buckets summed, Gemini's
+  cachedContentTokenCount, Responses' input details
+  with flat fallbacks). At the rebase onto part D
+  that duplicate capture was dropped whole: the
+  four parsers, the stream usage JSON, and
+  RemoteProvider's parse are main's, unchanged, and
+  the counts this release renders are the ones part
+  D captured and stored. What this release adds at
+  the wire is only the consumption: the rows, the
+  compaction outcome's presence fact, and the
+  compaction report's usage object, below.
+- The Java chain: RemoteProvider parses the splits
+  beside the token counts in part D's keyed-only
+  form (each -1 when the door did not report it),
+  and ChatEngine snapshots them with the turn's
+  counts at both generate sites through part D's
+  snapshotUsage (a local turn leaves them
+  unreported). AgentDriver's compaction report
+  gains the usage object the step report always
+  carried, built by a helper in the step report's
+  own keyed-only shape (the door's own total when
+  it reported one, each split present only when
+  reported): until now a compaction's reported
+  usage read as zeros in the core, an existing gap
+  this closes on the way through.
+- Outcomes: the step Outcome carries part D's
+  presence facts (usage_cached_reported and
+  usage_cache_write_reported, Option counts beside
+  the u64 counts), and CompactionOutcome gained
+  the matching fact (usage_cached_reported,
+  Option) in the same idiom, parsed from the
+  report's usage object exactly as the step
+  outcome's is. The rows key their reported flag
+  on it (is_some() at both record sites).
 - Per-request rows in core/07-agent-loop: a new
   usage_rows module (one job: the row type, its
   JSON shape, and the array read and write). The
@@ -168,7 +146,50 @@ reported.
   no wavy activity line, no spring on the meter.
   The bar here is a straight fill, the chevron is
   the run row's own.
-- Part D's usage capture: (filled at rebase time.)
+- Part D's usage capture, the comparison this note
+  waited for. What D stored (0.36.144, PR #141):
+  core/16-cloud-brain's Usage carries cached_tokens,
+  cache_write_tokens, and reasoning_tokens as Option
+  counts (None means the door did not report the
+  split, never a zero); the provider stream JSON
+  carries each split only when reported
+  (cachedTokens, cacheWriteTokens, reasoningTokens,
+  keyed-only), RemoteProvider holds them as -1
+  sentinels, and AgentDriver's step report carries
+  each split only when reported, so wire.rs reads
+  them back as presence facts (Option counts) beside
+  the always-present u64 counts; the step records
+  and the ChatStore reply records store the splits
+  in those shapes. What this branch expected (built
+  before D landed): u64 counts at every seam plus a
+  cache_reported bool, its own parsers with wide
+  fallback name chains, and rows keyed on the bool.
+  What changed at the rebase: D's shape stands
+  whole. The duplicate capture was dropped (the
+  four parsers, stream.rs, provider_jni, and
+  RemoteProvider's parse are main's unchanged);
+  the usage rows record from the step outcome's
+  presence facts instead of the bool; the
+  compaction outcome gained the same presence fact
+  and AgentDriver's compaction usage object is
+  built in the step report's keyed-only shape; one
+  session test's report JSON dropped its dead
+  cache_reported key, since the cached key's
+  presence now carries the fact. The row, pill, and
+  card shapes did not change: they always read the
+  stored rows, never the wire. Two honest
+  narrowings against this branch's first build: a
+  door that reports cache figures only under flat
+  alias names outside the details objects (a bare
+  prompt_cache_hit_tokens with no details object,
+  say) reads as unreported under D's canonical
+  extraction, where the dropped chains would have
+  caught it; and the dropped capture's parser tests
+  went with it (the surviving parser tests are D's,
+  pinning the details-object reads and the
+  reported-zero case). Widening D's extraction
+  chains is a follow-up candidate for a later
+  release, not a silent fold-in here.
 
 ## Gates
 
@@ -200,6 +221,23 @@ duplicated unavailable constant (the value is
 VALUE_UNAVAILABLE now), and the new parser tests'
 literal backslash-n stream endings, replaced with
 real newlines.
+
+Rebased tree (onto main 63570d4, part D landed;
+ubuntu-server, private CARGO_TARGET_DIR on the
+RAID, tree hash-verified: 2,164 files, key files
+sha256-matched): the rebase touched session.rs,
+wire.rs, the three Java usage carriers, and the
+report builders, so the full gates re-ran. cargo
+test --workspace 2,867 passed / 0 failed /
+2 ignored (part D's 2,863 plus this release's
+four surviving row and session tests), clippy
+exit 0, fmt exit 0, javac exit 0 with 662 classes
+(part D's 657 plus CacheUsage, its Row and
+Summary, CacheFooter, and its click listener),
+and all 18 standalone Java suites pass, part D's
+set (ApprovalNoticePolicyTest, FailureGuidanceTest,
+RunFactsTest, WritePreviewTest among them) plus
+CacheUsageTest with its 37 checks.
 
 ## Proof
 

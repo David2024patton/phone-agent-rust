@@ -1,5 +1,43 @@
 # CHANGELOG
 
+## 0.36.145 - 2027-01-01
+- Linux environment part E, the cache surface
+  (the last of the five-release series, A to E).
+  Every request a run makes now records a usage
+  row on the run record: the input count, how
+  much of it the door served from its prompt
+  cache, how much it wrote into the cache,
+  whether the door reported cache figures at all,
+  and the priced cost of each half when the price
+  source can price the door. The counts are the
+  ones part D captured at the wire and stored in
+  its shapes; this release renders them. A
+  finished run's reply carries a cache pill on
+  its stamp row: "Cache hit · N%" when the door
+  reported hits, "Cache missed" when it reported
+  a zero, "Cache unavailable" when it reported
+  usage without the cache split, wording for the
+  last completed request while a run is still
+  live, and no pill at all when no usage was
+  reported. Tapping the pill opens the card: the
+  big percent, how many of the input tokens came
+  from cache, a straight meter bar, the cache-hit
+  cost line, and one row per request with its own
+  bar when the run made more than one request.
+  Nothing is estimated or invented: a figure the
+  door did not report shows as unavailable, never
+  dressed as a zero. The branch was built against
+  its own wire capture before part D landed; at
+  the rebase, part D's stored shape stood whole
+  and the duplicate capture was dropped, with the
+  rows re-keyed on part D's presence facts (the
+  full comparison is in DRIFT-0.36.145.md). The
+  emulator proof ran David's PDF job three times
+  against a cache-reporting door and every
+  recorded row reconciles with the door's own
+  usage table (7 rows, input 149,770, cached
+  103,216); the pill reads "Cache hit · 68.92%".
+
 ## 0.36.144 - 2027-01-01
 - Linux environment part D, the run surface
   (the fourth of the five-release series, A to E).
