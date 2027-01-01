@@ -228,6 +228,7 @@ mod jobs_jni;
 mod json_help;
 mod key_pool_jni;
 mod library;
+mod linux_env_jni;
 mod live_jni;
 mod local_limits;
 mod local_limits_jni;

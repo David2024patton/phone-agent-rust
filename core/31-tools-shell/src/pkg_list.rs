@@ -16,6 +16,14 @@ pub fn run(
     runner: &dyn CommandRunner,
     _arguments: &Value,
 ) -> ShellToolOutcome {
+    if let Some(manager) = pkg::linux_env_manager(config) {
+        // The real backend: the marker's names, in
+        // the original's shape.
+        let installed: Vec<String> = pa_linux_env::store::read_marker(&manager.prefix())
+            .into_iter()
+            .collect();
+        return ShellToolOutcome::ok(pkg::list_output(&installed));
+    }
     if config.pkg_list_command.is_empty() {
         return pkg::backend_missing();
     }
@@ -42,5 +50,27 @@ mod tests {
         let out = run(&config, &runner, &json!({}));
         assert!(!out.is_error);
         assert!(out.text.contains("ripgrep"));
+    }
+
+    #[test]
+    fn list_reads_the_real_marker_when_the_env_is_configured() {
+        let temp = TempRoot::new();
+        let mut config = test_config(&temp.root);
+        let files_root = temp.root.join("files");
+        let mut env = pa_linux_env::LinuxEnvConfig::default();
+        env.files_root = files_root.clone();
+        let prefix = files_root.join("linux");
+        std::fs::create_dir_all(&prefix).unwrap();
+        let mut names = std::collections::BTreeSet::new();
+        names.insert("git".to_owned());
+        names.insert("bash".to_owned());
+        pa_linux_env::store::write_marker(&prefix, &names);
+        config.linux_env = Some(env);
+        let runner = FakeRunner::new(vec![]);
+        let out = run(&config, &runner, &json!({}));
+        assert!(!out.is_error, "{}", out.text);
+        assert_eq!(out.text, "Installed packages (2):\nbash, git");
+        // The template road never ran.
+        assert!(runner.calls().is_empty());
     }
 }

@@ -38,6 +38,24 @@ pub enum ShizukuFact {
     Ready,
 }
 
+/// The Linux environment state, mirroring the states
+/// the environment backend (core/38-linux-env) can
+/// prove from its marker and file records. `Absent`
+/// means the environment is turned off in settings:
+/// no row is built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinuxEnvFact {
+    /// The environment is turned off and no row.
+    Absent,
+    /// Nothing is installed yet.
+    NotInstalled,
+    /// Installed, but some package files are gone.
+    Broken,
+    /// Installed and whole.
+    Ready,
+}
+
 /// Every fact the checklist is built from. Each field is
 /// a live read, never a stored claim: a fact that was
 /// true yesterday and is false now must build the row
@@ -56,6 +74,8 @@ pub struct CapabilityFacts {
     pub battery_exempt: bool,
     /// The Shizuku service state.
     pub shizuku: ShizukuFact,
+    /// The Linux environment state.
+    pub linux_env: LinuxEnvFact,
 }
 
 impl Default for CapabilityFacts {
@@ -66,6 +86,7 @@ impl Default for CapabilityFacts {
             microphone_granted: false,
             battery_exempt: false,
             shizuku: ShizukuFact::Absent,
+            linux_env: LinuxEnvFact::Absent,
         }
     }
 }
@@ -78,7 +99,7 @@ impl Default for CapabilityFacts {
 pub struct ChecklistRow {
     /// Stable row id the shell routes the verb tap by:
     /// notifications, storage, microphone, shizuku,
-    /// battery.
+    /// battery, linux_env.
     pub id: String,
     /// The row title.
     pub title: String,

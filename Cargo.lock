@@ -1405,6 +1405,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lzma-rust2"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20067898f0c218545f6e00c366a15d9e266ef4214de13dd68923f4d57a62ce9f"
+dependencies = [
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "maplit"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1750,6 +1759,7 @@ dependencies = [
  "pa-image-text",
  "pa-inference",
  "pa-key-pool",
+ "pa-linux-env",
  "pa-live-mode",
  "pa-marketplace",
  "pa-mcp-client",
@@ -2007,6 +2017,20 @@ dependencies = [
  "pa-config",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pa-linux-env"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "lzma-rust2",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "ureq",
 ]
 
 [[package]]
@@ -2268,6 +2292,7 @@ dependencies = [
 name = "pa-tools-shell"
 version = "0.1.0"
 dependencies = [
+ "pa-linux-env",
  "serde",
  "serde_json",
 ]
@@ -2811,6 +2836,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "same-file"

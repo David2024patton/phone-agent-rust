@@ -864,6 +864,54 @@ public final class Core {
      *  seam only into the provisioned 0600 files; it is
      *  never logged and never rides the reply JSON. */
     public static native String nativeGithubProvision(String token);
+    /** The Linux environment's live status (0.36.140,
+     *  environment series part A): the state word, the
+     *  installed and broken package names, the prefix's
+     *  true size on disk, and the set readiness flags,
+     *  read from the marker, the file records, and the
+     *  tree in core/38-linux-env. */
+    public static native String nativeLinuxEnvStatusJson();
+    /** Search the Termux repository index through the
+     *  environment backend (0.36.140): a JSON array of
+     *  {name, version, description, size, installed},
+     *  the original's ranking, capped at 25. */
+    public static native String nativeLinuxEnvSearchJson(
+        String query);
+    /** Install one environment set through the one
+     *  install routine (0.36.140): the set word is
+     *  "core", "full", or a comma separated list of
+     *  package names. Blocking; callers run it off the
+     *  UI thread and poll nativeLinuxEnvProgressJson
+     *  while it runs. Answers {ok, detail, event}. */
+    public static native String nativeLinuxEnvInstallJson(
+        String set);
+    /** The update road (0.36.140): un-mark the broken
+     *  packages and install the full set plus them.
+     *  Blocking, same progress snapshot and answer
+     *  shape as nativeLinuxEnvInstallJson. */
+    public static native String nativeLinuxEnvUpdateJson();
+    /** The latest install progress snapshot
+     *  (0.36.140): {phase, requested, packages,
+     *  completed, current_package, downloaded_bytes,
+     *  total_bytes}, or {phase:"IDLE"} before any
+     *  install has run in this process. */
+    public static native String nativeLinuxEnvProgressJson();
+    /** Run the start-of-app repair pass now (0.36.140):
+     *  relinks, re-patches, reinstalls the broken.
+     *  Returns the summary sentence, or "" when
+     *  nothing changed. */
+    public static native String nativeLinuxEnvRepair();
+    /** Remove the whole Linux environment tree
+     *  (0.36.140). Answers {ok, detail}. */
+    public static native String nativeLinuxEnvUninstallJson();
+    /** Whether a run has raised an environment request
+     *  the conversation screen has not answered yet
+     *  (0.36.140): {pending:bool}. */
+    public static native String nativeLinuxEnvRequestJson();
+    /** Clear the standing environment request
+     *  (0.36.140): the user tapped Not now on the
+     *  card. */
+    public static native void nativeLinuxEnvRequestDismiss();
     /** The personal access token fallback road (0.36.46,
      *  NG30): validates a pasted token against the API and
      *  returns who it belongs to; the shell stores it in

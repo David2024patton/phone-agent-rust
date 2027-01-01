@@ -5,13 +5,15 @@
 //! notifications first, then the privileged shell row,
 //! then battery. Our storage and microphone rows sit in
 //! the same capability family: storage second (it is
-//! the grant the storage step just offered), microphone
-//! after Shizuku (both are capability grants the app
-//! uses while it works), battery last. Every row's body
+//! the grant the storage step just offered), the Linux
+//! environment after Shizuku (the userspace the shell
+//! tools run in), microphone after that (both are
+//! capability grants the app uses while it works),
+//! battery last. Every row's body
 //! states only what the fact proves; a done row's body
 //! leads with its state word and carries no verb.
 
-use crate::model::{CapabilityFacts, ChecklistRow, ShizukuFact};
+use crate::model::{CapabilityFacts, ChecklistRow, LinuxEnvFact, ShizukuFact};
 
 fn row(id: &str, title: &str, body: &str, done: bool, verb: &str) -> ChecklistRow {
     ChecklistRow {
@@ -87,6 +89,31 @@ pub fn build_checklist(facts: &CapabilityFacts) -> Vec<ChecklistRow> {
             "shizuku",
             "Shizuku",
             "Ready: connected, privileged shell ready",
+            true,
+            "",
+        )),
+    }
+
+    match facts.linux_env {
+        LinuxEnvFact::Absent => {}
+        LinuxEnvFact::NotInstalled => rows.push(row(
+            "linux_env",
+            "Linux environment",
+            "Optional: a real Linux userspace on the phone: bash, git, python, node for the shell tools",
+            false,
+            "Install",
+        )),
+        LinuxEnvFact::Broken => rows.push(row(
+            "linux_env",
+            "Linux environment",
+            "Some environment files are missing; a repair reinstalls them",
+            false,
+            "Repair",
+        )),
+        LinuxEnvFact::Ready => rows.push(row(
+            "linux_env",
+            "Linux environment",
+            "Ready: bash, git, python and node are installed",
             true,
             "",
         )),

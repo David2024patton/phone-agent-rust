@@ -96,6 +96,15 @@ pub struct ShellToolsConfig {
     /// of background jobs it starts. None means jobs are
     /// owned by no chat (the original's legacy jobs).
     pub current_session: Option<String>,
+    /// The Linux environment's config, handed in by the
+    /// shell from the linux_env_* settings. When present
+    /// and enabled, pkg_search and pkg_list answer from
+    /// the real environment backend (core/38-linux-env)
+    /// and env_status reports the real prefix state;
+    /// pkg_install stays on its template seam until
+    /// part B of the environment series wires it to the
+    /// backend. None keeps the template road alone.
+    pub linux_env: Option<pa_linux_env::LinuxEnvConfig>,
 }
 
 impl ShellToolsConfig {
@@ -150,6 +159,7 @@ impl Default for ShellToolsConfig {
             sdk_api_default: 34,
             device_owner_route: "none".to_owned(),
             current_session: None,
+            linux_env: None,
         }
     }
 }

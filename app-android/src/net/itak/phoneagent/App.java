@@ -99,6 +99,18 @@ public class App extends Application {
             Core.nativeDiag("github provision: start at app start "
                 + "failed: " + t.getClass().getSimpleName());
         }
+        // Self-heal the Linux environment (0.36.140):
+        // relink, re-patch, and reinstall packages whose
+        // files are gone, on a background thread. Guarded
+        // like the provisions above: a repair failure
+        // never blocks the app starting, and the next
+        // start retries it.
+        try {
+            LinuxEnv.repairAsync(this);
+        } catch (Throwable t) {
+            Core.nativeDiag("linux env: repair start at app start "
+                + "failed: " + t.getClass().getSimpleName());
+        }
         // Auto-start the privilege bridge (0.36.60,
         // David's order of 2026-12-26: the start is
         // auto triggered when Alpha83 starts, with a

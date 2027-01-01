@@ -73,6 +73,15 @@ public final class ChatDetailsSheet {
                 }
                 ((TextView) v).setText(frequencyLabel(t.imageFrequency));
             }), gapLp(act));
+        // The Linux environment row (0.36.140): the
+        // live state word from the backend; tapping
+        // the value opens the environment screen,
+        // where the install and repair actions live.
+        root.addView(pickerRow(act, "Linux environment",
+            linuxEnvLabel(), v -> {
+                act.startActivity(new android.content.Intent(
+                    act, LinuxEnvActivity.class));
+            }), gapLp(act));
 
         TextView close = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_BADGE_TEXT, false);
@@ -128,6 +137,19 @@ public final class ChatDetailsSheet {
         TextView val = (TextView) row.getChildAt(1);
         val.setOnClickListener(cycle);
         return row;
+    }
+
+    /** The environment's state word for the details
+     *  sheet: the same words the environment screen
+     *  uses, or "Unknown" when the read failed. */
+    private static String linuxEnvLabel() {
+        String state = LinuxEnv.stateWord();
+        switch (state) {
+            case "ready": return "Ready";
+            case "broken": return "Broken, repair available";
+            case "not_installed": return "Not installed";
+            default: return "Unknown";
+        }
     }
 
     /** The search depth words a chat can pick, in cycle order. */

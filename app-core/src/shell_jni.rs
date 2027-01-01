@@ -94,6 +94,7 @@ pub(crate) fn shell_tools_config(settings: &Settings) -> pa_tools_shell::ShellTo
         sdk_api_max: settings.shell_sdk_api_max,
         sdk_api_default: settings.shell_sdk_api_default,
         device_owner_route: settings.shell_device_owner_route.clone(),
+        linux_env: Some(crate::linux_env_jni::linux_env_config(settings)),
         ..pa_tools_shell::ShellToolsConfig::default()
     }
 }
@@ -149,6 +150,13 @@ impl ToolRegistry for ShellToolsRegistry {
         let outcome = pa_tools_shell::run_tool(name, arguments, &self.config);
         for notice in &outcome.notices {
             state::diag_log(notice);
+        }
+        // The in-run environment door (0.36.140): a
+        // package tool that answered not-ready raises
+        // the pending environment request, and the
+        // conversation screen shows its install card.
+        if outcome.text == pa_tools_shell::pkg::ENV_NOT_READY {
+            crate::linux_env_jni::note_env_not_ready();
         }
         let base = if outcome.is_error {
             ToolOutcome::error(outcome.text)
