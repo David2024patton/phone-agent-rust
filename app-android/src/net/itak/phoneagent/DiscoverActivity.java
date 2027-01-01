@@ -121,11 +121,20 @@ public class DiscoverActivity extends Activity {
         if ("connectors".equals(t)) tab = TAB_CONNECTORS;
         else if ("skills".equals(t)) tab = TAB_SKILLS;
 
+        // The chrome shape the app's full screens use:
+        // a ScrollView root holding one padded column.
+        // (A weighted ScrollView inside a LinearLayout
+        // root let the header bar swallow the screen on
+        // the proof emulator; the column-in-scroll shape
+        // every other screen uses does not.)
+        ScrollView scrollRoot = new ScrollView(this);
+        scrollRoot.setBackgroundColor(UiTheme.COLOR_BG);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(UiTheme.COLOR_BG);
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
-        root.setPadding(pad, pad, pad, 0);
+        root.setPadding(pad, pad, pad, pad);
+        scrollRoot.addView(root);
 
         root.addView(headerRow());
 
@@ -166,9 +175,6 @@ public class DiscoverActivity extends Activity {
         });
         root.addView(searchField);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -176,10 +182,9 @@ public class DiscoverActivity extends Activity {
             LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.topMargin = UiTheme.dp(this, UiTheme.GAP);
         content.setLayoutParams(clp);
-        scroll.addView(content);
-        root.addView(scroll);
+        root.addView(content);
 
-        setContentView(root);
+        setContentView(scrollRoot);
         renderTabs();
     }
 

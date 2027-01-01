@@ -81,11 +81,16 @@ public class DiscoverListActivity extends Activity {
             title = DiscoverConfig.ALL_TITLE;
         }
 
+        // ScrollView root holding one padded column,
+        // the chrome shape the app's full screens use.
+        ScrollView scrollRoot = new ScrollView(this);
+        scrollRoot.setBackgroundColor(UiTheme.COLOR_BG);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(UiTheme.COLOR_BG);
         int pad = UiTheme.dp(this, UiTheme.PAD_ROOT);
-        root.setPadding(pad, pad, pad, 0);
+        root.setPadding(pad, pad, pad, pad);
+        scrollRoot.addView(root);
 
         LinearLayout bar = BackBar.build(this, title, UiTheme.COLOR_TEXT);
         View spacer = new View(this);
@@ -133,9 +138,6 @@ public class DiscoverListActivity extends Activity {
         });
         root.addView(searchField);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -143,10 +145,9 @@ public class DiscoverListActivity extends Activity {
             LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.topMargin = UiTheme.dp(this, UiTheme.GAP);
         content.setLayoutParams(clp);
-        scroll.addView(content);
-        root.addView(scroll);
+        root.addView(content);
 
-        setContentView(root);
+        setContentView(scrollRoot);
     }
 
     @Override
