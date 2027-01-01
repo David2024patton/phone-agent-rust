@@ -98,13 +98,23 @@ pub struct ShellToolsConfig {
     pub current_session: Option<String>,
     /// The Linux environment's config, handed in by the
     /// shell from the linux_env_* settings. When present
-    /// and enabled, pkg_search and pkg_list answer from
-    /// the real environment backend (core/38-linux-env)
-    /// and env_status reports the real prefix state;
-    /// pkg_install stays on its template seam until
-    /// part B of the environment series wires it to the
-    /// backend. None keeps the template road alone.
+    /// and enabled, the package tools answer from the
+    /// real environment backend (core/38-linux-env):
+    /// search and list since part A, the install
+    /// routine itself since part B (0.36.142), and
+    /// env_status reports the real prefix state. The
+    /// runners also run commands inside this
+    /// environment through its linker-shim road. None
+    /// keeps the template road alone.
     pub linux_env: Option<pa_linux_env::LinuxEnvConfig>,
+    /// The package install progress sink, when the
+    /// shell wires one in (part B): the install
+    /// routine's status values (phase, current
+    /// package, completed list, byte counts) flow to
+    /// it as they change, and the shell's run surface
+    /// shows them. A behavior, never serialized.
+    #[serde(skip)]
+    pub pkg_progress: Option<crate::progress::PkgProgressSink>,
 }
 
 impl ShellToolsConfig {
@@ -160,6 +170,7 @@ impl Default for ShellToolsConfig {
             device_owner_route: "none".to_owned(),
             current_session: None,
             linux_env: None,
+            pkg_progress: None,
         }
     }
 }
