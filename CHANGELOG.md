@@ -1,5 +1,50 @@
 # CHANGELOG
 
+## 0.36.138 - 2026-12-31
+- Crew mention rules and the Orchestrator (David's
+  order: "You should have to @ the pro to get them to
+  talk. They should do the same thing when talking to
+  another AI model. We need a orcastea pro as well
+  that can converse with everyone"). In a crew
+  conversation a Pro now speaks only when a message
+  @mentions it by name: David's message with no
+  @mention gets no reply from any regular Pro, a
+  message @mentioning one or more Pros gives exactly
+  those Pros a turn in mention order, and a Pro's
+  reply @mentioning other Pros hands them turns the
+  same way, the chain ending when a reply mentions
+  nobody new and a self-mention never retriggering.
+  The old addressing (bare names counting as
+  addresses, unaddressed messages going round the
+  whole table) is removed whole. The parse and the
+  who-speaks decision live in one pure policy
+  (core/29-crews mentions.rs, 14 tests): case
+  insensitive, members first then the wider library,
+  longest name wins, word boundaries both sides so an
+  email is not a mention. The chain is guarded by
+  the new named setting crew_mention_chain_max_turns
+  (default 20) under the 40-turn exchange cap. An
+  @mention of a Pro outside the crew goes through
+  the existing pull-in road (crew_pull_in_mode, ask
+  by default; David himself is now a valid pull-in
+  requester), and on a yes the pulled-in Pro takes
+  the turn it was mentioned for; CrewChatActivity
+  gains the pending pull-in Approve/Refuse bar the
+  settle was waiting for. The Orchestrator joins the
+  built-ins beside Aide, Coder, and Researcher
+  (global default brain, tool set none, Duplicate
+  only): it runs the table, converses with everyone,
+  routes by @mentioning, summarizes, and brings
+  stuck points back to David; in crews it is exempt
+  from the mention gate, so David's post with no
+  @mention at all is answered by the Orchestrator
+  when one sits in the crew. Every crew turn's lead
+  now carries the policy's rules block, and the
+  crew composer gains an @ button listing the crew's
+  members and inserting @Name at the cursor, plus a
+  hint that states the rule. Solo Pro chats are
+  unchanged.
+
 ## 0.36.137 - 2026-12-31
 - Pros and Crews remade in the app's own language
   (David's order: "The UI for crews and pros look
