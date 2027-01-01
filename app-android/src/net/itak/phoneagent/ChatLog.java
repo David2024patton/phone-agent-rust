@@ -78,6 +78,21 @@ public class ChatLog {
          */
         public String pillLine;
         /**
+         * The run's per-request usage rows for this reply
+         * (0.36.145), from the run record's usageRows, set
+         * by MainActivity on the run's final reply. Null or
+         * empty renders no cache pill: a reply whose door
+         * reported no usage split carries no cache figure,
+         * and none is invented for it.
+         */
+        public org.json.JSONArray cacheRows;
+        /**
+         * True when the record behind cacheRows still
+         * stands running, so the cache pill speaks of the
+         * last completed request instead of the whole run.
+         */
+        public boolean cacheRunning;
+        /**
          * Answer version actions (KG3, 0.36.65), set only on
          * the latest reply's meta row: when true the row
          * gains a version row under it with the Regenerate
@@ -1328,13 +1343,18 @@ public class ChatLog {
 
     /**
      * The second row under the meta row: one left aligned pill
-     * carrying a value we truly have for this reply. There is no
-     * speed pill and no cache pill: the local bridge reports
-     * neither a token count nor a cache figure, so no such
-     * number is rendered. No pillLine, no row.
+     * carrying a value we truly have for this reply, and under
+     * it the cache pill and its card when the reply's run
+     * recorded per-request usage rows (0.36.145). There is no
+     * speed pill: no measured speed exists for a reply, so no
+     * such number is rendered. The cache pill renders only
+     * from rows the door itself reported; no rows, no pill.
      */
     private void addPillRow(MetaInfo info) {
-        if (info.pillLine == null || info.pillLine.isEmpty()) return;
+        if (info.pillLine == null || info.pillLine.isEmpty()) {
+            addCacheBlock(info);
+            return;
+        }
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1367,6 +1387,20 @@ public class ChatLog {
         row.addView(pill);
 
         messages.addView(row);
+        addCacheBlock(info);
+    }
+
+    /**
+     * The cache pill and its expansion card under the pill
+     * row (0.36.145), from the reply's recorded usage rows.
+     * Renders nothing when the reply carries no rows or
+     * none of them reported usable cache counts.
+     */
+    private void addCacheBlock(MetaInfo info) {
+        if (info.cacheRows == null || info.cacheRows.length() == 0) return;
+        View cache = net.itak.phoneagent.runui.CacheFooter.fromRows(
+            ctx, info.cacheRows, info.cacheRunning);
+        if (cache != null) messages.addView(cache);
     }
 
     // ---- Find in chat ----------------------------------------------
