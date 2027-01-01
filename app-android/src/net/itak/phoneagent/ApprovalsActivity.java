@@ -55,6 +55,15 @@ public class ApprovalsActivity extends Activity {
         + "that sends, posts, or changes the phone still waits "
         + "for a real answer.";
 
+    public static final String APPROVAL_NOTIFY_TITLE =
+        "Approval notifications";
+    public static final String APPROVAL_NOTIFY_LINE =
+        "When a run waits on an approval ask and you are "
+        + "not looking at it, a notification carries the "
+        + "ask to you, and tapping it opens the waiting "
+        + "card. Turning this off never waives an ask; "
+        + "asks still wait in their run.";
+
     public static final String GITHUB_WRITE_TITLE = "GitHub write tools";
     public static final String GITHUB_WRITE_LINE =
         "Off until you turn it on. Even when on, every write "
@@ -191,6 +200,11 @@ public class ApprovalsActivity extends Activity {
             approvals != null
                 && approvals.optBoolean("github_write_tools_enabled", false),
             "github_write_tools_enabled")));
+        host.addView(withGap(toggleCard(APPROVAL_NOTIFY_TITLE,
+            APPROVAL_NOTIFY_LINE,
+            approvals == null
+                || approvals.optBoolean("approval_notify", true),
+            "approval_notify")));
 
         JSONObject state = approvalsState();
         host.addView(withGap(appsCard(state)));

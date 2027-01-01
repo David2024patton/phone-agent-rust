@@ -912,6 +912,17 @@ public final class Core {
      *  (0.36.140): the user tapped Not now on the
      *  card. */
     public static native void nativeLinuxEnvRequestDismiss();
+    /** The shell-tier deploy plan (0.36.143,
+     *  environment series part C): stages the prefix
+     *  and answers {state, tag, check_script,
+     *  deploy_script, auth_script} for the shell to
+     *  run through the privilege bridge, or
+     *  {state:"not_installed"|"disabled"|"failed"}.
+     *  The plan carries a credential inside the auth
+     *  script by construction: it is never logged and
+     *  never shown. Blocking (staging packs the tree);
+     *  callers run it off the UI thread. */
+    public static native String nativeLinuxEnvDeployPlanJson();
     /** The personal access token fallback road (0.36.46,
      *  NG30): validates a pasted token against the API and
      *  returns who it belongs to; the shell stores it in

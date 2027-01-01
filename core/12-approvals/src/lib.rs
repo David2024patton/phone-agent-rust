@@ -35,7 +35,7 @@ pub mod tiers;
 pub use class::ActionClass;
 pub use decide::{
     auto_continue_class, decide, AllowVia, ApprovalsConfig, AskPrompt, AskRequest, NetworkSource,
-    Verdict,
+    Verdict, PACKAGE_INSTALL_TITLE, PACKAGE_INSTALL_WARNING,
 };
 pub use fingerprint::payload_fingerprint;
 pub use log::ApprovalLog;

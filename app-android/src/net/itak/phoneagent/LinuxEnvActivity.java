@@ -25,6 +25,7 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
 
     private TextView statusView;
     private TextView progressView;
+    private TextView deployView;
     private volatile boolean installing;
 
     @Override
@@ -55,7 +56,23 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
         TextView remove = secondaryBtn("Remove environment");
         remove.setOnClickListener(v -> uninstall());
         content.addView(remove);
+        // The shell-tier copy (0.36.143): the deployed
+        // copy of this environment under /data/local/tmp
+        // that the privileged shell runs from. The app
+        // start drives it; this row shows the last
+        // drive's word and the button drives it now.
+        deployView = statusText();
+        content.addView(deployView);
+        TextView deploy = secondaryBtn("Deploy shell-tier copy");
+        deploy.setOnClickListener(v -> driveDeploy());
+        content.addView(deploy);
         refresh();
+    }
+
+    private void driveDeploy() {
+        deployView.setText("Deploying the shell-tier copy...");
+        ShellTierDeploy.ensureAsync(this, (state, detail) ->
+            runOnUiThread(() -> deployView.setText(detail)));
     }
 
     @Override
@@ -120,6 +137,12 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
                 b.append(broken.optString(i, ""));
             }
         }
+        if (o.optBoolean("abi_mismatch", false)) {
+            b.append("\nThis copy was provisioned for a "
+                + "different processor type, so its "
+                + "programs cannot run here. Update & "
+                + "repair reinstalls them for this phone.");
+        }
         statusView.setText(b.toString());
     }
 
@@ -142,9 +165,21 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
                     installing = false;
                     progressView.setText(detail);
                     refresh();
+                    // The tree changed: the shell-tier
+                    // copy follows it (0.36.143).
+                    if (ok) driveDeployQuietly();
                 });
             }
         });
+    }
+
+    private void driveDeployQuietly() {
+        try {
+            ShellTierDeploy.ensureAsync(this, null);
+        } catch (Throwable t) {
+            Core.nativeDiag("shell tier deploy: post-install "
+                + "drive failed: " + t.getClass().getSimpleName());
+        }
     }
 
     private void update() {
@@ -166,6 +201,7 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
                     installing = false;
                     progressView.setText(detail);
                     refresh();
+                    if (ok) driveDeployQuietly();
                 });
             }
         });

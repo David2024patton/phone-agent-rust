@@ -142,6 +142,24 @@ pub struct EnvStatus {
     pub prefix_bytes: u64,
     /// How many files the prefix holds.
     pub prefix_files: usize,
+    /// The device abi the marker records for this
+    /// prefix (0.36.143), when one is recorded.
+    pub marker_abi: Option<String>,
+    /// True when the marker records an abi and it is
+    /// not the abi the caller expects for this device:
+    /// the prefix's binaries are for another
+    /// architecture and cannot run here, so every
+    /// marked package reads broken.
+    pub abi_mismatch: bool,
+}
+
+/// True when the marker records an abi for this
+/// prefix and it is not `expected_abi` (0.36.143).
+/// An unrecorded abi is not a mismatch: the record
+/// did not exist before this release, and absence is
+/// unknown, not wrong.
+pub fn abi_mismatch(prefix: &Path, expected_abi: &str) -> bool {
+    store::marker_abi(prefix).is_some_and(|recorded| recorded != expected_abi)
 }
 
 /// Compute the status from the disk: marker, proof
@@ -150,13 +168,29 @@ pub struct EnvStatus {
 /// the dependency-closed package sets (the manager
 /// resolves them from the index; a caller without
 /// the index passes the bare set names).
+/// `expected_abi` is the device's own abi (0.36.143):
+/// when the marker records a different abi, the
+/// prefix was provisioned for another architecture
+/// and every marked package reads broken, because
+/// the proof checks are presence-based and cannot
+/// tell a wrong-architecture binary from a runnable
+/// one. A caller that passes None, or a prefix with
+/// no abi recorded, gets the presence math alone.
 pub fn compute_status(
     prefix: &Path,
     core_closure: &[String],
     full_closure: &[String],
+    expected_abi: Option<&str>,
 ) -> EnvStatus {
     let installed_set = store::read_marker(prefix);
-    let broken = broken_packages(prefix, true);
+    let marker_abi = store::marker_abi(prefix);
+    let abi_mismatch = expected_abi.is_some_and(|expected| abi_mismatch(prefix, expected));
+    let mut broken = broken_packages(prefix, true);
+    if abi_mismatch {
+        // Nothing in this prefix can run on this
+        // device, whatever the presence checks say.
+        broken = installed_set.iter().cloned().collect();
+    }
     let broken_set: BTreeSet<&String> = broken.iter().collect();
     let usable: BTreeSet<String> = installed_set
         .iter()
@@ -185,6 +219,8 @@ pub fn compute_status(
         missing_full: missing(full_closure),
         prefix_bytes,
         prefix_files,
+        marker_abi,
+        abi_mismatch,
     }
 }
 
@@ -247,6 +283,7 @@ mod tests {
             &prefix,
             &["bash".to_owned(), "git".to_owned()],
             &["bash".to_owned(), "git".to_owned(), "gh".to_owned()],
+            None,
         );
         assert_eq!(status.state, EnvState::Broken);
         assert_eq!(status.broken, ["git"]);
@@ -260,9 +297,44 @@ mod tests {
     #[test]
     fn empty_prefix_is_not_installed() {
         let prefix = temp_prefix("empty");
-        let status = compute_status(&prefix, &[], &[]);
+        let status = compute_status(&prefix, &[], &[], None);
         assert_eq!(status.state, EnvState::NotInstalled);
         assert_eq!(status.prefix_bytes, 0);
+        std::fs::remove_dir_all(&prefix).ok();
+    }
+
+    #[test]
+    fn a_wrong_architecture_prefix_reads_broken_not_ready() {
+        // 0.36.143: the proof checks are presence-based,
+        // so a prefix copied from another architecture
+        // would read Ready with binaries this device
+        // cannot run. The marker's abi record is what
+        // makes the state honest.
+        let prefix = temp_prefix("abi");
+        std::fs::create_dir_all(prefix.join("bin")).unwrap();
+        std::fs::write(prefix.join("bin/bash"), b"elf").unwrap();
+        std::fs::write(prefix.join("bin/git"), b"elf").unwrap();
+        let mut names = BTreeSet::new();
+        names.insert("bash".to_owned());
+        names.insert("git".to_owned());
+        store::write_marker(&prefix, &names);
+        store::record_marker_abi(&prefix, "x86_64");
+        let closure = &["bash".to_owned(), "git".to_owned()];
+        // No expectation: presence math alone, Ready.
+        let status = compute_status(&prefix, closure, closure, None);
+        assert_eq!(status.state, EnvState::Ready);
+        assert!(!status.abi_mismatch);
+        // The same device abi: still Ready.
+        let status = compute_status(&prefix, closure, closure, Some("x86_64"));
+        assert_eq!(status.state, EnvState::Ready);
+        assert!(!status.abi_mismatch);
+        assert_eq!(status.marker_abi.as_deref(), Some("x86_64"));
+        // A different device abi: everything broken.
+        let status = compute_status(&prefix, closure, closure, Some("aarch64"));
+        assert_eq!(status.state, EnvState::Broken);
+        assert!(status.abi_mismatch);
+        assert_eq!(status.broken, ["bash", "git"]);
+        assert_eq!(status.missing_core, ["bash", "git"]);
         std::fs::remove_dir_all(&prefix).ok();
     }
 }

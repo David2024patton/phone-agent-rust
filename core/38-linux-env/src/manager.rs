@@ -192,7 +192,7 @@ impl LinuxEnvManager {
                 ),
             }
         };
-        status::compute_status(&self.prefix(), &core, &full)
+        status::compute_status(&self.prefix(), &core, &full, Some(&self.config.abi))
     }
 
     /// The ranked download hosts, probed when the
@@ -236,6 +236,17 @@ impl LinuxEnvManager {
             );
             for name in &empty {
                 store::unmark(&self.prefix(), name);
+            }
+        }
+        if status::abi_mismatch(&self.prefix(), &self.config.abi) {
+            // A prefix provisioned for another
+            // architecture (0.36.143): every marked
+            // package is unusable on this device even
+            // though its files are present, so the
+            // marks come off and the install below
+            // downloads this device's packages.
+            for name in store::read_marker(&self.prefix()) {
+                store::unmark(&self.prefix(), &name);
             }
         }
         let marker = store::read_marker(&self.prefix());
@@ -301,6 +312,9 @@ impl LinuxEnvManager {
             for name in wanted {
                 store::mark_installed(&prefix, name);
             }
+            // The provision is confirmed on this device:
+            // record its abi in the marker (0.36.143).
+            store::record_marker_abi(&prefix, &self.config.abi);
             return Ok(());
         }
         // The index is a network response, so its
@@ -363,6 +377,11 @@ impl LinuxEnvManager {
         for name in wanted {
             store::mark_installed(&prefix, name);
         }
+        // The provision landed on this device: record
+        // its abi in the marker (0.36.143), so a prefix
+        // later read on another architecture reports
+        // broken instead of Ready.
+        store::record_marker_abi(&prefix, &self.config.abi);
         {
             let mut p = progress.lock().unwrap();
             p.phase = InstallPhase::Configuring;
@@ -453,8 +472,14 @@ impl LinuxEnvManager {
         // Proof-only broken check at start: a package
         // that fails only the recorded-file check is
         // repaired when someone asks for it, never by
-        // a silent download at launch.
-        let broken = status::broken_packages(&prefix, false);
+        // a silent download at launch. A wrong-arch
+        // prefix (0.36.143) is the exception: every
+        // marked package is unusable here, so the
+        // whole marked set is the broken set.
+        let mut broken = status::broken_packages(&prefix, false);
+        if status::abi_mismatch(&prefix, &self.config.abi) {
+            broken = store::read_marker(&prefix).into_iter().collect();
+        }
         let mut heal_note: Option<String> = None;
         if !broken.is_empty() {
             for name in &broken {

@@ -54,6 +54,7 @@ pub mod env_status;
 pub mod pkg;
 pub mod pkg_install;
 pub mod pkg_list;
+pub mod pkg_preview;
 pub mod pkg_search;
 pub mod progress;
 pub mod read_logcat;

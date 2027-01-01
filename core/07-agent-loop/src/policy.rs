@@ -125,8 +125,14 @@ pub fn non_waivable_for(tool: &str, class: ToolClass) -> Option<NonWaivable> {
 /// earns "user_words" here. A `skill_manage` call whose
 /// `action` argument is "install" is a playbook install
 /// (Phase 10): installing a playbook always needs the
-/// user's explicit confirm, whatever the rung. Every
-/// other call falls back to [`non_waivable_for`].
+/// user's explicit confirm, whatever the rung. A
+/// `pkg_install` call is a package install (0.36.143,
+/// environment series part C): the original asks before
+/// every package install at every permission mode, Full
+/// access included, and the copy keeps that law, so the
+/// marker is stamped by tool name alone, whatever the
+/// class or the arguments. Every other call falls back
+/// to [`non_waivable_for`].
 pub fn non_waivable_for_call(
     tool: &str,
     class: ToolClass,
@@ -140,6 +146,9 @@ pub fn non_waivable_for_call(
     if tool == "skill_manage" && arguments.get("action").and_then(|v| v.as_str()) == Some("install")
     {
         return Some(NonWaivable::PlaybookInstall);
+    }
+    if tool == "pkg_install" {
+        return Some(NonWaivable::PackageInstall);
     }
     non_waivable_for(tool, class)
 }
@@ -284,12 +293,30 @@ pub fn decide_call(
         // The interim fallback: the Phase 6 rules,
         // verbatim. An ask here offers no standing answer
         // and never auto-continues, exactly as Phase 6
-        // parked calls.
+        // parked calls. One card keeps the full path's
+        // shape even here: the package install ask
+        // (0.36.143) carries its own title and warning on
+        // both roads, because the law behind it (an
+        // install always asks) does not depend on which
+        // road decided.
+        let marker = non_waivable_for_call(tool, info.class, arguments);
         return match interim_ask_reason_for_tool(info, tool, rung, arguments) {
             Some(reason) => PolicyOutcome::Ask {
                 prompt: AskPrompt {
-                    title: format!("Run {tool}?"),
-                    what: reason,
+                    title: if marker == Some(NonWaivable::PackageInstall) {
+                        pa_approvals::PACKAGE_INSTALL_TITLE.to_owned()
+                    } else {
+                        format!("Run {tool}?")
+                    },
+                    what: if marker == Some(NonWaivable::PackageInstall) {
+                        format!(
+                            "{} {}",
+                            pa_approvals::PACKAGE_INSTALL_WARNING,
+                            NonWaivable::PackageInstall.label()
+                        )
+                    } else {
+                        reason
+                    },
                     app_label: match &package {
                         Some(package) => format!("App: {package}"),
                         None => "No app is involved.".to_owned(),
@@ -299,7 +326,7 @@ pub fn decide_call(
                     expires_secs: settings.approval_confirm_expiry_secs,
                     may_auto_continue: false,
                     standing_offered: false,
-                    non_waivable: non_waivable_for_call(tool, info.class, arguments),
+                    non_waivable: marker,
                 },
                 app_package: package,
                 payload_hash,
@@ -631,6 +658,50 @@ mod tests {
                 _ => panic!("screen_capture must ask at rung {rung}"),
             }
         }
+    }
+
+    #[test]
+    fn pkg_install_asks_at_every_rung_with_the_package_install_ask() {
+        let book = TierBook::new();
+        let standing = StandingAnswers::new();
+        // 0.36.143 (environment series part C): a package
+        // install is non-waivable, so it parks at every
+        // rung, Full access included, with the install
+        // card's own title, no standing offered, and no
+        // auto-continue. The marker rides the tool name
+        // alone, whatever the call's arguments say.
+        for rung in 0..=3 {
+            match decide_call(
+                &info(ToolClass::WorldActing),
+                "pkg_install",
+                &serde_json::json!({ "packages": ["jq"] }),
+                rung,
+                &on_settings(),
+                &book,
+                &standing,
+                0,
+            ) {
+                PolicyOutcome::Ask { prompt, .. } => {
+                    assert_eq!(
+                        prompt.non_waivable,
+                        Some(NonWaivable::PackageInstall),
+                        "rung {rung}"
+                    );
+                    assert_eq!(prompt.title, "Install Linux package?", "rung {rung}");
+                    assert!(!prompt.standing_offered, "rung {rung}");
+                    assert!(!prompt.may_auto_continue, "rung {rung}");
+                }
+                _ => panic!("pkg_install must ask at rung {rung}"),
+            }
+        }
+        assert_eq!(
+            non_waivable_for_call(
+                "pkg_install",
+                ToolClass::WorldActing,
+                &serde_json::json!({})
+            ),
+            Some(NonWaivable::PackageInstall)
+        );
     }
 
     #[test]

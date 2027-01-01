@@ -25,11 +25,15 @@
 //! environment-not-ready sentence.
 //!
 //! The PackageInstall approval ask class that guards
-//! this tool in the original is part C of the series;
-//! this release takes the narrower road the brief
-//! names: the tool rides the approvals ladder through
-//! its existing class, and DRIFT-0.36.142 records
-//! the remainder.
+//! this tool in the original landed in part C
+//! (0.36.143): the loop stamps the non-waivable
+//! PackageInstall marker on every pkg_install call,
+//! so the install asks at every rung, Full access
+//! included, and the ask card is fed by the install
+//! closure through this family's preview
+//! (`pkg_preview`, behind the loop's ask-detail
+//! hook). This module only runs once the answer is
+//! yes.
 
 use serde_json::Value;
 
