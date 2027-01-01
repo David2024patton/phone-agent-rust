@@ -4398,6 +4398,55 @@ pub struct Settings {
     /// device owner enrollment) or "shell" (the named
     /// test route through the ordinary shell road).
     pub shell_device_owner_route: String,
+    /// Linux environment (0.36.140, series A): the
+    /// master switch for the self-provisioned Linux
+    /// environment (core/38-linux-env). When off, the
+    /// provisioning doors explain that it is off, the
+    /// package tools fall back to the template seam,
+    /// and the app-start repair pass does nothing.
+    /// Core: read by app-core's linux_env_jni into the
+    /// crate's config.
+    pub linux_env_enabled: bool,
+    /// Linux environment: Termux's own repository
+    /// hosts, a comma separated list of base URLs, in
+    /// the order they are tried. The package index,
+    /// which carries every file's SHA-256, is only
+    /// ever read from these hosts; mirrors below serve
+    /// package files only, and every file they serve
+    /// is verified against the index checksum. Core:
+    /// read by app-core's linux_env_jni.
+    pub linux_env_official_hosts: String,
+    /// Linux environment: public mirrors of the Termux
+    /// repository, a comma separated list of base
+    /// URLs. They are ranked by a live latency probe
+    /// before a download and serve pool files only,
+    /// never the index. An empty list turns mirroring
+    /// off: downloads come from the official hosts.
+    /// Core: read by app-core's linux_env_jni.
+    pub linux_env_mirror_hosts: String,
+    /// Linux environment: the core package set, a
+    /// comma separated list: the smallest set that
+    /// makes the environment usable (a shell, the
+    /// core utilities, TLS roots, the exec helper,
+    /// and git). Provisioning installs this set first.
+    /// Core: read by app-core's linux_env_jni.
+    pub linux_env_core_packages: String,
+    /// Linux environment: the packages the full set
+    /// adds on top of the core set, a comma separated
+    /// list: the coding agent's working tools (the
+    /// GitHub CLI, python with pip, node with npm).
+    /// The full set is the core list plus this list.
+    /// Core: read by app-core's linux_env_jni.
+    pub linux_env_full_packages: String,
+    /// Linux environment: the root the deployed
+    /// shell-tier copy of the prefix lives under
+    /// (the copy itself is <root>/<package name>/
+    /// linux). Extracted scripts have their shebangs
+    /// rewritten to that deployed prefix, the only
+    /// place scripts can be executed directly; the
+    /// deploy itself is a later series part. Core:
+    /// read by app-core's linux_env_jni.
+    pub linux_env_tmp_root: String,
     /// Settings tools (NG32): the master switch for
     /// the agent settings tools family, the find and
     /// change tools over the settings catalog, with
@@ -6304,6 +6353,32 @@ impl Default for Settings {
             shell_sdk_api_max: 35,
             shell_sdk_api_default: 34,
             shell_device_owner_route: "none".to_owned(),
+            linux_env_enabled: true,
+            linux_env_official_hosts:
+                "https://packages-cf.termux.dev/apt/termux-main, https://packages.termux.dev/apt/termux-main"
+                    .to_owned(),
+            linux_env_mirror_hosts: "https://mirror.mwt.me/termux/main, \
+                https://grimler.se/termux/termux-main, \
+                https://ftp.fau.de/termux/termux-main, \
+                https://mirror.accum.se/mirror/termux.dev/termux-main, \
+                https://mirror.csclub.uwaterloo.ca/termux/termux-main, \
+                https://plug-mirror.rcac.purdue.edu/termux/termux-main, \
+                https://mirror.quantum5.ca/termux/termux-main, \
+                https://mirrors.middlendian.com/termux/termux-main, \
+                https://mirror.rinarin.dev/termux/termux-main, \
+                https://mirror.albony.in/termux/termux-main, \
+                https://mirror.freedif.org/termux/termux-main, \
+                https://linux.domainesia.com/applications/termux/termux-main, \
+                https://termux.librehat.com/apt/termux-main, \
+                https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main, \
+                https://mirrors.ustc.edu.cn/termux/apt/termux-main, \
+                https://mirrors.nju.edu.cn/termux/apt/termux-main, \
+                https://mirror.sjtu.edu.cn/termux/termux-main, \
+                https://mirrors.aliyun.com/termux/termux-main"
+                    .to_owned(),
+            linux_env_core_packages: "bash,busybox,ca-certificates,termux-exec,git".to_owned(),
+            linux_env_full_packages: "gh,python,python-pip,nodejs,npm".to_owned(),
+            linux_env_tmp_root: "/data/local/tmp/alpha83".to_owned(),
             tools_transfer_enabled: true,
             transfer_family_token_estimate: 1350,
             tool_transfer_sync_preview_enabled: true,
@@ -6794,6 +6869,35 @@ mod tests {
         assert!(s.crew_mention_chain_max_turns < s.crew_exchange_max_turns);
         assert!(!s.crew_mention_no_address_note.is_empty());
         assert!(!s.crew_mention_pull_in_reason.is_empty());
+    }
+
+    #[test]
+    fn linux_env_defaults_match_the_study() {
+        // Linux environment series A (0.36.140): the
+        // index comes only from Termux's own hosts, the
+        // core set is the study's five, and the full set
+        // adds the study's five on top.
+        let s = Settings::default();
+        assert!(s.linux_env_enabled);
+        let official: Vec<&str> = s
+            .linux_env_official_hosts
+            .split(',')
+            .map(|h| h.trim())
+            .collect();
+        assert_eq!(
+            official,
+            [
+                "https://packages-cf.termux.dev/apt/termux-main",
+                "https://packages.termux.dev/apt/termux-main"
+            ]
+        );
+        assert!(s.linux_env_mirror_hosts.contains("termux"));
+        assert_eq!(
+            s.linux_env_core_packages,
+            "bash,busybox,ca-certificates,termux-exec,git"
+        );
+        assert_eq!(s.linux_env_full_packages, "gh,python,python-pip,nodejs,npm");
+        assert_eq!(s.linux_env_tmp_root, "/data/local/tmp/alpha83");
     }
 
     #[test]

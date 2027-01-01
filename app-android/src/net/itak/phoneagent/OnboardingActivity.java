@@ -860,6 +860,7 @@ public class OnboardingActivity extends Activity {
             case "notifications": return R.drawable.ic_chat;
             case "storage": return R.drawable.ic_folder;
             case "shizuku": return R.drawable.ic_shield;
+            case "linux_env": return R.drawable.ic_code;
             case "microphone": return R.drawable.ic_mic;
             case "battery": return R.drawable.ic_bolt;
             default: return R.drawable.ic_widgets;
@@ -889,6 +890,15 @@ public class OnboardingActivity extends Activity {
                 break;
             case "shizuku":
                 onShizukuVerb();
+                break;
+            case "linux_env":
+                // The environment door is its own
+                // screen (0.36.140): the install and
+                // repair actions live there, and the
+                // step repaints from live facts when
+                // the app comes back.
+                startActivity(new android.content.Intent(
+                    this, LinuxEnvActivity.class));
                 break;
             case "battery":
                 FirstRunCaps.openBatteryDoor(this);

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::bgstore;
 use crate::config::ShellToolsConfig;
+use crate::pkg;
 use crate::runner::{shell_quote, CommandRunner};
 use crate::tools::ShellToolOutcome;
 
@@ -65,14 +66,32 @@ pub fn run(
         "logcat: {}",
         probe_program(config, runner, &config.logcat_path)
     ));
-    lines.push(format!(
-        "package backend: {}",
-        if config.pkg_install_command.is_empty() {
-            "not configured (the Linux environment is not installed yet)"
-        } else {
-            "configured"
+    lines.push(match pkg::linux_env_manager(config) {
+        Some(manager) => {
+            // The real backend: the prefix's honest
+            // state, its package count, and its true
+            // size on disk.
+            let status = manager.status();
+            let mut line = format!(
+                "package backend: linux environment {} ({} package(s), {} bytes on disk)",
+                status.state.as_str(),
+                status.installed.len(),
+                status.prefix_bytes
+            );
+            if !status.broken.is_empty() {
+                line.push_str(&format!("; broken: {}", status.broken.join(", ")));
+            }
+            line
         }
-    ));
+        None => format!(
+            "package backend: {}",
+            if config.pkg_install_command.is_empty() {
+                "not configured (the Linux environment is not installed yet)"
+            } else {
+                "configured"
+            }
+        ),
+    });
     lines.push(format!(
         "android sdk: base packages {}, platforms {}-{} (default {})",
         config.sdk_base_packages.join(", "),
@@ -126,5 +145,34 @@ mod tests {
             "{}",
             out.text
         );
+    }
+
+    #[test]
+    fn status_reports_the_real_prefix_when_the_env_is_configured() {
+        let temp = TempRoot::new();
+        let mut config = test_config(&temp.root);
+        let files_root = temp.root.join("files");
+        let prefix = files_root.join("linux");
+        std::fs::create_dir_all(prefix.join("bin")).unwrap();
+        std::fs::write(prefix.join("bin/bash"), b"elf-bytes").unwrap();
+        let mut names = std::collections::BTreeSet::new();
+        names.insert("bash".to_owned());
+        pa_linux_env::store::write_marker(&prefix, &names);
+        let mut env = pa_linux_env::LinuxEnvConfig::default();
+        env.files_root = files_root;
+        config.linux_env = Some(env);
+        let runner = FakeRunner::new(vec![
+            canned(0, "/usr/bin/git\ngit version 2.43.0", ""),
+            canned(127, "", "logcat: not found"),
+        ]);
+        let out = run(&config, &runner, &json!({}));
+        assert!(!out.is_error, "{}", out.text);
+        assert!(
+            out.text
+                .contains("package backend: linux environment ready (1 package(s), "),
+            "{}",
+            out.text
+        );
+        assert!(out.text.contains("bytes on disk)"), "{}", out.text);
     }
 }

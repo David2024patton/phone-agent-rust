@@ -122,6 +122,29 @@ public final class FirstRunCaps {
         }
     }
 
+    /** The Linux environment fact in the checklist's
+     *  words (0.36.140), read from the environment
+     *  backend's live status. The absent value is
+     *  answered when the environment is turned off in
+     *  settings or the status cannot be read, so a
+     *  build or a phone without the environment gets
+     *  no row. */
+    public static String linuxEnvFact(Context ctx) {
+        try {
+            JSONObject o = LinuxEnv.status();
+            if (o == null) return "absent";
+            if (!o.optBoolean("enabled", false)) return "absent";
+            String state = o.optString("state", "");
+            if ("ready".equals(state)) return "ready";
+            if ("broken".equals(state)) return "broken";
+            return "not_installed";
+        } catch (Throwable t) {
+            diag("linux env fact read failed (" + t
+                + "), reading as absent");
+            return "absent";
+        }
+    }
+
     /** The facts document the checklist wire takes. */
     public static String factsJson(Context ctx) {
         JSONObject o = new JSONObject();
@@ -131,6 +154,7 @@ public final class FirstRunCaps {
             o.put("microphone_granted", microphoneGranted(ctx));
             o.put("battery_exempt", batteryExempt(ctx));
             o.put("shizuku", shizukuFact(ctx));
+            o.put("linux_env", linuxEnvFact(ctx));
         } catch (Throwable t) {
             diag("facts build failed (" + t + "), answering empty facts");
             return "{}";

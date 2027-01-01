@@ -315,6 +315,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity android:screenOrientation="portrait"
+            android:name=".LinuxEnvActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:screenOrientation="portrait"
             android:name=".TelegramActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

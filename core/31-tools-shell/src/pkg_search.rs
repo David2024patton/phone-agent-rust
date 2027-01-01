@@ -15,13 +15,21 @@ pub fn run(
     runner: &dyn CommandRunner,
     arguments: &Value,
 ) -> ShellToolOutcome {
-    if config.pkg_search_command.is_empty() {
-        return pkg::backend_missing();
-    }
     let Some(query) = arg_string(arguments, "query").filter(|query| !query.trim().is_empty())
     else {
         return ShellToolOutcome::refused("Missing required argument: query");
     };
+    if let Some(manager) = pkg::linux_env_manager(config) {
+        // The real backend: search the repository
+        // index, capped at the original's 25.
+        let matches: Vec<pa_linux_env::PkgMeta> =
+            manager.search(query.trim()).into_iter().take(25).collect();
+        let installed = pa_linux_env::store::read_marker(&manager.prefix());
+        return ShellToolOutcome::ok(pkg::search_output(query.trim(), &matches, &installed));
+    }
+    if config.pkg_search_command.is_empty() {
+        return pkg::backend_missing();
+    }
     let command = pkg::fill_query(&config.pkg_search_command, query.trim());
     pkg::run_template(config, runner, &command, "Package search failed")
 }

@@ -573,6 +573,11 @@ public final class SettingsModule implements DestinationModule {
             "Code index, plugins, doctor, and environment status",
             () -> host.startActivity(new Intent(host,
                 EnvDiagActivity.class))));
+        integrations.rows.add(new RowData(R.drawable.ic_code,
+            "Terminal & environment",
+            "The Linux environment: install, update, repair",
+            () -> host.startActivity(new Intent(host,
+                LinuxEnvActivity.class))));
         integrations.rows.add(new RowData(R.drawable.ic_logo_github,
             "GitHub",
             "Sign-in and read tools are here. Writing stays "

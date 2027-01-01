@@ -178,6 +178,19 @@ public class MainActivity extends Activity {
     private TextView runPauseBtn;
     private TextView runStopBtn;
     private String runState = "";
+    // The environment request card (0.36.140): above
+    // the composer beside the status strip, present
+    // only while a run's environment request stands
+    // unanswered. Its decisions live in
+    // LinuxEnvCardPolicy; these fields are its
+    // transient state.
+    private LinearLayout envCard;
+    private TextView envCardText;
+    private TextView envInstallBtn;
+    private TextView envDismissBtn;
+    private boolean envInstalling = false;
+    private boolean envJustInstalled = false;
+    private String envFailure = null;
     private View planCardView;
     private TextView planMarkView;
     private boolean modelReady = false;
@@ -779,6 +792,11 @@ public class MainActivity extends Activity {
                 runState = state;
                 busy = agentRunner != null && agentRunner.isActive();
                 refreshRunControls(step);
+                // A run that needed the environment
+                // raises its request as it settles; the
+                // card refresh rides the same beat
+                // (0.36.140).
+                refreshEnvCard();
             }
             @Override public void onLiveText(String fullTextSoFar) {
                 if (currentReply == null) {
@@ -975,6 +993,89 @@ public class MainActivity extends Activity {
                 + ", for " + secs + "s";
         }
         return "Working, step " + Math.max(1, step);
+    }
+
+    /** Rebuild the environment request card from the
+     *  live facts (0.36.140): the standing request,
+     *  the environment's enabled flag and state word,
+     *  and the card's own transient flags, decided by
+     *  LinuxEnvCardPolicy. Called on resume and on
+     *  every run state change, so a request a run
+     *  raises shows on the settle that follows it. */
+    private void refreshEnvCard() {
+        if (envCard == null) return;
+        org.json.JSONObject o = LinuxEnv.status();
+        boolean enabled = o != null
+            && o.optBoolean("enabled", false);
+        String state = o == null ? "" : o.optString("state", "");
+        boolean pending = LinuxEnv.requestPending();
+        int mode = LinuxEnvCardPolicy.decide(pending, enabled,
+            state, envInstalling, envJustInstalled,
+            envFailure != null);
+        if (mode == LinuxEnvCardPolicy.HIDE) {
+            envCard.setVisibility(View.GONE);
+            return;
+        }
+        envCard.setVisibility(View.VISIBLE);
+        int buttons = LinuxEnvCardPolicy.buttonsVisible(mode)
+            ? View.VISIBLE : View.GONE;
+        envInstallBtn.setVisibility(buttons);
+        envDismissBtn.setVisibility(buttons);
+        switch (mode) {
+            case LinuxEnvCardPolicy.INSTALLING: {
+                String line = LinuxEnv.progressLine();
+                envCardText.setText(line.isEmpty()
+                    ? "Installing the Linux environment..."
+                    : line);
+                break;
+            }
+            case LinuxEnvCardPolicy.FAILED:
+                envCardText.setText(envFailure);
+                break;
+            case LinuxEnvCardPolicy.READY:
+                envCardText.setText(LinuxEnvCardPolicy.textFor(
+                    mode, state));
+                // The ready line shows once; the next
+                // refresh decides from the facts again.
+                envJustInstalled = false;
+                break;
+            default:
+                envCardText.setText(LinuxEnvCardPolicy.textFor(
+                    mode, state));
+                break;
+        }
+    }
+
+    /** The card's Install tap (0.36.140): run the core
+     *  set through the one install routine, with the
+     *  card showing progress, the ready line on a
+     *  landing, and the failure words (with both
+     *  buttons back) on a failure. */
+    private void installEnvFromCard() {
+        if (envInstalling) return;
+        envInstalling = true;
+        envFailure = null;
+        refreshEnvCard();
+        LinuxEnv.installAsync("core", new LinuxEnv.InstallCallback() {
+            @Override
+            public void onProgress(final String line) {
+                runOnUiThread(() -> refreshEnvCard());
+            }
+
+            @Override
+            public void onDone(final boolean ok,
+                    final String detail) {
+                runOnUiThread(() -> {
+                    envInstalling = false;
+                    if (ok) {
+                        envJustInstalled = true;
+                    } else {
+                        envFailure = detail;
+                    }
+                    refreshEnvCard();
+                });
+            }
+        });
     }
 
     private void refreshRunControls(int step) {
@@ -1228,6 +1329,52 @@ public class MainActivity extends Activity {
         status.setLayoutParams(statusLp);
         status.setVisibility(View.GONE);
         root.addView(status);
+
+        // Environment request card (0.36.140): directly
+        // above the composer next to the status strip,
+        // gone unless a run raised an environment
+        // request (see refreshEnvCard and
+        // LinuxEnvCardPolicy).
+        envCard = new LinearLayout(this);
+        envCard.setOrientation(LinearLayout.HORIZONTAL);
+        envCard.setGravity(Gravity.CENTER_VERTICAL);
+        envCard.setBackground(UiTheme.rounded(this,
+            UiTheme.COLOR_SURFACE, UiTheme.RADIUS_CARD));
+        int envPad = UiTheme.dp(this, UiTheme.GAP);
+        envCard.setPadding(envPad, envPad, envPad, envPad);
+        LinearLayout.LayoutParams envLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        envLp.setMargins(0, UiTheme.dp(this, UiTheme.GAP), 0,
+            UiTheme.dp(this, UiTheme.GAP));
+        envCard.setLayoutParams(envLp);
+        envCard.setVisibility(View.GONE);
+        envCardText = UiTheme.text(this, UiTheme.TEXT_SMALL,
+            UiTheme.COLOR_TEXT, false);
+        envCard.addView(envCardText, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        envInstallBtn = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_ACCENT, true);
+        envInstallBtn.setText("Install");
+        envInstallBtn.setPadding(UiTheme.dp(this, 8),
+            UiTheme.dp(this, 8), UiTheme.dp(this, 8),
+            UiTheme.dp(this, 8));
+        envInstallBtn.setOnClickListener(v -> installEnvFromCard());
+        envCard.addView(envInstallBtn);
+        envDismissBtn = UiTheme.text(this, UiTheme.TEXT_BODY,
+            UiTheme.COLOR_MUTED, true);
+        envDismissBtn.setText("Not now");
+        envDismissBtn.setPadding(UiTheme.dp(this, 8),
+            UiTheme.dp(this, 8), UiTheme.dp(this, 8),
+            UiTheme.dp(this, 8));
+        envDismissBtn.setOnClickListener(v -> {
+            envFailure = null;
+            envJustInstalled = false;
+            LinuxEnv.dismissRequest();
+            refreshEnvCard();
+        });
+        envCard.addView(envDismissBtn);
+        root.addView(envCard);
 
         // Run controls on the same strip above the composer:
         // state text plus Pause/Resume and Stop while a run is
@@ -1562,6 +1709,9 @@ public class MainActivity extends Activity {
             App.registerConversation(t.id, this);
         }
         App.noteConversationResumed(this);
+        // The environment request card re-decides from
+        // live facts on every return (0.36.140).
+        refreshEnvCard();
     }
 
     @Override

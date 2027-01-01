@@ -104,3 +104,34 @@ fn row_order_matches_the_original_shape() {
         ]
     );
 }
+
+#[test]
+fn linux_env_rows_follow_the_fact() {
+    use pa_first_run::LinuxEnvFact;
+    // Absent (the default): no row at all.
+    let rows = build_checklist(&facts());
+    assert!(rows.iter().all(|r| r.id != "linux_env"));
+    // Not installed: an Install row after Shizuku's
+    // slot (here, after storage, since Shizuku is
+    // absent too).
+    let mut f = facts();
+    f.linux_env = LinuxEnvFact::NotInstalled;
+    let rows = build_checklist(&f);
+    let row = rows.iter().find(|r| r.id == "linux_env").unwrap();
+    assert!(!row.done);
+    assert_eq!(row.verb, "Install");
+    assert_eq!(row.title, "Linux environment");
+    // Broken: a Repair row.
+    f.linux_env = LinuxEnvFact::Broken;
+    let rows = build_checklist(&f);
+    let row = rows.iter().find(|r| r.id == "linux_env").unwrap();
+    assert!(!row.done);
+    assert_eq!(row.verb, "Repair");
+    // Ready: done, no verb, body leads with Ready.
+    f.linux_env = LinuxEnvFact::Ready;
+    let rows = build_checklist(&f);
+    let row = rows.iter().find(|r| r.id == "linux_env").unwrap();
+    assert!(row.done);
+    assert!(row.verb.is_empty());
+    assert!(row.body.starts_with("Ready:"));
+}

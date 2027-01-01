@@ -85,5 +85,6 @@ pa-snippets = { path = "../core/36-snippets" }
 pa-automations = { path = "../core/29-automations" }
 pa-backup = { path = "../core/33-backup" }
 pa-first-run = { path = "../core/30-first-run" }
+pa-linux-env = { path = "../core/38-linux-env" }
 pa-diagnostics = { path = "../shared/diagnostics" }
 pa-telemetry = { path = "../shared/telemetry" }

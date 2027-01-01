@@ -1,0 +1,25 @@
+[package]
+name = "pa-linux-env"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = { version = "2", features = ["tls"] }
+flate2 = "1"
+tar = "0.4"
+# Pure Rust XZ decoder (a port of the Tukaani XZ for
+# Java): Termux .deb files ship data.tar.xz, and a pure
+# Rust decoder keeps the Android cross build free of a
+# second C toolchain dependency. Decode only: the
+# encoder and the unsafe optimization paths stay off.
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz"] }
+# Pure Rust Zstandard decoder, for data.tar.zst if the
+# repository ever ships it (the original's extractor
+# accepts it too). Decode only; ruzstd has no encoder.
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true

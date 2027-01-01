@@ -47,4 +47,4 @@ pub mod diag;
 pub mod model;
 
 pub use checklist::build_checklist;
-pub use model::{CapabilityFacts, ChecklistRow, ShizukuFact};
+pub use model::{CapabilityFacts, ChecklistRow, LinuxEnvFact, ShizukuFact};
