@@ -15,6 +15,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -145,6 +148,11 @@ public class ChatLog {
         bubbleMsgIndex.clear();
         matches.clear();
         highlighted = -1;
+        liveBubble = null;
+        liveParts = null;
+        liveGroups = null;
+        liveViewIndex = 0;
+        liveBubbleIndex = 0;
     }
     private final List<Integer> matches = new ArrayList<>();
     private int highlighted = -1;
@@ -264,28 +272,21 @@ public class ChatLog {
         if (bi >= 0) bubbleMsgIndex.set(bi, msgIndex);
         java.util.List<MediaItems.Item> items = MediaItems.parse(mediaJson);
         if (items.isEmpty()) return;
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.RIGHT);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        int gap = UiTheme.dp(ctx, 4);
-        rlp.setMargins(UiTheme.dp(ctx, UiTheme.BUBBLE_INSET), 0, 0, gap);
-        row.setLayoutParams(rlp);
-        for (MediaItems.Item it : items) {
-            row.addView(mediaChip(it));
+        View column = attachmentColumn(items);
+        if (column != null) {
+            messages.addView(column);
+            scrollToBottom();
         }
-        messages.addView(row);
-        scrollToBottom();
     }
 
     /**
-     * A user bubble with its attachments shown as chips under
-     * the text: one chip per item, drawn kind icon plus the
-     * kind label and the file name. The chips are a plain row
-     * view, not a bubble, so find and copy keep reading only
-     * the message text. The bubble text itself is folded
+     * A user bubble with its attachments shown as content
+     * boxes under the text (0.36.139): one box per item, in
+     * the box of its kind (picture, PDF, sheet, file). An
+     * item whose file is gone keeps the older plain chip,
+     * which names it. The boxes are plain column views, not
+     * bubbles, so find and copy keep reading only the
+     * message text. The bubble text itself is folded
      * (FileAttach.splitForDisplay): a file attachment's inline
      * content blocks stay in the stored message for the model
      * and never render as a wall of file text here.
@@ -294,20 +295,11 @@ public class ChatLog {
         bubble(true).setText(FileAttach.splitForDisplay(text));
         java.util.List<MediaItems.Item> items = MediaItems.parse(mediaJson);
         if (items.isEmpty()) return;
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.RIGHT);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        int gap = UiTheme.dp(ctx, 4);
-        rlp.setMargins(UiTheme.dp(ctx, UiTheme.BUBBLE_INSET), 0, 0, gap);
-        row.setLayoutParams(rlp);
-        for (MediaItems.Item it : items) {
-            row.addView(mediaChip(it));
+        View column = attachmentColumn(items);
+        if (column != null) {
+            messages.addView(column);
+            scrollToBottom();
         }
-        messages.addView(row);
-        scrollToBottom();
     }
 
     /** One attachment chip: drawn icon, kind label, file name. */
@@ -335,6 +327,60 @@ public class ChatLog {
         label.setMaxWidth(UiTheme.dp(ctx, 220));
         chip.addView(label);
         return chip;
+    }
+
+    /** The column of attachment boxes under a user
+     *  bubble, right-inset like the bubble itself. Null
+     *  when no item produced anything. */
+    private View attachmentColumn(List<MediaItems.Item> items) {
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        int gap = UiTheme.dp(ctx, 4);
+        clp.setMargins(UiTheme.dp(ctx, UiTheme.BUBBLE_INSET),
+            0, 0, gap);
+        col.setLayoutParams(clp);
+        boolean any = false;
+        for (MediaItems.Item it : items) {
+            View box = attachmentBox(it);
+            if (box == null) {
+                // The naming chip keeps its own shape;
+                // only real boxes take the column width.
+                col.addView(mediaChip(it));
+                any = true;
+                continue;
+            }
+            LinearLayout.LayoutParams blp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            blp.topMargin = gap;
+            box.setLayoutParams(blp);
+            col.addView(box);
+            any = true;
+        }
+        return any ? col : null;
+    }
+
+    /** One attachment's box, by its kind and its file's
+     *  kind. Null when the item's file is not on disk:
+     *  the caller falls back to the naming chip, because
+     *  a box for a missing file would be a fake. */
+    private View attachmentBox(MediaItems.Item it) {
+        if (it.path == null || it.path.isEmpty()) return null;
+        File file = new File(it.path);
+        if (!file.isFile()) return null;
+        if (MediaItems.KIND_IMAGE.equals(it.kind)) {
+            return new PictureBoxView(ctx, file, it.name).view();
+        }
+        if (MediaItems.KIND_AUDIO.equals(it.kind)) {
+            return new FileBoxView(ctx, file, it.name,
+                "Audio").view();
+        }
+        Part part = filePart(file, it.name);
+        return part.root;
     }
 
     /** The small caps app name label above an assistant reply. */
@@ -372,6 +418,22 @@ public class ChatLog {
      */
     public void removeBubble(TextView v) {
         if (v == null) return;
+        if (liveParts != null && v == liveBubble) {
+            // The retracted draft was rendering live: its
+            // parts go, and the label above the anchor
+            // goes with them.
+            int[] anchor = teardownLive();
+            if (anchor[0] > 0) {
+                android.view.View above =
+                    messages.getChildAt(anchor[0] - 1);
+                if (above instanceof TextView
+                    && ASSISTANT_LABEL.equals(
+                        ((TextView) above).getText().toString())) {
+                    messages.removeViewAt(anchor[0] - 1);
+                }
+            }
+            return;
+        }
         int index = messages.indexOfChild(v);
         if (index < 0) return;
         messages.removeViewAt(index);
@@ -409,89 +471,561 @@ public class ChatLog {
                 bubbleIsUser.remove(i);
             }
         }
+        if (liveParts != null && !liveParts.isEmpty()
+                && messages.indexOfChild(
+                    liveParts.get(0).root) < 0) {
+            // The trim took the live block with it; its
+            // bubble entries went through the loop above.
+            liveBubble = null;
+            liveParts = null;
+            liveGroups = null;
+        }
         highlighted = -1;
         matches.clear();
     }
 
-    // ---- Rich reply rendering (finished replies only) -----------
+    // ---- Rich reply rendering (the content box family) --------
 
     /**
-     * Renders a finished assistant reply in place of its plain
-     * streaming view. ReplySegments splits the text; inline code
-     * spans become monospace chips on the surface color inside
-     * the flowing text, and fenced blocks become CodeBlockView
-     * cards. A reply with no code keeps its single plain view, so
-     * the common case changes nothing. A malformed reply (an
-     * unclosed fence) parses back to one plain text segment and
-     * also keeps the single plain view, full text intact.
+     * One rendered piece of a rich reply: a text run, or
+     * one content box. root is the view in the column;
+     * findView is the text view registered in the bubble
+     * lists for find and copy; box is the box object
+     * (CodeBlockView, SiteBoxView, or DiagramBoxView)
+     * when the piece is a fenced block, so a live update
+     * can grow it in place.
+     */
+    private static final class Part {
+        View root;
+        TextView findView;
+        Object box;
+        List<ReplySegments.Segment> group;
+    }
+
+    /**
+     * Groups segments into render parts: each fenced
+     * block and each file reference is a part of its
+     * own; the text between them gathers into runs.
+     * Whitespace-only runs render nothing and are
+     * dropped, the way the renderer has always skipped
+     * them.
+     */
+    private static List<List<ReplySegments.Segment>> groupSegments(
+            List<ReplySegments.Segment> segments) {
+        List<List<ReplySegments.Segment>> groups = new ArrayList<>();
+        List<ReplySegments.Segment> run = null;
+        for (ReplySegments.Segment seg : segments) {
+            if (seg.kind == ReplySegments.Kind.CODE_BLOCK
+                    || seg.kind == ReplySegments.Kind.FILE_REF) {
+                if (run != null) {
+                    groups.add(run);
+                    run = null;
+                }
+                List<ReplySegments.Segment> single = new ArrayList<>();
+                single.add(seg);
+                groups.add(single);
+            } else {
+                if (run == null) run = new ArrayList<>();
+                run.add(seg);
+            }
+        }
+        if (run != null) groups.add(run);
+        groups.removeIf(g -> {
+            if (g.get(0).kind == ReplySegments.Kind.CODE_BLOCK
+                    || g.get(0).kind
+                        == ReplySegments.Kind.FILE_REF) {
+                return false;
+            }
+            StringBuilder sb = new StringBuilder();
+            for (ReplySegments.Segment s : g) sb.append(s.text);
+            return sb.toString().trim().isEmpty();
+        });
+        return groups;
+    }
+
+    /** Builds the part for one group. A file reference
+     *  whose file does not resolve falls back to a text
+     *  run carrying the original matched text: the
+     *  reference was only ever a candidate. */
+    private Part buildPart(List<ReplySegments.Segment> group,
+            boolean streaming) {
+        ReplySegments.Segment first = group.get(0);
+        Part part = new Part();
+        part.group = group;
+        if (first.kind == ReplySegments.Kind.CODE_BLOCK) {
+            ContentBoxes.BoxKind kind =
+                ContentBoxes.boxKindForBlock(
+                    first.language, first.text);
+            if (kind == ContentBoxes.BoxKind.SITE) {
+                SiteBoxView box = new SiteBoxView(ctx,
+                    first.text, first.open);
+                part.box = box;
+                part.root = box.view();
+                part.findView = box.codeView();
+            } else if (kind == ContentBoxes.BoxKind.DIAGRAM) {
+                DiagramBoxView box = new DiagramBoxView(ctx,
+                    first.text, first.open);
+                part.box = box;
+                part.root = box.view();
+                part.findView = box.codeView();
+            } else {
+                CodeBlockView box = new CodeBlockView(ctx,
+                    first.language, first.text, first.open);
+                part.box = box;
+                part.root = box.view();
+                part.findView = box.codeView();
+            }
+            return part;
+        }
+        if (first.kind == ReplySegments.Kind.FILE_REF) {
+            File file = resolveRef(first.refTarget);
+            if (file != null) {
+                return filePart(file, first.refLabel);
+            }
+            List<ReplySegments.Segment> plain = new ArrayList<>();
+            plain.add(new ReplySegments.Segment(
+                ReplySegments.Kind.TEXT, first.text, null));
+            TextView tv = richTextView(plain);
+            part.root = tv;
+            part.findView = tv;
+            return part;
+        }
+        TextView tv = richTextView(group);
+        part.root = tv;
+        part.findView = tv;
+        return part;
+    }
+
+    /** Builds the file box part for a resolved file,
+     *  by the file's kind. */
+    private Part filePart(File file, String label) {
+        Part part = new Part();
+        String name = label == null || label.isEmpty()
+            ? file.getName() : label;
+        switch (ContentBoxes.fileKindFor(file.getName())) {
+            case PICTURE: {
+                PictureBoxView box =
+                    new PictureBoxView(ctx, file, name);
+                part.root = box.view();
+                part.findView = box.nameView();
+                break;
+            }
+            case PDF: {
+                PdfBoxView box = new PdfBoxView(ctx, file, name);
+                part.root = box.view();
+                part.findView = box.nameView();
+                break;
+            }
+            case SHEET: {
+                SheetBoxView box =
+                    new SheetBoxView(ctx, file, name);
+                part.root = box.view();
+                part.findView = box.nameView();
+                break;
+            }
+            case DIAGRAM: {
+                String svg = readTextCapped(file,
+                    SVG_READ_CAP_BYTES);
+                if (svg != null
+                        && ContentBoxes.isSvgContent(svg)) {
+                    DiagramBoxView box =
+                        new DiagramBoxView(ctx, svg, false);
+                    part.box = box;
+                    part.root = box.view();
+                    part.findView = box.codeView();
+                } else {
+                    FileBoxView box = new FileBoxView(ctx,
+                        file, name, "Diagram");
+                    part.root = box.view();
+                    part.findView = box.nameView();
+                }
+                break;
+            }
+            default: {
+                FileBoxView box = new FileBoxView(ctx, file,
+                    name, fileKindLabel(file));
+                part.root = box.view();
+                part.findView = box.nameView();
+                break;
+            }
+        }
+        return part;
+    }
+
+    /** Plain-words kind label for the generic file box. */
+    private static String fileKindLabel(File file) {
+        String ext = ContentBoxes.extensionOf(file.getName());
+        if ("mp3".equals(ext) || "wav".equals(ext)
+                || "m4a".equals(ext) || "ogg".equals(ext)) {
+            return "Audio";
+        }
+        if ("mp4".equals(ext) || "mov".equals(ext)
+                || "webm".equals(ext)) {
+            return "Video";
+        }
+        if ("zip".equals(ext)) return "Archive";
+        if ("txt".equals(ext) || "md".equals(ext)) return "Text";
+        if ("json".equals(ext) || "xml".equals(ext)) return "Data";
+        if ("html".equals(ext) || "htm".equals(ext)) {
+            return "Web page";
+        }
+        if ("apk".equals(ext)) return "App package";
+        return "File";
+    }
+
+    /** The read cap for an SVG file's text: a diagram
+     *  larger than this is a picture in a trench coat,
+     *  and lands in the generic file box instead. */
+    private static final int SVG_READ_CAP_BYTES = 256 * 1024;
+
+    /** Reads a small text file whole (up to the cap);
+     *  null when it will not read. */
+    private static String readTextCapped(File file, int cap) {
+        try {
+            FileInputStream in = new FileInputStream(file);
+            try {
+                byte[] buf = new byte[cap];
+                int total = 0;
+                int got;
+                while (total < buf.length
+                        && (got = in.read(buf, total,
+                            buf.length - total)) > 0) {
+                    total += got;
+                }
+                return new String(buf, 0, total,
+                    StandardCharsets.UTF_8);
+            } finally {
+                in.close();
+            }
+        } catch (Exception e) {
+            Core.nativeDiag("chat log: text read failed for "
+                + file.getPath() + ": " + e);
+            return null;
+        }
+    }
+
+    /**
+     * Resolves a reply's file reference to a real file:
+     * absolute as written, else against the app's files
+     * folder (which covers the "workspace/..." and
+     * "chat-media/..." shapes a reply names), else
+     * against the workspace itself. Existence is the
+     * whole test: a reference to nothing resolves to
+     * nothing and the text stands.
+     */
+    private File resolveRef(String target) {
+        if (target == null || target.isEmpty()) return null;
+        File filesDir = ctx.getFilesDir();
+        List<File> candidates = new ArrayList<>();
+        if (target.startsWith("/")) {
+            candidates.add(new File(target));
+        }
+        candidates.add(new File(filesDir, target));
+        candidates.add(new File(
+            new File(filesDir, "workspace"), target));
+        for (File f : candidates) {
+            if (f.isFile()) return f;
+        }
+        return null;
+    }
+
+    /** Inserts one part at the given column and bubble
+     *  positions, with the family's spacing. */
+    private void addPartAt(Part part, int viewIdx,
+            int bubbleIdx) {
+        if (part.root.getLayoutParams() == null) {
+            LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            int gap = UiTheme.dp(ctx, 4);
+            lp.setMargins(0, gap, 0, gap);
+            part.root.setLayoutParams(lp);
+        }
+        messages.addView(part.root, viewIdx);
+        bubbles.add(bubbleIdx, part.findView);
+        bubbleIsUser.add(bubbleIdx, false);
+        bubbleMsgIndex.add(bubbleIdx, -1);
+    }
+
+    /**
+     * Renders a finished assistant reply in place of its
+     * plain streaming view. ReplySegments splits the
+     * text; inline code spans become monospace chips on
+     * the surface color inside the flowing text, fenced
+     * blocks become their content boxes (code, site,
+     * diagram), and file references become file boxes
+     * when the named file is really there. A reply with
+     * nothing to box keeps its single plain view, so the
+     * common case changes nothing.
      *
-     * Streaming pieces never come through here: they stay plain
-     * text on the streaming view and are re-rendered rich only
-     * when the reply completes, or when a stored thread is
-     * restored through this same call.
+     * When the reply was rendered live while streaming,
+     * its live parts are finalized through this same
+     * call: torn down and rebuilt from the finished
+     * text, so a stored thread and a just-finished one
+     * render identically.
      */
     public void renderReply(TextView streaming, String finalText) {
         if (streaming == null) return;
         String text = finalText == null ? "" : finalText;
-        List<ReplySegments.Segment> segments = ReplySegments.parse(text);
+        List<ReplySegments.Segment> segments =
+            ReplySegments.parse(text);
+        boolean live = liveParts != null
+            && liveBubble == streaming;
         if (!ReplySegments.hasCode(segments)) {
+            if (live) {
+                int[] anchor = teardownLive();
+                reinsertPlainBubble(streaming, anchor);
+            }
             setBubbleText(streaming, text);
             return;
         }
-        int bubbleIdx = bubbles.indexOf(streaming);
-        int viewIdx = messages.indexOfChild(streaming);
-        if (bubbleIdx < 0 || viewIdx < 0) {
-            setBubbleText(streaming, text);
-            return;
+        int viewIdx;
+        int bubbleIdx;
+        if (live) {
+            int[] anchor = teardownLive();
+            viewIdx = anchor[0];
+            bubbleIdx = anchor[1];
+        } else {
+            bubbleIdx = bubbles.indexOf(streaming);
+            viewIdx = messages.indexOfChild(streaming);
+            if (bubbleIdx < 0 || viewIdx < 0) {
+                setBubbleText(streaming, text);
+                return;
+            }
+            messages.removeViewAt(viewIdx);
+            bubbles.remove(bubbleIdx);
+            bubbleIsUser.remove(bubbleIdx);
+            if (bubbleIdx < bubbleMsgIndex.size()) {
+                bubbleMsgIndex.remove(bubbleIdx);
+            }
+            highlighted = -1;
         }
-        messages.removeViewAt(viewIdx);
-        bubbles.remove(bubbleIdx);
-        bubbleIsUser.remove(bubbleIdx);
-        if (bubbleIdx < bubbleMsgIndex.size()) {
-            bubbleMsgIndex.remove(bubbleIdx);
-        }
-        highlighted = -1;
-
+        List<List<ReplySegments.Segment>> groups =
+            groupSegments(segments);
         int insertView = viewIdx;
         int insertBubble = bubbleIdx;
-        int gap = UiTheme.dp(ctx, 4);
-        int i = 0;
-        while (i < segments.size()) {
-            ReplySegments.Segment seg = segments.get(i);
-            if (seg.kind == ReplySegments.Kind.CODE_BLOCK) {
-                CodeBlockView card = new CodeBlockView(ctx, seg.language, seg.text);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-                lp.setMargins(0, gap, 0, gap);
-                card.view().setLayoutParams(lp);
-                messages.addView(card.view(), insertView);
-                insertView++;
-                bubbles.add(insertBubble, card.codeView());
-                bubbleIsUser.add(insertBubble, false);
-                bubbleMsgIndex.add(insertBubble, -1);
-                insertBubble++;
-                i++;
-            } else {
-                List<ReplySegments.Segment> run = new ArrayList<>();
-                StringBuilder runText = new StringBuilder();
-                while (i < segments.size()
-                        && segments.get(i).kind != ReplySegments.Kind.CODE_BLOCK) {
-                    run.add(segments.get(i));
-                    runText.append(segments.get(i).text);
-                    i++;
-                }
-                if (runText.toString().trim().isEmpty()) continue;
-                TextView tv = richTextView(run);
-                messages.addView(tv, insertView);
-                insertView++;
-                bubbles.add(insertBubble, tv);
-                bubbleIsUser.add(insertBubble, false);
-                bubbleMsgIndex.add(insertBubble, -1);
-                insertBubble++;
-            }
+        for (List<ReplySegments.Segment> group : groups) {
+            addPartAt(buildPart(group, false),
+                insertView, insertBubble);
+            insertView++;
+            insertBubble++;
         }
         scrollToBottom();
+    }
+
+    // ---- Live rendering (streaming) ---------------------------
+
+    /** The live block's state while a reply streams:
+     *  the streaming bubble it replaced, where its
+     *  parts sit in the column and the bubble lists,
+     *  and the groups they were built from. Null parts
+     *  means no live block: the reply is plain text on
+     *  its bubble, the way streaming has always been
+     *  for code-free replies. */
+    private TextView liveBubble;
+    private List<Part> liveParts;
+    private List<List<ReplySegments.Segment>> liveGroups;
+    private int liveViewIndex;
+    private int liveBubbleIndex;
+
+    /**
+     * Renders a streaming reply piece. Code-free text
+     * stays on the plain bubble. Once a fence or a file
+     * reference appears, the bubble converts into live
+     * parts and later pieces grow them in place: a code
+     * box fills line by line under its Writing note, and
+     * nothing raw ever floods the chat. A piece whose
+     * structure no longer matches the built parts (a
+     * fence language arriving late, a span closing)
+     * rebuilds the block at the same anchor.
+     */
+    public void renderStreaming(TextView streaming,
+            String textSoFar) {
+        if (streaming == null) return;
+        String text = textSoFar == null ? "" : textSoFar;
+        List<ReplySegments.Segment> segments =
+            ReplySegments.parseStreaming(text);
+        if (!ReplySegments.hasCode(segments)) {
+            if (liveParts != null && liveBubble == streaming) {
+                int[] anchor = teardownLive();
+                reinsertPlainBubble(streaming, anchor);
+            }
+            setBubbleText(streaming, text);
+            return;
+        }
+        List<List<ReplySegments.Segment>> groups =
+            groupSegments(segments);
+        if (liveParts == null || liveBubble != streaming) {
+            if (liveParts != null && liveBubble != streaming) {
+                // A live block for some other bubble was
+                // never finalized (the flows finalize
+                // before the next reply starts, so this
+                // is a seat belt): put its bubble back
+                // before converting this one.
+                TextView stale = liveBubble;
+                int[] staleAnchor = teardownLive();
+                reinsertPlainBubble(stale, staleAnchor);
+            }
+            int bubbleIdx = bubbles.indexOf(streaming);
+            int viewIdx = messages.indexOfChild(streaming);
+            if (bubbleIdx < 0 || viewIdx < 0) {
+                setBubbleText(streaming, text);
+                return;
+            }
+            messages.removeViewAt(viewIdx);
+            bubbles.remove(bubbleIdx);
+            bubbleIsUser.remove(bubbleIdx);
+            if (bubbleIdx < bubbleMsgIndex.size()) {
+                bubbleMsgIndex.remove(bubbleIdx);
+            }
+            highlighted = -1;
+            liveBubble = streaming;
+            liveViewIndex = viewIdx;
+            liveBubbleIndex = bubbleIdx;
+            liveParts = new ArrayList<>();
+            for (List<ReplySegments.Segment> group : groups) {
+                Part part = buildPart(group, true);
+                addPartAt(part, liveViewIndex + liveParts.size(),
+                    liveBubbleIndex + liveParts.size());
+                liveParts.add(part);
+            }
+            liveGroups = groups;
+        } else if (canUpdateLive(groups)) {
+            for (int i = 0; i < groups.size(); i++) {
+                updatePart(liveParts.get(i), groups.get(i));
+            }
+            liveGroups = groups;
+        } else {
+            teardownLivePartsOnly();
+            liveParts = new ArrayList<>();
+            for (List<ReplySegments.Segment> group : groups) {
+                Part part = buildPart(group, true);
+                addPartAt(part, liveViewIndex + liveParts.size(),
+                    liveBubbleIndex + liveParts.size());
+                liveParts.add(part);
+            }
+            liveGroups = groups;
+        }
+        scrollToBottom();
+    }
+
+    /** True when the new groups have the same shape as
+     *  the built parts, so each part can be updated in
+     *  place: same count, and per group the same kind,
+     *  the same box class for a block, the same target
+     *  for a reference, the same span kinds for a run. */
+    private boolean canUpdateLive(
+            List<List<ReplySegments.Segment>> groups) {
+        if (liveGroups == null
+                || groups.size() != liveGroups.size()) {
+            return false;
+        }
+        for (int i = 0; i < groups.size(); i++) {
+            List<ReplySegments.Segment> next = groups.get(i);
+            List<ReplySegments.Segment> built = liveGroups.get(i);
+            ReplySegments.Segment n0 = next.get(0);
+            ReplySegments.Segment b0 = built.get(0);
+            if (n0.kind != b0.kind) return false;
+            if (n0.kind == ReplySegments.Kind.CODE_BLOCK) {
+                Object box = liveParts.get(i).box;
+                ContentBoxes.BoxKind want =
+                    ContentBoxes.boxKindForBlock(
+                        n0.language, n0.text);
+                if (want == ContentBoxes.BoxKind.SITE
+                        && !(box instanceof SiteBoxView)) {
+                    return false;
+                }
+                if (want == ContentBoxes.BoxKind.DIAGRAM
+                        && !(box instanceof DiagramBoxView)) {
+                    return false;
+                }
+                if (want == ContentBoxes.BoxKind.CODE
+                        && !(box instanceof CodeBlockView)) {
+                    return false;
+                }
+            } else if (n0.kind
+                    == ReplySegments.Kind.FILE_REF) {
+                String a = n0.refTarget == null
+                    ? "" : n0.refTarget;
+                String b = b0.refTarget == null
+                    ? "" : b0.refTarget;
+                if (!a.equals(b)) return false;
+            } else {
+                if (next.size() != built.size()) return false;
+                for (int j = 0; j < next.size(); j++) {
+                    if (next.get(j).kind != built.get(j).kind) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Grows one live part from its new group. */
+    private void updatePart(Part part,
+            List<ReplySegments.Segment> group) {
+        ReplySegments.Segment first = group.get(0);
+        if (part.box instanceof CodeBlockView) {
+            ((CodeBlockView) part.box)
+                .setCode(first.text, first.open);
+        } else if (part.box instanceof SiteBoxView) {
+            ((SiteBoxView) part.box)
+                .setHtml(first.text, first.open);
+        } else if (part.box instanceof DiagramBoxView) {
+            ((DiagramBoxView) part.box)
+                .setSvg(first.text, first.open);
+        } else if (part.findView != null
+                && first.kind != ReplySegments.Kind.FILE_REF) {
+            fillRichText(part.findView, group);
+        }
+        part.group = group;
+    }
+
+    /** Removes the live parts' views and bubble
+     *  entries; the live state itself is kept, so a
+     *  rebuild can reuse the anchor. */
+    private void teardownLivePartsOnly() {
+        if (liveParts == null) return;
+        for (Part part : liveParts) {
+            messages.removeView(part.root);
+        }
+        for (int i = liveParts.size() - 1; i >= 0; i--) {
+            int idx = liveBubbleIndex + i;
+            if (idx >= 0 && idx < bubbles.size()) {
+                bubbles.remove(idx);
+                bubbleIsUser.remove(idx);
+                if (idx < bubbleMsgIndex.size()) {
+                    bubbleMsgIndex.remove(idx);
+                }
+            }
+        }
+        liveParts = null;
+        liveGroups = null;
+    }
+
+    /** Tears the whole live block down and returns its
+     *  anchor (view index, bubble index): where the
+     *  reply's content sat, for whatever replaces it. */
+    private int[] teardownLive() {
+        int[] anchor = {liveViewIndex, liveBubbleIndex};
+        teardownLivePartsOnly();
+        liveBubble = null;
+        liveViewIndex = 0;
+        liveBubbleIndex = 0;
+        highlighted = -1;
+        return anchor;
+    }
+
+    /** Puts a detached streaming bubble back at an
+     *  anchor, for a live block that ended plain. */
+    private void reinsertPlainBubble(TextView streaming,
+            int[] anchor) {
+        messages.addView(streaming, anchor[0]);
+        bubbles.add(anchor[1], streaming);
+        bubbleIsUser.add(anchor[1], false);
+        bubbleMsgIndex.add(anchor[1], -1);
     }
 
     /**
@@ -502,6 +1036,21 @@ public class ChatLog {
     private TextView richTextView(List<ReplySegments.Segment> run) {
         TextView t = UiTheme.text(ctx, UiTheme.TEXT_BODY,
             UiTheme.COLOR_TEXT, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.LEFT;
+        int gap = UiTheme.dp(ctx, 4);
+        lp.setMargins(0, gap, 0, gap);
+        t.setLayoutParams(lp);
+        fillRichText(t, run);
+        return t;
+    }
+
+    /** (Re)fills a text view from a run of segments:
+     *  the live update road for a growing text run. */
+    private void fillRichText(TextView t,
+            List<ReplySegments.Segment> run) {
         SpannableStringBuilder sb = new SpannableStringBuilder();
         for (ReplySegments.Segment seg : run) {
             int start = sb.length();
@@ -519,14 +1068,6 @@ public class ChatLog {
             }
         }
         t.setText(sb);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.LEFT;
-        int gap = UiTheme.dp(ctx, 4);
-        lp.setMargins(0, gap, 0, gap);
-        t.setLayoutParams(lp);
-        return t;
     }
 
     // ---- Meta row -------------------------------------------------

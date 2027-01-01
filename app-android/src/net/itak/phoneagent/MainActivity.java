@@ -381,7 +381,12 @@ public class MainActivity extends Activity {
         @Override public void onReplyPiece(final String fullTextSoFar) {
             runOnUiThread(() -> {
                 if (currentReply != null) {
-                    chatLog.setBubbleText(currentReply, fullTextSoFar);
+                    // Live rendering (0.36.139): pieces go
+                    // through the segment renderer, so a
+                    // fence becomes its box as it opens
+                    // instead of raw code on the bubble.
+                    chatLog.renderStreaming(currentReply,
+                        fullTextSoFar);
                     chatLog.scrollToBottom();
                 }
             });
@@ -779,7 +784,10 @@ public class MainActivity extends Activity {
                 if (currentReply == null) {
                     currentReply = chatLog.addAssistant();
                 }
-                chatLog.setBubbleText(currentReply, fullTextSoFar);
+                // Live rendering (0.36.139), same road as
+                // the chat runner's pieces.
+                chatLog.renderStreaming(currentReply,
+                    fullTextSoFar);
                 chatLog.scrollToBottom();
             }
             @Override public void onDraftDiscarded() {
