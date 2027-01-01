@@ -121,6 +121,57 @@ public final class ContentBoxesTest {
                 && ContentBoxes.delimiterFor("x.csv", "a,b")
                     == ',');
 
+        // Renderable body (0.36.141): the cut-off page
+        // class. The pinned shapes are the battery pages
+        // of the 0.36.141 reproduction, including the
+        // actual stored page that showed blank.
+        check("a full page has a renderable body",
+            ContentBoxes.hasRenderableBody(
+                "<!DOCTYPE html>\n<html><head><title>T</title>"
+                + "</head><body><h1>Hi</h1></body></html>"));
+        check("a script-built page counts: its body tag exists",
+            ContentBoxes.hasRenderableBody(
+                "<html><head><title>T</title></head><body>"
+                + "<div id=\"app\"></div><script>"
+                + "document.getElementById('app').textContent = 'x';"
+                + "</script></body></html>"));
+        check("a cut-off page has no renderable body",
+            !ContentBoxes.hasRenderableBody(
+                "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n"
+                + "<meta charset=\"utf-8\">\n"
+                + "<title>Training Set Builder</title>\n<style>\n"
+                + "  @page { size: Letter; margin: 0.7in; }\n"
+                + "  body { font-family: Georgia, serif; }\n"
+                + "  ul { padding-left: 1.3em; }"));
+        check("an unclosed script in the head swallows the page",
+            !ContentBoxes.hasRenderableBody(
+                "<html><head><script>var x = 1;"));
+        check("a bare fragment renders",
+            ContentBoxes.hasRenderableBody("<p>hello</p>"));
+        check("text after a closed head is body content",
+            ContentBoxes.hasRenderableBody(
+                "<html><head><title>T</title></head>"
+                + "loose text"));
+        check("nothing after a closed head is not a page",
+            !ContentBoxes.hasRenderableBody(
+                "<html><head><title>T</title></head>  \n "));
+        check("a finished empty body still counts",
+            ContentBoxes.hasRenderableBody(
+                "<html><head></head><body></body></html>"));
+        check("a head-only document with closed style shows nothing",
+            !ContentBoxes.hasRenderableBody(
+                "<html><head><style>p { color: red; }</style>"));
+        check("text before an unclosed style still renders",
+            ContentBoxes.hasRenderableBody(
+                "<html><head>hello<style>p {"));
+        check("empty and null pages have no body",
+            !ContentBoxes.hasRenderableBody("")
+                && !ContentBoxes.hasRenderableBody(null)
+                && !ContentBoxes.hasRenderableBody("  \n "));
+        check("a bodytext tag is not a body",
+            !ContentBoxes.hasRenderableBody(
+                "<html><head><bodytext>"));
+
         System.out.println("ContentBoxesTest: " + passed
             + " checks passed");
     }

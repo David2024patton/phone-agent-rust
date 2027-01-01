@@ -42,11 +42,39 @@ public final class BoxFullView {
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setDomStorageEnabled(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
         web.loadDataWithBaseURL(null, content, mime,
             "UTF-8", null);
+        root.addView(web, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        dialog.setContentView(root);
+        dialog.show();
+    }
+
+    /** A full-screen rendered view of a page file,
+     *  served through the share provider (0.36.141):
+     *  the site box's in-app door when no browser takes
+     *  its page. Loading the file gives the page the
+     *  same real origin the in-box preview uses, so
+     *  DOM storage works here too and the view shows
+     *  exactly the bytes the browser would have got. */
+    public static void showWebFile(Context ctx, String title,
+            File file) {
+        Dialog dialog = new Dialog(ctx,
+            android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout root = shell(ctx, dialog, title);
+        WebView web = new WebView(ctx);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setDomStorageEnabled(true);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
+        web.loadUrl(ShareFileProvider.uriFor(ctx, file).toString());
         root.addView(web, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         dialog.setContentView(root);
