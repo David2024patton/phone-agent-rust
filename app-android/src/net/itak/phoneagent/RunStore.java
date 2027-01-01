@@ -33,7 +33,11 @@ import java.util.Map;
  *  currentStep, stepStartedMs, heartbeatMs, lastStep,
  *  interruptedNote, childrenNote, compactionNoProgressCount,
  *  children: [runId], resumedFromRun or absent,
- *  parentRun or absent}
+ *  parentRun or absent, usageRows: [{input, cached,
+ *  cache_write, reported, cache_read_cost?, input_cost?}]
+ *  or absent (0.36.145: one row per model request that
+ *  reported a usage split; the reply's cache pill reads
+ *  them)}
  * States: running, waiting_approval, paused, done, failed,
  * stopped, interrupted.
  */

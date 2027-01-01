@@ -19,7 +19,7 @@ use crate::window::{window_for, Period};
 /// of dressing an absence as a zero.
 pub const GAPS: [&str; 4] = [
     "Input and output token split: run records carry one combined token total, so the split is unavailable.",
-    "Cache reads, cache writes, and the cache hit rate: no record carries cached token counts, so they are unavailable.",
+    "Cache reads, cache writes, and the cache hit rate: run records carry per-request cache rows since 0.36.145 and each reply shows its own on its cache card, but this screen does not total them yet, so they are unavailable here.",
     "Provider request counts for plain chats: plain chat turns record no usage, so this screen counts turns and agent runs instead.",
     "AI code changes: tool records carry no line counts, so lines added and removed are not recorded.",
 ];

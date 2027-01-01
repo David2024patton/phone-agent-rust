@@ -1087,6 +1087,12 @@ public class MainActivity extends Activity {
         }
         currentReply = null;
         if (rec != null) {
+            // 0.36.145: the cache pill and its card sit
+            // directly under the finished reply, ahead of
+            // the run's own rows, the original's position.
+            View cache = net.itak.phoneagent.runui.CacheFooter
+                .fromRecord(this, rec, false);
+            if (cache != null) chatLog.addRunView(cache);
             View thoughts = RunRender.thoughtsRow(this, rec);
             if (thoughts != null) chatLog.addRunView(thoughts);
             JSONArray plan = rec.optJSONArray("plan");
@@ -2619,6 +2625,17 @@ public class MainActivity extends Activity {
                 }
                 info.forkThreadId = thread.id;
                 info.forkIndex = idx;
+                if (runRecord != null && idx == lastAssistantIdx) {
+                    // 0.36.145: the run's per-request usage
+                    // rows ride its final reply's stamp row
+                    // as the cache pill and its card. A
+                    // record still standing running speaks
+                    // of its last completed request.
+                    info.cacheRows =
+                        runRecord.optJSONArray("usageRows");
+                    info.cacheRunning = RunStore.STATE_RUNNING.equals(
+                        runRecord.optString("state", ""));
+                }
                 chatLog.addMeta(info);
                 if (runRecord != null && idx == lastAssistantIdx) {
                     View thoughts = RunRender.thoughtsRow(this, runRecord);

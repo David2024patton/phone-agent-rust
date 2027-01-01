@@ -1337,6 +1337,16 @@ fn prepare_resume(begin_value: &mut serde_json::Value) {
             .get("elapsed_ms")
             .cloned()
             .unwrap_or(serde_json::json!(0)),
+        // 0.36.145: the checkpoint's per-request usage
+        // rows seed the resumed session's cache surface,
+        // so a resumed run's pill covers the whole run,
+        // not only the segment after the resume. An
+        // older checkpoint without the array resumes
+        // with no rows.
+        "usage_rows": payload
+            .get("usage_rows")
+            .cloned()
+            .unwrap_or(serde_json::json!([])),
     });
     if let Some(obj) = begin_value.as_object_mut() {
         obj.insert("messages".to_owned(), messages);
