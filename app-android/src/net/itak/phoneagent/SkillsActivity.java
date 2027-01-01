@@ -63,6 +63,11 @@ public class SkillsActivity extends Activity {
 
     public static final String TITLE = "Playbooks";
 
+    /** Intent extra (0.36.150): open straight into the
+     *  new-skill editor. The Discover Skills tab's
+     *  "Create manually" door sets it. */
+    public static final String EXTRA_CREATE_MANUAL = "create_manual";
+
     public static final String MASTER_TITLE = "Use playbooks";
     public static final String MASTER_LINE =
         "Off means no playbook loads and none is offered. "
@@ -158,6 +163,14 @@ public class SkillsActivity extends Activity {
         root.addView(host);
         setContentView(scroll);
         refresh();
+        // The Discover Skills tab's create door
+        // (0.36.150): opened with this extra, the screen
+        // goes straight to the new-skill editor, the
+        // same editor the New skill button opens.
+        if (getIntent() != null && getIntent().getBooleanExtra(
+                EXTRA_CREATE_MANUAL, false)) {
+            showEditor(null, null);
+        }
     }
 
     @Override

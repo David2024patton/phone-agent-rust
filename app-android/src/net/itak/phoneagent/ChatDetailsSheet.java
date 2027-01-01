@@ -82,6 +82,14 @@ public final class ChatDetailsSheet {
                 act.startActivity(new android.content.Intent(
                     act, LinuxEnvActivity.class));
             }), gapLp(act));
+        // The Discover row (0.36.150): the connectors
+        // and skills surface, reached from here until
+        // the nav rebuild carries its own door.
+        root.addView(pickerRow(act, "Discover",
+            "Connectors and skills", v -> {
+                act.startActivity(new android.content.Intent(
+                    act, DiscoverActivity.class));
+            }), gapLp(act));
 
         TextView close = UiTheme.text(act, UiTheme.TEXT_BODY,
             UiTheme.COLOR_BADGE_TEXT, false);

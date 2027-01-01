@@ -11,8 +11,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The Add provider bottom sheet, step 1 of 3: a picker over the
@@ -331,7 +334,59 @@ public final class AddProviderSheet {
     // the TYPED table covers the native doors, checked before
     // both so a typed row can never fall through to the slot
     // page or to a chat-shaped spec.
-    private static ProviderForm.Spec specFor(ProviderCatalog.Entry e) {
+    /** Every provider name this sheet can actually
+     *  connect, as {name, presetId} pairs, in the order
+     *  the candidates are tried: the visible catalog
+     *  first, then the functional and typed tables, then
+     *  the core presets by name. A name is listed only
+     *  when specFor resolves it to a real form, so the
+     *  Discover catalog (0.36.150) is generated from
+     *  this list and can never show a row whose plus
+     *  opens a "Not built yet" slot. A name appears
+     *  once; two names can share a preset id (Kilo and
+     *  Pollinations both ride the harness preset), and
+     *  the catalog builder decides what that means. */
+    public static List<String[]> connectable() {
+        List<String> names = new ArrayList<>();
+        for (ProviderCatalog.Entry e : ProviderCatalog.allEntries()) {
+            names.add(e.name);
+        }
+        for (String[] row : FUNCTIONAL) names.add(row[0]);
+        for (String[] row : TYPED) names.add(row[0]);
+        try {
+            for (ProviderPresets.Preset p : ProviderPresets.all()) {
+                names.add(p.name);
+            }
+        } catch (Throwable ignored) { }
+        List<String[]> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String name : names) {
+            if (name == null || !seen.add(name)) continue;
+            ProviderForm.Spec spec = specFor(
+                new ProviderCatalog.Entry(name, "", 0, 0, false));
+            if (spec != null) {
+                out.add(new String[]{name, spec.presetId});
+            }
+        }
+        return out;
+    }
+
+    /** Open the connect form for one catalog name
+     *  directly (the Discover surface's plus). Falls
+     *  back to the full sheet when the name does not
+     *  resolve, so the door never dead-ends. */
+    public static void showForName(final Activity act, String name,
+                                   Runnable onDone) {
+        ProviderForm.Spec spec = specFor(
+            new ProviderCatalog.Entry(name, "", 0, 0, false));
+        if (spec == null) {
+            show(act, onDone);
+            return;
+        }
+        ProviderForm.show(act, spec, onDone);
+    }
+
+    static ProviderForm.Spec specFor(ProviderCatalog.Entry e) {
         for (String[] row : TYPED) {
             if (row[0].equals(e.name)) {
                 return new ProviderForm.Spec(row[1], e.name, row[2],
