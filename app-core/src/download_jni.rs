@@ -299,10 +299,20 @@ fn run_update_download(
     // Provenance sweep: a part file that is not this update's
     // own can only hold another update's bytes. Delete each
     // with a diagnostics line naming what was thrown away.
+    // Parallel part files (0.36.146) follow the same rule:
+    // this update's own `.seg` files are its resume state
+    // and stay; any other update's are stale.
+    let own_segments_prefix = format!("{part_name}.seg");
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name != part_name && name.starts_with("update") && name.ends_with(".apk.part") {
+            let stale_part = name != part_name
+                && name.starts_with("update")
+                && name.ends_with(".apk.part");
+            let stale_segment = name.starts_with("update")
+                && name.contains(".apk.part.seg")
+                && !name.starts_with(&own_segments_prefix);
+            if stale_part || stale_segment {
                 let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
                 if std::fs::remove_file(entry.path()).is_ok() {
                     state::diag_log(&format!(
@@ -325,6 +335,29 @@ fn run_update_download(
     // pause asked for in an earlier run.
     UPDATE_PAUSE_REQUESTED.store(false, std::sync::atomic::Ordering::SeqCst);
     let stop = || UPDATE_PAUSE_REQUESTED.load(std::sync::atomic::Ordering::SeqCst);
+    // The parallel road first (0.36.146): ranged parts when
+    // the feed honors ranges and the file is big enough to
+    // split. Its FallBack answer is a routing answer, not a
+    // failure: the single-stream engine below then runs
+    // from exactly the bytes on disk. Its progress reports
+    // come from this thread, like the engine's own, so the
+    // JNI progress wire above stays on its calling thread.
+    match pa_downloader::download_update_parallel(
+        &transport,
+        &settings,
+        &apk_url,
+        &part_path,
+        &final_path,
+        expected,
+        &log,
+        &mut progress,
+        &stop,
+    ) {
+        Ok(pa_downloader::ParallelOutcome::Done) => return String::new(),
+        Ok(pa_downloader::ParallelOutcome::FallBack) => {}
+        Err(DlError::Paused) => return UPDATE_PAUSED_SENTINEL.to_string(),
+        Err(e) => return e.to_string(),
+    }
     match download_update_pausable(
         &transport,
         &settings,

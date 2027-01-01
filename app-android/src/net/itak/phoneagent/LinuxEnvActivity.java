@@ -26,6 +26,7 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
     private TextView statusView;
     private TextView progressView;
     private TextView deployView;
+    private PercentBar progressBar;
     private volatile boolean installing;
 
     @Override
@@ -44,6 +45,16 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
         content.addView(statusView);
         progressView = statusText();
         content.addView(progressView);
+        // The percent rides on a bar under the progress
+        // line (0.36.146): determinate with its true byte
+        // percent while packages download, numberless in
+        // the phases that carry no byte count.
+        progressBar = new PercentBar(this);
+        progressBar.setProgressTintList(
+            android.content.res.ColorStateList.valueOf(
+                UiTheme.COLOR_ACCENT));
+        progressBar.setVisibility(android.view.View.GONE);
+        content.addView(progressBar);
         TextView installCore = primaryBtn("Install core set");
         installCore.setOnClickListener(v -> install("core"));
         content.addView(installCore);
@@ -146,15 +157,35 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
         statusView.setText(b.toString());
     }
 
+    /** Bring the bar in line with the install's real
+     *  progress: its true percent while bytes land, an
+     *  honest numberless bar in the other phases, hidden
+     *  when nothing is running. */
+    private void syncProgressBar() {
+        if (!installing) {
+            progressBar.setVisibility(android.view.View.GONE);
+            return;
+        }
+        progressBar.setVisibility(android.view.View.VISIBLE);
+        int pct = LinuxEnv.downloadPercent();
+        if (pct >= 0) {
+            progressBar.setPercent(pct);
+        } else {
+            progressBar.setIndeterminate(true);
+        }
+    }
+
     private void install(final String set) {
         if (installing) return;
         installing = true;
         progressView.setText("Starting the install...");
+        syncProgressBar();
         LinuxEnv.installAsync(set, new LinuxEnv.InstallCallback() {
             @Override
             public void onProgress(final String line) {
                 runOnUiThread(() -> {
                     if (!line.isEmpty()) progressView.setText(line);
+                    syncProgressBar();
                 });
             }
 
@@ -164,6 +195,7 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
                 runOnUiThread(() -> {
                     installing = false;
                     progressView.setText(detail);
+                    syncProgressBar();
                     refresh();
                     // The tree changed: the shell-tier
                     // copy follows it (0.36.143).
@@ -186,11 +218,13 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
         if (installing) return;
         installing = true;
         progressView.setText("Starting the update...");
+        syncProgressBar();
         LinuxEnv.updateAsync(new LinuxEnv.InstallCallback() {
             @Override
             public void onProgress(final String line) {
                 runOnUiThread(() -> {
                     if (!line.isEmpty()) progressView.setText(line);
+                    syncProgressBar();
                 });
             }
 
@@ -200,6 +234,7 @@ public class LinuxEnvActivity extends ForgeBaseActivity {
                 runOnUiThread(() -> {
                     installing = false;
                     progressView.setText(detail);
+                    syncProgressBar();
                     refresh();
                     if (ok) driveDeployQuietly();
                 });

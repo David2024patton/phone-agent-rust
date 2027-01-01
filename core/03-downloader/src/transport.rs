@@ -21,8 +21,33 @@ pub struct Response {
     pub location: Option<String>,
     /// The `Content-Length` header, when the server sent one.
     pub content_length: Option<u64>,
+    /// The `Content-Range` header of a 206 response, parsed
+    /// as `(start, end, total)`: the first and last byte
+    /// positions this response carries (both inclusive) and
+    /// the full size of the file. `None` when the server
+    /// sent no usable header. The parallel download checks
+    /// the start against the range it asked for, so a server
+    /// answering 206 for the wrong slice cannot silently
+    /// land its bytes in the wrong place.
+    pub content_range: Option<(u64, u64, u64)>,
     /// The response body as a byte stream.
     pub body: Box<dyn Read>,
+}
+
+/// Parse a `Content-Range` header value (`bytes
+/// 100-199/1234`) into `(start, end, total)`. A `*` total
+/// or any malformed shape reads as `None`: the caller then
+/// trusts the 206 status alone, as the single-stream road
+/// always has.
+fn parse_content_range(value: &str) -> Option<(u64, u64, u64)> {
+    let rest = value.trim().strip_prefix("bytes ")?.trim();
+    let (span, total) = rest.split_once('/')?;
+    let (start, end) = span.split_once('-')?;
+    Some((
+        start.trim().parse().ok()?,
+        end.trim().parse().ok()?,
+        total.trim().parse().ok()?,
+    ))
 }
 
 /// A way to issue one GET request.
@@ -41,6 +66,20 @@ pub trait Transport {
     /// not be completed. Any HTTP status, including an error
     /// status, is a successful return; the engine judges statuses.
     fn get(&self, url: &str, range_from: Option<u64>) -> Result<Response, DlError>;
+
+    /// Issue one GET for the bounded byte range `start..=end`
+    /// (both inclusive), sending `Range: bytes=<start>-<end>`.
+    /// The parallel download drives one of these per part.
+    /// The response is raw, exactly like [`Transport::get`]:
+    /// a server that honors ranges answers 206 with a
+    /// `Content-Range` header, and a server that ignores the
+    /// header answers 200 with the whole body; the caller
+    /// judges which one it got.
+    ///
+    /// # Errors
+    ///
+    /// As [`Transport::get`].
+    fn get_range(&self, url: &str, start: u64, end: u64) -> Result<Response, DlError>;
 }
 
 /// The production transport, built on ureq 2.
@@ -84,11 +123,22 @@ impl UreqTransport {
 
 impl Transport for UreqTransport {
     fn get(&self, url: &str, range_from: Option<u64>) -> Result<Response, DlError> {
+        let range_header = range_from.filter(|n| *n > 0).map(|n| format!("bytes={n}-"));
+        self.request(url, range_header.as_deref())
+    }
+
+    fn get_range(&self, url: &str, start: u64, end: u64) -> Result<Response, DlError> {
+        self.request(url, Some(&format!("bytes={start}-{end}")))
+    }
+}
+
+impl UreqTransport {
+    /// One GET with an optional pre-built `Range` header
+    /// value, shared by the open-ended and bounded roads.
+    fn request(&self, url: &str, range_header: Option<&str>) -> Result<Response, DlError> {
         let mut request = self.agent.get(url);
-        if let Some(n) = range_from {
-            if n > 0 {
-                request = request.set("Range", &format!("bytes={n}-"));
-            }
+        if let Some(value) = range_header {
+            request = request.set("Range", value);
         }
         // ureq returns error statuses (4xx and 5xx) as Err. The
         // engine needs the status itself so it can report
@@ -106,10 +156,12 @@ impl Transport for UreqTransport {
         let content_length = resp
             .header("Content-Length")
             .and_then(|v| v.trim().parse::<u64>().ok());
+        let content_range = resp.header("Content-Range").and_then(parse_content_range);
         Ok(Response {
             status,
             location,
             content_length,
+            content_range,
             body: Box::new(resp.into_reader()),
         })
     }

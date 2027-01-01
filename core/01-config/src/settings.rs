@@ -460,6 +460,34 @@ pub struct Settings {
     /// bound). The lock releases when the download ends,
     /// well before this bound on any real update.
     pub update_download_wake_lock_max_ms: u64,
+    /// Self-update parallel download (0.36.146): the
+    /// master switch for downloading the update APK in
+    /// parallel ranged parts instead of one stream. When
+    /// off, or when the feed refuses a ranged request,
+    /// the download takes the single-stream road exactly
+    /// as before.
+    pub update_parallel_enabled: bool,
+    /// Self-update parallel download: the most ranged
+    /// streams one update download may run at once.
+    pub update_parallel_parts: u32,
+    /// Self-update parallel download: the smallest size
+    /// one part should be, in bytes. The part count is
+    /// the file size divided by this size, capped by
+    /// `update_parallel_parts`, so a part is never so
+    /// small that pausing and resuming turns into
+    /// bookkeeping, and never so large that one stream
+    /// carries the whole file anyway.
+    pub update_parallel_part_bytes: u64,
+    /// Self-update parallel download: below this file
+    /// size, in bytes, the single stream is just as
+    /// fast and the download does not split.
+    pub update_parallel_min_bytes: u64,
+    /// Self-update parallel download: how often the
+    /// calling thread reads the parts' shared byte
+    /// counter and reports progress, in milliseconds.
+    /// The parts themselves land bytes continuously;
+    /// this is only the reporting cadence.
+    pub update_parallel_progress_poll_ms: u64,
 
     /// Settings search depth (0.36.96, KG40): the master
     /// switch for the deep settings search index, with
@@ -5598,6 +5626,11 @@ impl Default for Settings {
             update_download_notification_id: 2,
             update_download_progress_notify_ms: 1000,
             update_download_wake_lock_max_ms: 3_600_000,
+            update_parallel_enabled: true,
+            update_parallel_parts: 4,
+            update_parallel_part_bytes: 16_777_216,
+            update_parallel_min_bytes: 8_388_608,
+            update_parallel_progress_poll_ms: 100,
 
             settings_search_enabled: true,
             settings_search_highlight_ms: 2600,
@@ -6680,6 +6713,11 @@ mod tests {
         assert_eq!(s.update_download_notification_id, 2);
         assert_eq!(s.update_download_progress_notify_ms, 1000);
         assert_eq!(s.update_download_wake_lock_max_ms, 3_600_000);
+        assert!(s.update_parallel_enabled);
+        assert_eq!(s.update_parallel_parts, 4);
+        assert_eq!(s.update_parallel_part_bytes, 16_777_216);
+        assert_eq!(s.update_parallel_min_bytes, 8_388_608);
+        assert_eq!(s.update_parallel_progress_poll_ms, 100);
     }
 
     #[test]

@@ -10,7 +10,6 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -159,7 +158,7 @@ public final class SettingsModule implements DestinationModule {
     // state without rebuilding the list.
     private TextView updatesSub;
     private TextView updatesState;
-    private ProgressBar updatesBar;
+    private PercentBar updatesBar;
     private String updatesFeedSubtitle = "";
     private final android.os.Handler updatesPoller =
         new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1111,9 +1110,9 @@ public final class SettingsModule implements DestinationModule {
                 SettingsPalette.COLOR_TEXT, false);
             updatesState.setVisibility(View.GONE);
             col.addView(updatesState);
-            updatesBar = new ProgressBar(host, null,
-                android.R.attr.progressBarStyleHorizontal);
-            updatesBar.setMax(1000);
+            // The percent rides on the bar itself
+            // (0.36.146), same as the update dialog.
+            updatesBar = new PercentBar(host);
             updatesBar.setProgressTintList(
                 android.content.res.ColorStateList.valueOf(
                     UiTheme.COLOR_ACCENT));
@@ -1234,10 +1233,7 @@ public final class SettingsModule implements DestinationModule {
                 + ": " + e.percent() + "%, " + (e.done / mb)
                 + " of " + (e.total / mb) + " MB. Tap to resume.");
             updatesBar.setVisibility(View.VISIBLE);
-            updatesBar.setIndeterminate(e.total <= 0);
-            if (e.total > 0) {
-                updatesBar.setProgress((int) (e.done * 1000 / e.total));
-            }
+            updatesBar.setFraction(e.done, e.total);
         } else if (e.phase.equals(UpdateState.PHASE_DOWNLOADING)) {
             updatesState.setVisibility(View.VISIBLE);
             if (e.running) {
@@ -1250,10 +1246,7 @@ public final class SettingsModule implements DestinationModule {
                     + " of " + (e.total / mb) + " MB. Tap to continue.");
             }
             updatesBar.setVisibility(View.VISIBLE);
-            updatesBar.setIndeterminate(e.total <= 0);
-            if (e.total > 0) {
-                updatesBar.setProgress((int) (e.done * 1000 / e.total));
-            }
+            updatesBar.setFraction(e.done, e.total);
         } else if (e.phase.equals(UpdateState.PHASE_VERIFYING)) {
             updatesState.setVisibility(View.VISIBLE);
             updatesState.setText("Checking the update file for "
@@ -1265,8 +1258,11 @@ public final class SettingsModule implements DestinationModule {
             updatesState.setText("Version " + e.name
                 + " is ready to install. Tap to install.");
             updatesBar.setVisibility(View.VISIBLE);
-            updatesBar.setIndeterminate(false);
-            updatesBar.setProgress(1000);
+            if (e.total > 0) {
+                updatesBar.setFraction(e.total, e.total);
+            } else {
+                updatesBar.setPercent(100);
+            }
         } else if (e.phase.equals(UpdateState.PHASE_REFUSED)
                 || e.phase.equals(UpdateState.PHASE_FAILED)) {
             updatesState.setVisibility(View.VISIBLE);

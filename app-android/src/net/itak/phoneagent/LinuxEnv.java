@@ -132,13 +132,49 @@ public final class LinuxEnv {
         }, "linux-env-install").start();
     }
 
+    /** The current progress snapshot as parsed JSON, or
+     *  null when none can be read. */
+    public static JSONObject progressSnapshot() {
+        try {
+            String out = Core.nativeLinuxEnvProgressJson();
+            if (out == null || out.isEmpty()) return null;
+            return new JSONObject(out);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Whether an install is running right now (any
+     *  phase but the two standing ones). */
+    public static boolean progressActive() {
+        JSONObject o = progressSnapshot();
+        if (o == null) return false;
+        String phase = o.optString("phase", "IDLE");
+        return !"IDLE".equals(phase) && !"WAITING".equals(phase);
+    }
+
+    /** The install's true byte percent during the
+     *  DOWNLOADING phase (0.36.146), or -1 when no true
+     *  percent exists: the other phases carry package
+     *  counts, not bytes, so a bar over them stays
+     *  numberless rather than inventing a number. */
+    public static int downloadPercent() {
+        JSONObject o = progressSnapshot();
+        if (o == null) return -1;
+        if (!"DOWNLOADING".equals(o.optString("phase", ""))) {
+            return -1;
+        }
+        long downloaded = o.optLong("downloaded_bytes", 0);
+        long expected = o.optLong("total_bytes", 0);
+        return ProgressPercent.percent(downloaded, expected);
+    }
+
     /** Word the current progress snapshot as one
      *  line, or "" when no install is running. */
     public static String progressLine() {
         try {
-            String out = Core.nativeLinuxEnvProgressJson();
-            if (out == null || out.isEmpty()) return "";
-            JSONObject o = new JSONObject(out);
+            JSONObject o = progressSnapshot();
+            if (o == null) return "";
             String phase = o.optString("phase", "IDLE");
             if ("IDLE".equals(phase) || "WAITING".equals(phase)) {
                 return "";

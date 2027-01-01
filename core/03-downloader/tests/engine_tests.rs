@@ -71,11 +71,19 @@ impl Transport for Fake {
                 status,
                 location,
                 content_length: Some(body.len() as u64),
+                content_range: None,
                 body: Box::new(Cursor::new(body)),
             }),
             Some(Step::Fail) => Err(DlError::Transport("connection dropped".to_string())),
             None => Err(DlError::Transport("no scripted step left".to_string())),
         }
+    }
+
+    fn get_range(&self, url: &str, start: u64, _end: u64) -> Result<Response, DlError> {
+        // The single-stream engine tests never drive the
+        // bounded road; answering as the open-ended GET
+        // keeps the fake total without pretending to slice.
+        self.get(url, Some(start))
     }
 }
 

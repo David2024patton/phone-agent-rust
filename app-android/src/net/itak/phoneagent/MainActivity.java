@@ -14,7 +14,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.io.File;
@@ -129,7 +128,7 @@ public class MainActivity extends Activity {
     private View lockBtn;
     private ImageView lockIcon;
     private Button dlBtn;
-    private ProgressBar progress;
+    private PercentBar progress;
     private Button chooseBtn;
     private FindBar findBar;
 
@@ -1476,8 +1475,9 @@ public class MainActivity extends Activity {
         chooseBtn.setOnClickListener(v -> launchOnboarding(true));
         root.addView(chooseBtn);
 
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(1000);
+        // The percent rides on the bar itself
+        // (0.36.146), same as the update dialog.
+        progress = new PercentBar(this);
         progress.setVisibility(View.GONE);
         progress.setProgressTintList(
             android.content.res.ColorStateList.valueOf(UiTheme.COLOR_ACCENT));
@@ -2967,7 +2967,7 @@ public class MainActivity extends Activity {
         poller.postDelayed(() -> {
             long done = DownloadService.doneBytes;
             long total = DownloadService.totalBytes;
-            if (total > 0) progress.setProgress((int) (done * 1000 / total));
+            if (total > 0) progress.setFraction(done, total);
             switch (DownloadService.state) {
                 case "downloading":
                     setStatus("Downloading: " + (done / 1_000_000) + " of "

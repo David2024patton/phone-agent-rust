@@ -173,8 +173,13 @@ impl Transport for OneShot {
             status: 200,
             location: None,
             content_length: Some(self.body.len() as u64),
+            content_range: None,
             body: Box::new(Cursor::new(self.body.clone())),
         })
+    }
+
+    fn get_range(&self, url: &str, start: u64, _end: u64) -> Result<Response, DlError> {
+        self.get(url, Some(start))
     }
 }
 

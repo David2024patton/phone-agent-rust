@@ -128,7 +128,11 @@ public final class UpdateState {
 
     /** Done bytes, derived from disk at read time. A finished
      *  file counts in full; otherwise the part file length is
-     *  the truth, including after a process death. */
+     *  the truth, including after a process death. While a
+     *  parallel download (0.36.146) holds the bytes, the part
+     *  file does not exist yet and the truth is the sum of
+     *  this update's own part-segment files beside where it
+     *  will land. */
     public static long deriveDone(Context ctx, int versionCode,
                                   long totalBytes, String phase) {
         File fin = finalFile(ctx);
@@ -139,9 +143,27 @@ public final class UpdateState {
         if (versionCode > 0 && totalBytes > 0) {
             File part = partFile(ctx, versionCode, totalBytes);
             if (part.exists()) return part.length();
+            long segments = segmentBytes(part);
+            if (segments > 0) return segments;
         }
         if (PHASE_READY.equals(phase) && fin.exists()) return fin.length();
         return 0;
+    }
+
+    /** The summed length of one update's parallel part
+     *  files: the files named after the part file with a
+     *  ".seg" suffix and a part number. Zero when none. */
+    private static long segmentBytes(File part) {
+        File dir = part.getParentFile();
+        if (dir == null) return 0;
+        String prefix = part.getName() + ".seg";
+        File[] files = dir.listFiles();
+        if (files == null) return 0;
+        long sum = 0;
+        for (File f : files) {
+            if (f.getName().startsWith(prefix)) sum += f.length();
+        }
+        return sum;
     }
 
     public static Snapshot read(Context ctx) {
