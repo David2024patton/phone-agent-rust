@@ -4471,9 +4471,12 @@ fn usage_rows_record_the_cache_split_and_a_resume_keeps_them() {
         "model": "gpt-4o",
     });
     let (mut s, _) = AgentSession::begin(&begin.to_string(), &st);
+    // The split's presence is the reported fact
+    // (0.36.144's keyed-only shape): the "cached" key
+    // riding the usage object at all is what marks the
+    // row reported.
     let usage = serde_json::json!({"prompt": 1000, "completion": 50,
-        "total": 1050, "cached": 900, "cache_write": 25,
-        "cache_reported": true});
+        "total": 1050, "cached": 900, "cache_write": 25});
     let tool_step = serde_json::json!({
         "ok": true,
         "text": "",
