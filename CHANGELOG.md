@@ -1,5 +1,49 @@
 # CHANGELOG
 
+## 0.36.144 - 2027-01-01
+- Linux environment part D, the run surface
+  (the fourth of the five-release series, A to E).
+  Token counts stop being estimates wherever the
+  door reports them: every wire parser (chat
+  completions, Anthropic, Gemini, Responses) now
+  captures the usage split each response carries,
+  prompt, completion, and total, plus the cached,
+  cache-write, and reasoning counts when the door
+  reports them (absent means not reported, never
+  zero). The agent loop writes one record per
+  step (outcome, thought flag, duration, the
+  step's usage, reasoning bytes, and the error on
+  failure), and tool events carry measured
+  durations. On the surface: Thoughts rows show
+  each step's real reasoning count (an estimate
+  from reasoning bytes, marked estimated, only
+  when the door reports usage without a reasoning
+  split; seconds alone when it reports neither);
+  the work summary gains the segmented step bar
+  with failed steps marked red in place, the steps
+  chip, and the failure count; a file being
+  written streams on a live write card (path,
+  writing line, last lines); a speed pill shows
+  the current reply's tokens per second from the
+  real counts; a failed call carries a structured
+  failure box on its card and on the tool record
+  sheet (what failed, the cause in plain words,
+  what fixes it), and the sheet gains the call's
+  measured duration; Reply details shows the
+  door's real context window and real counts when
+  the door reported them, and keeps its honest
+  estimated wording where it did not (the local
+  engine). The cached counts are captured and
+  stored in this release; the cache pill and the
+  per-request cache rows that render them are
+  part E. The emulator proof caught three
+  defects in this release's own wiring (a failed
+  generate inheriting the previous generate's
+  usage, the failure box missing exit-code
+  failures, and retried steps inflating the
+  failure count); all three are fixed in this
+  tree and recorded in DRIFT-0.36.144.md.
+
 ## 0.36.143 - 2027-01-01
 - Linux environment part C, the approval surface
   (the third of the five-release series, A to E).

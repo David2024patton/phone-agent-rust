@@ -1,0 +1,134 @@
+0.36.144 (Linux environment part D, the run surface) emulator proof
+====================================================================
+Proof builds: versionCode 135, versionName 0.36.144, built on
+ubuntu-server from the release tree (proof only, not published).
+First proof build 153,594,265 bytes, sha256
+10671acc0e21424132c358db1cca42487cccddaee0c922d77aba0830e702186b;
+final proof build (the rebased tree, after the two defect fixes and
+the attempt-collapse fix) 153,659,801 bytes, sha256
+bf795f56adf566ca8d074451020ff9b9b5a4332ece4177a2c824aa5623972f39.
+Both signed with the permanent key (cert SHA-256
+175b186342955d25f3c7ca77066eec911ab4bc260a2b5b8438f8bd45ec85cb7d).
+Surface: AVD harness144 (x86_64, google_apis android-34, console
+port 6460), fresh for this release.
+Door: a stub provider ("Stub Door 144", model gpt-4o, chat
+completions wire) scripted to report usage on every response,
+including the cached and reasoning splits: plain turns answer
+1200 in / 96 out / 800 cached / 41 reasoning; run step 1 streams a
+Write call for notes.md in slices over about two seconds (1500 /
+210 / 900 cached / 64 reasoning); step 2 calls Bash with
+"echo stub check failed >&2; exit 3" (1700 / 60 / 1200 cached /
+12 reasoning); step 3 answers HTTP 500, so the step fails and the
+run ends failed. Write and Bash were switched on in Chat tools;
+each call was allowed once at its approval sheet.
+
+What the surface shows, leg by leg
+----------------------------------
+1. Reply details with the door's real numbers. An Assistant turn
+   against the stub settles with the meta line "gpt-4o . Stub
+   Door 144 . est. $0.0040" and "Took 2s"
+   (144-01-assistant-turn-settled.png). Its Reply details dialog
+   reads: "Context window: 128,000 tokens / Prompt tokens: 1,200 /
+   Reply tokens: 96 / Total tokens: 1,296 / Cached prompt tokens:
+   800 / Reasoning tokens: 41" (144-02-reply-details-real-counts
+   .png). No estimate wording anywhere: the window is the door's
+   catalog window and every count is the count the door reported.
+   (David's 0.36.141 screenshot of this same dialog claimed a
+   4,096 window and an estimated reply count for his server door;
+   that is the defect this release closes.)
+
+2. A three-step run, restored from its record
+   (144-03-run-restored-segments.png). Three Thoughts rows, one
+   per step, each with the step's own duration and the door's
+   reported reasoning count, exact, no estimate mark: "3s . 64
+   tokens", "1s . 12 tokens" (the third row belongs to the failed
+   step under the first proof build; see defect 1 below). The
+   Write card reads "Wrote 323 bytes to notes.md." with the
+   measured stamp "Took 3ms"; the Bash card shows the command,
+   the result "[stderr] stub check failed [exit code 3]", and
+   "Took 124ms". The summary reads "Worked for 32s . 1 failed"
+   (the 32 s includes the human-speed approval taps) with the
+   steps chip "2 / 3", and the segmented bar under it carries
+   three segments: two green, and the failed step's segment red,
+   in place.
+
+3. The failure box, exit-code shape. The Bash event carries
+   proof "executed" and no error flag: its failure lives in its
+   exit code. The tool record sheet for that event
+   (144-07-record-sheet-failure.png) shows "Duration: 124ms" and,
+   after the result, the "What went wrong" section: headline
+   "Failed with exit code 3", cause "stub check failed", guidance
+   "Check the command and the paths it names, then run it
+   again.", then the proof line. The same box renders on the
+   Bash card itself in the thread (verified in the UI tree; the
+   box lines sit inside the card under the duration stamp).
+
+4. The live write card and the speed pill, caught mid-stream
+   during a second run's first step. At the stream's first
+   moment the card reads "Writing / notes.md / Writing line 0"
+   with the speed pill already live above it at "80 tk/s"
+   (144-04-write-card-first-line.png); about a second later the
+   card reads "Writing line 10" with the last six written lines
+   in monospace under it, the pill still live
+   (144-05-write-card-streaming.png). The pill's rate is the
+   step's reported completion count over the step's elapsed
+   time at the moment the door reported usage mid-stream.
+
+5. The failure box, error shape (144-06-write-error-failure-box
+   .png and 144-09-run2-summary-collapsed.png). The second run
+   started before the tool registry finished connecting after
+   the reinstall, so its Write and Bash calls answered "No tools
+   are connected yet, so this call could not run." with the
+   Error proof. Both cards carry the failure box in place:
+   headline "The tool returned an error", the tool's own words
+   as the cause, and the guidance "The tool's own words above
+   name the problem; fixing what they name and trying again
+   usually clears it." Both cards also carry their measured
+   stamp ("Took 0ms": the calls were refused before they ran).
+   That registry timing is a proof-rig artifact, not a surface
+   defect: the first run's calls executed normally.
+
+6. The same second run under the final build
+   (144-08-run2-thoughts-rows.png, 144-09-run2-summary-collapsed
+   .png). Exactly two Thoughts rows (steps 1 and 2); the failed
+   step has none. The summary reads "Worked for 10s . 1 failed",
+   chip "2 / 3", three segments with the failed step red in
+   place. The run's step records, read from runs.json on the
+   device: step 1 ok, usage {prompt 1500, completion 210, total
+   1710, cached 900, reasoning 64}, reasoning_bytes 35; step 2
+   ok, usage {1700 / 60 / 1760, cached 1200, reasoning 12},
+   reasoning_bytes 23; step 3 failed with the stub's error text
+   and NO usage and NO thought flag (see defect 1).
+
+Three defects the proof exposed, all fixed in the shipped tree
+--------------------------------------------------------------
+1. A failed generate inherited the previous generate's usage.
+   The first run's failed step record carried step 2's counts
+   and a thought flag, because the provider's last-generate
+   fields were only ever overwritten by a successful stream.
+   The provider now clears its last-generate facts at every
+   generate's start, so a step the door failed on records no
+   usage and no thought. Proven by leg 6's records.
+2. The failure box missed exit-code failures. Its gate read
+   only the error flag and the failure proof words; a shell
+   call that ran and failed reports neither. The gate now also
+   reads the result's exit code. Proven by leg 3 (the box was
+   absent in the first proof build's run and present after).
+3. Retried steps inflated the bar and the failure count. The
+   loop retries a failed step and each attempt reports; the
+   second run's summary read "4 failed" on a three-step run.
+   Step records stay per attempt in the record; the renderers
+   collapse them to one segment, one count, and one Thoughts
+   row per step, the last attempt standing. Proven by leg 6
+   ("1 failed", chip "2 / 3", two Thoughts rows).
+
+Notes
+-----
+- The second run's prompt reached the app as "Write" only: the
+  drive helper's text entry dropped the rest of the sentence.
+  The stub scripts its steps from the conversation's tool
+  results, not the prompt, so the run's shape is unaffected.
+- The cached counts are captured at the wire, carried on the
+  step records, the reply records, and the details sheet in
+  this release. The cache pill and the per-request cache rows
+  are part E (0.36.145) and are not built here.
