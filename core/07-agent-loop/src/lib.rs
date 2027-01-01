@@ -39,6 +39,7 @@ pub mod side_question;
 pub mod state;
 pub mod steering;
 pub mod subagent;
+pub mod usage_rows;
 pub mod validate;
 pub mod wire;
 

@@ -3436,6 +3436,14 @@ public class AgentRunner {
             : checkpoint.optJSONObject("task_budget");
     }
 
+    /** The checkpoint's usage rows on an action (0.36.145),
+     *  or null when the action carries no checkpoint rows. */
+    private static JSONArray checkpointUsageRows(JSONObject action) {
+        JSONObject checkpoint = action.optJSONObject("checkpoint");
+        return checkpoint == null ? null
+            : checkpoint.optJSONArray("usage_rows");
+    }
+
     void onActionPrelude(JSONObject action) {
         if (action == null) return;
         // Apply each action object's prelude exactly once.
@@ -3605,6 +3613,19 @@ public class AgentRunner {
                 if (!reason.isEmpty()) {
                     record.put("taskBudgetReason", reason);
                 }
+                RunStore.update(ctx, record);
+            } catch (Exception ignored) {}
+        }
+        // 0.36.145: an action's per-request usage rows ride
+        // into the run record the same way, so the reply's
+        // cache pill and its card read real rows after the
+        // run is gone, and the live record carries them
+        // while the run is still going.
+        JSONArray usageRows = action.optJSONArray("usage_rows");
+        if (usageRows == null) usageRows = checkpointUsageRows(action);
+        if (usageRows != null && usageRows.length() > 0) {
+            try {
+                record.put("usageRows", usageRows);
                 RunStore.update(ctx, record);
             } catch (Exception ignored) {}
         }

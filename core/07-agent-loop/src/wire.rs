@@ -56,6 +56,12 @@ pub struct ResumeInput {
     /// The earlier run's accumulated active milliseconds,
     /// from the same record.
     pub budget_elapsed_ms: u64,
+    /// The earlier run's per-request usage rows, from
+    /// the checkpoint's "usage_rows" array (0.36.145):
+    /// a resumed run keeps its cache surface whole, the
+    /// rows it already recorded riding beside the new
+    /// ones. Absent means no rows.
+    pub usage_rows: Vec<crate::usage_rows::UsageRow>,
 }
 
 /// The parsed begin call.
@@ -249,6 +255,10 @@ pub fn parse_begin(json: &str) -> Option<BeginInput> {
                 .and_then(|x| x.as_f64())
                 .unwrap_or(0.0),
             budget_elapsed_ms: u64_field(r, "budget_elapsed_ms"),
+            usage_rows: r
+                .get("usage_rows")
+                .map(crate::usage_rows::rows_from_json)
+                .unwrap_or_default(),
         });
     let mode = str_field(&v, "mode");
     Some(BeginInput {
@@ -523,6 +533,13 @@ pub struct CompactionOutcome {
     pub usage_cached: u64,
     /// usage.cache_write of the summary call, else 0.
     pub usage_cache_write: u64,
+    /// usage.cached of the summary call as a presence
+    /// fact, like the step outcome's (0.36.145, in
+    /// 0.36.144's shape): `Some` only when the report's
+    /// usage object carried the key at all. The usage
+    /// row a compaction records keys its reported flag
+    /// on it.
+    pub usage_cached_reported: Option<u64>,
 }
 
 /// Parse one compaction outcome. `None` on bad JSON.
@@ -559,6 +576,10 @@ pub fn parse_compaction_outcome(json: &str) -> Option<CompactionOutcome> {
             .get("usage")
             .map(|u| u64_field(u, "cache_write"))
             .unwrap_or(0),
+        usage_cached_reported: v
+            .get("usage")
+            .and_then(|u| u.get("cached"))
+            .and_then(|n| n.as_u64()),
     })
 }
 

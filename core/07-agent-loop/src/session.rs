@@ -340,6 +340,13 @@ pub struct AgentSession {
     /// the whole task, checked at the loop head, before a
     /// tool batch, and inside compaction.
     task_budget: TaskBudget,
+    /// Per-request usage rows (0.36.145): one row per
+    /// model request this run made that reported a
+    /// usage split, seeded from the resume's rows so a
+    /// resumed run's cache surface stays whole. They
+    /// ride every action and the checkpoint, and the
+    /// shell stores them on the run record.
+    usage_rows: Vec<crate::usage_rows::UsageRow>,
     /// NG18: true when this run is a Chat turn, from
     /// the begin call's "chat_turn". The hidden notes
     /// and the research and image nudges apply to Chat
@@ -476,6 +483,7 @@ impl AgentSession {
             tool_error_feedback_count: 0,
             thread_id: String::new(),
             task_budget: TaskBudget::off(),
+            usage_rows: Vec::new(),
             chat_turn: false,
             search_depth: String::new(),
             image_frequency: String::new(),
@@ -557,6 +565,9 @@ impl AgentSession {
         };
         session.task_budget =
             TaskBudget::new(input.task_limits, seed_tokens, seed_cost, seed_elapsed);
+        if let Some(resume) = &input.resume {
+            session.usage_rows = resume.usage_rows.clone();
+        }
         if !input.task_limits.is_off() {
             session.log(&format!(
                 "task budget in force: {} tokens, ${:.2} cost, {} minutes; already used {} tokens, ${:.4}, {} ms active",
@@ -1139,6 +1150,13 @@ impl AgentSession {
             outcome.usage_cached,
             outcome.usage_cache_write,
         );
+        self.record_usage_row(
+            outcome.usage_prompt,
+            outcome.usage_cached,
+            outcome.usage_cache_write,
+            outcome.usage_cached_reported.is_some(),
+            outcome.usage_prompt > 0 || outcome.usage_total > 0,
+        );
         self.task_budget.add(spend, 0, priced);
         let (used_tokens, used_cost, used_ms) = self.task_budget.usage();
         self.log(&format!(
@@ -1310,6 +1328,13 @@ impl AgentSession {
                     o.usage_completion,
                     o.usage_cached,
                     o.usage_cache_write,
+                );
+                self.record_usage_row(
+                    o.usage_prompt,
+                    o.usage_cached,
+                    o.usage_cache_write,
+                    o.usage_cached_reported.is_some(),
+                    o.usage_prompt > 0 || o.usage_completion > 0,
                 );
                 if priced.is_some() {
                     self.task_budget
@@ -2565,6 +2590,70 @@ impl AgentSession {
     /// only the token counter. A priced step logs its
     /// road and estimate and emits the task_cost_priced
     /// pulse (event name and counts only, never content).
+    /// Record one request's usage row (0.36.145): the
+    /// counts as the door reported them, priced at
+    /// record time so the cache card's two cost halves
+    /// exist even when the run ends before any later
+    /// pricing could run. A request that reported no
+    /// usage split records no row at all: the surface
+    /// counts only real requests.
+    fn record_usage_row(
+        &mut self,
+        prompt: u64,
+        cached: u64,
+        cache_write: u64,
+        reported: bool,
+        has_split: bool,
+    ) {
+        if !has_split {
+            return;
+        }
+        let (read_cost, input_cost) = self.price_cache_row(prompt, cached, cache_write);
+        self.usage_rows.push(crate::usage_rows::UsageRow {
+            input: prompt,
+            cached,
+            cache_write,
+            reported,
+            read_cost,
+            input_cost,
+        });
+        self.pulse("usage_row_recorded");
+    }
+
+    /// Price one row's two halves through the same
+    /// catalog road the budget prices with: the cached
+    /// reads at the read multiplier, the uncached input
+    /// at the input price plus the writes at the write
+    /// multiplier. The DeepSeek off-peak halving that
+    /// `estimate_at` applies to the budget total is
+    /// deliberately not applied here: the card's
+    /// figures are the plain catalog estimate, the
+    /// shape the original shows. Both halves are None
+    /// when the request carried no input to price.
+    fn price_cache_row(
+        &self,
+        input: u64,
+        cached: u64,
+        cache_write: u64,
+    ) -> (Option<f64>, Option<f64>) {
+        if input == 0 {
+            return (None, None);
+        }
+        let local = self.brain_class == "local";
+        let (cost, _road) = pa_cloud_brain::cost_for(
+            &self.price_model,
+            Some(&self.price_provider),
+            Some(&self.price_catalog),
+            local,
+            &self.settings,
+        );
+        let read = (cached as f64 / 1_000_000.0) * cost.input * cost.cache_read;
+        let uncached = input.saturating_sub(cached).saturating_sub(cache_write);
+        let input_cost = (uncached as f64 / 1_000_000.0) * cost.input
+            + (cache_write as f64 / 1_000_000.0) * cost.input * cost.cache_write;
+        (Some(read), Some(input_cost))
+    }
+
     fn price_usage(
         &mut self,
         prompt: u64,
@@ -4177,6 +4266,17 @@ impl AgentSession {
             if !self.task_budget.limits().is_off() {
                 obj.insert("task_budget".to_owned(), self.task_budget.record_json());
             }
+            // The per-request usage rows (0.36.145) ride
+            // every action once any request has recorded
+            // one, so the shell can keep the run record's
+            // cache surface current as the run goes, not
+            // only at its end. No rows yet: no key.
+            if !self.usage_rows.is_empty() {
+                obj.insert(
+                    "usage_rows".to_owned(),
+                    crate::usage_rows::rows_json(&self.usage_rows),
+                );
+            }
             // The session checkpoint (Phase 9): every
             // action this funnel emits carries one when
             // the switch is on and the run has a thread.
@@ -4231,6 +4331,7 @@ impl AgentSession {
                         "step_records": self.step_records,
                         "compaction_no_progress_count": self.compaction_no_progress_count,
                         "task_budget": self.task_budget.record_json(),
+                        "usage_rows": crate::usage_rows::rows_json(&self.usage_rows),
                         "messages": self.messages,
                     })
                 };

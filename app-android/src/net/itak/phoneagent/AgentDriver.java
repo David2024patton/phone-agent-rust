@@ -378,6 +378,44 @@ final class AgentDriver {
         }
     }
 
+    /** The usage object the compaction report carries
+     *  (0.36.145): the same shape the step report builds
+     *  inline, in 0.36.144's keyed-only form: the door's
+     *  own total when it reported one, and the cached,
+     *  cache-write, and reasoning splits each present
+     *  only when the door reported it, so the core can
+     *  tell a reported split from an unreported one.
+     *  Null when the turn reported no usage, so an
+     *  unreported turn stays unreported on the wire
+     *  instead of reading as zeros. Before this helper,
+     *  the compaction report carried no usage object at
+     *  all and its reported usage read as zeros in the
+     *  core. */
+    private JSONObject usageJson() {
+        try {
+            long in = r.engine.lastTurnInTokens();
+            long outTok = r.engine.lastTurnOutTokens();
+            if (in < 0 || outTok < 0) return null;
+            JSONObject usage = new JSONObject();
+            usage.put("prompt", in);
+            usage.put("completion", outTok);
+            long total = r.engine.lastTurnTotalTokens();
+            usage.put("total", total >= 0 ? total : in + outTok);
+            long cached = r.engine.lastTurnCachedTokens();
+            if (cached >= 0) usage.put("cached", cached);
+            long cacheWrite = r.engine.lastTurnCacheWriteTokens();
+            if (cacheWrite >= 0) {
+                usage.put("cache_write", cacheWrite);
+            }
+            long reasoning = r.engine.lastTurnReasoningTokens();
+            if (reasoning >= 0) usage.put("reasoning", reasoning);
+            return usage;
+        } catch (Exception e) {
+            Core.nativeDiag("agent run: usage build failed: " + e);
+            return null;
+        }
+    }
+
     private JSONObject sendReport(JSONObject rep, boolean compaction) {
         try {
             String out = compaction
@@ -563,6 +601,14 @@ final class AgentDriver {
                 }
             }
             rep.put("tool_calls", calls);
+            // 0.36.145: a compaction call is a model call
+            // like any other, and its usage rides the
+            // report too (the step report always carried
+            // it; the compaction report read zeros in the
+            // core without it). The core prices it on the
+            // ok path only, the same rule as the rows.
+            JSONObject usage = usageJson();
+            if (usage != null) rep.put("usage", usage);
             return sendReport(rep, true);
         } catch (Exception e) {
             Core.nativeDiag("agent run: compaction report build failed: " + e);
