@@ -1,0 +1,48 @@
+0.36.149 emulator proof: the settings menu in the Gemini shape
+
+AVD harness149 (cloned from harness140, x86_64, google_apis
+android-34, port 6449, 320x640), app data carried over from
+0.36.142; the 0.36.149 proof APK (versionCode 140, built on
+ubuntu-server from the release branch tree, sha256
+81678b5a62b1dc892a954433fdb714b747585a1c520d8e4aa44b6bc3dbb5ed81)
+installed over it with adb install -r.
+
+01-menu-top.png: the menu at the top. The pre-existing
+furniture (Learn Alpha83 guide card, search card, New
+section button) is unchanged; below it the standalone card
+(Assistant over other apps), then the muted AI & models
+heading over its rounded card.
+02..10-menu-scroll.png: the menu top to bottom in a scroll
+series. Every section is one rounded card under a muted
+heading; rows carry a drawn icon at the left, label and
+subtitle, hairlines between rows, and a chevron at the
+right. Sections in order: standalone (no heading),
+AI & models, Your assistant, Integrations, Look & feel,
+Device & privacy, Data & sync, Help & about.
+09/10-menu-scroll.png: the Help & about card. The
+Installation method row is a picker: subtitle How updates
+are installed on this phone, the current value Automatic
+in muted text at the right, chevron beside it.
+11-search-automatic.png: settings search with the query
+automatic. One result: Installation method, subtitle How
+updates are installed on this phone - Automatic. Neither
+the row title nor its subtitle contains the query; the
+match is the picker value, in both search paths (the deep
+index entry carries the value since the fix commit
+d24b499; the row filter matches it directly). The first
+proof run caught this match missing and the fix followed;
+see DRIFT-0.36.149.md.
+12-chevron-page.png and 13-back-to-menu.png: the Connected
+accounts chevron row opened its page (ChatGptActivity);
+Back returned to the menu in the standing shell.
+14-switch-on.png, 15-switch-off.png: the Reopen last
+conversation row in Your assistant. Before: a real
+android.widget.Switch in the row, checked=true,
+clickable=false, focusable=false (UI dump). A tap on the
+row body flipped it; the OFF capture catches the toast
+Reopen last conversation: OFF and the switch unchecked.
+16-switch-persisted.png: after am force-stop and a fresh
+launch, the same row still reads checked=false in the UI
+dump and renders off. The switch was tapped back on
+afterward (dump verified checked=true), leaving the AVD
+as found.
